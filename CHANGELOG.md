@@ -131,6 +131,11 @@ All notable changes to this project will be documented in this file.
   No behavior change.
 
 ### Fixed
+- Stop touchpad scrolling in Chromium-based browsers from shooting far past
+  where it should after the fingers lift. Halley sent apps under the pointer
+  empty pointer frames whenever any window redrew, and Chromium counts those
+  when timing a scroll, so it misjudged the scroll as much faster than it
+  was. Halley now sends a pointer frame only after real pointer input.
 - Wake the displays with the key or click that wakes the machine from
   sleep. That input could reach Halley just before the system reported the
   resume; it was dropped, and the displays stayed dark until the next input.

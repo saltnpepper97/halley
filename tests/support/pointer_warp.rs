@@ -18,6 +18,9 @@ pub(super) struct Observations {
     pub(super) locked: bool,
     pub(super) confined: bool,
     pub(super) relative_motions: usize,
+    /// Whether a `wl_pointer` event arrived since the last frame.
+    group_open: bool,
+    pub(super) empty_frames: usize,
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for NativeState {
@@ -38,6 +41,14 @@ impl Dispatch<wl_pointer::WlPointer, ()> for NativeState {
             state.pointer_buttons.push((button, button_state));
         }
         let observations = &mut state.pointer_warp;
+        if matches!(event, wl_pointer::Event::Frame) {
+            if !observations.group_open {
+                observations.empty_frames += 1;
+            }
+            observations.group_open = false;
+        } else {
+            observations.group_open = true;
+        }
         match event {
             wl_pointer::Event::Enter {
                 serial,
@@ -166,6 +177,26 @@ pub(super) fn check_position(state: &NativeState, expected: (f64, f64)) {
         (actual.1 - expected.1).abs() <= 1.0 / 256.0,
         "{actual:?} != {expected:?}"
     );
+}
+
+// Chromium times touchpad scrolling between pointer frames, empty ones
+// included, so a stray frame inflates its kinetic scrolling.
+#[test]
+#[ignore = "requires a Wayland desktop and XWayland; warps only the isolated compositor cursor"]
+fn pointer_frames_close_only_real_event_groups() {
+    let mut fixture = fixture();
+    let (mut queue, mut state) = native_window(&fixture);
+    let (pointer, warp) = bind(&mut queue, &mut state);
+    focus(&mut fixture, &mut queue, &mut state);
+    // Clients redraw under a resting pointer, as a browser does while it
+    // scrolls; the commits alone must not reach the client as pointer frames.
+    for _ in 0..5 {
+        state.surface.as_ref().unwrap().commit();
+        queue.roundtrip(&mut state).unwrap();
+    }
+    request(&mut queue, &mut state, &pointer, &warp, (20.0, 20.0));
+    check_position(&state, (20.0, 20.0));
+    assert_eq!(state.pointer_warp.empty_frames, 0);
 }
 
 #[test]

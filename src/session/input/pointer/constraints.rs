@@ -731,11 +731,15 @@ fn prepare_candidate<D: SessionDriver>(
 /// Existing pointer focus is verified before activation. Conversely, an old
 /// constraint is explicitly deactivated before focus changes, so one-shot
 /// lifetime and client notifications remain deterministic.
+///
+/// Returns whether a `wl_pointer` event was sent, in which case the caller
+/// must close the group with a frame. Protocol activation and deactivation
+/// go to the constraint objects and need no pointer frame.
 pub(super) fn reconcile<D: SessionDriver>(
     session: &mut Session<D>,
     pointer: &PointerHandle<Session<D>>,
     preferred: Option<&WlSurface>,
-) {
+) -> bool {
     let tracked = session.interactions.pointer_constraints.active.clone();
     let candidate = candidate_surface(session, pointer, preferred);
     let current_loss = tracked
@@ -757,7 +761,7 @@ pub(super) fn reconcile<D: SessionDriver>(
             pointer.current_focus()
         );
         if retain_for_deferred_request {
-            return;
+            return false;
         }
     }
     let current_is_candidate = tracked
@@ -789,7 +793,7 @@ pub(super) fn reconcile<D: SessionDriver>(
     let Some(candidate) = candidate else {
         session.interactions.pointer_constraints.active = None;
         session.interactions.pointer_constraints.suspended = None;
-        return;
+        return false;
     };
     let Some(context) = owner_context(session, &candidate) else {
         if retain_cached_geometry(current_valid, current_is_candidate) {
@@ -799,14 +803,15 @@ pub(super) fn reconcile<D: SessionDriver>(
             session.interactions.pointer_constraints.active = None;
             session.interactions.pointer_constraints.suspended = None;
         }
-        return;
+        return false;
     };
     let Some(mut constraint) = descriptor(&candidate, pointer) else {
         session.interactions.pointer_constraints.active = None;
         session.interactions.pointer_constraints.suspended = None;
-        return;
+        return false;
     };
 
+    let mut sent_motion = false;
     let refreshing_active = current_valid && current_is_candidate && constraint.active;
     let grab_suspends_candidate = refreshing_active && grab_owns_surface(session, &candidate);
     let geometry = if refreshing_active {
@@ -825,7 +830,7 @@ pub(super) fn reconcile<D: SessionDriver>(
             session.interactions.pointer_constraints.active = None;
             session.interactions.pointer_constraints.suspended = None;
         }
-        return;
+        return false;
     };
     if refreshing_active {
         let screen = Point::from(session.pointer.position());
@@ -862,7 +867,7 @@ pub(super) fn reconcile<D: SessionDriver>(
                     }
                     session.interactions.pointer_constraints.active = None;
                     session.interactions.pointer_constraints.suspended = None;
-                    return;
+                    return false;
                 };
                 pointer.set_location(geometry.origin + corrected);
                 if corrected != local
@@ -882,6 +887,7 @@ pub(super) fn reconcile<D: SessionDriver>(
                             ),
                         },
                     );
+                    sent_motion = true;
                 }
             }
             ConstraintKind::Confined => {
@@ -895,7 +901,7 @@ pub(super) fn reconcile<D: SessionDriver>(
         if !activate(&candidate, pointer) {
             session.interactions.pointer_constraints.active = None;
             session.interactions.pointer_constraints.suspended = None;
-            return;
+            return sent_motion;
         }
         eventline::debug!(
             "pointer-constraint: activate kind={:?} surface={:?}",
@@ -923,6 +929,7 @@ pub(super) fn reconcile<D: SessionDriver>(
         session.interactions.pointer_constraints.active = None;
         session.interactions.pointer_constraints.suspended = None;
     }
+    sent_motion
 }
 
 pub(super) fn deactivate_before_focus_change<D: SessionDriver>(

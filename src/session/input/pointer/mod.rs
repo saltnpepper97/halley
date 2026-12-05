@@ -432,11 +432,17 @@ pub(super) fn new_constraint_requires_stable_presentation<D: SessionDriver>(
     constraint_requires_stable_presentation(constraints::constraint_kind(surface, pointer))
 }
 
+/// A client route, and whether reaching it sent the client a motion event.
+struct ClientFocusUpdate {
+    route: crate::input::pointer::PointerRoute,
+    motion_sent: bool,
+}
+
 fn route_and_update_client_focus<D: SessionDriver>(
     session: &mut Session<D>,
     time: u32,
     policy: AbsoluteMotionPolicy,
-) -> Option<crate::input::pointer::PointerRoute> {
+) -> Option<ClientFocusUpdate> {
     let route = route_client(session)?;
     let pointer = session.pointer_handle();
     let routed_surface = route.focus.as_ref().map(|(surface, _)| surface);
@@ -444,12 +450,13 @@ fn route_and_update_client_focus<D: SessionDriver>(
     let routed_state = ClientPointerRoute::from_route(&route);
     let routed_state_changed =
         session.interactions.client_pointer_route.as_ref() != Some(&routed_state);
-    if should_emit_absolute_motion(
+    let motion_sent = should_emit_absolute_motion(
         policy,
         surface_changed,
         routed_state_changed,
         constraints::has_active_lock(session, &pointer),
-    ) {
+    );
+    if motion_sent {
         if surface_changed {
             reset_client_cursor_image(session);
             constraints::deactivate_before_pointer_focus_change(session, routed_surface);
@@ -466,7 +473,7 @@ fn route_and_update_client_focus<D: SessionDriver>(
         pair_xwayland_ui_absolute_motion(session, &pointer, &route, time);
         session.interactions.client_pointer_route = Some(routed_state);
     }
-    Some(route)
+    Some(ClientFocusUpdate { route, motion_sent })
 }
 
 fn reset_client_cursor_image<D: SessionDriver>(session: &mut Session<D>) {
@@ -485,6 +492,7 @@ pub(super) fn route_for_motion<D: SessionDriver>(
     time: u32,
 ) -> Option<crate::input::pointer::PointerRoute> {
     route_and_update_client_focus(session, time, AbsoluteMotionPolicy::Position)
+        .map(|update| update.route)
 }
 
 pub(super) fn route_for_discrete_input<D: SessionDriver>(
@@ -492,23 +500,55 @@ pub(super) fn route_for_discrete_input<D: SessionDriver>(
     time: u32,
 ) -> Option<crate::input::pointer::PointerRoute> {
     route_and_update_client_focus(session, time, AbsoluteMotionPolicy::Surface)
+        .map(|update| update.route)
 }
 
+/// Closes the pointer event group the caller just sent, then reconciles
+/// constraints.
+///
+/// A frame is sent only for a group that holds events. Chromium times
+/// touchpad scrolling between `wl_pointer.frame` events, empty ones included,
+/// so a stray frame shortens the next scroll's measured interval and inflates
+/// its kinetic scrolling.
 pub(super) fn finish_frame<D: SessionDriver>(
     session: &mut Session<D>,
     pointer: &PointerHandle<Session<D>>,
 ) {
     pointer.frame(session);
-    // Reconcile only after the current event batch is complete so an input
+    // Reconcile only after the current event group is complete so an input
     // event cannot straddle the old and new constraint owners.
-    constraints::reconcile(session, pointer, None);
-    pointer.frame(session);
+    reconcile_constraints(session, pointer);
+}
+
+/// Reconciles pointer constraints, framing only if that sent the client a
+/// pointer event.
+fn reconcile_constraints<D: SessionDriver>(
+    session: &mut Session<D>,
+    pointer: &PointerHandle<Session<D>>,
+) {
+    if constraints::reconcile(session, pointer, None) {
+        pointer.frame(session);
+    }
+}
+
+/// Re-routes a stationary pointer without physical input, framing only
+/// when the client was actually sent motion. See [`finish_frame`].
+fn refresh_client_route<D: SessionDriver>(
+    session: &mut Session<D>,
+    time: u32,
+    policy: AbsoluteMotionPolicy,
+) {
+    let pointer = session.pointer_handle();
+    let motion_sent = route_and_update_client_focus(session, time, policy)
+        .is_some_and(|update| update.motion_sent);
+    if motion_sent {
+        pointer.frame(session);
+    }
+    reconcile_constraints(session, &pointer);
 }
 
 pub(super) fn update_client_state<D: SessionDriver>(session: &mut Session<D>, time: u32) {
-    let pointer = session.pointer_handle();
-    route_for_motion(session, time);
-    finish_frame(session, &pointer);
+    refresh_client_route(session, time, AbsoluteMotionPolicy::Position);
 }
 
 /// Re-evaluates presentation-driven pointer focus without inventing physical
@@ -516,9 +556,7 @@ pub(super) fn update_client_state<D: SessionDriver>(session: &mut Session<D>, ti
 /// pointer, but changing its visual transform must not stream new absolute
 /// coordinates to the same client every frame.
 pub(super) fn refresh_client_focus<D: SessionDriver>(session: &mut Session<D>, time: u32) {
-    let pointer = session.pointer_handle();
-    route_for_discrete_input(session, time);
-    finish_frame(session, &pointer);
+    refresh_client_route(session, time, AbsoluteMotionPolicy::Surface);
 }
 
 /// Refreshes stationary-pointer routing for ordinary desktop surfaces.
@@ -618,8 +656,7 @@ pub(super) fn reconcile_state<D: SessionDriver>(session: &mut Session<D>) {
     let Some(pointer) = session.seat.get_pointer() else {
         return;
     };
-    constraints::reconcile(session, &pointer, None);
-    pointer.frame(session);
+    reconcile_constraints(session, &pointer);
 }
 
 pub(super) enum ConstrainedMotion {
