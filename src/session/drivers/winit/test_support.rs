@@ -4,8 +4,9 @@
 use super::*;
 use calloop::{Interest, Mode, PostAction, generic::Generic};
 use smithay::backend::input::{
-    ButtonState, Event, InputBackend, InputEvent, InputTime, KeyState, KeyboardKeyEvent, Keycode,
-    PointerButtonEvent, PointerMotionEvent, UnusedEvent,
+    Axis, AxisRelativeDirection, AxisSource, ButtonState, Event, InputBackend, InputEvent,
+    InputTime, KeyState, KeyboardKeyEvent, Keycode, PointerAxisEvent, PointerButtonEvent,
+    PointerMotionEvent, UnusedEvent,
 };
 use smithay::backend::winit::WinitVirtualDevice;
 use smithay::output::{Mode as OutputMode, Output, PhysicalProperties, Subpixel};
@@ -123,6 +124,11 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 let event = TestMotion { dx: target.0 - current.0, dy: target.1 - current.1, time: app.start_time.elapsed().as_millis() as u32 };
                 let socket_name = app.wayland_display.clone().unwrap();
                 super::super::input::handle::<_, TestInput>(app, &InputEvent::PointerMotion { event }, &socket_name);
+            } else if parts.first() == Some(&"finger-scroll") {
+                assert_eq!(parts.len(), 2);
+                let event = TestFingerScroll { delta: parts[1].parse().unwrap(), time: InputTime::now() };
+                let socket_name = app.wayland_display.clone().unwrap();
+                super::super::input::handle::<_, TestInput>(app, &InputEvent::PointerAxis { event }, &socket_name);
             } else if parts.first() == Some(&"button") {
                 assert_eq!(parts.len(), 3);
                 let event = TestButton { code: parts[1].parse().unwrap(), pressed: parts[2] == "down", time: app.start_time.elapsed().as_millis() as u32 };
@@ -307,10 +313,44 @@ impl KeyboardKeyEvent<TestInput> for TestKey {
         self.count
     }
 }
+#[derive(Debug)]
+struct TestFingerScroll {
+    delta: f64,
+    time: InputTime,
+}
+
+impl Event<TestInput> for TestFingerScroll {
+    fn time(&self) -> InputTime {
+        self.time
+    }
+
+    fn device(&self) -> WinitVirtualDevice {
+        WinitVirtualDevice
+    }
+}
+
+impl PointerAxisEvent<TestInput> for TestFingerScroll {
+    fn amount(&self, axis: Axis) -> Option<f64> {
+        (axis == Axis::Vertical).then_some(self.delta)
+    }
+
+    fn amount_v120(&self, _: Axis) -> Option<f64> {
+        None
+    }
+
+    fn source(&self) -> AxisSource {
+        AxisSource::Finger
+    }
+
+    fn relative_direction(&self, _: Axis) -> AxisRelativeDirection {
+        AxisRelativeDirection::Identical
+    }
+}
+
 impl InputBackend for TestInput {
     type Device = WinitVirtualDevice;
     type KeyboardKeyEvent = TestKey;
-    type PointerAxisEvent = UnusedEvent;
+    type PointerAxisEvent = TestFingerScroll;
     type PointerButtonEvent = TestButton;
     type PointerMotionEvent = TestMotion;
     type PointerMotionAbsoluteEvent = UnusedEvent;

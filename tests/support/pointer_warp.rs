@@ -21,6 +21,15 @@ pub(super) struct Observations {
     /// Whether a `wl_pointer` event arrived since the last frame.
     group_open: bool,
     pub(super) empty_frames: usize,
+    scroll_events: Vec<ScrollEvent>,
+}
+
+#[derive(Debug, PartialEq)]
+enum ScrollEvent {
+    Finger,
+    VerticalDelta(f64),
+    VerticalStop,
+    Frame,
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for NativeState {
@@ -68,6 +77,21 @@ impl Dispatch<wl_pointer::WlPointer, ()> for NativeState {
                 observations.position = Some((surface_x, surface_y));
                 observations.motions += 1;
             }
+            wl_pointer::Event::AxisSource {
+                axis_source: wayland_client::WEnum::Value(wl_pointer::AxisSource::Finger),
+            } => observations.scroll_events.push(ScrollEvent::Finger),
+            wl_pointer::Event::Axis {
+                axis: wayland_client::WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                value,
+                ..
+            } => observations
+                .scroll_events
+                .push(ScrollEvent::VerticalDelta(value)),
+            wl_pointer::Event::AxisStop {
+                axis: wayland_client::WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                ..
+            } => observations.scroll_events.push(ScrollEvent::VerticalStop),
+            wl_pointer::Event::Frame => observations.scroll_events.push(ScrollEvent::Frame),
             _ => {}
         }
     }
@@ -197,6 +221,46 @@ fn pointer_frames_close_only_real_event_groups() {
     request(&mut queue, &mut state, &pointer, &warp, (20.0, 20.0));
     check_position(&state, (20.0, 20.0));
     assert_eq!(state.pointer_warp.empty_frames, 0);
+}
+
+#[test]
+#[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER; sends isolated finger scrolls"]
+fn touchpad_scroll_frames_include_only_scroll_events() {
+    use ScrollEvent::{Finger, Frame, VerticalDelta, VerticalStop};
+
+    for mode in ["empty-field", "off"] {
+        let mut fixture = Fixture::with_two_outputs(&format!(
+            "animations:\n  window-open:\n    enabled false\n  end\nend\ninput:\n  gestures:\n    scroll-pan \"{mode}\"\n  end\nend\n"
+        ));
+        let (mut queue, mut state) = native_window(&fixture);
+        let (pointer, warp) = bind(&mut queue, &mut state);
+        focus(&mut fixture, &mut queue, &mut state);
+        request(&mut queue, &mut state, &pointer, &warp, (20.0, 20.0));
+        check_position(&state, (20.0, 20.0));
+        state.pointer_warp.scroll_events.clear();
+
+        let input = super::fullscreen_multi_output::Input::new(&fixture);
+        input.finger_scroll(0.5);
+        input.finger_scroll(1.25);
+        input.finger_scroll(0.0);
+        queue.roundtrip(&mut state).unwrap();
+
+        assert_eq!(
+            state.pointer_warp.scroll_events,
+            [
+                Finger,
+                VerticalDelta(0.5),
+                Frame,
+                Finger,
+                VerticalDelta(1.25),
+                Frame,
+                Finger,
+                VerticalStop,
+                Frame,
+            ],
+            "scroll-pan {mode}",
+        );
+    }
 }
 
 #[test]
