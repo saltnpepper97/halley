@@ -78,6 +78,7 @@ cases=(
     disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_windows
     parent_dialog_stacking_survives_focus_and_late_x11_parent_changes
     offscreen_pointer::offscreen_x11_capture_and_recenter_preserve_input_and_live_frames
+    pointer_warp::touchpad_scroll_frames_include_only_scroll_events
     x11_fullscreen_negotiation::fullscreen_keeps_its_geometry_when_a_client_requests_an_old_video_mode
     x11_fullscreen_negotiation::fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints
     x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_survives_minimize_remap

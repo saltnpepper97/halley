@@ -45,6 +45,9 @@ impl Input {
     pub(super) fn motion(&self, x: f64, y: f64) -> Value {
         self.command(&format!("motion {x} {y}"))
     }
+    pub(super) fn finger_scroll(&self, delta: f64) {
+        self.command(&format!("finger-scroll {delta}"));
+    }
     pub(super) fn button(&self, code: u32, pressed: bool) -> Value {
         self.command(&format!(
             "button {code} {}",

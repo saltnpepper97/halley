@@ -1058,8 +1058,7 @@ where
     {
         session.request_redraw();
     }
-    let pointer_handle = session.pointer_handle();
-    super::pointer::finish_frame(session, &pointer_handle);
+    super::pointer::reconcile_state(session);
     session
         .pointer
         .process_input_event(event, &session.wayland.space);
