@@ -142,8 +142,7 @@ fn begin_route<D: SessionDriver>(
     scope: GestureScope,
 ) -> BeginRoute {
     let pointer = session.pointer_handle();
-    let route = super::pointer::route_for_discrete_input(session, time);
-    super::pointer::finish_frame(session, &pointer);
+    let route = super::pointer::refresh_client_focus(session, time);
     let owner = pointer.current_focus();
     let client_available = owner.is_some();
     let blocked = session.capture.is_active() || session.interactions.has_grab();

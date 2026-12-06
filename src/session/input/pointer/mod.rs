@@ -537,26 +537,27 @@ fn refresh_client_route<D: SessionDriver>(
     session: &mut Session<D>,
     time: u32,
     policy: AbsoluteMotionPolicy,
-) {
+) -> Option<crate::input::pointer::PointerRoute> {
     let pointer = session.pointer_handle();
-    let motion_sent = route_and_update_client_focus(session, time, policy)
-        .is_some_and(|update| update.motion_sent);
-    if motion_sent {
+    let update = route_and_update_client_focus(session, time, policy);
+    if update.as_ref().is_some_and(|update| update.motion_sent) {
         pointer.frame(session);
     }
     reconcile_constraints(session, &pointer);
+    update.map(|update| update.route)
 }
 
 pub(super) fn update_client_state<D: SessionDriver>(session: &mut Session<D>, time: u32) {
     refresh_client_route(session, time, AbsoluteMotionPolicy::Position);
 }
 
-/// Re-evaluates presentation-driven pointer focus without inventing physical
-/// mouse motion. A moving cluster card may enter or leave the stationary
-/// pointer, but changing its visual transform must not stream new absolute
-/// coordinates to the same client every frame.
-pub(super) fn refresh_client_focus<D: SessionDriver>(session: &mut Session<D>, time: u32) {
-    refresh_client_route(session, time, AbsoluteMotionPolicy::Surface);
+/// Re-routes the stationary pointer for gesture dispatch or presentation
+/// changes. Frame any motion sent to establish a new client focus.
+pub(super) fn refresh_client_focus<D: SessionDriver>(
+    session: &mut Session<D>,
+    time: u32,
+) -> Option<crate::input::pointer::PointerRoute> {
+    refresh_client_route(session, time, AbsoluteMotionPolicy::Surface)
 }
 
 /// Refreshes stationary-pointer routing for ordinary desktop surfaces.
