@@ -98,20 +98,16 @@ Run the local CI checks before merging: the Smithay source guard,
 `cargo fmt --check`, clippy with `-D warnings` for all three feature sets,
 workspace tests, and the docs build.
 
-Do not run the nested compositor suite
-(`HALLEY_TEST_WINIT_SERVER=… cargo test --test xwayland_disconnect -- --ignored`,
-about four minutes) for every change. Run it only when a change affects
-behaviour that needs a live compositor to observe: window, fullscreen,
-maximize, focus, pointer or keyboard handling, XWayland, rendering, or
-capture. Config, docs, CLI and pure-refactor changes rely on CI's headless
-XWayland job instead. When a change does need a live compositor, run only the
-nested tests that cover it
-(`cargo test --test xwayland_disconnect <name> -- --ignored`); keep the full
-suite for broad changes to window management, fullscreen, focus policy or
-XWayland. A small overlay or notification change with its own targeted test
-does not need the full suite. The nested windows open on the user's real
-desktop, but test builds ignore host keyboard and pointer input, so tests are
-driven only through their control socket and their own clients.
+Run the nested compositor tests
+(`HALLEY_TEST_WINIT_SERVER=… cargo test --test xwayland_disconnect <name> -- --ignored`)
+only when absolutely necessary: when a change can't be trusted without a live
+compositor and no other check covers it. They open window after window on the
+user's real desktop and get in the way of their work. Rely on the local checks
+above and CI's headless XWayland job instead. When one is necessary, run only
+the test that covers the change, not the whole suite, and never as a routine
+step before a commit or merge. If nested tests were not run, say so. Test
+builds ignore host keyboard and pointer input, so tests are driven only through
+their control socket and their own clients.
 
 ### Installing
 - Build with `cargo build --release --workspace`; without `--workspace` only
