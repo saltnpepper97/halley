@@ -1,4 +1,4 @@
-use crate::{Error, ErrorKind, NodeId, NodeInfo, OutputInfo, Result, Snapshot};
+use crate::{Error, ErrorKind, NodeId, NodeInfo, OutputInfo, Result, Snapshot, WorkspaceInfo};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -7,6 +7,7 @@ pub enum EventTopic {
     Nodes,
     NodeGeometry,
     Config,
+    Workspaces,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,6 +48,12 @@ pub enum Event {
         sequence: u64,
         accepted: bool,
     },
+    /// Every workspace after a switch, or after a window came, went, or asked
+    /// for attention.
+    WorkspacesChanged {
+        sequence: u64,
+        workspaces: Vec<WorkspaceInfo>,
+    },
 }
 
 impl Event {
@@ -59,7 +66,8 @@ impl Event {
             | Self::NodeChanged { sequence, .. }
             | Self::NodeGeometryChanged { sequence, .. }
             | Self::NodeRemoved { sequence, .. }
-            | Self::ConfigReloaded { sequence, .. } => *sequence,
+            | Self::ConfigReloaded { sequence, .. }
+            | Self::WorkspacesChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -152,5 +160,12 @@ fn convert_event(v: halley_ipc::ApiEvent) -> Event {
         halley_ipc::ApiEvent::ConfigReloaded { sequence, accepted } => {
             Event::ConfigReloaded { sequence, accepted }
         }
+        halley_ipc::ApiEvent::WorkspacesChanged {
+            sequence,
+            workspaces,
+        } => Event::WorkspacesChanged {
+            sequence,
+            workspaces: workspaces.into_iter().map(Into::into).collect(),
+        },
     }
 }

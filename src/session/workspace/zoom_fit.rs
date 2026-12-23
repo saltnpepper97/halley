@@ -229,13 +229,24 @@ pub(crate) fn leave<D: SessionDriver>(session: &mut Session<D>) -> bool {
     changed
 }
 
+/// Returns one monitor to the view it had before, before its workspace leaves.
+pub(crate) fn leave_output<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    session.interactions.zoom_fit.prune(&session.cameras);
+    if let Some(fitted) = session.interactions.zoom_fit.by_output.remove(output)
+        && let Some(camera) = session.cameras.get_mut_for_pan(output)
+    {
+        camera.target_center = fitted.saved_center;
+        camera.target_view_size = fitted.saved_view_size;
+    }
+}
+
 /// Everything zoom to fit shows on one output: its Field windows and its
 /// collapsed nodes.
 fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Option<Bounds> {
     session
         .nodes
         .records()
-        .filter(|record| record.output == output)
+        .filter(|record| record.shown() && record.output == output)
         .filter_map(|record| {
             if record.collapsed {
                 // A node is drawn at a fixed screen size, so its room is
@@ -245,9 +256,6 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
                     min: node.pos,
                     max: node.pos,
                 });
-            }
-            if !record.attached {
-                return None;
             }
             let client = session.wayland.space.element_geometry(&record.window)?;
             Some(Bounds::around(crate::titlebar::outer_rect_for_client(
@@ -290,7 +298,7 @@ fn pick_at<D: SessionDriver>(
                 .nodes
                 .id_for_surface(window.wl_surface()?.as_ref())?;
             let record = session.nodes.record(id)?;
-            if record.output != output.name() || record.collapsed || !record.attached {
+            if record.output != output.name() || record.collapsed || !record.shown() {
                 return None;
             }
             let client = session.wayland.space.element_geometry(window)?;

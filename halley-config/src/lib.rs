@@ -25,13 +25,14 @@ pub mod screenshot;
 pub mod terminal;
 pub mod trail;
 pub mod view;
+pub mod workspaces;
 pub mod zoom;
 
 pub use animations::{
     AnimationCurve, AnimationMotion, Animations, EasingMotion, FullscreenAnimation,
     MaximizeAnimation, NodeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
     WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
-    load_animations, parse_animations,
+    WorkspaceAnimation, load_animations, parse_animations,
 };
 pub use background::{
     Background, BackgroundColor, BackgroundFit, BackgroundMode, BackgroundParseError,
@@ -56,6 +57,7 @@ pub use field::{
     CloseRestorePan, Field, FieldParseError, PinBadgeCorner, Pins, parse_field, parse_field_checked,
 };
 pub use font::{Font, parse_font};
+pub use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
 pub use input::{
     AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, FocusMode,
     GestureAction, GestureBinding, GestureHoldBinding, GestureModifier, GestureScope,
@@ -96,4 +98,5 @@ pub use terminal::{
 };
 pub use trail::{Trail, parse_trail};
 pub use view::{ViewConfig, ViewParseError, parse_view, parse_view_checked};
+pub use workspaces::{Workspaces, parse_workspaces};
 pub use zoom::{Zoom, load_zoom, parse_zoom};

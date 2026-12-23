@@ -359,7 +359,7 @@ fn collect_layouts(
 
     for record in nodes
         .records()
-        .filter(|record| record.attached && record.output == output_name)
+        .filter(|record| record.shown() && record.output == output_name)
     {
         let Some(node) = nodes.field().node(record.id) else {
             continue;

@@ -252,10 +252,7 @@ pub(crate) fn resolve<D: crate::session::SessionDriver>(
                 .record(*id)
                 .is_some_and(|record| output.is_none_or(|name| record.output == name))
         }),
-        Some(halley_ipc::NodeSelector::Latest) => records
-            .iter()
-            .map(|record| record.id)
-            .max_by_key(|id| id.as_u64()),
+        Some(halley_ipc::NodeSelector::Latest) => latest(records.iter().copied()),
         Some(halley_ipc::NodeSelector::Id(raw)) => records
             .iter()
             .find(|record| record.id.as_u64() == *raw)
@@ -288,14 +285,21 @@ pub(crate) fn resolve<D: crate::session::SessionDriver>(
     };
     direct
         .or_else(|| {
-            (selector.is_none()).then(|| {
-                records
-                    .iter()
-                    .map(|record| record.id)
-                    .max_by_key(|id| id.as_u64())
-            })?
+            selector
+                .is_none()
+                .then(|| latest(records.iter().copied()))
+                .flatten()
         })
         .ok_or_else(|| "no node matched the selector".to_string())
+}
+
+/// The newest window on the workspaces that are showing. A command that names
+/// no window must not reach one the user cannot see.
+fn latest<'a>(records: impl Iterator<Item = &'a NodeRecord>) -> Option<NodeId> {
+    records
+        .filter(|record| record.parked.is_none())
+        .map(|record| record.id)
+        .max_by_key(|id| id.as_u64())
 }
 
 fn unique_match(ids: Vec<NodeId>, label: &str) -> Result<NodeId, String> {
@@ -427,7 +431,7 @@ fn place_node<D: crate::session::SessionDriver>(
         return false;
     };
     if crate::session::node_user_pinned(session, id)
-        || !record.attached
+        || !record.shown()
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
         || crate::input::grab::belongs_to_surface(session.interactions.grab(), &record.surface)
@@ -586,26 +590,26 @@ pub(crate) fn node_info<D: crate::session::SessionDriver>(
 ) -> Option<halley_ipc::NodeInfo> {
     let record = session.nodes.record(id)?;
     let node = session.nodes.field.node(id)?;
-    let latest = session
-        .nodes
-        .records()
-        .filter(|candidate| candidate.output == record.output)
-        .map(|candidate| candidate.id)
-        .max_by_key(|candidate| candidate.as_u64())
-        == Some(id);
+    let latest = latest(
+        session
+            .nodes
+            .records()
+            .filter(|candidate| candidate.output == record.output),
+    ) == Some(id);
     let (role, family, modal, parent) = relation_metadata(session, record);
     Some(halley_ipc::NodeInfo {
         id: id.as_u64(),
         title: record.title.clone(),
         app_id: record.app_id.clone(),
         output: Some(record.output.clone()),
+        workspace: session.workspaces.of(record).get(),
         kind: halley_ipc::NodeKind::Surface,
         state: if record.collapsed {
             halley_ipc::NodeState::Node
         } else {
             halley_ipc::NodeState::Active
         },
-        visible: record.attached,
+        visible: record.shown(),
         focused: session.nodes.focused() == Some(id),
         latest,
         pinned: crate::session::node_user_pinned(session, id),

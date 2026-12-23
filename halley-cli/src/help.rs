@@ -10,6 +10,7 @@ Commands:
   node           List, inspect, focus, move, collapse, restore, toggle, or close nodes
   bearings       Show, hide, toggle, or inspect Bearings (offscreen spatial retrieval)
   trail          Navigate or inspect this monitor's recent-work focus history
+  workspace      List or switch workspaces, or move a window to one
   pan            Pan the selected Field: left|right|up|down
   monitor        Focus a monitor or transfer the selected Field window
   portal         Inspect the desktop portal backend
@@ -129,6 +130,24 @@ control and scripting.
 
 Selectors:
   focused, latest, ID, id:ID, title:TEXT, app:APP_ID
+";
+
+pub const WORKSPACE_HELP: &str = "\
+Usage:
+  halleyctl workspace list [-o OUTPUT] [--json]
+  halleyctl workspace switch NUMBER [-o OUTPUT]
+  halleyctl workspace move NUMBER [SELECTOR] [-o OUTPUT]
+
+Every monitor has its own workspaces, numbered from 1. Without -o, switch acts
+on the selected monitor. move takes the focused window unless SELECTOR names
+another, and keeps it on its monitor.
+
+Selectors:
+  focused, latest, ID, id:ID, title:TEXT, app:APP_ID
+
+Markers:
+  * showing
+  ! wants attention
 ";
 
 pub const MONITOR_HELP: &str = "\

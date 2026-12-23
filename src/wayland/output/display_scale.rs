@@ -29,7 +29,7 @@ pub fn output_for_surface(wayland: &WaylandState, surface: &WlSurface) -> Option
         .space
         .elements()
         .chain(wayland.unmapped.values())
-        .chain(wayland.collapsed.values())
+        .chain(wayland.offstage.values())
         .find(|window| {
             window
                 .wl_surface()
@@ -59,7 +59,7 @@ pub fn refresh(wayland: &WaylandState, primary: &Output) {
         .space
         .elements()
         .chain(wayland.unmapped.values())
-        .chain(wayland.collapsed.values())
+        .chain(wayland.offstage.values())
     {
         let output = wayland
             .space

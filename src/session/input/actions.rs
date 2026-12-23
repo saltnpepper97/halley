@@ -20,6 +20,7 @@ fn action_hides_cursor_for_keyboard_navigation(action: &halley_config::Action) -
             | halley_config::Action::FocusDirection(_)
             | halley_config::Action::CenterLastFocused
             | halley_config::Action::MonitorFocus(_)
+            | halley_config::Action::Workspace(_)
     )
 }
 
@@ -157,6 +158,16 @@ pub(crate) fn dispatch<D: SessionDriver>(
         }
         super::dispatch::SessionControl::MonitorFocus(target) => {
             focus_output_target(session, target)
+        }
+        super::dispatch::SessionControl::Workspace(number) => {
+            if let Some(output) = action_output {
+                super::super::workspaces::switch(session, &output, number);
+            }
+        }
+        super::dispatch::SessionControl::MoveToWorkspace(number) => {
+            if let Some(output) = action_output {
+                super::super::workspaces::move_focused(session, &output, number);
+            }
         }
         super::dispatch::SessionControl::Reload => {
             if !session.config_source.request_reload() {

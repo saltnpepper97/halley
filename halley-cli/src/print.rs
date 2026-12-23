@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use halley_api::{
     ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole, NodeState, OutputInfo, TrailInfo,
+    WorkspaceInfo,
 };
 use serde::Serialize;
 
@@ -44,6 +45,14 @@ pub fn trail(info: TrailInfo, output: TrailOutput) -> ExitCode {
         return print_json(&info, "trail list");
     }
     print!("{}", format_trail(&info));
+    ExitCode::SUCCESS
+}
+
+pub fn workspaces(workspaces: Vec<WorkspaceInfo>, json: bool) -> ExitCode {
+    if json {
+        return print_json(&workspaces, "workspace list");
+    }
+    print!("{}", format_workspaces(&workspaces));
     ExitCode::SUCCESS
 }
 
@@ -154,6 +163,30 @@ fn format_trail(info: &TrailInfo) -> String {
     formatted
 }
 
+fn format_workspaces(workspaces: &[WorkspaceInfo]) -> String {
+    let mut formatted = String::new();
+    let mut output = None;
+    for workspace in workspaces {
+        if output != Some(&workspace.output) {
+            output = Some(&workspace.output);
+            writeln!(formatted, "{}", workspace.output).unwrap();
+        }
+        let marker = if workspace.showing {
+            "*"
+        } else if workspace.urgent {
+            "!"
+        } else {
+            "-"
+        };
+        let windows = match workspace.windows {
+            1 => "1 window".to_string(),
+            count => format!("{count} windows"),
+        };
+        writeln!(formatted, "  {marker} {}  {windows}", workspace.number).unwrap();
+    }
+    formatted
+}
+
 fn format_node_info(node: &NodeInfo) -> String {
     let mut formatted = String::new();
     writeln!(formatted, "{}  {}", node.id, node.title).unwrap();
@@ -166,6 +199,7 @@ fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
     if let Some(output) = &node.output {
         writeln!(formatted, "{pad}output: {output}").unwrap();
     }
+    writeln!(formatted, "{pad}workspace: {}", node.workspace).unwrap();
     writeln!(formatted, "{pad}state: {}", node_state(node.state)).unwrap();
     if let Some(app_id) = &node.app_id {
         writeln!(formatted, "{pad}app: {app_id}").unwrap();
@@ -319,6 +353,7 @@ mod tests {
             title: "Firefox".into(),
             app_id: Some("firefox".into()),
             output: Some("DP-1".into()),
+            workspace: 1,
             kind: NodeKind::Surface,
             state: NodeState::Active,
             visible: true,
@@ -336,6 +371,25 @@ mod tests {
             width: 1280.0,
             height: 720.0,
         }
+    }
+
+    #[test]
+    fn workspaces_are_listed_under_their_monitor() {
+        let workspace = |output: &str, number, showing, windows, urgent| WorkspaceInfo {
+            output: output.into(),
+            number,
+            showing,
+            windows,
+            urgent,
+        };
+        assert_eq!(
+            format_workspaces(&[
+                workspace("DP-1", 1, true, 2, false),
+                workspace("DP-1", 2, false, 1, true),
+                workspace("DP-2", 1, true, 0, false),
+            ]),
+            "DP-1\n  * 1  2 windows\n  ! 2  1 window\nDP-2\n  * 1  0 windows\n"
+        );
     }
 
     #[test]

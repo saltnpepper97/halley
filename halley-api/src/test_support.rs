@@ -54,6 +54,7 @@ pub fn request(stream: &UnixStream) -> Result<Request> {
                     wire::EventTopic::Nodes => EventTopic::Nodes,
                     wire::EventTopic::NodeGeometry => EventTopic::NodeGeometry,
                     wire::EventTopic::Config => EventTopic::Config,
+                    wire::EventTopic::Workspaces => EventTopic::Workspaces,
                 })
                 .collect(),
         },
@@ -107,6 +108,7 @@ pub fn reply(stream: &UnixStream, response: Response) -> Result<()> {
             sequence: v.sequence,
             outputs: v.outputs.into_iter().map(output).collect(),
             nodes: v.nodes.into_iter().map(node).collect(),
+            workspaces: v.workspaces.into_iter().map(workspace).collect(),
             config_path: v.config_path.map(|p| p.to_string_lossy().into_owned()),
         }),
         Response::Event(v) => wire::Response::Event(event(v)),
@@ -151,6 +153,7 @@ fn node(v: NodeInfo) -> wire::NodeInfo {
         title: v.title,
         app_id: v.app_id,
         output: v.output,
+        workspace: v.workspace,
         kind: match v.kind {
             crate::NodeKind::Surface => wire::NodeKind::Surface,
         },
@@ -187,6 +190,16 @@ fn node(v: NodeInfo) -> wire::NodeInfo {
         pos_y: v.y,
         width: v.width,
         height: v.height,
+    }
+}
+
+fn workspace(v: crate::WorkspaceInfo) -> wire::WorkspaceInfo {
+    wire::WorkspaceInfo {
+        output: v.output,
+        number: v.number,
+        showing: v.showing,
+        windows: v.windows,
+        urgent: v.urgent,
     }
 }
 
@@ -260,6 +273,13 @@ fn event(v: Event) -> wire::ApiEvent {
         Event::ConfigReloaded { sequence, accepted } => {
             wire::ApiEvent::ConfigReloaded { sequence, accepted }
         }
+        Event::WorkspacesChanged {
+            sequence,
+            workspaces,
+        } => wire::ApiEvent::WorkspacesChanged {
+            sequence,
+            workspaces: workspaces.into_iter().map(workspace).collect(),
+        },
     }
 }
 
@@ -353,6 +373,7 @@ mod tests {
             title: "Unicode — window".into(),
             app_id: Some("example".into()),
             output: Some("DP-1".into()),
+            workspace: 3,
             kind: crate::NodeKind::Surface,
             state: crate::NodeState::Node,
             visible: true,
@@ -386,8 +407,16 @@ mod tests {
             vrr_supported: true,
             vrr_active: false,
         };
+        let workspaces = vec![crate::WorkspaceInfo {
+            output: "DP-1".into(),
+            number: 3,
+            showing: false,
+            windows: 1,
+            urgent: true,
+        }];
         let snapshot = Snapshot {
             sequence: 10,
+            workspaces: workspaces.clone(),
             nodes: vec![node.clone()],
             outputs: vec![output.clone()],
             config_path: Some("/custom/config.rune".into()),
@@ -413,6 +442,10 @@ mod tests {
             Event::ConfigReloaded {
                 sequence: 15,
                 accepted: false,
+            },
+            Event::WorkspacesChanged {
+                sequence: 16,
+                workspaces,
             },
         ];
         let socket = Socket::new();

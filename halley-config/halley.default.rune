@@ -95,7 +95,7 @@ end
 
 # Everything else keeps its default, documented at the link above:
 # wallpaper, effects (blur and shadows), overlays, field, node,
-# bearings, trail, physics, placement, rules, view and debug.
+# bearings, trail, physics, placement, workspaces, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.
@@ -135,6 +135,29 @@ keybinds:
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
+  # Workspaces 1 to 10 on this monitor. Shift sends the focused window there
+  # and leaves you where you are.
+  "$var.mod+1" "workspace-1"
+  "$var.mod+2" "workspace-2"
+  "$var.mod+3" "workspace-3"
+  "$var.mod+4" "workspace-4"
+  "$var.mod+5" "workspace-5"
+  "$var.mod+6" "workspace-6"
+  "$var.mod+7" "workspace-7"
+  "$var.mod+8" "workspace-8"
+  "$var.mod+9" "workspace-9"
+  "$var.mod+0" "workspace-10"
+  "$var.mod+shift+1" "move-to-workspace-1"
+  "$var.mod+shift+2" "move-to-workspace-2"
+  "$var.mod+shift+3" "move-to-workspace-3"
+  "$var.mod+shift+4" "move-to-workspace-4"
+  "$var.mod+shift+5" "move-to-workspace-5"
+  "$var.mod+shift+6" "move-to-workspace-6"
+  "$var.mod+shift+7" "move-to-workspace-7"
+  "$var.mod+shift+8" "move-to-workspace-8"
+  "$var.mod+shift+9" "move-to-workspace-9"
+  "$var.mod+shift+0" "move-to-workspace-10"
+
   # Focus the next monitor in a direction.
   "$var.mod+shift+left" "monitor-focus left"
   "$var.mod+shift+right" "monitor-focus right"
@@ -150,7 +173,7 @@ keybinds:
   # Zoom the Field out, in, or back to normal.
   "$var.mod+minus" "zoom-out"
   "$var.mod+equal" "zoom-in"
-  "$var.mod+shift+0" "zoom-reset"
+  "$var.mod+ctrl+0" "zoom-reset"
 
   "Print" "screenshot"
 

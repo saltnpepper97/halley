@@ -39,6 +39,11 @@ An older section name works for every key in the section it became.
 | `apogee-close`, `overview-close` | `zoom-fit-close` |
 | `apogee-swipe-DIRECTION-FINGERS` | `zoom-fit-swipe-DIRECTION-FINGERS` |
 
+## Renamed actions
+
+`cluster-slot-N` now switches to workspace N. The other older action names are
+in the table linked above.
+
 ## Removed sections
 
 `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
@@ -67,6 +72,6 @@ The name is never run as a shell command.
 
 - `arrange-visible`, `undo-arrange`: Arrange is gone.
 - `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
-  `cluster-slot-N`, `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`
+  `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`
   and their older spellings, and any binding with `scope "cluster"`, `"tile"`
   or `"stack"`: clusters are gone.

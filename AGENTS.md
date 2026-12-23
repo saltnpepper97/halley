@@ -11,9 +11,27 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters and Arrange
-are gone; workspaces, a new decay and docks are still to come. As each change
+are gone and workspaces are in; a new decay and docks are still to come. As each change
 lands, update this section in the same branch so it always describes Halley as
 it is.
+
+### Workspaces
+- **Fixed set per monitor:** Every monitor has its own workspaces, numbered
+  from 1 to at most 10. They always exist; nothing creates, names or deletes
+  one. Switching on one monitor leaves the others alone.
+- **One Field each:** A workspace has its own windows, camera position and
+  zoom, and comes back exactly as it was left, including fullscreen and
+  maximized windows. Switching away pauses a fullscreen game without exiting
+  fullscreen.
+- **No surprises:** Sending a window to a workspace does not take the user
+  along unless `follow-moved-window` is set. An app asking for attention on a
+  hidden workspace is marked urgent and never switches to it; only the user
+  choosing that window does.
+- **Visible only:** Alt+Tab, zoom to fit, Bearings, Trail and directional
+  focus cover only the workspaces that are showing.
+- **Monitor removal:** Windows of a removed monitor go to the same-numbered
+  workspaces of a remaining one, and back when it returns unless they were
+  moved since.
 
 ### Window behavior
 - **Fullscreen and window switching:** When switching away from a fullscreen

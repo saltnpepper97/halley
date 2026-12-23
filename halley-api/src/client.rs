@@ -6,7 +6,7 @@ use crate::{
     BearingsCommand, CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction,
     DpmsCommand, Error, ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget,
     NodeInfo, NodeMoveDirection, NodeSelector, OutputInfo, Result, ServerInfo, Subscription,
-    TrailDirection, TrailInfo, TrailTarget,
+    TrailDirection, TrailInfo, TrailTarget, WorkspaceInfo,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -276,6 +276,45 @@ impl Client {
         }))
     }
 
+    /// The workspaces of one output, or of all of them.
+    pub fn workspaces(&self, output: Option<&str>) -> Result<Vec<WorkspaceInfo>> {
+        match self.request(halley_ipc::Request::Workspace(
+            halley_ipc::WorkspaceRequest::List {
+                output: output.map(str::to_owned),
+            },
+        ))? {
+            halley_ipc::Response::Workspaces(v) => Ok(v.into_iter().map(Into::into).collect()),
+            other => Err(unexpected("workspaces", other)),
+        }
+    }
+
+    /// Show a workspace on an output, or on the selected one. Focus stays on
+    /// the output that has it.
+    pub fn switch_workspace(&self, number: u8, output: Option<&str>) -> Result<()> {
+        self.ack(halley_ipc::Request::Workspace(
+            halley_ipc::WorkspaceRequest::Switch {
+                number,
+                output: output.map(str::to_owned),
+            },
+        ))
+    }
+
+    /// Move a window to a workspace of the output it is on.
+    pub fn move_node_to_workspace(
+        &self,
+        number: u8,
+        selector: Option<NodeSelector>,
+        output: Option<&str>,
+    ) -> Result<()> {
+        self.ack(halley_ipc::Request::Workspace(
+            halley_ipc::WorkspaceRequest::Move {
+                number,
+                selector: selector.map(selector_wire),
+                output: output.map(str::to_owned),
+            },
+        ))
+    }
+
     pub fn bearings_visible(&self) -> Result<bool> {
         match self.request(halley_ipc::Request::Bearings(
             halley_ipc::BearingsRequest::Status,
@@ -515,6 +554,7 @@ fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
         EventTopic::Nodes => halley_ipc::EventTopic::Nodes,
         EventTopic::NodeGeometry => halley_ipc::EventTopic::NodeGeometry,
         EventTopic::Config => halley_ipc::EventTopic::Config,
+        EventTopic::Workspaces => halley_ipc::EventTopic::Workspaces,
     }
 }
 

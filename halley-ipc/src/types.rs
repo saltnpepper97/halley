@@ -54,6 +54,7 @@ pub enum Request {
         target: CaptureRequest,
         silent: bool,
     },
+    Workspace(WorkspaceRequest),
 }
 
 /// The compositor's reply to a `Request`.
@@ -79,6 +80,7 @@ pub enum Response {
     Event(ApiEvent),
     /// Answers a mismatched `Hello`, so its position must never change either.
     ApiError(ServerError),
+    Workspaces(Vec<WorkspaceInfo>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +128,7 @@ pub enum EventTopic {
     Nodes,
     NodeGeometry,
     Config,
+    Workspaces,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +142,7 @@ pub struct StateSnapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
     pub nodes: Vec<NodeInfo>,
+    pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<String>,
 }
 
@@ -180,6 +184,12 @@ pub enum ApiEvent {
         sequence: u64,
         accepted: bool,
     },
+    /// Every workspace after a switch, or after a window came, went, or asked
+    /// for attention.
+    WorkspacesChanged {
+        sequence: u64,
+        workspaces: Vec<WorkspaceInfo>,
+    },
 }
 
 impl ApiEvent {
@@ -192,7 +202,8 @@ impl ApiEvent {
             | Self::NodeChanged { sequence, .. }
             | Self::NodeGeometryChanged { sequence, .. }
             | Self::NodeRemoved { sequence, .. }
-            | Self::ConfigReloaded { sequence, .. } => *sequence,
+            | Self::ConfigReloaded { sequence, .. }
+            | Self::WorkspacesChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -340,6 +351,8 @@ pub struct NodeInfo {
     pub title: String,
     pub app_id: Option<String>,
     pub output: Option<String>,
+    /// The number of its workspace on that output.
+    pub workspace: u8,
     pub kind: NodeKind,
     pub state: NodeState,
     pub visible: bool,
@@ -470,6 +483,36 @@ pub enum ControlRequest {
     /// allowed, independent of whether the first-run card was already
     /// dismissed.
     ShowBasics,
+}
+
+/// Workspaces are numbered from 1 on each output. Without an output, a
+/// request means the selected one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkspaceRequest {
+    List {
+        output: Option<String>,
+    },
+    Switch {
+        number: u8,
+        output: Option<String>,
+    },
+    /// Move a window to a workspace of the output it is on.
+    Move {
+        number: u8,
+        selector: Option<NodeSelector>,
+        output: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceInfo {
+    pub output: String,
+    pub number: u8,
+    /// Whether its output shows it now.
+    pub showing: bool,
+    pub windows: usize,
+    /// An app on it asked for attention while it was hidden.
+    pub urgent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

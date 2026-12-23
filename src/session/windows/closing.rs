@@ -128,7 +128,7 @@ pub(crate) fn start_shortcut_close<D: SessionDriver>(
         .nodes
         .id_for_surface(&surface)
         .and_then(|id| session.nodes.record(id))
-        .is_some_and(|record| record.attached && !record.collapsed);
+        .is_some_and(|record| record.shown() && !record.collapsed);
     if !eligible
         || session.pointer_handle().is_grabbed()
         || session.fullscreen.is_fullscreen_or_pending(&surface)

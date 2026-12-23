@@ -9,7 +9,8 @@ once, and Halley Lift searches by name.
 ## What Alt+Tab lists
 
 Alt+Tab lists what each monitor is showing, like a per-desktop window
-switcher. A monitor showing the Field contributes its Field windows and nodes.
+switcher: the windows and nodes on the [workspace](workspaces.md) each monitor
+shows. Windows on other workspaces are left out.
 
 ## Alt+Tab visibility and presentation policy
 

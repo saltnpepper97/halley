@@ -69,6 +69,7 @@ A `match:` group combines its `app-id` and `title` with AND; multiple groups are
   effect requests. With no blur rule, Halley honors explicit client regions
   only; opacity never enables blur implicitly.
 - `open-on-output` selects a connected output by its exact connector name, as shown by `halleyctl outputs`. If unavailable, Halley falls back to the selected output and centers the window in its viewport. Parent or cursor placement on a different output also falls back to the target viewport. A window opened on another output does not take focus by default. Restored XWayland geometry can override initial routing.
+- `open-on-workspace` selects a [workspace](workspaces.md) by its number on the monitor the window opens on. If that workspace is not showing, the window waits there without taking focus or switching. A number above `workspaces.count` means the last workspace.
 - `open-fullscreen true` and `open-maximized true` enter the corresponding presentation after the first map. Fullscreen takes precedence if both resolve to true. These do not apply again on remap, rule reload, or identity changes; existing XWayland restore handling takes precedence.
 - `open-position [X, Y]` sets the initial client top-left in signed Field units relative to the target output’s Field origin. It takes precedence over `spawn-placement`; if the coordinate cannot be represented, normal placement is used. Existing window restoration and client-specific recovery may override it. It does not enforce landmark clearance.
 - `open-focused true` requests normal initial focus; `open-focused false` keeps the current focus. When omitted, normal focus behavior applies except for windows routed to another output.
@@ -110,7 +111,7 @@ The old `overlap-policy` and `cluster-participation` fields are accepted only as
 a migration aid and have no runtime effect; new configurations should omit them.
 
 Live reload re-resolves visual fields such as opacity, blur, shadow, border, corner radius, and capture privacy for mapped
-windows, and updates game policy for the next navigation. Initial size, output, focus, and placement remain initial-map decisions.
+windows, and updates game policy for the next navigation. Initial size, output, workspace, focus, and placement remain initial-map decisions.
 
 Blur activation is entirely rule-driven: `effects.blur` configures quality and
 whether compositor-owned overlays may blur, but has no global enable switch.

@@ -794,6 +794,26 @@ pub fn is_override_redirect(window: &smithay::desktop::Window) -> bool {
         .is_some_and(|surface| surface.is_override_redirect())
 }
 
+/// An app's own fullscreen request, applied after its workspace shows.
+pub fn client_fullscreen<D: SessionDriver>(
+    session: &mut Session<D>,
+    window: &smithay::desktop::Window,
+    fullscreen: bool,
+) {
+    xwm::client_fullscreen(session, window, fullscreen);
+}
+
+pub fn window_xid(window: &smithay::desktop::Window) -> Option<u32> {
+    window.x11_surface().map(|surface| surface.window_id())
+}
+
+/// Whether the X11 client still wants this window on screen.
+pub fn is_mapped(window: &smithay::desktop::Window) -> bool {
+    window
+        .x11_surface()
+        .is_some_and(|surface| surface.is_mapped())
+}
+
 pub fn is_x11(window: &smithay::desktop::Window) -> bool {
     window.x11_surface().is_some()
 }

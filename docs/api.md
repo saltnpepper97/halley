@@ -50,10 +50,11 @@ The version-2 semantic API includes:
 | Server | handshake, version and capability discovery, quit request |
 | Outputs | list output modes, logical placement, and display scale; set DPMS state |
 | Nodes | list, inspect, focus, move (default, explicit distance, or exact position), close, collapse, restore, and toggle |
+| Workspaces | list each output's workspaces, show one, move a window to one |
 | Bearings | query visibility; show, hide, or toggle |
 | Capture | interactive menu/selection; immediate output, node-ID, or rectangle screenshots |
 | Configuration | discover the selected path and request a live reload |
-| Events | output, node, node-geometry, and config changes |
+| Events | output, node, node-geometry, workspace, and config changes |
 
 Selectors and IDs are semantic types such as `NodeId` and `NodeSelector`;
 callers do not construct wire requests.
@@ -94,8 +95,24 @@ acknowledges the committed destination, while the compositor presents the motion
 Repeated movement retargets from the visible position. Pinned, detached,
 fullscreen, maximized, or grabbed windows reject movement. Collapsed markers retain node animation behavior.
 
-Public API version 2 and private IPC version 29 removed clusters. Everything
-else keeps its meaning and its existing encoding. Rebuild companion tools with the compositor.
+Public API version 2 and private IPC version 29 removed clusters and added
+workspaces. Everything else keeps its meaning and its existing encoding. Rebuild companion tools with the compositor.
+
+## Workspaces
+
+`Client::workspaces(output)` lists the [workspaces](workspaces.md) of one output
+or of all of them, with how many windows each holds, whether it is showing, and
+whether an app on it wants attention. `Client::switch_workspace(number, output)`
+shows one, on the selected output when none is named, without moving focus to
+another monitor. `Client::move_node_to_workspace(number, selector, output)`
+sends a window to a workspace of the output it is on. A number that does not
+exist fails with `InvalidRequest`, and a locked session or a drag in progress
+with `Busy`.
+
+`NodeInfo::workspace` is the workspace a window is on; `visible` is `false`
+while that workspace is hidden. The `Latest` selector, and a request without a
+selector, only consider windows on workspaces that are showing.
+`EventTopic::Workspaces` delivers the complete list whenever it changes.
 
 ## Screenshots and automation
 

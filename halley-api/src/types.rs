@@ -196,6 +196,8 @@ pub struct NodeInfo {
     pub title: String,
     pub app_id: Option<String>,
     pub output: Option<String>,
+    /// The number of its workspace on that output.
+    pub workspace: u8,
     pub kind: NodeKind,
     pub state: NodeState,
     pub visible: bool,
@@ -246,7 +248,33 @@ pub struct Snapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
     pub nodes: Vec<NodeInfo>,
+    pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<PathBuf>,
+}
+
+/// One of the numbered workspaces of an output.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceInfo {
+    pub output: String,
+    /// From 1, in the order of the output's workspaces.
+    pub number: u8,
+    /// Whether the output shows it now.
+    pub showing: bool,
+    pub windows: usize,
+    /// An app on it asked for attention while it was hidden.
+    pub urgent: bool,
+}
+
+impl From<halley_ipc::WorkspaceInfo> for WorkspaceInfo {
+    fn from(v: halley_ipc::WorkspaceInfo) -> Self {
+        Self {
+            output: v.output,
+            number: v.number,
+            showing: v.showing,
+            windows: v.windows,
+            urgent: v.urgent,
+        }
+    }
 }
 
 impl From<halley_ipc::ModeInfo> for ModeInfo {
@@ -283,6 +311,7 @@ impl From<halley_ipc::NodeInfo> for NodeInfo {
             title: v.title,
             app_id: v.app_id,
             output: v.output,
+            workspace: v.workspace,
             kind: match v.kind {
                 halley_ipc::NodeKind::Surface => NodeKind::Surface,
             },
@@ -343,6 +372,7 @@ impl From<halley_ipc::StateSnapshot> for Snapshot {
             sequence: v.sequence,
             outputs: v.outputs.into_iter().map(Into::into).collect(),
             nodes: v.nodes.into_iter().map(Into::into).collect(),
+            workspaces: v.workspaces.into_iter().map(Into::into).collect(),
             config_path: v.config_path.map(PathBuf::from),
         }
     }

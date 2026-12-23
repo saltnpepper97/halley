@@ -538,6 +538,36 @@ pub(crate) fn set_window_fullscreen<D: SessionDriver>(
     }
 }
 
+pub(crate) fn client_fullscreen<D: SessionDriver>(
+    session: &mut Session<D>,
+    window: &Window,
+    fullscreen: bool,
+) {
+    let Some(surface) = window.x11_surface().cloned() else {
+        return;
+    };
+    if fullscreen {
+        enter_fullscreen(session, &surface, FullscreenRequestOrigin::Client);
+    } else {
+        leave_fullscreen(session, &surface, FullscreenRequestOrigin::Client);
+    }
+}
+
+/// Remember a request from a window whose workspace is not showing.
+pub(super) fn defer_client_fullscreen<D: SessionDriver>(
+    session: &mut Session<D>,
+    surface: &X11Surface,
+    entering: bool,
+) -> bool {
+    let want = crate::nodes::FullscreenWant {
+        entering,
+        by_client: true,
+    };
+    window_for_surface(&session.wayland, &session.nodes, surface)
+        .and_then(|window| window.wl_surface().map(|surface| surface.into_owned()))
+        .is_some_and(|surface| crate::session::parking::defer_fullscreen(session, &surface, want))
+}
+
 pub(crate) fn restore_maximized_window<D: SessionDriver>(
     session: &mut Session<D>,
     window: &Window,

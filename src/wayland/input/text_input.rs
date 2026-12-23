@@ -84,7 +84,7 @@ fn window_for_surface<'a>(wayland: &'a WaylandState, surface: &WlSurface) -> Opt
                 .is_some_and(|candidate| candidate.as_ref() == &root)
         })
         .or_else(|| wayland.unmapped.get(&root))
-        .or_else(|| wayland.collapsed.get(&root))
+        .or_else(|| wayland.offstage.get(&root))
 }
 
 fn layer_size(wayland: &WaylandState, surface: &WlSurface) -> Option<Size<i32, Logical>> {

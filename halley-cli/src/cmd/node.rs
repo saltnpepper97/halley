@@ -150,7 +150,7 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
                         index += 1;
                         remaining.push(
                             args.get(index)
-                                .ok_or("node output option requires a connector name")?
+                                .ok_or("the output option requires a connector name")?
                                 .clone(),
                         );
                     }
@@ -175,7 +175,7 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
     }
 }
 
-fn parse_flags(
+pub(super) fn parse_flags(
     args: &[String],
     allow_selector: bool,
 ) -> Result<(Option<NodeSelector>, Option<String>, bool), String> {
@@ -190,13 +190,13 @@ fn parse_flags(
                 index += 1;
                 let value = args
                     .get(index)
-                    .ok_or_else(|| "node output option requires a connector name".to_string())?;
+                    .ok_or_else(|| "the output option requires a connector name".to_string())?;
                 if output.replace(value.clone()).is_some() {
-                    return Err("node output option was specified more than once".to_string());
+                    return Err("the output option was specified more than once".to_string());
                 }
             }
             value if value.starts_with('-') => {
-                return Err(format!("unknown node option {value:?}"));
+                return Err(format!("unknown option {value:?}"));
             }
             value if allow_selector && selector.is_none() => {
                 selector = Some(parse_selector(value)?);

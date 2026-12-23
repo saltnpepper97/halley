@@ -102,7 +102,7 @@ impl Model {
                 .iter_mut()
                 .filter(|workspace| workspace.output == *output)
             {
-                workspace.active = selection.is_some_and(|id| id.as_u64() == workspace.id);
+                workspace.active = selection.as_u64() == workspace.id;
             }
         }
     }
@@ -126,6 +126,8 @@ impl Model {
                                 name: workspace.name.clone(),
                                 order: u8::try_from(index + 1).expect("slot fits in u8"),
                                 active: workspace.active,
+                                urgent: false,
+                                hidden: false,
                             })
                             .collect(),
                     }
@@ -761,11 +763,6 @@ impl Fixture {
         self.sync();
     }
 
-    fn deactivate(&mut self, name: &str) {
-        self.state.workspace_named(name).deactivate();
-        self.sync();
-    }
-
     fn commit(&mut self) {
         self.manager.commit();
         self.sync();
@@ -827,7 +824,7 @@ fn activation_changes_nothing_before_commit() {
     assert_eq!(reply.plans.len(), 1);
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-1".to_string(), Some(WorkspaceId::new(1)))]
+        vec![("DP-1".to_string(), WorkspaceId::new(1))]
     );
 }
 
@@ -843,7 +840,7 @@ fn a_transaction_reduces_to_its_final_selection() {
     assert_eq!(reply.plans.len(), 1, "one commit is one transaction");
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-1".to_string(), Some(WorkspaceId::new(2)))],
+        vec![("DP-1".to_string(), WorkspaceId::new(2))],
         "only the final request for the output is applied"
     );
     assert_eq!(
@@ -853,37 +850,10 @@ fn a_transaction_reduces_to_its_final_selection() {
 }
 
 #[test]
-fn deactivation_clears_the_output_selection() {
-    let mut f = Fixture::new();
-    f.activate("web");
-    f.commit();
-    assert_eq!(f.query().active[0], ("DP-1".to_string(), Some(1)));
-
-    f.deactivate("web");
-    f.commit();
-    let reply = f.query();
-    assert_eq!(reply.active[0], ("DP-1".to_string(), None));
-    assert_eq!(
-        reply.plans.last().unwrap().selections,
-        vec![("DP-1".to_string(), None)],
-        "deactivating the active workspace clears the output"
-    );
-
-    // Repeating the same request is a no-op, not an error and not a toggle.
-    let plans_before = f.query().plans.len();
-    f.deactivate("web");
-    f.commit();
-    assert_eq!(
-        f.query().plans.len(),
-        plans_before,
-        "repeating a deactivation queues no new transaction"
-    );
-}
-
-#[test]
 fn unsupported_requests_do_not_mutate_halley() {
     let mut f = Fixture::new();
-    // `remove` and `assign` are not advertised, so they must be ignored.
+    // None of these are advertised, so they must be ignored.
+    f.state.workspace_named("web").deactivate();
     f.state.workspace_named("web").remove();
     f.state.workspace_named("web").assign(&f.state.groups[0]);
     f.state.groups[0].create_workspace("injected".to_string());
@@ -1068,7 +1038,7 @@ fn replacing_an_output_incarnation_retires_old_handles_before_readvertising() {
 
     // Leave a request queued on the old object. Replacing the output without an
     // intermediate absent snapshot must invalidate that request and object.
-    old_chat.deactivate();
+    old_chat.activate();
     f.sync();
     f.clear();
     f.command(Control::ReplaceOutput("DP-2".to_string()));
@@ -1130,7 +1100,7 @@ fn replacing_an_output_incarnation_retires_old_handles_before_readvertising() {
     assert_eq!(reply.plans.len(), 1);
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-2".to_string(), Some(WorkspaceId::new(3)))]
+        vec![("DP-2".to_string(), WorkspaceId::new(3))]
     );
 }
 
@@ -1204,7 +1174,7 @@ fn a_declined_switch_is_reported_but_not_applied() {
     assert_eq!(reply.plans.len(), 1, "the transaction is still reduced");
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-1".to_string(), Some(WorkspaceId::new(1)))]
+        vec![("DP-1".to_string(), WorkspaceId::new(1))]
     );
     assert_eq!(
         reply.active,

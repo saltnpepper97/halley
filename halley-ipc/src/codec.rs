@@ -414,6 +414,11 @@ mod tests {
             Request::Control(crate::ControlRequest::WindowTransfer(
                 crate::ControlDirection::Left,
             )),
+            Request::Workspace(crate::WorkspaceRequest::Move {
+                number: 4,
+                selector: Some(crate::NodeSelector::Latest),
+                output: Some("DP-1".into()),
+            }),
         ] {
             let bytes = encode_request(&req).unwrap();
             let decoded = decode_request(&bytes).unwrap();

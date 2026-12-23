@@ -231,7 +231,7 @@ impl FocusCycleState {
 fn is_candidate(nodes: &crate::nodes::NodesState, id: NodeId) -> bool {
     nodes
         .record(id)
-        .filter(|record| record.attached && !crate::window::closing::pending(&record.window))
+        .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
         .is_some_and(|_| halley_core::focus::is_focus_cycle_candidate(nodes.field(), id))
 }
 
@@ -269,9 +269,10 @@ pub fn send_preview_frames(
         return;
     };
     for (_, id) in session.visible_slots(VISIBLE_RADIUS) {
-        let Some(record) = nodes.record(id).filter(|record| {
-            record.attached && !record.collapsed && record.output == output.name()
-        }) else {
+        let Some(record) = nodes
+            .record(id)
+            .filter(|record| record.shown() && !record.collapsed && record.output == output.name())
+        else {
             continue;
         };
         record.window.send_frame(

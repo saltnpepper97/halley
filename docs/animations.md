@@ -202,3 +202,16 @@ Disabling it keeps the maximize state and camera ownership but applies the
 endpoints immediately. A zero easing duration also snaps directly to the
 endpoint.
 
+Switching [workspaces](workspaces.md) slides the old one out and the new one in.
+`animations.workspace` accepts the same easing and spring settings; turning it
+off makes the switch immediate:
+
+```rune
+animations:
+  workspace:
+    enabled true
+    duration-ms 220
+    curve "ease-out-cubic"
+  end
+end
+```

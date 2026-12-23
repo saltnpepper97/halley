@@ -78,6 +78,9 @@ pub(crate) fn activate_node<D: SessionDriver>(
     else {
         return false;
     };
+    if !super::workspaces::reveal(session, id) {
+        return false;
+    }
     let output_name =
         crate::wayland::window_output_name(&record.window).unwrap_or_else(|| record.output.clone());
     let Some(output) = session
@@ -114,7 +117,7 @@ fn field_node_is_eligible_on_output<D: SessionDriver>(
         .nodes
         .record(id)
         .filter(|record| !crate::window::closing::pending(&record.window))
-        .map(|record| (record.output.as_str(), record.attached));
+        .map(|record| (record.output.as_str(), record.shown()));
     directional_field_node_is_eligible(output_name, session.nodes.field().is_visible(id), record)
 }
 
@@ -213,7 +216,7 @@ pub(super) fn center_last_focused<D: SessionDriver>(
     let Some(node) = session.nodes.field().node(id) else {
         return false;
     };
-    if !record.attached || record.output != output_name {
+    if !record.shown() || record.output != output_name {
         return false;
     }
     let Some(output) = session

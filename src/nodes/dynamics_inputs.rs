@@ -21,7 +21,7 @@ pub(super) fn collect_dynamics_bodies(
         .nodes
         .records()
         .filter(|record| {
-            record.attached && (record.collapsed || placement.includes_window(&record.surface))
+            record.shown() && (record.collapsed || placement.includes_window(&record.surface))
         })
         .filter_map(|record| {
             let node = context.nodes.field.node(record.id)?;

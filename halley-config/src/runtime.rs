@@ -8,11 +8,11 @@ use crate::{
     Animations, Autostart, Background, BackgroundParseError, Bearings, Cursor, Debug, Decay,
     Decorations, Effects, EffectsParseError, Field, FieldParseError, Font, Input, InputParseError,
     Keybinds, LaunchConfigError, LayerRule, NodeParseError, Nodes, OutputConfig, OverlayParseError,
-    Overlays, Physics, Screenshot, Trail, WindowRule, WindowRuleParseError, parse_animations,
-    parse_autostart, parse_background, parse_bearings, parse_cursor, parse_debug, parse_decay,
-    parse_decorations, parse_effects, parse_env, parse_field_checked, parse_font, parse_input,
-    parse_keybinds, parse_nodes_checked, parse_overlays_checked, parse_physics, parse_rules,
-    parse_screenshot, parse_trail, parse_view_checked,
+    Overlays, Physics, Screenshot, Trail, WindowRule, WindowRuleParseError, Workspaces,
+    parse_animations, parse_autostart, parse_background, parse_bearings, parse_cursor, parse_debug,
+    parse_decay, parse_decorations, parse_effects, parse_env, parse_field_checked, parse_font,
+    parse_input, parse_keybinds, parse_nodes_checked, parse_overlays_checked, parse_physics,
+    parse_rules, parse_screenshot, parse_trail, parse_view_checked, parse_workspaces,
 };
 use crate::{ViewConfig, ViewParseError};
 
@@ -29,6 +29,7 @@ pub struct RuntimeConfig {
     pub window_rules: Vec<WindowRule>,
     pub layer_rules: Vec<LayerRule>,
     pub field: Field,
+    pub workspaces: Workspaces,
     pub screenshot: Screenshot,
     pub cursor: Cursor,
     pub input: Input,
@@ -158,6 +159,7 @@ pub fn parse_runtime_config(config: &RuneConfig) -> Result<RuntimeConfig, Runtim
         window_rules: rules.windows,
         layer_rules: rules.layers,
         field: parse_field_checked(config)?,
+        workspaces: parse_workspaces(config),
         screenshot: parse_screenshot(config),
         cursor: parse_cursor(config),
         input: parse_input(config)?,

@@ -11,5 +11,6 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+halley-core = { version = "0.8.0", path = "../halley-core" }
 regex = "1"
 rune-cfg.workspace = true

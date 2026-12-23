@@ -23,7 +23,8 @@ use menu::{ScreenshotMenu, ScreenshotMode};
 use picker::RegionPicker;
 pub(crate) use screenshot::screenshot_directory;
 pub(crate) use screenshot::{
-    capture_cursor_surface_tree, capture_source_pixels, render_source_dmabuf, resolve_source_window,
+    capture_cursor_surface_tree, capture_source_pixels, render_source_dmabuf,
+    resolve_source_window, with_render_request,
 };
 pub(crate) use screenshot::{capture_monitor_region_pixels, render_monitor_region_dmabuf};
 pub use screenshot::{save_area, save_region, save_window};
@@ -716,7 +717,7 @@ fn window_selection_candidates<D: SessionDriver>(
         .nodes
         .records()
         .filter(|record| {
-            record.attached
+            record.shown()
                 && !record.collapsed
                 && (!sharing
                     || !session

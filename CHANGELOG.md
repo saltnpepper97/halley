@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Add numbered workspaces: ten on every monitor, each its own Field with its
+  own windows, position and zoom, coming back exactly as you left it.
+  `Mod+1` to `Mod+0` switch the current monitor and leave the others alone, and
+  `Mod+Shift+1` to `Mod+Shift+0` send the focused window without following it.
+  The new `workspaces:` section sets how many there are and whether to follow a
+  sent window, `animations.workspace` controls the slide between them, and the
+  `open-on-workspace` window rule sends an app to one. A fullscreen game pauses
+  while its workspace is hidden and resumes when you return. An app asking for
+  attention on a hidden workspace is marked urgent instead of pulling you
+  there. Windows of a disabled monitor move to the same workspaces of another
+  one and go back when it returns. Taskbars can list and switch workspaces
+  through `ext-workspace-v1`, and scripts with `halleyctl workspace`. See
+  `docs/workspaces.md`.
 - Add the optional `halley-surface-dismissal-v1` Wayland interface for clients
   watching their own layer surfaces. Outside left presses are one-shot
   notifications; the client owns dismissal and the click keeps its normal target.
@@ -20,6 +33,9 @@ All notable changes to this project will be documented in this file.
   user configurations are not rewritten.
 
 ### Changed
+- Move the default zoom reset key from `Mod+Shift+0` to `Mod+Ctrl+0`, because
+  `Mod+Shift+0` now sends a window to workspace 10. Existing configs keep
+  their own keys.
 - Start without the "Configuration successfully loaded" notice. Halley now
   shows a configuration notice at startup only when the configuration fails
   to load.
@@ -105,8 +121,8 @@ All notable changes to this project will be documented in this file.
   `clusters:` settings, `autostart` cluster entries, the
   `cluster-participation` window rule, `halleyctl cluster`, `halleyctl stack`
   and `halleyctl tile`, and the default cluster keys. Configs that still have
-  the settings load normally, and a key bound to a cluster action does nothing.
-  `ext-workspace-v1` stays available, but lists no workspaces for now. The API
+  the settings load normally. Keys bound to `cluster-slot-N` now switch to
+  workspace N; a key bound to any other cluster action does nothing. The API
   no longer has cluster types, so `HALLEY_API_VERSION` is now 2 and
   tools built on `halley-api` need an update.
 - Remove Arrange (`Mod+A`), its `undo-arrange` action and the

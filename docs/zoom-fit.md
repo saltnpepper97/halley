@@ -19,6 +19,8 @@ While zoomed out:
 - `Mod`-clicks and drags still work, so you can move windows around while you
   can see everything.
 - Panning or zooming by hand keeps the new view; Halley forgets the old one.
+- Only the [workspace](workspaces.md) each monitor shows takes part. Switching
+  to another one leaves zoom to fit on that monitor.
 
 Zoom to fit may zoom further out than ordinary zoom (`zoom.min`), down to 10%,
 because it is a quick look rather than a place to work. It never magnifies

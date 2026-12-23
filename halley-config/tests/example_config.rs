@@ -26,7 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 48);
+    assert_eq!(keybinds.binds.len(), 68);
 
     let drag_pan = keybinds
         .binds
@@ -204,7 +204,8 @@ fn example_config_parses_end_to_end() {
         .expect("zoom-reset bind present");
     assert_eq!(zoom_reset.key, "0");
     assert!(zoom_reset.modifiers.super_key);
-    assert!(zoom_reset.modifiers.shift);
+    assert!(zoom_reset.modifiers.ctrl);
+    assert!(!zoom_reset.modifiers.shift);
 
     let screenshot = keybinds
         .binds
@@ -487,7 +488,7 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 40);
+    assert_eq!(keybinds.binds.len(), 60);
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
         Action::MoveNode(_) | Action::MoveNodeBy { .. } | Action::TransferWindow(_)

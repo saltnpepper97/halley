@@ -84,7 +84,8 @@ impl FullscreenManager {
 
     pub fn is_animating_on_output(&self, output: &Output, now: Duration) -> bool {
         self.windows.values().any(|entry| {
-            entry.target_output == output.name()
+            !entry.offstage
+                && entry.target_output == output.name()
                 && (entry
                     .native_pending
                     .is_some_and(|pending| pending.size_retry_at.is_some())
@@ -127,7 +128,8 @@ impl FullscreenManager {
         now: Duration,
     ) -> Option<&WlSurface> {
         self.windows.iter().find_map(|(surface, entry)| {
-            (entry.target_output == output.name()
+            (!entry.offstage
+                && entry.target_output == output.name()
                 && entry.origin != FullscreenOrigin::Maximize
                 && entry.desired
                 && entry.active

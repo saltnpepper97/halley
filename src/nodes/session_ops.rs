@@ -132,7 +132,7 @@ fn collapse_inner<D: crate::session::SessionDriver>(
         return false;
     };
     if record.collapsed
-        || !record.attached
+        || !record.shown()
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
     {
         return false;
@@ -184,7 +184,7 @@ fn collapse_inner<D: crate::session::SessionDriver>(
     if record.window.toplevel().is_some() {
         session
             .wayland
-            .collapsed
+            .offstage
             .insert(record.surface.clone(), record.window.clone());
     }
     let collapse_origin = rect_center(geometry);
@@ -298,7 +298,7 @@ fn restore_with_centering<D: crate::session::SessionDriver>(
     let Some(record) = session.nodes.record(id).cloned() else {
         return false;
     };
-    if !record.collapsed || !record.attached {
+    if !record.collapsed || !record.shown() {
         return false;
     }
     let Some(node) = session.nodes.field.node(id).cloned() else {
@@ -322,7 +322,7 @@ fn restore_with_centering<D: crate::session::SessionDriver>(
         &session.settings.decorations,
         &session.settings.font,
     );
-    session.wayland.collapsed.remove(&record.surface);
+    session.wayland.offstage.remove(&record.surface);
     let now = crate::frame_clock::monotonic_now();
     let now_ms = session.start_time.elapsed().as_millis() as u64;
     let _ = session.nodes.set_collapsed(id, false, now_ms);
@@ -481,7 +481,7 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
         .outputs()
         .find(|output| output.name() == record.output)
         .cloned();
-    if !record.attached {
+    if !record.shown() {
         return false;
     }
     let presented = session.fullscreen.is_fullscreen_or_pending(&record.surface)
@@ -591,7 +591,7 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
                 halley_config::RestoreCentering::Never
             }),
         )
-    } else if record.attached {
+    } else if record.shown() {
         crate::session::focus_window(session, &record.window, serial);
         true
     } else {
@@ -656,7 +656,7 @@ pub fn focus_or_reveal_node<D: crate::session::SessionDriver>(
         let centering = pan.then(|| reveal_centering(session.nodes.config.restore_centering));
         return restore_with_centering(session, id, serial, centering);
     }
-    if !record.attached {
+    if !record.shown() {
         return false;
     }
 
@@ -708,7 +708,7 @@ pub fn reveal_collapsed_node<D: crate::session::SessionDriver>(
     let Some(record) = session.nodes.record(id).cloned() else {
         return false;
     };
-    if !record.attached || !record.collapsed {
+    if !record.shown() || !record.collapsed {
         return false;
     }
     let Some(node_position) = session.nodes.field.node(id).map(|node| node.pos) else {

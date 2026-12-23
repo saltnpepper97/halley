@@ -466,6 +466,7 @@ rules:
   #   blur true
   #   game false  # Optional override; omit for automatic game detection.
   #   spawn-placement "cursor"
+  #   open-on-workspace 3
   # end
   #
   # layer-rule:
@@ -596,11 +597,22 @@ trail:
   wrap true
 end
 
+# Numbered workspaces. Every monitor has its own set, and each workspace is its
+# own Field with its own windows, position and zoom. They always exist; nothing
+# creates or deletes one.
+workspaces:
+  # How many each monitor has, from 1 to 10.
+  count 10
+
+  # Whether sending a window to another workspace also takes you there.
+  follow-moved-window false
+end
+
 # Animation settings are reloaded for future motion. Existing window-open and
 # window-close animations keep the parameters with which they started.
 animations:
   # Master switch for window-open, window-close, window-move, fullscreen,
-  # maximize, smooth resize, and node animations.
+  # maximize, smooth resize, node, and workspace animations.
   enabled true
 
   # CLI and keyboard Field movement. Pointer dragging remains direct.
@@ -721,6 +733,16 @@ animations:
     duration-ms 280 # Node marker appearance.
     collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
   end
+
+  # The slide when a monitor changes workspace. The wallpaper and panels stay
+  # still.
+  workspace:
+    enabled true
+    motion "easing"
+    duration-ms 220
+    curve "ease-out-cubic"
+    # Or use motion "spring" with damping-ratio 1.0 and stiffness 800.0.
+  end
 end
 
 # A keybind entry is `"chord" "action"`. Continuous built-in actions repeat
@@ -771,6 +793,29 @@ keybinds:
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
+
+  # Workspaces 1 to 10 on this monitor. Shift sends the focused window there
+  # and leaves you where you are.
+  "$var.mod+1" "workspace-1"
+  "$var.mod+2" "workspace-2"
+  "$var.mod+3" "workspace-3"
+  "$var.mod+4" "workspace-4"
+  "$var.mod+5" "workspace-5"
+  "$var.mod+6" "workspace-6"
+  "$var.mod+7" "workspace-7"
+  "$var.mod+8" "workspace-8"
+  "$var.mod+9" "workspace-9"
+  "$var.mod+0" "workspace-10"
+  "$var.mod+shift+1" "move-to-workspace-1"
+  "$var.mod+shift+2" "move-to-workspace-2"
+  "$var.mod+shift+3" "move-to-workspace-3"
+  "$var.mod+shift+4" "move-to-workspace-4"
+  "$var.mod+shift+5" "move-to-workspace-5"
+  "$var.mod+shift+6" "move-to-workspace-6"
+  "$var.mod+shift+7" "move-to-workspace-7"
+  "$var.mod+shift+8" "move-to-workspace-8"
+  "$var.mod+shift+9" "move-to-workspace-9"
+  "$var.mod+shift+0" "move-to-workspace-10"
 
   # Walk backward and forward through this monitor's Field focus history.
   "$var.mod+comma" "trail-prev"
@@ -828,7 +873,7 @@ keybinds:
   # Zoom out, walk back inward, or reset directly to native scale.
   "$var.mod+minus" "zoom-out"
   "$var.mod+equal" "zoom-in"
-  "$var.mod+shift+0" "zoom-reset"
+  "$var.mod+ctrl+0" "zoom-reset"
 
   # Open the Region, Screen, and Window screenshot menu.
   "Print" "screenshot"

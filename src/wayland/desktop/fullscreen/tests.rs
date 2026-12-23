@@ -30,6 +30,7 @@ fn test_entry(active: bool) -> FullscreenWindow {
         restore_kind: FullscreenRestoreKind::Windowed,
         presentation_paused: false,
         navigation_released: false,
+        offstage: false,
     }
 }
 fn entry_on_disabled_output() -> FullscreenWindow {

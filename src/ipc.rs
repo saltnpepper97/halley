@@ -361,6 +361,10 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
         ApiEvent::ConfigReloaded { accepted, .. } => {
             ApiEvent::ConfigReloaded { sequence, accepted }
         }
+        ApiEvent::WorkspacesChanged { workspaces, .. } => ApiEvent::WorkspacesChanged {
+            sequence,
+            workspaces,
+        },
     }
 }
 
@@ -440,6 +444,15 @@ fn api_changes(
         if !after_nodes.contains_key(&id) {
             changes.push((T::Nodes, E::NodeRemoved { sequence: 0, id }));
         }
+    }
+    if before.workspaces != after.workspaces {
+        changes.push((
+            T::Workspaces,
+            E::WorkspacesChanged {
+                sequence: 0,
+                workspaces: after.workspaces.clone(),
+            },
+        ));
     }
     changes
 }
@@ -809,6 +822,9 @@ pub fn handle_request<D: crate::session::SessionDriver>(
             return;
         }
         halley_ipc::Request::Control(request) => handle_control_request(app, request),
+        halley_ipc::Request::Workspace(request) => {
+            crate::session::workspaces_ipc::handle_request(app, request)
+        }
     };
     let _ = reply.send(response, Vec::new());
 }
@@ -896,6 +912,10 @@ fn typed_api_response(response: halley_ipc::Response) -> halley_ipc::Response {
     let halley_ipc::Response::Error(message) = response else {
         return response;
     };
+    halley_ipc::Response::ApiError(categorize(message))
+}
+
+pub(crate) fn categorize(message: String) -> halley_ipc::ServerError {
     let normalized = message.to_ascii_lowercase();
     let kind = if normalized.contains("matched multiple") || normalized.contains("ambiguous") {
         halley_ipc::ServerErrorKind::Ambiguous
@@ -913,7 +933,7 @@ fn typed_api_response(response: halley_ipc::Response) -> halley_ipc::Response {
     } else {
         halley_ipc::ServerErrorKind::Internal
     };
-    api_error(kind, message)
+    halley_ipc::ServerError::new(kind, message)
 }
 
 fn api_snapshot<D: crate::session::SessionDriver>(
@@ -932,6 +952,7 @@ fn api_snapshot<D: crate::session::SessionDriver>(
         sequence: 0,
         outputs: app.driver.output_info(),
         nodes,
+        workspaces: crate::session::workspaces_ipc::list(app, None),
         config_path: app
             .config_source
             .path()

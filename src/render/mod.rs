@@ -20,6 +20,7 @@ pub mod window_decoration;
 pub mod window_open;
 pub mod window_shader;
 pub mod window_texture;
+pub(crate) mod workspace_slide;
 
 use halley_config::Decorations;
 use smithay::backend::renderer::Color32F;

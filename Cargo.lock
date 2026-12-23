@@ -1245,6 +1245,7 @@ dependencies = [
 name = "halley-config"
 version = "0.9.0"
 dependencies = [
+ "halley-core",
  "regex",
  "rune-cfg",
 ]

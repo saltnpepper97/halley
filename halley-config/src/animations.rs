@@ -262,6 +262,25 @@ impl Default for WindowMoveAnimation {
     }
 }
 
+/// The slide between two workspaces on one monitor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorkspaceAnimation {
+    pub enabled: bool,
+    pub motion: AnimationMotion,
+}
+
+impl Default for WorkspaceAnimation {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            motion: AnimationMotion::Easing(EasingMotion {
+                duration_ms: 220,
+                curve: AnimationCurve::EaseOutCubic,
+            }),
+        }
+    }
+}
+
 impl Default for NodeAnimation {
     fn default() -> Self {
         Self {
@@ -291,6 +310,7 @@ pub struct Animations {
     pub maximize: MaximizeAnimation,
     pub smooth_resize: SmoothResizeAnimation,
     pub node: NodeAnimation,
+    pub workspace: WorkspaceAnimation,
 }
 
 impl Default for Animations {
@@ -304,6 +324,7 @@ impl Default for Animations {
             maximize: MaximizeAnimation::default(),
             smooth_resize: SmoothResizeAnimation::default(),
             node: NodeAnimation::default(),
+            workspace: WorkspaceAnimation::default(),
         }
     }
 }
@@ -394,23 +415,16 @@ pub fn parse_animations(config: &RuneConfig) -> Animations {
                 motion: AnimationMotion::parse(config, "animations.maximize", configured_easing),
             }
         },
-        window_move: {
-            let configured_easing = AnimationMotion::Easing(EasingMotion {
-                duration_ms: config.get_or("animations.window-move.duration-ms", 250),
-                curve: config
-                    .get_optional::<String>("animations.window-move.curve")
-                    .ok()
-                    .flatten()
-                    .and_then(|curve| AnimationCurve::parse(&curve))
-                    .unwrap_or(AnimationCurve::EaseOutCubic),
-            });
-            WindowMoveAnimation {
-                enabled: config.get_or(
-                    "animations.window-move.enabled",
-                    defaults.window_move.enabled,
-                ),
-                motion: AnimationMotion::parse(config, "animations.window-move", configured_easing),
-            }
+        window_move: WindowMoveAnimation {
+            enabled: config.get_or(
+                "animations.window-move.enabled",
+                defaults.window_move.enabled,
+            ),
+            motion: parse_easing_or_spring(
+                config,
+                "animations.window-move",
+                defaults.window_move.motion,
+            ),
         },
         smooth_resize: SmoothResizeAnimation {
             enabled: config.get_or(
@@ -432,7 +446,37 @@ pub fn parse_animations(config: &RuneConfig) -> Animations {
                 defaults.node.collapse_duration_ms,
             ),
         },
+        workspace: WorkspaceAnimation {
+            enabled: config.get_or("animations.workspace.enabled", defaults.workspace.enabled),
+            motion: parse_easing_or_spring(
+                config,
+                "animations.workspace",
+                defaults.workspace.motion,
+            ),
+        },
     }
+}
+
+/// A motion whose `duration-ms` and `curve` also apply when `motion` is left
+/// out.
+fn parse_easing_or_spring(
+    config: &RuneConfig,
+    path: &str,
+    default: AnimationMotion,
+) -> AnimationMotion {
+    let configured = match default {
+        AnimationMotion::Easing(easing) => AnimationMotion::Easing(EasingMotion {
+            duration_ms: config.get_or(&format!("{path}.duration-ms"), easing.duration_ms),
+            curve: config
+                .get_optional::<String>(&format!("{path}.curve"))
+                .ok()
+                .flatten()
+                .and_then(|curve| AnimationCurve::parse(&curve))
+                .unwrap_or(easing.curve),
+        }),
+        spring => spring,
+    };
+    AnimationMotion::parse(config, path, configured)
 }
 
 fn optional_shader_path(config: &RuneConfig, path: &str) -> Option<String> {
@@ -489,6 +533,24 @@ mod tests {
                 damping_ratio: 0.8,
                 stiffness: 950.0
             })
+        );
+    }
+
+    #[test]
+    fn workspace_slide_has_a_speed_and_an_off_switch() {
+        let config = RuneConfig::from_str(
+            "animations:\n  workspace:\n    enabled false\n    duration-ms 400\n  end\nend\n",
+        )
+        .unwrap();
+        assert_eq!(
+            parse_animations(&config).workspace,
+            WorkspaceAnimation {
+                enabled: false,
+                motion: AnimationMotion::Easing(EasingMotion {
+                    duration_ms: 400,
+                    curve: AnimationCurve::EaseOutCubic,
+                }),
+            }
         );
     }
 }

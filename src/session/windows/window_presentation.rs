@@ -60,6 +60,13 @@ pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
     entering: bool,
     release_all: bool,
 ) {
+    let want = crate::nodes::FullscreenWant {
+        entering,
+        by_client: false,
+    };
+    if parking::defer_fullscreen(session, &record.surface, want) {
+        return;
+    }
     let focused = record.surface;
     let window = record.window;
     let output_name =
@@ -177,7 +184,7 @@ pub(crate) fn prepare_field_maximize_fullscreen_handoff<D: SessionDriver>(
     fullscreen_output: &str,
     now: std::time::Duration,
 ) -> Option<FieldMaximizeFullscreenHandoff> {
-    let workspace = crate::presentation::PresentationWorkspace::Field;
+    let workspace = session.workspaces.showing(maximize_output);
     let same_surface = session.maximize.contains(surface);
     let field_output_rect = (same_surface && maximize_output == fullscreen_output)
         .then(|| {
@@ -293,6 +300,9 @@ pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
     // double-click state request. Retire that pending move first so maximize
     // and unmaximize use the same transaction as the title-bar button.
     cancel_grab_for_surface(session, surface);
+    if parking::defer_maximized(session, surface, maximized) {
+        return false;
+    }
     if session.maximize.contains(surface) == maximized {
         return false;
     }
@@ -349,7 +359,7 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
     if entering {
         session.cameras.cancel_queued_field_center(&output_name);
     }
-    let workspace = crate::presentation::PresentationWorkspace::Field;
+    let workspace = session.workspaces.showing(&output_name);
     // A maximize entry owns the original windowed placement for its entire
     // lifetime, including an in-flight unmaximize/re-maximize reversal. The
     // live Space geometry is already the maximized configure by the time a
@@ -524,6 +534,17 @@ pub(crate) fn configure_field_geometry<D: SessionDriver>(
         .wayland
         .space
         .relocate_element(&window, request.geometry.loc);
+    // A window on a hidden workspace keeps its place in its record instead.
+    if let Some(id) = session.nodes.id_for_surface(&request.surface).filter(|id| {
+        session
+            .nodes
+            .record(*id)
+            .is_some_and(|record| record.parked.is_some())
+    }) {
+        session
+            .nodes
+            .place_offstage(id, &request.output, request.geometry.loc);
+    }
     if let Some(toplevel) = window.toplevel() {
         let maximized = session.maximize.contains(&request.surface);
         toplevel.with_pending_state(|pending| {

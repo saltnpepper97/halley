@@ -12,12 +12,12 @@ fn owners(pairs: &[(u64, &str)]) -> Vec<(WorkspaceId, String)> {
 }
 
 fn reduce(
-    requests: &[(WorkspaceId, PendingAction)],
+    activations: &[WorkspaceId],
     owners: &[(WorkspaceId, String)],
     active: &[(String, Option<WorkspaceId>)],
 ) -> TransactionPlan {
     reduce_transaction(
-        requests,
+        activations,
         |_| true,
         |id| {
             owners
@@ -41,8 +41,8 @@ fn repeated_activation_collapses_to_one_selection() {
 
     let plan = reduce(
         &[
-            (workspace(1), PendingAction::Activate),
-            (workspace(1), PendingAction::Activate),
+            workspace(1),
+            workspace(1),
         ],
         &owners,
         &active,
@@ -50,7 +50,7 @@ fn repeated_activation_collapses_to_one_selection() {
 
     assert_eq!(
         plan.selections,
-        vec![("DP-1".to_string(), Some(workspace(1)))]
+        vec![("DP-1".to_string(), workspace(1))]
     );
     assert_eq!(plan.focus, Some(("DP-1".to_string(), workspace(1))));
 }
@@ -60,7 +60,7 @@ fn activating_the_already_active_workspace_is_a_no_op() {
     let owners = owners(&[(1, "DP-1")]);
     let active = vec![("DP-1".to_string(), Some(workspace(1)))];
 
-    let plan = reduce(&[(workspace(1), PendingAction::Activate)], &owners, &active);
+    let plan = reduce(&[workspace(1)], &owners, &active);
 
     assert!(plan.is_empty());
     assert_eq!(plan.focus, None);
@@ -73,8 +73,8 @@ fn final_activation_per_output_wins() {
 
     let plan = reduce(
         &[
-            (workspace(1), PendingAction::Activate),
-            (workspace(2), PendingAction::Activate),
+            workspace(1),
+            workspace(2),
         ],
         &owners,
         &active,
@@ -82,58 +82,9 @@ fn final_activation_per_output_wins() {
 
     assert_eq!(
         plan.selections,
-        vec![("DP-1".to_string(), Some(workspace(2)))]
+        vec![("DP-1".to_string(), workspace(2))]
     );
     assert_eq!(plan.focus, Some(("DP-1".to_string(), workspace(2))));
-}
-
-#[test]
-fn deactivating_an_unrelated_workspace_leaves_the_selection_alone() {
-    let owners = owners(&[(1, "DP-1"), (2, "DP-1")]);
-    let active = vec![("DP-1".to_string(), Some(workspace(1)))];
-
-    let plan = reduce(&[(workspace(2), PendingAction::Deactivate)], &owners, &active);
-
-    assert!(plan.is_empty());
-    assert_eq!(plan.focus, None);
-}
-
-#[test]
-fn deactivating_the_active_workspace_clears_the_output() {
-    let owners = owners(&[(1, "DP-1")]);
-    let active = vec![("DP-1".to_string(), Some(workspace(1)))];
-
-    let plan = reduce(&[(workspace(1), PendingAction::Deactivate)], &owners, &active);
-
-    assert_eq!(plan.selections, vec![("DP-1".to_string(), None)]);
-    assert_eq!(plan.focus, None);
-}
-
-#[test]
-fn deactivating_field_mode_is_a_no_op() {
-    let owners = owners(&[(1, "DP-1")]);
-    let active = vec![("DP-1".to_string(), None)];
-
-    let plan = reduce(&[(workspace(1), PendingAction::Deactivate)], &owners, &active);
-
-    assert!(plan.is_empty());
-}
-
-#[test]
-fn deactivation_after_activation_clears_the_same_output() {
-    let owners = owners(&[(1, "DP-1")]);
-    let active = vec![("DP-1".to_string(), None)];
-
-    let plan = reduce(
-        &[
-            (workspace(1), PendingAction::Activate),
-            (workspace(1), PendingAction::Deactivate),
-        ],
-        &owners,
-        &active,
-    );
-
-    assert!(plan.is_empty(), "the transaction nets out to no change");
 }
 
 #[test]
@@ -146,8 +97,8 @@ fn a_multi_output_transaction_switches_every_output_but_focuses_one() {
 
     let plan = reduce(
         &[
-            (workspace(2), PendingAction::Activate),
-            (workspace(3), PendingAction::Activate),
+            workspace(2),
+            workspace(3),
         ],
         &owners,
         &active,
@@ -156,8 +107,8 @@ fn a_multi_output_transaction_switches_every_output_but_focuses_one() {
     assert_eq!(
         plan.selections,
         vec![
-            ("DP-2".to_string(), Some(workspace(2))),
-            ("DP-1".to_string(), Some(workspace(3))),
+            ("DP-2".to_string(), workspace(2)),
+            ("DP-1".to_string(), workspace(3)),
         ],
         "both changed outputs are switched"
     );
@@ -175,8 +126,8 @@ fn dead_targets_are_discarded() {
 
     let plan = reduce_transaction(
         &[
-            (workspace(1), PendingAction::Activate),
-            (workspace(9), PendingAction::Activate),
+            workspace(1),
+            workspace(9),
         ],
         |id| id != workspace(1),
         |id| {
@@ -204,21 +155,32 @@ fn coordinates_are_a_single_dense_zero_based_dimension() {
 }
 
 #[test]
-fn only_active_workspaces_carry_a_state_bit() {
-    assert_eq!(
-        state_of(true).bits(),
-        ext_workspace_handle_v1::State::Active.bits()
-    );
-    assert_eq!(state_of(false).bits(), 0);
+fn state_reports_showing_urgent_and_empty_workspaces() {
+    use ext_workspace_handle_v1::State;
+    let state = |active, urgent, hidden| {
+        WorkspaceSnapshot {
+            id: workspace(1),
+            name: "1".to_string(),
+            order: 1,
+            active,
+            urgent,
+            hidden,
+        }
+        .state()
+        .bits()
+    };
+    assert_eq!(state(true, false, false), State::Active.bits());
+    assert_eq!(state(false, true, false), State::Urgent.bits());
+    assert_eq!(state(false, false, true), State::Hidden.bits());
+    assert_eq!(state(false, false, false), 0);
 }
 
 #[test]
-fn advertised_capabilities_are_activate_and_deactivate_only() {
+fn activate_is_the_only_advertised_capability() {
     assert_eq!(GROUP_CAPABILITIES.bits(), 0);
     assert_eq!(
         WORKSPACE_CAPABILITIES.bits(),
         ext_workspace_handle_v1::WorkspaceCapabilities::Activate.bits()
-            | ext_workspace_handle_v1::WorkspaceCapabilities::Deactivate.bits()
     );
     assert!(
         !WORKSPACE_CAPABILITIES

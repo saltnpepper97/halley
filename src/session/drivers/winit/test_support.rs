@@ -161,7 +161,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "fullscreen_snapshot": app.render.fullscreen_textures.awaiting_target(&record.surface),
                     "maximized": app.maximize.contains(&record.surface),
                     "animating": app.fullscreen.is_animating_on_output(output, now)
-                        || app.maximize.is_animating_on_output(output, crate::presentation::PresentationWorkspace::Field, now),
+                        || app.maximize.is_animating_on_output(output, app.workspaces.showing(&output.name()), now),
                     "camera_settled": app.cameras.get(&record.output).is_some_and(|camera|
                         camera.center == camera.target_center && camera.view_size == camera.target_view_size),
                     "view": [view.center.x, view.center.y, view.scale],

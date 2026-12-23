@@ -169,7 +169,13 @@ impl<D: SessionDriver> Session<D> {
                     || change.before.scale != change.after.scale
                     || !change.before.enabled
                 {
-                    if change.before.scale != change.after.scale && change.before.enabled {
+                    if !change.before.enabled {
+                        self.cameras.restore_output(
+                            output.name(),
+                            geometry.size.to_physical(1),
+                            self.workspaces.showing(&output.name()),
+                        );
+                    } else if change.before.scale != change.after.scale {
                         self.cameras
                             .resize_for_display_scale(&output.name(), geometry.size.to_physical(1));
                     } else {
@@ -193,22 +199,10 @@ impl<D: SessionDriver> Session<D> {
                         output.name()
                     );
                 }
-                let windows: Vec<_> = self
-                    .wayland
-                    .space
-                    .elements()
-                    .filter(|window| {
-                        crate::wayland::window_output_name(window)
-                            .is_some_and(|name| name == output.name())
-                    })
-                    .cloned()
-                    .collect();
-                for window in windows {
-                    crate::wayland::set_window_output(&window, &fallback);
-                }
                 self.wayland.space.unmap_output(output);
                 self.wayland.disable_output_global::<Self>(output);
-                self.cameras.remove(&output.name());
+                self.cameras
+                    .remove(&output.name(), self.workspaces.showing(&output.name()));
                 self.shell.overlays.remove_output(&output.name());
                 self.render
                     .backdrop_blur_renderer
@@ -217,7 +211,7 @@ impl<D: SessionDriver> Session<D> {
         }
 
         // Enabled heads are all mapped now, including a fallback enabled in
-        // this same request. Fullscreen state must follow the window assignment
+        // this same request. Windows and their fullscreen state must move
         // before any later commit can resolve against the removed output.
         let mut output_disabled = false;
         for change in changes
@@ -225,16 +219,18 @@ impl<D: SessionDriver> Session<D> {
             .filter(|change| change.before.enabled && !change.after.enabled)
         {
             output_disabled = true;
-            let reassigned = self.fullscreen.reassign_disabled_output(
-                &mut self.wayland,
-                &self.cameras,
+            super::workspaces::leave_output(
+                self,
                 &change.after.output.name(),
+                change.before.location,
                 &fallback,
             );
-            for surface in reassigned.retired_snapshots {
-                self.render.fullscreen_textures.remove(&surface);
-            }
-            crate::xwayland::reconfigure_fullscreen(reassigned.external_configures);
+        }
+        for change in changes
+            .iter()
+            .filter(|change| !change.before.enabled && change.after.enabled)
+        {
+            super::workspaces::return_to_output(self, &change.after.output);
         }
         if output_disabled {
             self.sync_fullscreen_camera(&fallback, crate::frame_clock::monotonic_now());

@@ -1,6 +1,6 @@
 mod build;
 pub use build::build;
-pub(crate) use build::{build_with_privacy, build_with_screenshot_privacy};
+pub(crate) use build::{build_desktop_picture, build_with_privacy, build_with_screenshot_privacy};
 
 use std::error::Error;
 
@@ -84,6 +84,7 @@ render_elements! {
     CaptureOverlay=super::overlays::capture::CaptureOverlayElement,
     SourceChooser=super::overlays::source_chooser::SourceChooserElement,
     Border=SolidColorRenderElement,
+    Sliding=super::workspace_slide::SlidingElement,
     DisplayScaled=super::display_scale::DisplayScaledElement,
     Layer=WaylandSurfaceRenderElement<GlesRenderer>,
 }
@@ -133,14 +134,12 @@ fn omit_window_scene(scene: &mut LiveWindowScene) {
     omit_elements(&mut scene.popup_elements);
 }
 
-fn build_logical(
+/// Ready the renderers that windows and nodes draw with for a new scene.
+fn begin_desktop_scene(
     renderer: &mut GlesRenderer,
     output: &Output,
-    primary_output: &Output,
-    output_geometry: Rectangle<i32, Logical>,
     request: &mut RenderRequest<'_>,
-    privacy: CapturePrivacy,
-) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+) {
     request.resources.node_renderer.poll_icons(renderer);
     request
         .resources
@@ -153,6 +152,17 @@ fn build_logical(
     request.resources.node_renderer.begin_scene(&output.name());
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
+}
+
+fn build_logical(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    primary_output: &Output,
+    output_geometry: Rectangle<i32, Logical>,
+    request: &mut RenderRequest<'_>,
+    privacy: CapturePrivacy,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    begin_desktop_scene(renderer, output, request);
     if request.desktop.session_lock.active() {
         let scale = Scale::from(output.current_scale().fractional_scale());
         let mut elements = request
@@ -330,7 +340,7 @@ fn build_logical(
             request.resources.backdrop_blur_renderer,
         )?);
     }
-    desktop::append(
+    desktop::append_sliding(
         renderer,
         output,
         primary_output,

@@ -52,7 +52,7 @@ pub fn will_unmap(wayland: &WaylandState, surface: &WlSurface) -> bool {
         window
             .toplevel()
             .is_some_and(|toplevel| toplevel.wl_surface() == surface)
-    }) || wayland.collapsed.contains_key(surface);
+    }) || wayland.offstage.contains_key(surface);
     managed
         && !with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
 }
@@ -77,7 +77,7 @@ pub fn new_toplevel(wayland: &mut WaylandState, surface: ToplevelSurface) {
 /// frame. Focus clears to `None`; there is no fallback-refocus policy yet.
 pub fn toplevel_destroyed(wayland: &mut WaylandState, surface: &ToplevelSurface) {
     wayland.unmapped.remove(surface.wl_surface());
-    wayland.collapsed.remove(surface.wl_surface());
+    wayland.offstage.remove(surface.wl_surface());
     wayland.unmapped_locations.remove(surface.wl_surface());
     let mapped = wayland
         .space
@@ -147,13 +147,13 @@ pub fn handle_commit(
         return ToplevelCommit::Unmapped(surface.clone());
     }
 
-    if let Some(window) = wayland.collapsed.get(surface).cloned() {
+    if let Some(window) = wayland.offstage.get(surface).cloned() {
         match mapping_transition(true, has_buffer) {
             MappingTransition::StayMapped => return ToplevelCommit::None,
             MappingTransition::Unmap => {}
             MappingTransition::Map | MappingTransition::StayUnmapped => unreachable!(),
         }
-        wayland.collapsed.remove(surface);
+        wayland.offstage.remove(surface);
         wayland.unmapped.insert(surface.clone(), window);
         if wayland.focused_window.as_ref() == Some(surface) {
             wayland.focused_window = None;

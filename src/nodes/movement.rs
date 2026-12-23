@@ -197,7 +197,7 @@ impl NodesState {
         self.records
             .values()
             .filter(|record| {
-                record.id != id && record.collapsed && record.attached && record.output == output
+                record.id != id && record.collapsed && record.shown() && record.output == output
             })
             .filter_map(|record| self.field.node(record.id).map(|node| node.pos))
             .collect()
@@ -222,7 +222,7 @@ impl NodesState {
             .filter(|other| {
                 other.id != id
                     && !other.collapsed
-                    && other.attached
+                    && other.shown()
                     && other.output == record.output
                     && chrome.includes_window(&other.surface)
             })
@@ -313,7 +313,7 @@ impl NodesState {
                 .values()
                 .filter(|other| {
                     other.id != id
-                        && other.attached
+                        && other.shown()
                         && !other.collapsed
                         && other.output == record.output
                         && chrome.includes_window(&other.surface)

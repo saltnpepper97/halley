@@ -136,6 +136,7 @@ Finding a window again comes down to four questions:
 | Term | What it is |
 |---|---|
 | **Field** | An infinite, zoomable 2D canvas with an independent camera on each monitor. |
+| **Workspace** | One of ten numbered Fields on each monitor, each with its own windows, position and zoom. |
 | **Node** | A window collapsed into a small marker that keeps its place on the Field. It is still running. |
 | **Decay** | An optional timer that collapses windows left off screen into nodes. |
 | **Pin** | Exempts a window from decay. You can still collapse and restore it yourself. |
@@ -153,6 +154,8 @@ state, and decay policy.
 
 - **Independent cameras** — pan and zoom one monitor without disturbing the
   others.
+- **Workspaces** — each monitor has ten of its own, and switching one leaves
+  the other monitors alone. See [workspaces](docs/workspaces.md).
 - **Free overlap** — normal active windows overlap by default instead of being
   forced through a global no-overlap solver.
 - **Decay and pins** — optionally, windows left off screen collapse into
@@ -181,6 +184,8 @@ See [nodes and decay](docs/nodes.md) for configuration and behavior.
 | `Super+Arrow` | Focus the nearest window or node in that direction |
 | `Alt+Tab` | Cycle recent windows |
 | `Super+O` | Zoom out to see everything, or zoom back in |
+| `Super+1` … `Super+0` | Show workspace 1 to 10 on this monitor |
+| `Super+Shift+1` … `Super+Shift+0` | Send the focused window to that workspace |
 | `Super+Shift+E` | Quit Halley |
 
 Every binding is configurable. See [keybinds](docs/keybinds.md) for the full

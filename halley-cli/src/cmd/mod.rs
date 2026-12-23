@@ -3,6 +3,7 @@ mod control;
 mod node;
 pub mod portal;
 mod trail;
+mod workspace;
 
 use std::path::PathBuf;
 
@@ -12,6 +13,7 @@ use halley_api::{CaptureTarget, MonitorTarget};
 pub use node::NodeCommand;
 pub use portal::PortalCommand;
 pub use trail::TrailCommand;
+pub use workspace::WorkspaceCommand;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BearingsAction {
@@ -47,6 +49,8 @@ pub enum Action {
         output: TrailOutput,
     },
     TrailHelp,
+    Workspace(WorkspaceCommand),
+    WorkspaceHelp,
     MonitorFocus(MonitorTarget),
     WindowTransfer(halley_api::Direction),
     PanField(halley_api::Direction),
@@ -96,6 +100,7 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("node") => return node::parse(&args[1..]),
         Some("bearings") => return parse_bearings(&args[1..]),
         Some("trail") => return trail::parse(&args[1..]),
+        Some("workspace") => return workspace::parse(&args[1..]),
         Some("pan") => return control::parse_pan(&args[1..]),
         Some("monitor") => return control::parse_monitor(&args[1..]),
         Some("portal") => return portal::parse(&args[1..]),

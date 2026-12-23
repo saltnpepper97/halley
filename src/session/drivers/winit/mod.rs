@@ -394,6 +394,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         presentation_close_size_recovery:
             crate::window::recovery::PresentationCloseSizeRecovery::default(),
         cameras,
+        workspaces: crate::session::workspaces::WorkspacesState::new(
+            runtime_config.workspaces.count,
+        ),
         capture: crate::capture::CaptureState::default(),
         interactions: super::InteractionState::default(),
         touch: super::touch::TouchState::default(),
@@ -571,13 +574,17 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     .is_animating_on_output(&output, target_presentation_time);
                 let maximize_animating = app.maximize.is_animating_on_output(
                     &output,
-                    crate::presentation::PresentationWorkspace::Field,
+                    app.workspaces.showing(&output.name()),
                     target_presentation_time,
                 );
                 let closing_animating = app
                     .render
                     .window_close_animations
                     .is_animating_on_output(&output, target_presentation_time);
+                let workspace_animating = app
+                    .render
+                    .workspace_slides
+                    .tick(&output.name(), target_presentation_time);
                 let node_animating = app
                     .nodes
                     .is_animating_on_output(&output.name(), target_presentation_time);
@@ -816,6 +823,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || fullscreen_camera_changed
                     || window_animating
                     || closing_animating
+                    || workspace_animating
                     || node_animating
                     || bearings_animating
                     || focus_cycle_animating
@@ -910,7 +918,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         crate::ipc::publish_api_events(&mut app);
         // Every output change in this iteration is published here rather than
         // at each mutation site.
-        super::workspace::sync_ext_workspace(&mut app);
+        super::ext_workspace::sync_ext_workspace(&mut app);
         super::foreign_toplevel::sync(&mut app);
         let _ = app.wayland.display_handle.flush_clients();
     }

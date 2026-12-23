@@ -11,7 +11,8 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
 use crate::animation::MotionTimeline;
-use crate::presentation::{PresentationScope, PresentationWorkspace};
+use crate::presentation::PresentationScope;
+use halley_core::workspace::WorkspaceNumber;
 
 #[derive(Clone, Copy, Debug)]
 pub struct FieldMaximizePresentation {
@@ -128,7 +129,7 @@ impl FieldMaximizeManager {
     pub(crate) fn toggle(
         &mut self,
         output: &Output,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
         restore: FieldRestore,
         target_rect: Rectangle<i32, Logical>,
         presentation_output: Option<Rectangle<i32, Physical>>,
@@ -351,7 +352,7 @@ impl FieldMaximizeManager {
     pub(crate) fn camera_progress(
         &self,
         output: &Output,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
         now: Duration,
     ) -> Option<f32> {
         let entry = self
@@ -365,8 +366,48 @@ impl FieldMaximizeManager {
         Some(progress.clamp(0.0, 1.0) as f32)
     }
 
-    pub fn owns_output(&self, output: &str) -> bool {
-        self.entries.keys().any(|scope| scope.output == output)
+    /// The surface that is maximized, or changing to or from it, on one
+    /// workspace.
+    pub(crate) fn surface_on(
+        &self,
+        output: &str,
+        workspace: WorkspaceNumber,
+    ) -> Option<&WlSurface> {
+        self.entries
+            .get(&PresentationScope::new(output, workspace))
+            .map(|entry| &entry.surface)
+    }
+
+    /// Move the place a maximized window returns to.
+    pub(crate) fn translate_restore(
+        &mut self,
+        surface: &WlSurface,
+        delta: smithay::utils::Point<i32, smithay::utils::Logical>,
+    ) {
+        for entry in self.entries.values_mut() {
+            if &entry.surface == surface {
+                entry.restore_geometry.loc += delta;
+                if let Some(rect) = entry.presentation_windowed.as_mut() {
+                    rect.loc += delta;
+                }
+            }
+        }
+    }
+
+    /// Carry a maximized window to another workspace on its monitor. The
+    /// caller first releases whatever is maximized there.
+    pub(crate) fn move_to_workspace(&mut self, surface: &WlSurface, workspace: WorkspaceNumber) {
+        let Some(scope) = self
+            .entries
+            .iter()
+            .find_map(|(scope, entry)| (&entry.surface == surface).then(|| scope.clone()))
+        else {
+            return;
+        };
+        if let Some(entry) = self.entries.remove(&scope) {
+            self.entries
+                .insert(PresentationScope::new(scope.output, workspace), entry);
+        }
     }
 
     pub fn contains(&self, surface: &WlSurface) -> bool {
@@ -410,7 +451,7 @@ impl FieldMaximizeManager {
     pub(crate) fn take_scope_restore(
         &mut self,
         output: &str,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
     ) -> Option<FieldRestore> {
         let entry = self
             .entries
@@ -492,7 +533,7 @@ impl FieldMaximizeManager {
     pub(crate) fn is_animating_on_output(
         &self,
         output: &Output,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
         now: Duration,
     ) -> bool {
         self.entries

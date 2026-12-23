@@ -53,12 +53,12 @@ pub const VERSION: u32 = 1;
 const GROUP_CAPABILITIES: ext_workspace_group_handle_v1::GroupCapabilities =
     ext_workspace_group_handle_v1::GroupCapabilities::from_bits_retain(0);
 
-/// `ext_workspace_handle_v1.workspace_capabilities`: `activate | deactivate`.
-/// Client-driven `remove` and `assign` stay unsupported.
+/// `ext_workspace_handle_v1.workspace_capabilities`: `activate`. A monitor
+/// always shows a workspace and the set is fixed, so `deactivate`, `remove`
+/// and `assign` stay unsupported.
 const WORKSPACE_CAPABILITIES: ext_workspace_handle_v1::WorkspaceCapabilities =
     ext_workspace_handle_v1::WorkspaceCapabilities::from_bits_retain(
-        ext_workspace_handle_v1::WorkspaceCapabilities::Activate.bits()
-            | ext_workspace_handle_v1::WorkspaceCapabilities::Deactivate.bits(),
+        ext_workspace_handle_v1::WorkspaceCapabilities::Activate.bits(),
     );
 
 // ---------------------------------------------------------------------------
@@ -97,6 +97,24 @@ pub struct WorkspaceSnapshot {
     /// Published slot, 1-based. Also the source of the protocol coordinate.
     pub order: u8,
     pub active: bool,
+    /// An app on it asked for attention while it was not showing.
+    pub urgent: bool,
+    /// Empty and not showing, so a pager may leave it out.
+    pub hidden: bool,
+}
+
+impl WorkspaceSnapshot {
+    fn state(&self) -> ext_workspace_handle_v1::State {
+        use ext_workspace_handle_v1::State;
+        [
+            (self.active, State::Active),
+            (self.urgent, State::Urgent),
+            (self.hidden, State::Hidden),
+        ]
+        .into_iter()
+        .filter(|(set, _)| *set)
+        .fold(State::from_bits_retain(0), |state, (_, bit)| state | bit)
+    }
 }
 
 /// `ext_workspace_handle_v1.coordinates` carries one coordinate per dimension.
@@ -108,33 +126,17 @@ fn coordinates(order: u8) -> Vec<u8> {
     u32::from(order.saturating_sub(1)).to_ne_bytes().to_vec()
 }
 
-fn state_of(active: bool) -> ext_workspace_handle_v1::State {
-    if active {
-        ext_workspace_handle_v1::State::Active
-    } else {
-        ext_workspace_handle_v1::State::from_bits_retain(0)
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Requests and transactions
 // ---------------------------------------------------------------------------
 
-/// The two workspace requests Halley advertises.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PendingAction {
-    Activate,
-    Deactivate,
-}
-
-/// One request queued since the last `commit`.
+/// One `activate` queued since the last `commit`.
 ///
-/// `remove`, `assign`, and `create_workspace` are ignored outright because
-/// their capabilities are never advertised.
+/// Every other request is ignored outright because its capability is never
+/// advertised.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingRequest {
     pub id: WorkspaceId,
-    pub action: PendingAction,
     /// Object id of the handle the request arrived on.
     ///
     /// Carrying it lets `commit` discard a request sent on a handle that was
@@ -147,8 +149,8 @@ pub struct PendingRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TransactionPlan {
     /// Final selection per output, in first-requested order, limited to outputs
-    /// whose selection actually changes. `None` means no workspace is active.
-    pub selections: Vec<(String, Option<WorkspaceId>)>,
+    /// whose selection actually changes.
+    pub selections: Vec<(String, WorkspaceId)>,
     /// The single output and workspace that should take keyboard focus.
     ///
     /// A multi-output transaction still switches every changed output, but only
@@ -164,78 +166,42 @@ impl TransactionPlan {
 
 /// Reduces a transaction to the final state per output.
 ///
-/// Requests are processed in order and the last request for an output wins.
-/// `deactivate` clears a selection only when its workspace is the workspace that
-/// would be active for that output, so deactivating an unrelated workspace
-/// leaves the active selection alone. Targets are revalidated here rather than
-/// trusted from queue time, which discards requests whose workspace disappeared
-/// between the request and the commit.
+/// Activations are processed in order and the last one for an output wins.
+/// Targets are revalidated here rather than trusted from queue time, which
+/// discards requests whose workspace disappeared between the request and the
+/// commit.
 pub fn reduce_transaction(
-    requests: &[(WorkspaceId, PendingAction)],
+    activations: &[WorkspaceId],
     is_live: impl Fn(WorkspaceId) -> bool,
     owner_of: impl Fn(WorkspaceId) -> Option<String>,
     active_on: impl Fn(&str) -> Option<WorkspaceId>,
 ) -> TransactionPlan {
-    let mut desired: Vec<(String, Option<WorkspaceId>)> = Vec::new();
-    let mut last_activation: Option<(String, WorkspaceId)> = None;
+    let mut selections: Vec<(String, WorkspaceId)> = Vec::new();
+    let mut last: Option<(String, WorkspaceId)> = None;
 
-    for (target, action) in requests {
-        let target = *target;
+    for &target in activations {
         if !is_live(target) {
             continue;
         }
         let Some(output) = owner_of(target) else {
             continue;
         };
-        match action {
-            PendingAction::Activate => {
-                set_desired(&mut desired, &output, Some(target));
-                last_activation = Some((output, target));
-            }
-            PendingAction::Deactivate => {
-                let current = desired
-                    .iter()
-                    .find(|(candidate, _)| *candidate == output)
-                    .map(|(_, selection)| *selection)
-                    .unwrap_or_else(|| active_on(&output));
-                if current == Some(target) {
-                    set_desired(&mut desired, &output, None);
-                    if last_activation.as_ref() == Some(&(output.clone(), target)) {
-                        last_activation = None;
-                    }
-                }
-            }
+        match selections
+            .iter_mut()
+            .find(|(candidate, _)| *candidate == output)
+        {
+            Some(entry) => entry.1 = target,
+            None => selections.push((output.clone(), target)),
         }
+        last = Some((output, target));
     }
-
-    let selections = desired
-        .into_iter()
-        .filter(|(output, selection)| active_on(output) != *selection)
-        .collect::<Vec<_>>();
+    selections.retain(|(output, target)| active_on(output) != Some(*target));
 
     // Focus only the winning activation, and only when it really changed the
     // output's selection.
-    let focus = last_activation.filter(|(output, target)| {
-        selections
-            .iter()
-            .any(|(candidate, selection)| candidate == output && *selection == Some(*target))
-    });
+    let focus = last.filter(|winner| selections.contains(winner));
 
     TransactionPlan { selections, focus }
-}
-
-fn set_desired(
-    desired: &mut Vec<(String, Option<WorkspaceId>)>,
-    output: &str,
-    value: Option<WorkspaceId>,
-) {
-    match desired
-        .iter_mut()
-        .find(|(candidate, _)| candidate == output)
-    {
-        Some(entry) => entry.1 = value,
-        None => desired.push((output.to_string(), value)),
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +245,7 @@ struct WorkspaceBinding {
     group: Option<Output>,
     name: String,
     order: u8,
-    active: bool,
+    state: ext_workspace_handle_v1::State,
     /// The client destroyed this handle: stop advertising the workspace to this
     /// binding instead of recreating the object on every synchronisation.
     detached: bool,
@@ -447,7 +413,7 @@ impl State {
         let applicable = requests
             .iter()
             .filter(|request| advertised.contains(&(request.id, request.object.clone())))
-            .map(|request| (request.id, request.action))
+            .map(|request| request.id)
             .collect::<Vec<_>>();
         let plan = reduce_transaction(
             &applicable,
@@ -759,7 +725,7 @@ where
             handle.capabilities(WORKSPACE_CAPABILITIES);
             handle.name(entry.name.clone());
             handle.coordinates(coordinates(entry.order));
-            handle.state(state_of(entry.active));
+            handle.state(entry.state());
             if !detached {
                 groups[index].handle.workspace_enter(&handle);
             }
@@ -770,7 +736,7 @@ where
                 group: Some(snapshot.output.clone()),
                 name: entry.name.clone(),
                 order: entry.order,
-                active: entry.active,
+                state: entry.state(),
                 detached: false,
             });
             touched = true;
@@ -814,9 +780,10 @@ where
             handle.coordinates(coordinates(entry.order));
             touched = true;
         }
-        if workspaces[position].active != entry.active {
-            workspaces[position].active = entry.active;
-            handle.state(state_of(entry.active));
+        let state = entry.state();
+        if workspaces[position].state != state {
+            workspaces[position].state = state;
+            handle.state(state);
             touched = true;
         }
         if !groups[index].workspaces.contains(&entry.id) {
@@ -891,8 +858,8 @@ pub fn group_request(
 
 /// Handles one `ext_workspace_handle_v1` request.
 ///
-/// Only `activate` and `deactivate` are advertised; `remove` and `assign` are
-/// ignored without mutating Halley.
+/// Only `activate` is advertised; the others are ignored without mutating
+/// Halley.
 pub fn workspace_request(
     state: &mut State,
     binding: u64,
@@ -900,23 +867,20 @@ pub fn workspace_request(
     id: WorkspaceId,
     request: ext_workspace_handle_v1::Request,
 ) {
-    let action = match request {
-        ext_workspace_handle_v1::Request::Activate => PendingAction::Activate,
-        ext_workspace_handle_v1::Request::Deactivate => PendingAction::Deactivate,
+    match request {
+        ext_workspace_handle_v1::Request::Activate => {}
         ext_workspace_handle_v1::Request::Destroy => {
             state.workspace_destroyed(binding, handle);
             return;
         }
-        // `remove` and `assign` are never advertised, and `Request` is
-        // non-exhaustive: unsupported requests are ignored without mutating
-        // Halley.
+        // The others are never advertised, and `Request` is non-exhaustive:
+        // unsupported requests are ignored without mutating Halley.
         _ => return,
-    };
+    }
     state.queue(
         binding,
         PendingRequest {
             id,
-            action,
             // Note: `Resource::id`, not the protocol's `id` event sender.
             object: Resource::id(handle),
         },

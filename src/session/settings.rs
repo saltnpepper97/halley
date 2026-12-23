@@ -15,6 +15,7 @@ pub struct RuntimeSettings {
     pub effects: halley_config::Effects,
     pub background: halley_config::Background,
     pub field: halley_config::Field,
+    pub workspaces: halley_config::Workspaces,
     pub zoom: halley_config::Zoom,
     pub screenshot: halley_config::Screenshot,
     pub debug: halley_config::Debug,
@@ -46,6 +47,7 @@ impl RuntimeSettings {
             effects: config.effects,
             background: config.background.clone(),
             field: config.field,
+            workspaces: config.workspaces,
             zoom: config.field.zoom,
             screenshot: config.screenshot.clone(),
             debug: config.debug,
@@ -76,6 +78,7 @@ impl RuntimeSettings {
         self.effects = config.effects;
         self.background = config.background.clone();
         self.field = config.field;
+        self.workspaces = config.workspaces;
         self.configured_overlays = config.overlays;
         self.overlays = config
             .overlays

@@ -26,6 +26,8 @@ mod cursor;
 mod decay_notice;
 #[path = "startup/environment.rs"]
 pub mod environment;
+#[path = "workspace/ext_workspace.rs"]
+pub(crate) mod ext_workspace;
 #[path = "windows/focus.rs"]
 mod focus;
 #[path = "protocol/foreign_toplevel.rs"]
@@ -53,6 +55,8 @@ pub(crate) mod output;
 mod output_power;
 #[path = "display/output_rebase.rs"]
 mod output_rebase;
+#[path = "windows/parking.rs"]
+pub(crate) mod parking;
 #[path = "input/pointer/mod.rs"]
 pub(crate) mod pointer;
 #[path = "protocol/handlers.rs"]
@@ -82,8 +86,12 @@ mod window_presentation;
 #[cfg(feature = "winit")]
 #[path = "drivers/winit/mod.rs"]
 pub mod winit;
-#[path = "workspace/workspace.rs"]
-pub(crate) mod workspace;
+#[path = "workspace/slide.rs"]
+pub(crate) mod workspace_slide;
+#[path = "workspace/workspaces.rs"]
+pub(crate) mod workspaces;
+#[path = "workspace/workspaces_ipc.rs"]
+pub(crate) mod workspaces_ipc;
 #[path = "workspace/zoom_fit.rs"]
 pub(crate) mod zoom_fit;
 
@@ -91,7 +99,8 @@ mod interaction;
 mod settings;
 mod state;
 
-pub(crate) use focus::{focus_window, focus_window_after_close};
+use focus::focus_opened_window;
+pub(crate) use focus::{focus_last_on_output, focus_window, focus_window_after_close};
 #[cfg(feature = "xwayland")]
 pub(crate) use grab::begin_pointer_resize;
 pub(crate) use grab::{

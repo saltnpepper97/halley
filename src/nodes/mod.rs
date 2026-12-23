@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use halley_core::decay::{DecayClass, DecayTracker, TimedDecayPolicy};
 use halley_core::field::{Field, NodeId, NodeState, Vec2};
+use halley_core::workspace::WorkspaceNumber;
 use smithay::desktop::{PopupManager, Space, Window};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -143,6 +144,55 @@ pub struct NodeRecord {
     pub app_id: Option<String>,
     pub collapsed_at: Duration,
     pub collapsed_stack_index: Option<usize>,
+    /// Set while the window's workspace is not showing.
+    pub parked: Option<Parked>,
+    /// The app asked for attention while its workspace was not showing.
+    pub urgent: bool,
+    /// Where the window goes back to when its unplugged monitor returns.
+    pub home: Option<Home>,
+}
+
+impl NodeRecord {
+    /// Whether the window is mapped and on a workspace that is showing.
+    pub fn shown(&self) -> bool {
+        self.attached && self.parked.is_none()
+    }
+}
+
+/// A window whose workspace is not showing. While it is parked its place is
+/// `NodeRecord::geometry`, since it is not in the `Space`.
+#[derive(Clone, Copy, Debug)]
+pub struct Parked {
+    pub workspace: WorkspaceNumber,
+    /// Stacking position to come back to.
+    pub stack_index: usize,
+    /// Presentation the app or a taskbar asked for meanwhile, applied when the
+    /// workspace shows.
+    pub wants: PresentationWants,
+}
+
+/// A fullscreen change asked for while a window was parked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FullscreenWant {
+    pub entering: bool,
+    /// The app asked, rather than a taskbar or a window rule. Apps own their
+    /// fullscreen differently.
+    pub by_client: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PresentationWants {
+    pub fullscreen: Option<FullscreenWant>,
+    pub maximized: Option<bool>,
+}
+
+/// The monitor and workspace a window was on before its monitor went away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Home {
+    pub output: String,
+    pub workspace: WorkspaceNumber,
+    /// The monitor it was moved to. A window moved elsewhere since stays.
+    pub fallback: String,
 }
 
 pub struct NodesState {
@@ -386,6 +436,9 @@ impl NodesState {
                 app_id,
                 collapsed_at: Duration::ZERO,
                 collapsed_stack_index: None,
+                parked: None,
+                urgent: false,
+                home: None,
             },
         );
     }
@@ -443,6 +496,55 @@ impl NodesState {
         Some(previous)
     }
 
+    /// Take a window out of view along with its workspace. Its last focus time
+    /// stays, so the workspace gives focus back to it when it shows again.
+    pub(crate) fn park(&mut self, id: NodeId, parked: Parked) {
+        let Some(record) = self.records.get_mut(&id) else {
+            return;
+        };
+        record.parked = Some(parked);
+        let _ = self.field.set_hidden(id, true);
+        self.release_locks.remove(&id);
+        self.physics_velocity.remove(&id);
+        self.landmark_slides.borrow_mut().remove(&id);
+        self.decay.remove(id);
+        if self.focused == Some(id) {
+            self.focused = None;
+        }
+        if self.hovered == Some(id) {
+            self.set_hovered(None, crate::frame_clock::monotonic_now());
+        }
+    }
+
+    /// Bring a window back into view with its workspace.
+    pub(crate) fn unpark(&mut self, id: NodeId) -> Option<Parked> {
+        let record = self.records.get_mut(&id)?;
+        let parked = record.parked.take()?;
+        record.urgent = false;
+        let _ = self.field.set_hidden(id, false);
+        Some(parked)
+    }
+
+    /// Put a window that is not in the `Space` somewhere else.
+    pub(crate) fn place_offstage(
+        &mut self,
+        id: NodeId,
+        output: &str,
+        location: Point<i32, Logical>,
+    ) {
+        let Some(record) = self.records.get_mut(&id) else {
+            return;
+        };
+        let delta = location - record.geometry.loc;
+        record.output = output.to_string();
+        record.geometry.loc = location;
+        self.zoom_homes.remove(&id);
+        if let Some(node) = self.field.node_mut(id) {
+            node.pos.x += delta.x as f32;
+            node.pos.y += delta.y as f32;
+        }
+    }
+
     pub fn mark_detached(&mut self, surface: &WlSurface) {
         let Some(id) = self.by_surface.get(surface).copied() else {
             return;
@@ -493,7 +595,7 @@ impl NodesState {
         self.focused.filter(|id| {
             self.records
                 .get(id)
-                .is_some_and(|record| record.attached && self.field.is_visible(*id))
+                .is_some_and(|record| record.shown() && self.field.is_visible(*id))
         })
     }
 
@@ -511,7 +613,7 @@ impl NodesState {
                         self.records
                             .get(id)
                             .filter(|record| {
-                                record.attached
+                                record.shown()
                                     && record.output == output
                                     && self.field.is_visible(*id)
                             })
@@ -530,7 +632,7 @@ impl NodesState {
         let next = id.filter(|id| {
             self.records
                 .get(id)
-                .is_some_and(|record| record.attached && self.field.is_visible(*id))
+                .is_some_and(|record| record.shown() && self.field.is_visible(*id))
         });
         if self.focused == next {
             return false;
@@ -556,6 +658,10 @@ impl NodesState {
 
     pub fn records(&self) -> impl Iterator<Item = &NodeRecord> {
         self.records.values()
+    }
+
+    pub fn records_mut(&mut self) -> impl Iterator<Item = &mut NodeRecord> {
+        self.records.values_mut()
     }
 
     pub fn clear_direct_motion(&mut self, id: NodeId) {
@@ -595,7 +701,7 @@ impl NodesState {
         if self
             .records
             .get(&id)
-            .is_some_and(|record| record.attached && !record.collapsed)
+            .is_some_and(|record| record.shown() && !record.collapsed)
         {
             self.release_locks.insert(id, release_lock_deadline(now));
         }
@@ -630,7 +736,7 @@ impl NodesState {
     pub fn collapsed_on_output(&self, output: &str) -> impl Iterator<Item = &NodeRecord> {
         self.records.values().filter(move |record| {
             record.collapsed
-                && record.attached
+                && record.shown()
                 && record.output == output
                 && self.field.is_visible(record.id)
         })
@@ -653,7 +759,7 @@ impl NodesState {
         let id = self.hovered?;
         self.records
             .get(&id)
-            .filter(|record| record.collapsed && record.attached && record.output == output)?;
+            .filter(|record| record.collapsed && record.shown() && record.output == output)?;
         (!hover_preview_ready(self.hover_started_at, now)).then_some(id)
     }
 
@@ -661,7 +767,7 @@ impl NodesState {
         let id = self.hovered?;
         self.records
             .get(&id)
-            .filter(|record| record.collapsed && record.attached && record.output == output)?;
+            .filter(|record| record.collapsed && record.shown() && record.output == output)?;
         hover_preview_ready(self.hover_started_at, now).then_some(id)
     }
 
@@ -705,7 +811,7 @@ impl NodesState {
             .and_then(|id| self.records.get(&id))
             .is_some_and(|record| {
                 record.collapsed
-                    && record.attached
+                    && record.shown()
                     && record.output == output
                     && !hover_preview_ready(self.hover_started_at, now)
             });
@@ -831,7 +937,7 @@ impl NodesState {
         let mut ready = Vec::new();
         for record in records {
             let pinned = self.field.node(record.id).is_some_and(|node| node.pinned);
-            if !participates_in_decay(record.collapsed, record.attached, pinned) {
+            if !participates_in_decay(record.collapsed, record.shown(), pinned) {
                 self.decay.remove(record.id);
                 continue;
             }
@@ -893,7 +999,7 @@ impl NodesState {
             .records
             .values()
             .filter(|record| {
-                record.id != id && record.collapsed && record.attached && record.output == output
+                record.id != id && record.collapsed && record.shown() && record.output == output
             })
             .filter_map(|record| self.field.node(record.id).map(|node| node.pos))
             .collect::<Vec<_>>();
@@ -903,7 +1009,7 @@ impl NodesState {
             .filter(|record| {
                 record.id != id
                     && !record.collapsed
-                    && record.attached
+                    && record.shown()
                     && record.output == output
                     && chrome.includes_window(&record.surface)
             })
@@ -938,7 +1044,7 @@ impl NodesState {
             .records
             .values()
             .filter(|record| {
-                record.id != id && record.collapsed && record.attached && record.output == output
+                record.id != id && record.collapsed && record.shown() && record.output == output
             })
             .filter_map(|record| self.field.node(record.id).map(|node| node.pos))
             .collect::<Vec<_>>();

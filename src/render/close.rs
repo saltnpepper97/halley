@@ -193,6 +193,19 @@ impl WindowCloseAnimations {
         self.pending.contains_key(surface)
     }
 
+    /// Drop the closing windows of an output whose workspace is leaving.
+    pub(crate) fn remove_output(&mut self, output: &str) {
+        let gone = self
+            .active
+            .iter()
+            .filter(|(_, active)| active.captured.metadata.output_name == output)
+            .map(|(surface, _)| surface.clone())
+            .collect::<Vec<_>>();
+        for surface in gone {
+            self.cancel(&surface);
+        }
+    }
+
     pub fn is_active(&self, surface: &WlSurface) -> bool {
         self.active.contains_key(surface)
     }

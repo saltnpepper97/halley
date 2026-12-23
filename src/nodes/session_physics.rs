@@ -19,7 +19,7 @@ fn reconcile_landmarks_inner<D: crate::session::SessionDriver>(
         .records()
         .filter(|record| {
             record.collapsed
-                && record.attached
+                && record.shown()
                 && only_output.is_none_or(|output| record.output == output)
         })
         .filter_map(|record| {
@@ -123,7 +123,7 @@ fn apply_landmark_move<D: crate::session::SessionDriver>(
                 (
                     node.pos,
                     record.collapsed,
-                    record.attached,
+                    record.shown(),
                     record.output.clone(),
                 )
             })

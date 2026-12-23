@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use halley_core::workspace::WorkspaceNumber;
 use rune_cfg::ast::ObjectItem;
 use rune_cfg::{RuneConfig, Value};
 
@@ -68,6 +69,10 @@ fn parse_direction(value: &str) -> Option<crate::Direction> {
     }
 }
 
+fn parse_workspace(value: &str) -> Option<WorkspaceNumber> {
+    value.parse().ok().and_then(WorkspaceNumber::new)
+}
+
 /// How an older action spelling is recognised.
 #[derive(Clone, Copy)]
 pub(crate) enum OldSpelling {
@@ -85,6 +90,8 @@ pub(crate) enum OldSpelling {
     /// A prefix of the action string, exactly as written, that must be
     /// followed by a direction.
     PrefixThenDirection(&'static str),
+    /// Leading words followed by a workspace number and nothing else.
+    PrefixThenWorkspace(&'static str),
 }
 
 /// Every older action spelling Halley still accepts, with the current
@@ -118,6 +125,8 @@ pub(crate) const ACTION_ALIASES: &[(OldSpelling, &str)] = {
         (Words("resize-window"), "resize-window-"),
         (Words("monitor focus"), "monitor-focus"),
         (PrefixThenDirection("monitor-focus-"), "monitor-focus"),
+        (PrefixThenWorkspace("cluster-slot-"), "workspace-"),
+        (PrefixThenWorkspace("cluster slot "), "workspace-"),
     ]
 };
 
@@ -152,6 +161,10 @@ fn current_spelling(action: &str) -> Option<String> {
         OldSpelling::PrefixThenDirection(old) => action
             .strip_prefix(old)
             .filter(|rest| starts_with_direction(rest))
+            .map(|rest| join(current, rest)),
+        OldSpelling::PrefixThenWorkspace(old) => words
+            .strip_prefix(old)
+            .filter(|rest| parse_workspace(rest).is_some())
             .map(|rest| join(current, rest)),
     })
 }
@@ -210,26 +223,16 @@ const RETIRED_DIRECTIONAL_ACTIONS: &[&str] = &[
     "tile swap ",
 ];
 
-/// Retired actions that ended in a slot number from 1 to 10.
-const RETIRED_SLOT_ACTIONS: &[&str] = &["cluster-slot-", "cluster slot "];
-
 fn is_retired(action: &str) -> bool {
     let words = dash_first_word(action)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let ends_with = |prefixes: &[&str], accepts: fn(&str) -> bool| {
-        prefixes
-            .iter()
-            .any(|prefix| words.strip_prefix(prefix).is_some_and(accepts))
-    };
     RETIRED_ACTIONS.contains(&words.as_str())
-        || ends_with(RETIRED_DIRECTIONAL_ACTIONS, |rest| {
-            parse_direction(rest).is_some()
-        })
-        || ends_with(RETIRED_SLOT_ACTIONS, |rest| {
-            rest.parse::<u8>()
-                .is_ok_and(|slot| (1..=10).contains(&slot))
+        || RETIRED_DIRECTIONAL_ACTIONS.iter().any(|prefix| {
+            words
+                .strip_prefix(prefix)
+                .is_some_and(|rest| parse_direction(rest).is_some())
         })
 }
 
@@ -293,6 +296,15 @@ fn parse_current(s: &str) -> Action {
     }
     if let Some(direction) = direction_after("resize-window-") {
         return Action::ResizeWindow(direction);
+    }
+    if let Some(number) = s.strip_prefix("workspace-").and_then(parse_workspace) {
+        return Action::Workspace(number);
+    }
+    if let Some(number) = s
+        .strip_prefix("move-to-workspace-")
+        .and_then(parse_workspace)
+    {
+        return Action::MoveToWorkspace(number);
     }
     match words.as_slice() {
         ["window-transfer", direction] if let Some(direction) = parse_direction(direction) => {
@@ -721,7 +733,6 @@ keybinds:
   "$var.mod+shift+a" "undo_arrange" with repeat false
   "$var.mod+shift+c" "cluster-mode"
   "$var.mod+l" "cluster-layout cycle"
-  "$var.mod+1" "cluster slot 1"
   "$var.mod+left" "cluster-focus-left"
   "$var.mod+ctrl+right" "tile swap right" with scope "tile"
   "$var.mod+x" "quit" with scope "stack"
@@ -796,7 +807,9 @@ mod spelling_tests {
     #[test]
     fn every_alias_names_a_built_in_action() {
         for (old, current) in ACTION_ALIASES {
-            let example = if current.ends_with('-') {
+            let example = if matches!(old, OldSpelling::PrefixThenWorkspace(_)) {
+                format!("{current}1")
+            } else if current.ends_with('-') {
                 format!("{current}left")
             } else if matches!(old, OldSpelling::Name(_)) {
                 current.to_string()

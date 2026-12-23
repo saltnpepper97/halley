@@ -721,7 +721,9 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn unminimize_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        if let Some(id) = node_for_surface(&self.nodes, &surface) {
+        if let Some(id) = node_for_surface(&self.nodes, &surface)
+            && !crate::session::workspaces::ask_for_attention(self, id)
+        {
             let _ = crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
         }
         self.request_redraw();
@@ -734,7 +736,9 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             "fullscreen-request",
             format_args!("geometry={:?}", surface.last_configure()),
         );
-        enter_fullscreen(self, &surface, FullscreenRequestOrigin::Client);
+        if !defer_client_fullscreen(self, &surface, true) {
+            enter_fullscreen(self, &surface, FullscreenRequestOrigin::Client);
+        }
         self.request_redraw();
     }
 
@@ -745,11 +749,16 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             "unfullscreen-request",
             format_args!("geometry={:?}", surface.last_configure()),
         );
-        leave_fullscreen(self, &surface, FullscreenRequestOrigin::Client);
+        if !defer_client_fullscreen(self, &surface, false) {
+            leave_fullscreen(self, &surface, FullscreenRequestOrigin::Client);
+        }
         self.request_redraw();
     }
 
     fn demands_attention_request(&mut self, _xwm: XwmId, surface: X11Surface) {
+        if let Some(id) = node_for_surface(&self.nodes, &surface) {
+            crate::session::workspaces::ask_for_attention(self, id);
+        }
         if let Err(err) = surface.set_demands_attention(true) {
             eventline::warn!(
                 "xwayland: failed to set demands-attention xid={}: {err}",
@@ -760,6 +769,11 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn undemands_attention_request(&mut self, _xwm: XwmId, surface: X11Surface) {
+        if let Some(record) =
+            node_for_surface(&self.nodes, &surface).and_then(|id| self.nodes.record_mut(id))
+        {
+            record.urgent = false;
+        }
         if let Err(err) = surface.set_demands_attention(false) {
             eventline::warn!(
                 "xwayland: failed to clear demands-attention xid={}: {err}",
@@ -830,6 +844,17 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 "xwayland: ignored activation request for override-redirect xid={}",
                 surface.window_id()
             );
+            return;
+        }
+        if node_for_surface(&self.nodes, &surface)
+            .is_some_and(|id| crate::session::workspaces::ask_for_attention(self, id))
+        {
+            if let Err(err) = surface.set_demands_attention(true) {
+                eventline::warn!(
+                    "xwayland: failed to mark a window on a hidden workspace xid={}: {err}",
+                    surface.window_id()
+                );
+            }
             return;
         }
         let focused_xid = self.wayland.focused_window.as_ref().and_then(|focused| {

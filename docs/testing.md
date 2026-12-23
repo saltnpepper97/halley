@@ -24,10 +24,10 @@ The checks cover:
   desktop feature set.
 - `nix flake check` on native x86_64 and aarch64 runners, including the package,
   its workspace tests, installed resources and NixOS module assertions.
-- Thirteen nested Wayland regressions covering Steam close response and recovery,
+- Fourteen nested Wayland regressions covering Steam close response and recovery,
   collapsed-window closure, disconnect cleanup, dialog focus and stacking,
   offscreen pointer capture, fullscreen repainting and geometry, and
-  minimize/remap, plus touchpad scroll framing. They run sequentially under
+  minimize/remap, workspaces, plus touchpad scroll framing. They run sequentially under
   headless Weston and Mesa llvmpipe, on a private D-Bus session, without a
   physical display or GPU.
 

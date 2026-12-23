@@ -130,9 +130,7 @@ fn select_focus_successor(
             nodes
                 .id_for_surface(surface)
                 .and_then(|id| nodes.record(id))
-                .filter(|record| {
-                    record.attached && !crate::window::closing::pending(&record.window)
-                })
+                .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
                 .map(|record| Some(record.output.clone()))
         },
         |surface| {
@@ -217,7 +215,7 @@ fn parent_focus_successor<D: SessionDriver>(
             .id_for_surface(surface)
             .and_then(|id| session.nodes.record(id))?;
         (surface.alive()
-            && record.attached
+            && record.shown()
             && !record.collapsed
             && session.wayland.managed_windows.contains(surface)
             && session

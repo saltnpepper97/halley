@@ -581,7 +581,7 @@ pub(super) fn hover_preview_elements(
     };
     let Some(record) = nodes
         .record(id)
-        .filter(|record| record.collapsed && record.attached && record.output == output.name())
+        .filter(|record| record.collapsed && record.shown() && record.output == output.name())
     else {
         return Ok(Vec::new());
     };

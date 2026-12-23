@@ -139,6 +139,7 @@ pub struct Session<D: SessionDriver> {
     pub(super) presentation_close_size_recovery:
         crate::window::recovery::PresentationCloseSizeRecovery,
     pub cameras: OutputCameras,
+    pub(crate) workspaces: super::workspaces::WorkspacesState,
     pub capture: crate::capture::CaptureState,
     pub interactions: super::InteractionState,
     pub(super) touch: super::touch::TouchState,
@@ -449,6 +450,7 @@ impl<D: SessionDriver> Session<D> {
                 "config: debug.disable-explicit-sync changed; restart Halley to apply it"
             );
         }
+        super::workspaces::set_count(self, config.workspaces.count);
         self.settings.reload_non_input(config);
         if decorations_changed {
             // A changed border width or titlebar height resizes the frame
@@ -511,7 +513,7 @@ impl<D: SessionDriver> Session<D> {
             .space
             .elements()
             .cloned()
-            .chain(self.wayland.collapsed.values().cloned())
+            .chain(self.wayland.offstage.values().cloned())
             .chain(self.wayland.unmapped.values().cloned())
             .collect::<Vec<_>>();
         let mut changed = false;
@@ -544,7 +546,7 @@ impl<D: SessionDriver> Session<D> {
             .space
             .elements()
             .cloned()
-            .chain(self.wayland.collapsed.values().cloned())
+            .chain(self.wayland.offstage.values().cloned())
             .chain(self.wayland.unmapped.values().cloned())
             .collect::<Vec<_>>();
         let mut changed = false;
@@ -561,6 +563,56 @@ impl<D: SessionDriver> Session<D> {
                 || before.border != after.border;
         }
         changed
+    }
+
+    /// Retry a fullscreen change the app has already answered, without waiting
+    /// for it to commit again. Returns whether the change was accepted.
+    pub(crate) fn retry_native_fullscreen_commit(
+        &mut self,
+        surface: &WlSurface,
+        window: &smithay::desktop::Window,
+        now: std::time::Duration,
+    ) -> bool {
+        let textures = &mut self.render.fullscreen_textures;
+        let has_snapshot = textures.awaiting_target(surface);
+        let owner = crate::render::fullscreen_texture::TextureTransitionOwner::Fullscreen;
+        // Validate the current tree again: a newer commit may have
+        // replaced the complete endpoint which originally armed the wait.
+        let ready = !has_snapshot
+            || self.driver.with_renderer(|renderer| {
+                textures
+                    .prepare_target(renderer, window, owner)
+                    .unwrap_or(false)
+            });
+        let buffer_size =
+            smithay::backend::renderer::utils::with_renderer_surface_state(surface, |state| {
+                state.surface_size()
+            })
+            .flatten();
+        if self.fullscreen.handle_commit(
+            &mut self.wayland,
+            &self.cameras,
+            surface,
+            buffer_size,
+            ready,
+            now,
+        ) {
+            if has_snapshot {
+                // prepare_target succeeded in the same event-loop turn,
+                // so capture_target adopts that exact validated endpoint.
+                let _ = self
+                    .driver
+                    .with_renderer(|renderer| textures.capture_target(renderer, window, owner));
+            }
+            true
+        } else {
+            // A newer incomplete tree or incompatible protocol state
+            // needs another client commit, rather than repeated GPU
+            // captures of the same rejected endpoint on every frame.
+            self.fullscreen
+                .defer_native_size_retry_until_commit(surface);
+            false
+        }
     }
 
     pub fn cleanup_fullscreen(&mut self, now: std::time::Duration) -> bool {
@@ -583,45 +635,7 @@ impl<D: SessionDriver> Session<D> {
             else {
                 continue;
             };
-            let textures = &mut self.render.fullscreen_textures;
-            let has_snapshot = textures.awaiting_target(&surface);
-            let owner = crate::render::fullscreen_texture::TextureTransitionOwner::Fullscreen;
-            // Validate the current tree again: a newer commit may have
-            // replaced the complete endpoint which originally armed the wait.
-            let ready = !has_snapshot
-                || self.driver.with_renderer(|renderer| {
-                    textures
-                        .prepare_target(renderer, &window, owner)
-                        .unwrap_or(false)
-                });
-            let buffer_size =
-                smithay::backend::renderer::utils::with_renderer_surface_state(&surface, |state| {
-                    state.surface_size()
-                })
-                .flatten();
-            if self.fullscreen.handle_commit(
-                &mut self.wayland,
-                &self.cameras,
-                &surface,
-                buffer_size,
-                ready,
-                now,
-            ) {
-                if has_snapshot {
-                    // prepare_target succeeded in the same event-loop turn,
-                    // so capture_target adopts that exact validated endpoint.
-                    let _ = self.driver.with_renderer(|renderer| {
-                        textures.capture_target(renderer, &window, owner)
-                    });
-                }
-                native_started = true;
-            } else {
-                // A newer incomplete tree or incompatible protocol state
-                // needs another client commit, rather than repeated GPU
-                // captures of the same rejected endpoint on every frame.
-                self.fullscreen
-                    .defer_native_size_retry_until_commit(&surface);
-            }
+            native_started |= self.retry_native_fullscreen_commit(&surface, &window, now);
         }
         let cleanup = self.fullscreen.cleanup(now);
         let maximize_cleanup = self.maximize.cleanup(now);
@@ -653,11 +667,9 @@ impl<D: SessionDriver> Session<D> {
             field_changed | self.cameras.apply_fullscreen(&output.name(), Some(frame))
         } else {
             let fullscreen_changed = self.cameras.apply_fullscreen(&output.name(), None);
-            let maximize_progress = self.maximize.camera_progress(
-                output,
-                crate::presentation::PresentationWorkspace::Field,
-                now,
-            );
+            let maximize_progress =
+                self.maximize
+                    .camera_progress(output, self.workspaces.showing(&output.name()), now);
             fullscreen_changed
                 | self
                     .cameras

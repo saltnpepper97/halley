@@ -391,6 +391,29 @@ where
     if render::output_physical_size(&output) != (width, height).into() {
         return Err(io::Error::other("selected output size changed").into());
     }
+    let size = render::output_physical_size(&output);
+    with_render_request(session, show_cursor, |renderer, primary, request| {
+        let elements = render::scene::build_with_privacy(
+            renderer,
+            &output,
+            primary,
+            geometry,
+            request,
+            block_screencast,
+        )?;
+        consume(renderer, &elements, size)
+    })
+}
+
+/// Describe the current desktop to the renderer outside the frame loop.
+pub(crate) fn with_render_request<D, T>(
+    session: &mut Session<D>,
+    show_cursor: bool,
+    consume: impl FnOnce(&mut GlesRenderer, &Output, RenderRequest<'_>) -> T,
+) -> T
+where
+    D: SessionDriver,
+{
     let primary = session.driver.primary_output().clone();
     let target_time = crate::frame_clock::monotonic_now();
     let node_grab_active = matches!(
@@ -416,64 +439,57 @@ where
     let resources = &mut session.render;
     let session_lock = &session.session_lock;
     driver.with_renderer(|renderer| {
-        let elements = render::scene::build_with_privacy(
-            renderer,
-            &output,
-            &primary,
-            geometry,
-            RenderRequest {
-                frame: FrameContext {
-                    target_presentation_time: target_time,
-                    vrr_auto_eligible: false,
-                    force_full_repaint: false,
-                    clear: render::CLEAR_COLOR,
-                },
-                desktop: DesktopContext {
-                    fifo: &wayland.fifo,
-                    session_lock,
-                    space: &wayland.space,
-                    focused: wayland.focused_window.as_ref(),
-                    cameras,
-                    window_animations,
-                    fullscreen,
-                    maximize,
-                    nodes,
-                    window_rules,
-                    screencast: &session.capture.screencast,
-                    layer_rules: &session.settings.layer_rules,
-                    node_grab_active,
-                    titlebar_hovered: session.interactions.titlebar_hovered.as_ref(),
-                    titlebar_pressed: session.interactions.titlebar_pressed.as_ref(),
-                },
-                cursor: CursorContext {
-                    cursor,
-                    dnd_icon: show_cursor.then_some(wayland.dnd_icon.as_ref()).flatten(),
-                    cursor_position: pointer_position,
-                    show_cursor,
-                    cursor_override: None,
-                },
-                overlays: OverlayContext {
-                    capture_overlay: crate::capture::CaptureOverlay::None,
-                    bearings,
-                    focus_cycle: &session.shell.focus_cycle,
-                    overlays,
-                    overlay_config,
-                },
-                visuals: VisualContext {
-                    decorations,
-                    pins: &session.settings.field.pins,
-                    font: &session.settings.font,
-                    debug: session.settings.debug,
-                    blur,
-                    shadows,
-                    background: &session.settings.background,
-                    background_base: session.config_source.path().and_then(Path::parent),
-                },
-                resources: crate::render::resources::RenderResources::from(resources),
+        let request = RenderRequest {
+            frame: FrameContext {
+                target_presentation_time: target_time,
+                vrr_auto_eligible: false,
+                force_full_repaint: false,
+                clear: render::CLEAR_COLOR,
             },
-            block_screencast,
-        )?;
-        consume(renderer, &elements, render::output_physical_size(&output))
+            desktop: DesktopContext {
+                fifo: &wayland.fifo,
+                session_lock,
+                space: &wayland.space,
+                focused: wayland.focused_window.as_ref(),
+                cameras,
+                window_animations,
+                fullscreen,
+                maximize,
+                nodes,
+                window_rules,
+                screencast: &session.capture.screencast,
+                layer_rules: &session.settings.layer_rules,
+                node_grab_active,
+                titlebar_hovered: session.interactions.titlebar_hovered.as_ref(),
+                titlebar_pressed: session.interactions.titlebar_pressed.as_ref(),
+            },
+            cursor: CursorContext {
+                cursor,
+                dnd_icon: show_cursor.then_some(wayland.dnd_icon.as_ref()).flatten(),
+                cursor_position: pointer_position,
+                show_cursor,
+                cursor_override: None,
+            },
+            overlays: OverlayContext {
+                capture_overlay: crate::capture::CaptureOverlay::None,
+                bearings,
+                focus_cycle: &session.shell.focus_cycle,
+                overlays,
+                overlay_config,
+            },
+            visuals: VisualContext {
+                decorations,
+                pins: &session.settings.field.pins,
+                font: &session.settings.font,
+                debug: session.settings.debug,
+                blur,
+                shadows,
+                background: &session.settings.background,
+                background_base: session.config_source.path().and_then(Path::parent),
+            },
+            resources: crate::render::resources::RenderResources::from(resources),
+        };
+        consume(renderer, &primary, request)
     })
 }
 

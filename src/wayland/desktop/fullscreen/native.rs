@@ -117,6 +117,7 @@ impl FullscreenManager {
                 restore_kind: FullscreenRestoreKind::Windowed,
                 presentation_paused: false,
                 navigation_released: false,
+                offstage: false,
             });
         let now = crate::frame_clock::monotonic_now();
         let visual_before = entry.desired;

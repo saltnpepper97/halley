@@ -9,7 +9,8 @@ differs.
 
 Bearings makes every offscreen node reachable without turning navigation into
 a center-then-activate sequence. It is computed independently for each output
-from that output's live camera viewport.
+from that output's live camera viewport, and covers only the
+[workspace](workspaces.md) the output shows.
 
 The default bindings are:
 

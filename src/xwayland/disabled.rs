@@ -113,6 +113,21 @@ pub fn configure_window<D: SessionDriver>(
 ) {
 }
 
+pub fn client_fullscreen<D: SessionDriver>(
+    _session: &mut Session<D>,
+    _window: &Window,
+    _fullscreen: bool,
+) {
+}
+
+pub fn window_xid(_window: &Window) -> Option<u32> {
+    None
+}
+
+pub fn is_mapped(_window: &Window) -> bool {
+    false
+}
+
 pub fn sync_position<D: SessionDriver>(_session: &Session<D>, _window: &Window) -> bool {
     false
 }

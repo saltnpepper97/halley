@@ -5,7 +5,7 @@ mod print;
 
 use std::process::ExitCode;
 
-use cmd::{Action, BearingsAction, NodeCommand, TrailCommand};
+use cmd::{Action, BearingsAction, NodeCommand, TrailCommand, WorkspaceCommand};
 use halley_api::{BearingsCommand, CaptureOptions, CaptureOutcome, Client};
 
 fn main() -> ExitCode {
@@ -119,6 +119,25 @@ fn main() -> ExitCode {
             }
         }),
         Ok(Action::TrailHelp) => show(help::TRAIL_HELP),
+        Ok(Action::Workspace(command)) => with_client(|client| match command {
+            WorkspaceCommand::List { output, json } => Ok(print::workspaces(
+                client.workspaces(output.as_deref())?,
+                json,
+            )),
+            WorkspaceCommand::Switch { number, output } => {
+                client.switch_workspace(number, output.as_deref())?;
+                Ok(ExitCode::SUCCESS)
+            }
+            WorkspaceCommand::Move {
+                number,
+                selector,
+                output,
+            } => {
+                client.move_node_to_workspace(number, selector, output.as_deref())?;
+                Ok(ExitCode::SUCCESS)
+            }
+        }),
+        Ok(Action::WorkspaceHelp) => show(help::WORKSPACE_HELP),
         Ok(Action::WindowTransfer(direction)) => with_client(|client| {
             client.transfer_window(direction)?;
             Ok(ExitCode::SUCCESS)

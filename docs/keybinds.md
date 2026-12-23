@@ -40,13 +40,15 @@ shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
 | Focus | `Super+H` | Center the last-focused Field window |
 | Trail | `Super+,` / `Super+.` | Previous/next Trail entry |
+| Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
+| Workspace | `Super+Shift+1` … `Super+Shift+0` | Send the focused window to workspace 1 to 10 |
 | Monitor | `Super+Shift+Arrow` | Focus an adjacent monitor |
 | Resize | `Super+Ctrl+Arrow` | Resize the focused Field window |
 | Bearings | `Super+Z` / `Super+Shift+Z` | Offscreen retrieval: hold or toggle Bearings |
 | Launch | `Super+T` | Open the first supported terminal |
 | Launch | `Super+D` | Open Lift to search applications, nodes, and compositor actions (Fuzzel is a commented alternative) |
 | Reload | `Super+Shift+R` | Reload the selected configuration |
-| Zoom | `Super+-` / `Super+=` / `Super+Shift+0` | Zoom out, in, or reset |
+| Zoom | `Super+-` / `Super+=` / `Super+Ctrl+0` | Zoom out, in, or reset |
 | Pointer | `Super+Left Mouse` | Move a window |
 | Pointer | `Super+Right Mouse` | Smoothly resize a window |
 | Pointer | `Left Mouse` on empty Field | Pan the Field |
@@ -334,7 +336,8 @@ are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
 `drag-pan`. Parameterized actions also include `focus-DIRECTION`, `node-move
 DIRECTION [UNITS]`, `resize-window-DIRECTION`, `window-transfer DIRECTION`,
 `pan-field DIRECTION`, and `monitor-focus DIRECTION` (or an output name), where
-`DIRECTION` is `left`, `right`, `up`, or `down`. Any other string runs as a
+`DIRECTION` is `left`, `right`, `up`, or `down`, plus `workspace-N` and
+`move-to-workspace-N` for [workspaces](workspaces.md) 1 to 10. Any other string runs as a
 shell command. The default `Mod+Arrow` `focus-DIRECTION` walks spatially among
 expanded windows and collapsed nodes on the active output. It pans each target
 minimally into view without opening nodes; a collapsed node reserves its full
@@ -488,6 +491,7 @@ written with `_` in place of `-` in its first word, so `toggle_state` is
 | `node move DIRECTION`, `move DIRECTION`, `move-DIRECTION`, `node-move-DIRECTION` (each with optional `UNITS`) | `node-move DIRECTION [UNITS]` |
 | `resize DIRECTION`, `resize-window DIRECTION` | `resize-window-DIRECTION` |
 | `monitor focus TARGET`, `monitor-focus-DIRECTION` | `monitor-focus TARGET` |
+| `cluster-slot-N` | `workspace-N` |
 
 ## Keyboard Field panning and monitor transfer
 
@@ -495,7 +499,7 @@ written with `_` in place of `-` in its first word, so `toggle_state` is
 adjacent physical monitor and follows it. It has no default binding; the
 reference config binds it to `Super+Alt+Shift+Arrow`.
 The destination is centered in that monitor's current Field view; window size
-and collapsed state are preserved. Both monitors must show the Field.
+and collapsed state are preserved.
 Fullscreen and maximized windows are excluded; restore those first.
 If no adjacent monitor exists, nothing moves. The selected monitor, rather
 than the pointer position, determines which Field is used.

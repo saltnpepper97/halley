@@ -715,30 +715,7 @@ fn focus_output_target<D: SessionDriver>(
             target
         }
     };
-    crate::wayland::focus::select_output(&mut session.wayland, &target);
-
-    let target_id = session.nodes.focused_on_output(&target.name());
-    let target_record = target_id.and_then(|id| session.nodes.record(id)).cloned();
-    match (target_id, target_record) {
-        (Some(id), Some(record)) if record.collapsed => {
-            crate::window::clear_focus(&mut session.wayland);
-            session
-                .nodes
-                .focus(Some(id), session.start_time.elapsed().as_millis() as u64);
-            super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
-        }
-        (_, Some(record)) => {
-            super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
-        }
-        _ => {
-            crate::window::clear_focus(&mut session.wayland);
-            session
-                .nodes
-                .focus(None, session.start_time.elapsed().as_millis() as u64);
-            super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
-        }
-    }
-    session.request_redraw();
+    super::focus_last_on_output(session, &target);
 }
 
 fn bearing_at_pointer(

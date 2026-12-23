@@ -82,6 +82,7 @@ cases=(
     x11_fullscreen_negotiation::fullscreen_keeps_its_geometry_when_a_client_requests_an_old_video_mode
     x11_fullscreen_negotiation::fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints
     x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_survives_minimize_remap
+    workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)
 for name in "${cases[@]}"; do

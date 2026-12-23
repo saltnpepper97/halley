@@ -18,6 +18,16 @@ pub(super) fn pause_entry_on_output(entry: &mut FullscreenWindow, output: &str) 
     true
 }
 
+pub(super) fn translate_entry_restore(entry: &mut FullscreenWindow, delta: Point<i32, Logical>) {
+    if let Some(restore) = entry.restore.as_mut() {
+        restore.location += delta;
+        restore.geometry.loc += delta;
+        if let Some(rect) = entry.presentation_windowed.as_mut() {
+            rect.loc += delta;
+        }
+    }
+}
+
 pub(super) fn resumes_on_output_return(
     entry: &FullscreenWindow,
     output: &str,
@@ -189,7 +199,7 @@ pub(super) fn fullscreen_entry_chrome_alpha(
 /// so a later client fullscreen request produces the state edge applications
 /// use to reflow nested content. Field maximize advertises maximized.
 pub(super) fn entry_owns_output_presentation(entry: &FullscreenWindow) -> bool {
-    !entry.presentation_paused && !entry.navigation_released
+    !entry.presentation_paused && !entry.navigation_released && !entry.offstage
 }
 
 pub(super) fn entry_presents_immersive(entry: &FullscreenWindow, output: &str) -> bool {
@@ -199,7 +209,8 @@ pub(super) fn entry_presents_immersive(entry: &FullscreenWindow, output: &str) -
 }
 
 pub(super) fn entry_covers_top(entry: &FullscreenWindow, output: &str, now: Duration) -> bool {
-    entry.target_output == output
+    !entry.offstage
+        && entry.target_output == output
         && entry.active
         && entry
             .transition
@@ -308,7 +319,8 @@ pub(super) fn can_update_external_restore(entry: &FullscreenWindow) -> bool {
 }
 
 pub(super) fn entry_occupies_output(entry: &FullscreenWindow, output: &str) -> bool {
-    entry.target_output == output
+    !entry.offstage
+        && entry.target_output == output
         && (entry.active
             || entry.desired
             || entry.presented

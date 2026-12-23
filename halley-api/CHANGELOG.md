@@ -5,6 +5,16 @@ Historical entries are backfilled from the package manifest and source history.
 
 ## [Unreleased]
 
+### Added
+- Workspaces: `Client::workspaces`, `Client::switch_workspace` and
+  `Client::move_node_to_workspace`, `WorkspaceInfo`, `NodeInfo::workspace`,
+  `Snapshot::workspaces`, `EventTopic::Workspaces` and
+  `Event::WorkspacesChanged`.
+
+### Changed
+- `NodeSelector::Latest`, and requests without a selector, only consider
+  windows on workspaces that are showing.
+
 ### Removed
 - Clusters, which Halley no longer has: the cluster, stack and tile methods on
   `Client`, the cluster types and events, `EventTopic::Clusters`,

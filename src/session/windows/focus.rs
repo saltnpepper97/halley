@@ -134,6 +134,50 @@ fn focus_window_with_raise<D: SessionDriver>(
     super::sync_keyboard_focus(session, serial);
 }
 
+/// Focus a window that was mapped without focus because its workspace was not
+/// known yet, unless a rule or the monitor it opened on says otherwise.
+pub(super) fn focus_opened_window<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: halley_core::field::NodeId,
+    rule_focus: Option<bool>,
+    rule: &crate::window::rules::ResolvedWindowRule,
+) {
+    let Some(record) = session.nodes.record(id).cloned() else {
+        return;
+    };
+    let on_selected_output = crate::wayland::focus::selected_output(&session.wayland)
+        .is_some_and(|output| output.name() == record.output);
+    if rule_focus.unwrap_or(rule.open_on_output.is_none() || on_selected_output) {
+        crate::window::focus_and_raise(&mut session.wayland, &record.window);
+    }
+}
+
+/// Give the keyboard to what was last focused on a monitor's workspace, or to
+/// nothing when that workspace is empty.
+pub(crate) fn focus_last_on_output<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &smithay::output::Output,
+) {
+    crate::wayland::focus::select_output(&mut session.wayland, output);
+    let id = session.nodes.focused_on_output(&output.name());
+    let record = id.and_then(|id| session.nodes.record(id)).cloned();
+    let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+    match record {
+        Some(record) if !record.collapsed => {
+            super::focus_window(session, &record.window, serial);
+        }
+        record => {
+            crate::window::clear_focus(&mut session.wayland);
+            session.nodes.focus(
+                record.map(|record| record.id),
+                session.start_time.elapsed().as_millis() as u64,
+            );
+            super::sync_keyboard_focus(session, serial);
+        }
+    }
+    session.request_redraw();
+}
+
 fn modal_focus_target<D: SessionDriver>(
     session: &Session<D>,
     requested: &Window,
@@ -149,7 +193,7 @@ fn modal_focus_target<D: SessionDriver>(
         else {
             return false;
         };
-        record.attached && !record.collapsed && crate::window::accepts_wm_focus(candidate)
+        record.shown() && !record.collapsed && crate::window::accepts_wm_focus(candidate)
     })
 }
 
@@ -189,7 +233,7 @@ pub(super) fn focus_node_from_hover<D: SessionDriver>(
         || !session
             .nodes
             .record(id)
-            .is_some_and(|record| record.attached && record.collapsed)
+            .is_some_and(|record| record.shown() && record.collapsed)
     {
         return;
     }
@@ -205,7 +249,7 @@ pub(super) fn focus_node_from_pointer<D: SessionDriver>(
     if !session
         .nodes
         .record(id)
-        .is_some_and(|record| record.attached && record.collapsed)
+        .is_some_and(|record| record.shown() && record.collapsed)
     {
         return;
     }

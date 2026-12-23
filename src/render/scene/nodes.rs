@@ -45,7 +45,7 @@ pub(super) fn node_elements(
     // opacity. Later decays only looked correct because they reused the cache.
     if nodes.config().show_app_icons != halley_config::NodeDisplayPolicy::Off {
         for app_id in nodes.records().filter_map(|record| {
-            (record.attached && record.output == output.name())
+            (record.shown() && record.output == output.name())
                 .then_some(record.app_id.as_deref())
                 .flatten()
         }) {

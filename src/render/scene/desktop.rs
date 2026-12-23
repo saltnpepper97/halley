@@ -8,7 +8,8 @@ pub(super) struct DesktopPlacement {
     pub(super) privacy: CapturePrivacy,
 }
 
-pub(super) fn append(
+/// [`append`], moved sideways next to the leaving workspace during a switch.
+pub(super) fn append_sliding(
     renderer: &mut GlesRenderer,
     output: &Output,
     primary_output: &Output,
@@ -17,6 +18,51 @@ pub(super) fn append(
     placement: DesktopPlacement,
     elements: &mut Vec<SceneElement>,
 ) -> Result<(), Box<dyn Error>> {
+    let slide = request.resources.workspace_slides.frame(
+        renderer,
+        &output.name(),
+        output_geometry.size,
+        request.frame.target_presentation_time,
+    );
+    let popup = placement.popup;
+    let privacy = placement.privacy;
+    let front = elements.len();
+    let popups = append(
+        renderer,
+        output,
+        primary_output,
+        output_geometry,
+        request,
+        placement,
+        elements,
+    )?;
+    let Some((offset, leaving)) = slide else {
+        return Ok(());
+    };
+    let desktop = elements.split_off(front + popups);
+    let above = elements.split_off(popup + popups);
+    let popups = elements.split_off(popup);
+    let moved = |element| crate::render::workspace_slide::slide(element, offset);
+    elements.extend(popups.into_iter().map(moved));
+    elements.extend(above);
+    elements.extend(desktop.into_iter().map(moved));
+    // The picture may show a window that must not be captured.
+    if !privacy.redact_cached_scene() {
+        elements.push(leaving);
+    }
+    Ok(())
+}
+
+/// Adds the desktop and returns how many elements went into the popup plane.
+fn append(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    primary_output: &Output,
+    output_geometry: Rectangle<i32, Logical>,
+    request: &mut RenderRequest<'_>,
+    placement: DesktopPlacement,
+    elements: &mut Vec<SceneElement>,
+) -> Result<usize, Box<dyn Error>> {
     let privacy = placement.privacy;
     let mut hover_preview = hover_preview_elements(
         super::overview::OverviewScene {
@@ -136,13 +182,13 @@ pub(super) fn append(
     crate::window::stacking::sort_above_parents(request.desktop.space, &mut popup_stack, |group| {
         group.window.as_ref()
     });
-    elements.splice(
-        placement.popup..placement.popup,
-        popup_stack
-            .into_iter()
-            .rev()
-            .flat_map(|group| group.elements),
-    );
+    let popups = popup_stack
+        .into_iter()
+        .rev()
+        .flat_map(|group| group.elements)
+        .collect::<Vec<_>>();
+    let popup_count = popups.len();
+    elements.splice(placement.popup..placement.popup, popups);
 
-    Ok(())
+    Ok(popup_count)
 }

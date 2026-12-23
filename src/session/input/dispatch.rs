@@ -33,6 +33,8 @@ pub(super) enum SessionControl {
     BearingsShow,
     BearingsToggle,
     MonitorFocus(halley_config::MonitorTarget),
+    Workspace(halley_config::WorkspaceNumber),
+    MoveToWorkspace(halley_config::WorkspaceNumber),
     Reload,
 }
 
@@ -87,6 +89,8 @@ pub(super) fn dispatch_action(
         }
         Action::CenterLastFocused => return SessionControl::CenterLastFocused,
         Action::MonitorFocus(direction) => return SessionControl::MonitorFocus(direction),
+        Action::Workspace(number) => return SessionControl::Workspace(number),
+        Action::MoveToWorkspace(number) => return SessionControl::MoveToWorkspace(number),
         Action::Reload => return SessionControl::Reload,
         Action::BearingsShow => return SessionControl::BearingsShow,
         Action::BearingsToggle => return SessionControl::BearingsToggle,

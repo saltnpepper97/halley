@@ -13,6 +13,7 @@ use super::text::UiTextRenderer;
 use super::titlebar::TitlebarRenderer;
 use super::window_decoration::WindowDecorationRenderer;
 use super::window_shader::WindowAnimationShaders;
+use super::workspace_slide::WorkspaceSlides;
 
 /// Renderer-owned caches and GPU resources shared by every output.
 ///
@@ -33,6 +34,7 @@ pub struct RenderState {
     pub(crate) ui_text: UiTextRenderer,
     pub(crate) titlebar_renderer: TitlebarRenderer,
     pub(crate) window_shaders: WindowAnimationShaders,
+    pub(crate) workspace_slides: WorkspaceSlides,
 }
 
 /// Per-frame mutable view over [`RenderState`].
@@ -53,6 +55,7 @@ pub struct RenderResources<'a> {
     pub ui_text: &'a mut UiTextRenderer,
     pub titlebar_renderer: &'a mut TitlebarRenderer,
     pub window_shaders: &'a mut WindowAnimationShaders,
+    pub(crate) workspace_slides: &'a mut WorkspaceSlides,
 }
 
 impl<'a> From<&'a mut RenderState> for RenderResources<'a> {
@@ -71,6 +74,7 @@ impl<'a> From<&'a mut RenderState> for RenderResources<'a> {
             ui_text: &mut state.ui_text,
             titlebar_renderer: &mut state.titlebar_renderer,
             window_shaders: &mut state.window_shaders,
+            workspace_slides: &mut state.workspace_slides,
         }
     }
 }
@@ -95,6 +99,7 @@ impl RenderState {
                 shaders.reload(&animations);
                 shaders
             },
+            workspace_slides: WorkspaceSlides::default(),
         }
     }
 }

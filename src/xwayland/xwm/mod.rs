@@ -36,7 +36,8 @@ use policy::*;
 pub(super) use presentation::restore_maximized_window;
 use presentation::*;
 pub(super) use presentation::{
-    configure_window, reconfigure_fullscreen, set_window_fullscreen, sync_position, sync_positions,
+    client_fullscreen, configure_window, reconfigure_fullscreen, set_window_fullscreen,
+    sync_position, sync_positions,
 };
 pub(super) use state::{ManagedStateRegistry, WindowState};
 
@@ -578,7 +579,10 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         .wayland
         .space
         .map_element(window.clone(), location, true);
+    let mut hidden = false;
     if let Some(wl_surface) = window.wl_surface() {
+        let destination =
+            crate::session::workspaces::destination(session, wl_surface.as_ref(), &window, &rule);
         let first_map = session.nodes.id_for_surface(wl_surface.as_ref()).is_none();
         session.nodes.register_mapped(
             &session.wayland.space,
@@ -586,6 +590,8 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
             session.start_time.elapsed().as_millis() as u64,
         );
         if let Some(id) = session.nodes.id_for_surface(wl_surface.as_ref()) {
+            hidden =
+                crate::session::workspaces::settle_new_window(session, id, destination, first_map);
             if first_map && !initially_iconic && saved_maximize.is_none() {
                 crate::session::apply_initial_window_presentation(
                     session,
@@ -593,7 +599,9 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                     &rule,
                 );
             }
-            crate::nodes::displace_landmarks_for_new_window(session, id);
+            if !hidden {
+                crate::nodes::displace_landmarks_for_new_window(session, id);
+            }
             crate::session::trace::x11_event(
                 session,
                 &surface,
@@ -615,6 +623,16 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 .map_or(initial_size, |restore| restore.geometry.size),
         ),
     );
+    if hidden {
+        settle_on_hidden_workspace(
+            session,
+            &window,
+            &surface,
+            opening_x_geometry,
+            saved_maximize.is_some(),
+        );
+        return;
+    }
     if saved_maximize.is_some() {
         if let Err(err) = surface.set_maximized(true) {
             eventline::warn!("xwayland: failed to retain remapped maximized state: {err}");
@@ -675,6 +693,30 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         surface.is_maximized()
     );
     session.request_redraw();
+}
+
+/// A window that opened on a hidden workspace waits there at its ordinary
+/// size. Fullscreen and maximize follow when the workspace shows.
+fn settle_on_hidden_workspace<D: SessionDriver>(
+    session: &mut Session<D>,
+    window: &Window,
+    surface: &X11Surface,
+    geometry: Rectangle<i32, Logical>,
+    maximize: bool,
+) {
+    if surface.is_fullscreen() {
+        presentation::defer_client_fullscreen(session, surface, true);
+    }
+    if maximize && let Some(wl_surface) = window.wl_surface() {
+        crate::session::parking::defer_maximized(session, wl_surface.as_ref(), true);
+    }
+    if let Err(err) = surface.configure(geometry) {
+        eventline::warn!("xwayland: failed to configure a window on a hidden workspace: {err}");
+    }
+    session
+        .xwayland
+        .transition_surface(surface, WindowState::Normal);
+    refresh_override_redirect_owners(session);
 }
 
 fn output_for_geometry<D: SessionDriver>(

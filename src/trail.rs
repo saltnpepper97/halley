@@ -84,7 +84,7 @@ impl<D: SessionDriver> Session<D> {
         let Some(record) = self.nodes.record(id) else {
             return;
         };
-        if !record.attached || !self.nodes.field().is_visible(id) {
+        if !record.shown() || !self.nodes.field().is_visible(id) {
             return;
         }
         let output = record.output.clone();
@@ -116,8 +116,16 @@ fn resolve_output<D: SessionDriver>(
 
 fn eligible<D: SessionDriver>(session: &Session<D>, output: &str, id: NodeId) -> bool {
     session.nodes.record(id).is_some_and(|record| {
-        record.attached && record.output == output && session.nodes.field().is_visible(id)
+        record.shown() && record.output == output && session.nodes.field().is_visible(id)
     })
+}
+
+/// On a workspace that is not showing. Trail skips it but remembers it.
+fn elsewhere<D: SessionDriver>(session: &Session<D>, id: NodeId) -> bool {
+    session
+        .nodes
+        .record(id)
+        .is_some_and(|record| record.parked.is_some())
 }
 
 fn next_target<D: SessionDriver>(
@@ -131,7 +139,9 @@ fn next_target<D: SessionDriver>(
         remaining -= 1;
         let id = session.trail.step(output, direction)?;
         if !eligible(session, output, id) {
-            session.trail.forget(id);
+            if !elsewhere(session, id) {
+                session.trail.forget(id);
+            }
             continue;
         }
         if current == Some(id) {
@@ -203,7 +213,7 @@ fn list<D: SessionDriver>(
         .entries(&output)
         .0
         .into_iter()
-        .filter(|id| !eligible(session, &output, *id))
+        .filter(|id| !eligible(session, &output, *id) && !elsewhere(session, *id))
         .collect::<Vec<_>>();
     for id in stale {
         session.trail.forget(id);
@@ -212,6 +222,7 @@ fn list<D: SessionDriver>(
     let entries = ids
         .into_iter()
         .enumerate()
+        .filter(|(_, id)| !elsewhere(session, *id))
         .filter_map(|(index, id)| {
             crate::nodes::ipc::node_info(session, id).map(|node| halley_ipc::TrailEntryInfo {
                 index,
