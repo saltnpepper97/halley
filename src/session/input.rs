@@ -413,8 +413,7 @@ fn begin_field_pan<D: SessionDriver>(
     if !matches!(
         &route.target,
         crate::input::pointer::PointerTarget::Background
-    ) || node_at_pointer(session).is_some()
-    {
+    ) {
         return false;
     }
     if !start_field_pan_grab(session, route, button) {
@@ -453,7 +452,7 @@ fn window_allows_field_pan_always<D: SessionDriver>(session: &Session<D>, window
 /// `pan-field` starts only on empty background because, bound to a bare
 /// button, it would otherwise hijack every click. This variant is meant for a
 /// modified chord and starts over windows, their titlebars and borders,
-/// collapsed nodes, and desktop-level layer surfaces as well. The drag then
+/// and desktop-level layer surfaces as well. The drag then
 /// reuses [`Grab::Pan`](crate::input::grab::Grab::Pan), so motion, momentum,
 /// zoom scaling, and release behave exactly like an ordinary background pan.
 ///
@@ -612,9 +611,7 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
         return None;
     }
 
-    if !session.nodes.physics_enabled() {
-        let _ = crate::nodes::move_grabbed_body_rigid(session, id, placement.center);
-    }
+    let _ = crate::nodes::move_window_center(session, id, placement.center);
     if ready && dt > 0.0 {
         let speed = crate::input::grab::WINDOW_EDGE_PAN_SPEED_PXPS
             / crate::presentation::camera::scale(&camera).max(0.05);
@@ -801,25 +798,15 @@ where
     if super::screenshot::handle_pointer(session, event) {
         return;
     }
-    if super::decay_notice::handle_pointer(session, event) {
-        return;
-    }
     if super::zoom_fit::handle_pointer(session, event) {
         return;
     }
-    let Some(position_after) = motion::handle(session, event, position_before, proposed_position)
-    else {
+    if motion::handle(session, event, position_before, proposed_position).is_none() {
         return;
-    };
+    }
 
     if matches!(event, InputEvent::PointerButton { .. }) {
-        button::handle(
-            session,
-            event,
-            steam_close_press,
-            socket_name,
-            position_after,
-        );
+        button::handle(session, event, steam_close_press, socket_name);
         return;
     }
 

@@ -168,13 +168,6 @@ pub enum NodeKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeState {
-    Active,
-    Drifting,
-    Node,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeRole {
     NormalToplevel,
     Dialog,
@@ -199,7 +192,6 @@ pub struct NodeInfo {
     /// The number of its workspace on that output.
     pub workspace: u8,
     pub kind: NodeKind,
-    pub state: NodeState,
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,
@@ -314,11 +306,6 @@ impl From<halley_ipc::NodeInfo> for NodeInfo {
             workspace: v.workspace,
             kind: match v.kind {
                 halley_ipc::NodeKind::Surface => NodeKind::Surface,
-            },
-            state: match v.state {
-                halley_ipc::NodeState::Active => NodeState::Active,
-                halley_ipc::NodeState::Drifting => NodeState::Drifting,
-                halley_ipc::NodeState::Node => NodeState::Node,
             },
             visible: v.visible,
             focused: v.focused,

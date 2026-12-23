@@ -148,11 +148,10 @@ mod tests {
         assert_eq!(fs::read_to_string(config_file).unwrap(), DEFAULT_CONFIG);
     }
 
-    /// Milestone 4 boundary: the longer delays are not a migration. An existing
-    /// config that states its own decay values is never rewritten, and a config
-    /// that omits the section keeps Halley's built-in delays.
+    /// An existing config is never rewritten, even where it sets something
+    /// Halley no longer has.
     #[test]
-    fn existing_configs_keep_their_own_decay_values() {
+    fn existing_configs_with_retired_settings_stay_untouched() {
         const EXISTING: &str = concat!(
             "decay:\n",
             "  enabled true\n",
@@ -176,12 +175,10 @@ mod tests {
         assert_eq!(
             fs::read_to_string(&config_file).unwrap(),
             EXISTING,
-            "an existing decay section must stay byte-for-byte unchanged"
+            "an existing config must stay byte-for-byte unchanged"
         );
 
-        let runtime = crate::load_runtime_config_at(&config_file).expect("existing config loads");
-        assert!(runtime.decay.enabled);
-        assert_eq!(runtime.decay.delay_seconds, 45);
+        crate::load_runtime_config_at(&config_file).expect("existing config loads");
     }
 
     /// The generated config and the built-in defaults describe the same
@@ -227,9 +224,7 @@ mod tests {
             bearings,
             trail,
             font,
-            physics,
-            decay,
-            nodes,
+            workspaces,
             overlays,
             effects,
             debug,

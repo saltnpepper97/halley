@@ -447,9 +447,6 @@ fn notification_elements(
         config,
         notification.mix,
     );
-    // Input hit-tests the card the user can see; overlay coordinates here are
-    // output-local logical pixels at scale 1.
-    notification.card.record(card);
     let card = card.to_physical(1);
     if let Some(text) = ctx.text.element(
         ctx.renderer,

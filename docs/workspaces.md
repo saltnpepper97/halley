@@ -114,5 +114,5 @@ halleyctl workspace move NUMBER [SELECTOR] [-o OUTPUT]
 
 `switch` acts on the current monitor unless you name one, and never takes focus
 away from the monitor that has it. `move` takes the focused window unless a
-[selector](nodes.md#halleyctl-node) names another. Programs can use the same
+[selector](window-control.md#selectors) names another. Programs can use the same
 operations, and subscribe to changes, through [`halley-api`](api.md).

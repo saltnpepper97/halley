@@ -66,8 +66,8 @@ buttons and the application icon leave less room. A centered title group stays
 at the titlebar's true geometric center; controls and the pin badge reduce its
 width symmetrically rather than displacing it.
 
-Buttons are ordered close/maximize/minimize on the left and
-minimize/maximize/close on the right. Hover and pressed colors tint both the
+Buttons are ordered close/maximize on the left and maximize/close on the right.
+There is no minimize button, because Halley has no minimized state. Hover and pressed colors tint both the
 button glyph and a translucent backplate. A field-maximized window uses the
 unmaximize glyph so the button reflects the action it will perform.
 

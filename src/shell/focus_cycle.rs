@@ -271,7 +271,7 @@ pub fn send_preview_frames(
     for (_, id) in session.visible_slots(VISIBLE_RADIUS) {
         let Some(record) = nodes
             .record(id)
-            .filter(|record| record.shown() && !record.collapsed && record.output == output.name())
+            .filter(|record| record.shown() && record.output == output.name())
         else {
             continue;
         };

@@ -43,9 +43,6 @@ pub struct PointerRoute {
     pub focus: Option<SurfaceFocus>,
     pub target: PointerTarget,
     pub visual_geometry: Option<Rectangle<i32, Logical>>,
-    /// True when this route landed in a client popup promoted above the desktop
-    /// top layer. Desktop landmarks must not intercept that promoted surface.
-    pub is_desktop_popup: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -315,7 +312,6 @@ pub fn route_to_client(
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
             visual_geometry: None,
-            is_desktop_popup: false,
         });
     }
 
@@ -337,7 +333,6 @@ pub fn route_to_client(
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
             visual_geometry: None,
-            is_desktop_popup: false,
         });
     }
 
@@ -362,7 +357,6 @@ pub fn route_to_client(
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
             visual_geometry: None,
-            is_desktop_popup: false,
         });
     }
 
@@ -372,7 +366,6 @@ pub fn route_to_client(
         focus: None,
         target: PointerTarget::Background,
         visual_geometry: None,
-        is_desktop_popup: false,
     })
 }
 
@@ -430,8 +423,6 @@ fn window_under(
                 context.window_animations,
                 context.fullscreen,
                 context.maximize,
-                context.decorations,
-                context.font,
                 window,
                 output,
                 context.now,
@@ -513,7 +504,6 @@ fn window_under(
                         hit,
                     },
                     visual_geometry: Some(visual_geometry),
-                    is_desktop_popup: false,
                 });
             }
         }
@@ -544,7 +534,6 @@ fn window_under(
             focus: Some(focus),
             target: PointerTarget::Window(window.clone()),
             visual_geometry: Some(presentation.visual_geometry()),
-            is_desktop_popup: hit_kind == WindowHitKind::Popup,
         });
     }
     None

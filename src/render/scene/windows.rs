@@ -19,7 +19,6 @@ pub(super) struct LiveWindowScene {
     /// the root preserves that plane while the root remains in its stack.
     pub(super) popup_elements: Vec<SceneElement>,
     pub(super) elements: Vec<SceneElement>,
-    pub(super) above_field_landmarks: bool,
 }
 
 pub(super) struct LiveWindowRenderers<'a> {
@@ -148,7 +147,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            above_field_landmarks: false,
         });
     };
     let Some(window_surface) = window.wl_surface() else {
@@ -156,7 +154,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            above_field_landmarks: false,
         });
     };
     let Some(visual) = window_visual_state(
@@ -167,8 +164,6 @@ pub(super) fn live_window_elements(
             window_animations: context.window_animations,
             fullscreen: context.fullscreen,
             maximize: context.maximize,
-            decorations: context.decorations,
-            font: context.font,
             now: context.target_presentation_time,
         },
         window,
@@ -177,7 +172,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            above_field_landmarks: false,
         });
     };
     if visual.animated_rect.size.w == 0 || visual.animated_rect.size.h == 0 {
@@ -185,7 +179,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            above_field_landmarks: visual.above_field_landmarks,
         });
     }
 
@@ -712,7 +705,6 @@ pub(super) fn live_window_elements(
         window: window.clone(),
         popup_elements,
         elements,
-        above_field_landmarks: visual.above_field_landmarks,
     })
 }
 

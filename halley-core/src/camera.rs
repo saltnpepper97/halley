@@ -326,10 +326,8 @@ impl Camera {
     }
 }
 
-/// Tuning knobs `Camera::tick` reads. Mirrors the `DecayPolicy` pattern
-/// already used in this crate: a small,
-/// explicit params struct instead of the method reaching into external
-/// config directly.
+/// Tuning knobs `Camera::tick` reads. A small, explicit params struct, so
+/// the method does not reach into external config directly.
 #[derive(Clone, Copy, Debug)]
 pub struct CameraTickTuning {
     pub physics_enabled: bool,

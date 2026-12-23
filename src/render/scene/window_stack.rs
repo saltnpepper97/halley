@@ -14,11 +14,6 @@ pub(super) fn arrange(
     live_windows: Vec<(usize, LiveWindowScene)>,
 ) -> WindowStackPlanes {
     let mut popups = Vec::new();
-    let landmark_ceiling = live_windows
-        .iter()
-        .filter(|(_, scene)| scene.above_field_landmarks)
-        .map(|(stack_index, _)| *stack_index)
-        .min();
     for (stack_index, scene) in live_windows {
         if !scene.popup_elements.is_empty() {
             popups.push(StackGroup {
@@ -34,14 +29,6 @@ pub(super) fn arrange(
             order: u64::MAX,
             elements: scene.elements,
         });
-    }
-    if let Some(ceiling) = landmark_ceiling {
-        // Collapsed nodes remember their old Space slot, which can now be
-        // higher than every remaining live window. Temporarily place desktop
-        // objects below presentations without changing their saved Field depth.
-        for group in stack.iter_mut().filter(|group| group.window.is_none()) {
-            group.stack_index = group.stack_index.min(ceiling);
-        }
     }
     sort_stack_groups(&mut stack);
     crate::window::stacking::sort_above_parents(space, &mut stack, |group| group.window.as_ref());

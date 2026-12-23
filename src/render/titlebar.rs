@@ -14,14 +14,12 @@ use crate::titlebar::Control;
 
 const RASTER_SIZE: u32 = 64;
 const CLOSE: &[u8] = include_bytes!("../../assets/titlebars/close.svg");
-const MINIMIZE: &[u8] = include_bytes!("../../assets/titlebars/minimize.svg");
 const MAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/maximize.svg");
 const UNMAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/unmaximize.svg");
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Icon {
     Close,
-    Minimize,
     Maximize,
     Unmaximize,
 }
@@ -30,7 +28,6 @@ impl Icon {
     fn for_control(control: Control, maximized: bool) -> Self {
         match control {
             Control::Close => Self::Close,
-            Control::Minimize => Self::Minimize,
             Control::Maximize if maximized => Self::Unmaximize,
             Control::Maximize => Self::Maximize,
         }
@@ -96,7 +93,7 @@ impl TitlebarRenderer {
 
     fn ensure(&mut self, renderer: &mut GlesRenderer) -> Result<(), Box<dyn Error>> {
         let context = renderer.context_id();
-        if self.context.as_ref() == Some(&context) && self.icons.len() == 4 {
+        if self.context.as_ref() == Some(&context) && self.icons.len() == 3 {
             return Ok(());
         }
         self.context = Some(context.clone());
@@ -104,7 +101,6 @@ impl TitlebarRenderer {
         self.failed = false;
         for (icon, source) in [
             (Icon::Close, CLOSE),
-            (Icon::Minimize, MINIMIZE),
             (Icon::Maximize, MAXIMIZE),
             (Icon::Unmaximize, UNMAXIMIZE),
         ] {

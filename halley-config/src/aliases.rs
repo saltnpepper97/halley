@@ -24,7 +24,6 @@ pub(crate) const KEY_RENAMES: &[(&str, &str)] = &[
     ("field.pins.badge-corner", "field.pins.corner"),
     ("field.pins.pin-colour", "field.pins.colour"),
     ("field.pins.bg-colour", "field.pins.background-colour"),
-    ("decay.outside-delay-seconds", "decay.delay-seconds"),
 ];
 
 /// Every key that sets the same value as `key`, starting with `key` itself.
@@ -175,11 +174,6 @@ mod tests {
             "field.pins.bg-color",
             "field.pins.bg_color",
         ],
-        &["node.border-colour", "node.border-color"],
-        &[
-            "node.border-colour-highlighted",
-            "node.border-color-highlighted",
-        ],
         &[
             "overlays.background-colour",
             "overlays.background-color",
@@ -298,9 +292,6 @@ field:
     bg_colour "#ff0000"
   end
 end
-node:
-  border-color "#010203"
-end
 "##,
         )
         .unwrap();
@@ -319,14 +310,6 @@ end
         let fixed = |r: f32, g: f32, b: f32| crate::OverlayColorMode::Fixed { r, g, b, a: 1.0 };
         assert_eq!(runtime.field.pins.color, fixed(0.0, 1.0, 0.0));
         assert_eq!(runtime.field.pins.background_color, fixed(1.0, 0.0, 0.0));
-        assert_eq!(
-            runtime.nodes.border_color,
-            crate::BorderColor {
-                r: 1.0 / 255.0,
-                g: 2.0 / 255.0,
-                b: 3.0 / 255.0,
-            }
-        );
     }
 
     /// Settings of removed features are ignored, whatever they hold.
@@ -356,7 +339,34 @@ end
 stacking:
   max-visible 3
 end
+node:
+  node-shape "square"
+  border-color "#010203"
+  click-collapsed-pan "always"
+end
+physics:
+  enabled true
+  damping 0.4
+end
+decay:
+  enabled true
+  outside-delay-seconds 45
+  inside-delay-seconds 90
+end
+effects:
+  shadows:
+    node:
+      enabled false
+    end
+  end
+end
+field:
+  close-restore-nodes true
+end
 animations:
+  node:
+    enabled false
+  end
   arrange:
     enabled false
   end
@@ -376,6 +386,8 @@ end
         let runtime = crate::parse_runtime_config(&config).unwrap();
         assert_eq!(runtime.window_rules.len(), 1);
         assert_eq!(runtime.animations, crate::Animations::default());
+        assert_eq!(runtime.field, crate::Field::default());
+        assert_eq!(runtime.effects, crate::Effects::default());
     }
 
     #[test]

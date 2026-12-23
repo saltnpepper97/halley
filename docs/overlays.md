@@ -6,10 +6,9 @@ zero; bootstrap configs explicitly include `offset-x 0` and `offset-y 0`.
 
 The `overlays:` section is the shared style contract for compositor-owned UI:
 the Alt+Tab rail, Bearings chips, the screenshot picker,
-configuration notices, the zoom indicator, the exit confirmation, the one-time
-automatic-decay explanation, and the one-time basics card. It
-deliberately does not restyle client window decorations or node labels; those
-retain their existing sections.
+configuration notices, the zoom indicator, the exit confirmation, and the one-time basics card. It
+deliberately does not restyle client window decorations, which
+keep their own section.
 
 Overlay text uses the family and size from the global [`font:`](fonts.md)
 section. The zoom indicator may override only its size explicitly; every other
@@ -64,7 +63,7 @@ back to `auto` when the portal reports no preference or is unavailable.
 pixels and is clamped from `0` to `64`; it is independent of
 `decorations.border.size`. `border-colour` is also independent of window
 styling and defaults to Halley's orange `#d65d26`.
-Alt+Tab title bands, monitor badges, and `NODE` badges remain
+Alt+Tab title bands and monitor badges remain
 borderless regardless of this setting, matching old
 Halley's label chrome.
 Window preview textures use `decorations.border.radius`; the one surrounding
@@ -90,9 +89,7 @@ focus or reaching the window beneath it.
 Existing application drags and pointer constraints retain their input ownership.
 
 The card stays visible while hovered, then restarts `success-duration-ms` when
-the pointer leaves. Other notifications retain their normal timeout. The
-one-time automatic-decay explanation (see below) uses the same notification
-position, offsets, and `success-duration-ms`. Portal screenshot requests
+the pointer leaves. Other notifications retain their normal timeout. Portal screenshot requests
 return their saved path to the requesting application without displaying this local card.
 Explicit output, node-ID, and rectangle captures through the SDK or CLI show
 the same card without first opening selection UI. Add `--silent` to a CLI capture
@@ -128,11 +125,11 @@ remain configured but have no visible effect while `background false`.
 
 Each Halley package version's first native session shows a **Halley
 basics** card: the Field-first mental model plus the essential operations
-(Lift, moving a window, collapse/restore, and zoom to fit).
+(Lift, moving a window, closing a window, and zoom to fit).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,
-`Mod+Left-drag`, `Mod+N` and `Mod+O`, with `Mod` spelled as the
+`Mod+Left-drag`, `Mod+Q` and `Mod+O`, with `Mod` spelled as the
 effective key: `Super` on a native session, `Alt` while nested under `--winit`.
 A rebinding renames its row, and an unbound action reads **No shortcut**. When
 no binding launches `halley-lift`, the first row names the terminal binding
@@ -160,38 +157,8 @@ not reset it. Its contents can be updated with that release.
 The dismissed version lives in `$XDG_STATE_HOME/halley/state.rune` (falling back
 to `~/.local/state/halley/state.rune`), separate from configuration. Config
 loading never rewrites it, and deleting it re-offers the card. Older unversioned
-dismissal flags do not suppress the new version's introduction. The decay
-explanation remains a separate one-time fact. Manual reopening always works,
+dismissal flags do not suppress the new version's introduction. Manual reopening always works,
 from Halley Lift's **Show Halley basics** action or `halleyctl basics`.
-
-## Automatic-decay explanation
-
-The first time automatic decay collapses a window into a node, Halley shows one
-ordinary success notification:
-
-```text
-Firefox was collapsed into a node. It's still running. Click here to bring it back, or press Super+O to zoom out and find it.
-```
-
-The notice names the collapsed window's title — the same text its node is
-labelled with — falling back to the application id, and finally to a generic
-"A window" when a client reports neither. The key is the one actually bound to
-`zoom-fit` in the Field; when nothing is bound, the notice offers only the click
-and names no key. It never suggests `toggle-state` (`Mod+N`): that acts on the
-focused window, and decay only collapses unfocused ones. The `Untitled` placeholder used for an
-unnamed window is not shown as if it were an application name.
-
-It reuses the non-modal notification surface above: it never captures keyboard
-input and opens no confirmation or card. A left click or tap on the notice
-restores the collapsed window it names, reveals it on screen and focuses it,
-then fades the notice out; a click anywhere else, or none at all, changes
-nothing. It fades out by itself after `error-duration-ms` rather than the
-shorter success duration, so there is time to read and click it. The explanation is
-one-shot per user state rather than per application or session, recorded as
-`decay-notice-shown` in the same user state file as the basics card; that file
-is never migrated and safe to delete. Manual `Mod+N` collapse, a titlebar
-minimize, and `halleyctl`-driven collapse are deliberate actions and never show
-the explanation.
 
 ## Configuration lifecycle
 

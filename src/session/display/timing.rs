@@ -7,21 +7,6 @@ use calloop::timer::{TimeoutAction, Timer};
 use smithay::wayland::seat::WaylandFocus;
 use std::time::Duration;
 
-pub(super) fn install_node_decay_timer<D: SessionDriver>(
-    handle: &LoopHandle<'_, Session<D>>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    handle
-        .insert_source(
-            Timer::from_duration(Duration::from_secs(1)),
-            |_, _, session| {
-                crate::nodes::tick_decay(session);
-                TimeoutAction::ToDuration(Duration::from_secs(1))
-            },
-        )
-        .map(|_| ())
-        .map_err(Into::into)
-}
-
 pub(super) fn install_overlay_timer<D: SessionDriver>(
     handle: &LoopHandle<'_, Session<D>>,
 ) -> Result<(), Box<dyn std::error::Error>> {

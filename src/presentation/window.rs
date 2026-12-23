@@ -28,7 +28,6 @@ pub(crate) struct WindowVisualState {
     pub(crate) camera_center: Point<f32, Physical>,
     pub(crate) zoom_scale: f32,
     pub(crate) presentation_space: PresentationSpace,
-    pub(crate) above_field_landmarks: bool,
     inherited_presentation: bool,
 }
 
@@ -125,67 +124,7 @@ pub(crate) struct WindowVisualContext<'a> {
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
-    pub decorations: &'a halley_config::Decorations,
-    pub font: &'a halley_config::Font,
     pub now: std::time::Duration,
-}
-
-impl WindowVisualContext<'_> {
-    /// Landmarks remain usable outside the live bounds of presentations above Field.
-    pub(crate) fn covers_field_point(
-        self,
-        primary_output: &Output,
-        position: Point<f64, Logical>,
-    ) -> bool {
-        let Some(geometry) = self.space.output_geometry(self.output) else {
-            return false;
-        };
-        let local = position - geometry.loc.to_f64();
-        self.space.elements().any(|window| {
-            if !crate::wayland::window_is_on_output(window, self.output, primary_output) {
-                return false;
-            }
-            let Some(surface) = window.wl_surface() else {
-                return false;
-            };
-            if self
-                .fullscreen
-                .presentation(surface.as_ref(), self.output, self.now)
-                .is_none()
-                && self
-                    .maximize
-                    .presentation(surface.as_ref(), self.output, geometry, self.now)
-                    .is_none()
-                && crate::wayland::window_presentation_owner(window).is_none()
-            {
-                return false;
-            }
-            let Some(visual) = window_visual_state(self, window) else {
-                return false;
-            };
-            let rect = visual.animated_rect.to_logical(1);
-            let rect = if visual.fullscreen.is_none() {
-                crate::titlebar::outer_rect_for_client(window, rect, self.decorations, self.font)
-            } else {
-                rect
-            };
-            presentation_hit_contains(
-                visual.above_field_landmarks,
-                visual.opening_alpha,
-                rect,
-                local,
-            )
-        })
-    }
-}
-
-fn presentation_hit_contains(
-    above_field_landmarks: bool,
-    opening_alpha: f32,
-    rect: Rectangle<i32, Logical>,
-    position: Point<f64, Logical>,
-) -> bool {
-    above_field_landmarks && opening_alpha > 0.01 && rect.to_f64().contains(position)
 }
 
 pub(crate) fn window_visual_state(
@@ -316,10 +255,6 @@ pub(crate) fn window_visual_state(
     } else {
         output_local_zoom_scale(presentation_space, view.scale)
     };
-    let mut above_field_landmarks = (fullscreen_presentation.is_some()
-        && !fullscreen.is_presentation_paused(window_surface.as_ref()))
-        || maximize_presentation.is_some();
-
     if let Some(owner_xid) = crate::wayland::window_presentation_owner(window)
         && let Some(owner) = crate::xwayland::window_for_xid(space, owner_xid)
         && let Some(owner_visual) = window_visual_state(context, &owner)
@@ -340,7 +275,6 @@ pub(crate) fn window_visual_state(
         shader_pixels = owner_visual.shader_pixels;
         inherited_camera_center = owner_visual.camera_center;
         inherited_zoom_scale = owner_visual.zoom_scale;
-        above_field_landmarks = owner_visual.above_field_landmarks;
         presentation_space = owner_visual.presentation_space;
         inherited_presentation = true;
     }
@@ -360,7 +294,6 @@ pub(crate) fn window_visual_state(
         camera_center: inherited_camera_center,
         zoom_scale: inherited_zoom_scale,
         presentation_space,
-        above_field_landmarks,
         inherited_presentation,
     })
 }
@@ -391,8 +324,6 @@ impl WindowPresentation {
         window_animations: &crate::animation::WindowAnimations,
         fullscreen: &crate::wayland::fullscreen::FullscreenManager,
         maximize: &crate::presentation::maximize::FieldMaximizeManager,
-        decorations: &halley_config::Decorations,
-        font: &halley_config::Font,
         window: &Window,
         output: &Output,
         now: std::time::Duration,
@@ -407,8 +338,6 @@ impl WindowPresentation {
                 window_animations,
                 fullscreen,
                 maximize,
-                decorations,
-                font,
                 now,
             },
             window,
@@ -465,8 +394,6 @@ impl WindowPresentation {
         window_animations: &crate::animation::WindowAnimations,
         fullscreen: &crate::wayland::fullscreen::FullscreenManager,
         maximize: &crate::presentation::maximize::FieldMaximizeManager,
-        decorations: &halley_config::Decorations,
-        font: &halley_config::Font,
         surface: &WlSurface,
         now: std::time::Duration,
     ) -> Option<Self> {
@@ -485,8 +412,6 @@ impl WindowPresentation {
             window_animations,
             fullscreen,
             maximize,
-            decorations,
-            font,
             window,
             output,
             now,
@@ -651,36 +576,6 @@ pub(crate) fn popup_constraint_in_parent(
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn field_landmark_hit_test_uses_visible_presentation_bounds() {
-        use super::presentation_hit_contains;
-        let rect = smithay::utils::Rectangle::new((10, 20).into(), (100, 50).into());
-        assert!(presentation_hit_contains(
-            true,
-            1.0,
-            rect,
-            (11.0, 21.0).into()
-        ));
-        assert!(!presentation_hit_contains(
-            false,
-            1.0,
-            rect,
-            (11.0, 21.0).into()
-        ));
-        assert!(!presentation_hit_contains(
-            true,
-            0.01,
-            rect,
-            (11.0, 21.0).into()
-        ));
-        assert!(!presentation_hit_contains(
-            true,
-            1.0,
-            rect,
-            (110.0, 21.0).into()
-        ));
-    }
-
     use super::*;
 
     fn transform(

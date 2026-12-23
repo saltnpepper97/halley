@@ -72,7 +72,6 @@ pub struct State<D: SessionDriver> {
     opening_placements: HashMap<u32, lifecycle::OpeningPlacement>,
     client_geometry_guards: HashMap<u32, lifecycle::ClientGeometryGuard>,
     /// Monotonic time of the latest close request sent to each managed XID.
-    close_requests: HashMap<u32, std::time::Duration>,
     loop_handle: LoopHandle<'static, Session<D>>,
     known_override_redirects: HashSet<u32>,
     pending_override_redirects: HashMap<u32, PendingOverrideRedirect>,
@@ -145,7 +144,6 @@ impl<D: SessionDriver> State<D> {
             pending_windows: HashMap::new(),
             opening_placements: HashMap::new(),
             client_geometry_guards: HashMap::new(),
-            close_requests: HashMap::new(),
             loop_handle,
             known_override_redirects: HashSet::new(),
             pending_override_redirects: HashMap::new(),
@@ -195,12 +193,6 @@ impl<D: SessionDriver> State<D> {
             )
             .map_err(|err| eventline::warn!("xwayland: failed to schedule close recovery: {err}"))
             .is_ok()
-    }
-
-    pub(crate) fn cancel_close_request(&mut self, window: &smithay::desktop::Window) {
-        if let Some(surface) = window.x11_surface() {
-            self.forget_close_request(surface.window_id());
-        }
     }
 
     pub fn display_name(&self) -> Option<OsString> {
@@ -391,51 +383,10 @@ impl<D: SessionDriver> State<D> {
         let result = match state {
             xwm::WindowState::Withdrawn => control.withdraw(xid),
             xwm::WindowState::Normal => control.set_wm_state(xid, control::IcccmState::Normal),
-            xwm::WindowState::Iconic => control.set_wm_state(xid, control::IcccmState::Iconic),
         };
         if let Err(err) = result {
             eventline::warn!("xwayland: failed ICCCM transition xid={xid} state={state:?}: {err}");
         }
-    }
-
-    pub fn set_window_iconic(&mut self, window: &Window) {
-        self.set_window_visibility(window, false);
-    }
-
-    pub fn set_window_normal(&mut self, window: &Window) {
-        self.set_window_visibility(window, true);
-    }
-
-    fn set_window_visibility(&mut self, window: &Window, visible: bool) {
-        let Some(surface) = window.x11_surface() else {
-            return;
-        };
-        if visible {
-            // Only the WM's own connection can map a root child without
-            // redirecting the operation back into MapRequest handling.
-            if surface.mapped_window_id().is_some() {
-                if let Err(err) = surface.set_mapped(true) {
-                    eventline::warn!("xwayland: failed to restore minimized frame: {err}");
-                }
-            } else if let Some(control) = self.control.as_ref()
-                && let Err(err) = control.request_client_map(surface.window_id())
-            {
-                eventline::warn!("xwayland: failed to request minimized client map: {err}");
-            }
-        } else if let (Some(control), Some(frame)) =
-            (self.control.as_ref(), surface.mapped_window_id())
-            && let Err(err) = control.hide_frame(frame)
-        {
-            eventline::warn!("xwayland: failed to hide minimized frame: {err}");
-        }
-        self.transition_surface(
-            surface,
-            if visible {
-                xwm::WindowState::Normal
-            } else {
-                xwm::WindowState::Iconic
-            },
-        );
     }
 
     /// Temporarily keeps the compositor from configuring an X11 client while
@@ -489,28 +440,6 @@ impl<D: SessionDriver> State<D> {
 
     pub(crate) fn forget_client_geometry_guard(&mut self, xid: u32) {
         self.client_geometry_guards.remove(&xid);
-    }
-
-    /// Records that Halley asked this X11 window to close, so a following
-    /// client unmap is recognized as withdrawal even while it is collapsed.
-    pub(crate) fn note_close_requested(&mut self, window: &smithay::desktop::Window) {
-        let Some(surface) = window.x11_surface() else {
-            return;
-        };
-        let now = crate::frame_clock::monotonic_now();
-        self.close_requests
-            .retain(|_, requested_at| lifecycle::close_request_pending(*requested_at, now));
-        self.close_requests.insert(surface.window_id(), now);
-    }
-
-    fn close_request_pending(&self, xid: u32, now: std::time::Duration) -> bool {
-        self.close_requests
-            .get(&xid)
-            .is_some_and(|requested_at| lifecycle::close_request_pending(*requested_at, now))
-    }
-
-    fn forget_close_request(&mut self, xid: u32) {
-        self.close_requests.remove(&xid);
     }
 
     fn clear(&mut self) {
@@ -944,14 +873,6 @@ pub fn is_transient(window: &Window) -> bool {
 pub fn metadata(window: &Window) -> Option<(String, String)> {
     let surface = window.x11_surface()?;
     Some((surface.title(), surface.class()))
-}
-
-pub fn set_hidden(window: &Window, hidden: bool) {
-    if let Some(surface) = window.x11_surface()
-        && let Err(err) = surface.set_hidden(hidden)
-    {
-        eventline::warn!("xwayland: failed to set hidden={hidden}: {err}");
-    }
 }
 
 pub fn set_maximized(window: &Window, maximized: bool) {

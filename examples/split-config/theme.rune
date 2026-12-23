@@ -68,15 +68,6 @@ effects:
       colour "#05030530"
     end
 
-    node:
-      enabled true
-      blur-radius 14
-      spread 0
-      offset-x 0
-      offset-y 3
-      colour "#05030524"
-    end
-
     overlay:
       enabled true
       blur-radius 24
@@ -86,19 +77,6 @@ effects:
       colour "#05030538"
     end
   end
-end
-
-node:
-  show-labels "hover"
-  show-app-icons "always"
-  shape "squircle"
-  label-shape "squircle"
-  icon-size 0.72
-  opacity 1.0
-  background-colour "auto"
-  border-colour "#474d59"
-  border-colour-highlighted "#d65d26"
-  click-collapsed-pan "never"
 end
 
 overlays:
@@ -184,11 +162,6 @@ animations:
     curve "ease-in-out-cubic"
   end
 
-  node:
-    enabled true
-    duration-ms 280 # Node marker appearance.
-    collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
-  end
 end
 
 # Offscreen window markers.

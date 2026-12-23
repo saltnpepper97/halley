@@ -54,22 +54,13 @@ font:
   size 11
 end
 
-# Optionally, windows left entirely off screen collapse into nodes after a
-# delay. Windows you can see never do. Mod+N collapses or restores a window
-# yourself.
-# More: https://saltnpepper97.github.io/halley-site/wiki/config/decay
-decay:
-  enabled false
-  delay-seconds 600
-end
-
 # More: https://saltnpepper97.github.io/halley-site/wiki/config/screenshot
 screenshot:
   directory "$env.HOME/Pictures/Screenshots"
 end
 
-# Halley animates opening, closing, fullscreen and nodes. Set
-# `enabled false` to switch every animation off at once.
+# Halley animates opening, closing, fullscreen and workspaces.
+# Set `enabled false` to switch every animation off at once.
 # More: https://saltnpepper97.github.io/halley-site/wiki/config/animations
 animations:
   enabled true
@@ -94,8 +85,8 @@ animations:
 end
 
 # Everything else keeps its default, documented at the link above:
-# wallpaper, effects (blur and shadows), overlays, field, node,
-# bearings, trail, physics, placement, workspaces, rules, view and debug.
+# wallpaper, effects (blur and shadows), overlays, field, bearings,
+# trail, workspaces, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.
@@ -109,7 +100,6 @@ keybinds:
   "$var.mod+q" "close-focused"
   "$var.mod+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
-  "$var.mod+n" "toggle-state"
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+shift+r" "reload"
 
@@ -118,11 +108,9 @@ keybinds:
   "$var.mod+t" "default-terminal"
   "$var.mod+d" "halley-lift"
 
-  # Finding things: zoom-fit zooms out to show everything, Bearings points to
-  # what is off screen, Alt+Tab and the Trail walk recent windows.
+  # Finding things: zoom-fit zooms out to show everything, Alt+Tab and the
+  # Trail walk recent windows.
   "$var.mod+o" "zoom-fit"
-  "$var.mod+z" "bearings-show"
-  "$var.mod+shift+z" "bearings-toggle"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   "$var.mod+h" "center-last-focused"

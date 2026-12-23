@@ -10,8 +10,6 @@ struct Click {
     state: ButtonState,
     time: u32,
     serial: Serial,
-    /// Pointer position after this frame's motion, in global coordinates.
-    position_after: (f64, f64),
 }
 
 // Resolve press/release ownership before forwarding anything to a client.
@@ -26,7 +24,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     event: &InputEvent<B>,
     steam_close_press: Option<Window>,
     socket_name: &OsStr,
-    position_after: (f64, f64),
 ) {
     let pointer_handle = session.pointer_handle();
     let InputEvent::PointerButton {
@@ -40,7 +37,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         state: button_event.state(),
         time: button_event.time().millis(),
         serial: SERIAL_COUNTER.next_serial(),
-        position_after,
     };
     let Click {
         button,
@@ -56,9 +52,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         return finish(session);
     }
     release_unclaimed_client_move(session, click);
-    if finish_left_release_drag(session, click) {
-        return finish(session);
-    }
     let mut route = super::super::pointer::route_for_discrete_input(session, time);
     if route_through_popup_grab(session, click, &pointer_handle, &mut route) {
         return finish(session);
@@ -76,7 +69,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     let mut intercepted = bearing_press(session, click, false);
     let modifiers = session.keyboard_handle().modifier_state();
     intercepted = pointer_binding(session, click, intercepted, socket_name, &route, modifiers);
-    intercepted = node_press(session, click, intercepted, modifiers);
     let (consumed, finishing_client_move) = field_left_button(session, click, intercepted, &route);
     intercepted = consumed;
     intercepted = release_ends_grab(session, click, intercepted);
@@ -131,39 +123,6 @@ fn release_unclaimed_client_move<D: SessionDriver>(session: &mut Session<D>, cli
         // decide whether to toggle maximize.
         session.end_grab();
     }
-}
-
-/// Left releases that end a node press or drag.
-fn finish_left_release_drag<D: SessionDriver>(session: &mut Session<D>, click: Click) -> bool {
-    let Click {
-        button,
-        state,
-        serial,
-        ..
-    } = click;
-    if button == BTN_LEFT && state == ButtonState::Released {
-        match session.interactions.grab() {
-            crate::input::grab::Grab::PendingNode { id, .. } => {
-                let id = *id;
-                session.end_grab();
-                let _ = crate::nodes::restore(session, id, serial);
-                return true;
-            }
-            crate::input::grab::Grab::MoveNode { id, .. } => {
-                let id = *id;
-                let now = crate::frame_clock::monotonic_now();
-                if session.nodes.physics_enabled() {
-                    let _ = crate::nodes::tick_physics(session, now);
-                }
-                session.end_grab();
-                session.nodes.clear_direct_motion(id);
-                session.request_redraw();
-                return true;
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 /// While a native popup grab is active the popup owns presses inside it.
@@ -370,7 +329,7 @@ fn titlebar_click<D: SessionDriver>(
                         )
                     });
                     if activates {
-                        super::super::activate_titlebar_control(session, &pressed, serial);
+                        super::super::activate_titlebar_control(session, &pressed);
                     } else if pressed.control == crate::titlebar::Control::Close {
                         super::super::closing::discard_close_control(session, &pressed.window);
                     }
@@ -415,7 +374,6 @@ fn titlebar_click<D: SessionDriver>(
                                     window: pending.window.clone(),
                                     control: crate::titlebar::Control::Maximize,
                                 },
-                                serial,
                             );
                         } else {
                             session.interactions.titlebar_last_click =
@@ -533,79 +491,6 @@ fn pointer_binding<D: SessionDriver>(
     intercepted
 }
 
-/// A left press on a collapsed node: Mod moves it, a plain press waits to
-/// see whether it becomes a click.
-fn node_press<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-    modifiers: smithay::input::keyboard::ModifiersState,
-) -> bool {
-    let Click {
-        button,
-        state,
-        serial,
-        position_after,
-        ..
-    } = click;
-    let mut intercepted = intercepted;
-    if !intercepted
-        && button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && let Some((id, output)) = node_at_pointer(session)
-        && let Some(record) = session.nodes.record(id).cloned()
-        && let Some(node_position) = session.nodes.field().node(id).map(|node| node.pos)
-        && let Some(output_geometry) = session.wayland.space.output_geometry(&output)
-        && let Some(camera) = session.cameras.get(&output.name())
-    {
-        wayland::focus::select_output(&mut session.wayland, &output);
-        let center = crate::nodes::screen_from_world(node_position, camera, output_geometry);
-        let screen_offset = halley_core::field::Vec2 {
-            x: center.x as f32 - position_after.0 as f32,
-            y: center.y as f32 - position_after.1 as f32,
-        };
-        session
-            .nodes
-            .clear_hover(crate::frame_clock::monotonic_now());
-        super::super::focus::focus_node_from_pointer(session, id, &output, serial);
-        let mod_held = crate::input::mod_key_held(
-            &modifiers,
-            session.keyboard.side_modifiers,
-            session.keyboard.effective_mod,
-        );
-        if mod_held {
-            if !crate::session::node_user_pinned(session, id) {
-                session.nodes.clear_direct_motion(id);
-                session
-                    .interactions
-                    .begin_grab(crate::input::grab::Grab::MoveNode {
-                        id,
-                        surface: record.surface,
-                        screen_offset,
-                        last_world: node_position,
-                        last_update: crate::frame_clock::monotonic_now(),
-                        velocity: halley_core::field::Vec2 { x: 0.0, y: 0.0 },
-                    });
-                session.cursor.set_override(
-                    crate::cursor::OverrideSource::Grab,
-                    Some(smithay::input::pointer::CursorIcon::Grabbing),
-                );
-            }
-        } else {
-            session
-                .interactions
-                .begin_grab(crate::input::grab::Grab::PendingNode {
-                    id,
-                    surface: record.surface,
-                    press_screen: Point::<f64, Logical>::from(position_after),
-                    screen_offset,
-                });
-        }
-        intercepted = true;
-    }
-    intercepted
-}
-
 /// Unclaimed left presses focus what they hit; the release ends a window
 /// move. Returns whether the
 /// button was consumed and whether a client-owned move just finished.
@@ -643,26 +528,15 @@ fn field_left_button<D: SessionDriver>(
             ButtonState::Released => {
                 let released_window = match session.interactions.grab() {
                     crate::input::grab::Grab::MoveWindow {
-                        id,
                         button: move_button,
                         client_owned,
                         ..
-                    } if *move_button == button => Some((*id, *client_owned)),
+                    } if *move_button == button => Some(*client_owned),
                     _ => None,
                 };
-                if let Some((id, client_owned)) = released_window {
+                if let Some(client_owned) = released_window {
                     finishing_client_move = client_owned;
-                    let now = crate::frame_clock::monotonic_now();
-                    if session.nodes.physics_enabled() {
-                        let _ = crate::nodes::tick_physics(session, now);
-                    }
                     session.end_grab();
-                    if session.nodes.physics_enabled()
-                        && let Some(id) = id
-                    {
-                        session.nodes.lock_released_window(id, now);
-                        session.request_redraw();
-                    }
                     intercepted = true;
                 }
             }

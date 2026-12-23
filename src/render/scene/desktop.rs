@@ -1,4 +1,4 @@
-//! Assemble the Field desktop and its window, node, and popup planes.
+//! Assemble the Field desktop and its window and popup planes.
 
 use super::*;
 
@@ -64,61 +64,7 @@ fn append(
     elements: &mut Vec<SceneElement>,
 ) -> Result<usize, Box<dyn Error>> {
     let privacy = placement.privacy;
-    let mut hover_preview = hover_preview_elements(
-        super::overview::OverviewScene {
-            renderer,
-            output,
-            output_geometry,
-            desktop: super::overview::OverviewDesktop::from_request(request),
-            draw: super::overview::OverviewRenderers {
-                node: request.resources.node_renderer,
-                titlebar: request.resources.titlebar_renderer,
-                decoration: request.resources.window_decoration_renderer,
-                text: request.resources.ui_text,
-                previews: request.resources.overlay_previews,
-            },
-            now: request.frame.target_presentation_time,
-        },
-        request.overlays.overlay_config,
-    )?;
-    append_compositor_overlay_blur(
-        renderer,
-        output,
-        OverlayEffectStyle {
-            output_size: output_geometry.size,
-            identity: "node-hover-preview",
-            blur: request.visuals.blur,
-            shadow: request.visuals.shadows.overlay,
-        },
-        request.resources.backdrop_blur_renderer,
-        request.resources.shadow_renderer,
-        &mut hover_preview,
-    )?;
-    if !privacy.redact_cached_scene() {
-        elements.extend(hover_preview);
-    }
-
-    let node_groups = node_elements(
-        renderer,
-        request.resources.node_renderer,
-        request.resources.ui_text,
-        NodeElementContext {
-            output,
-            output_geometry,
-            nodes: request.desktop.nodes,
-            node_grab_active: request.desktop.node_grab_active,
-            cameras: request.desktop.cameras,
-            decorations: request.visuals.decorations,
-            pins: request.visuals.pins,
-            overlays: request.overlays.overlay_config,
-            pin_renderer: request.resources.pin_renderer,
-            shadow_config: request.visuals.shadows.node,
-            shadow_renderer: request.resources.shadow_renderer,
-            now: request.frame.target_presentation_time,
-        },
-    )?;
-
-    let mut stack = close_stack::stack_groups(
+    let stack = close_stack::stack_groups(
         renderer,
         output,
         output_geometry,
@@ -133,7 +79,6 @@ fn append(
             redact: privacy.redact_cached_windows(),
         },
     )?;
-    stack.extend(node_groups);
     let context = LiveWindowContext {
         space: request.desktop.space,
         output,

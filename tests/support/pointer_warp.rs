@@ -489,17 +489,14 @@ fn subsurface_offsets_and_input_regions_match_real_hit_testing() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; locks only the isolated compositor"]
-fn collapse_and_session_lock_reject_old_surface_requests() {
+fn hidden_workspace_and_session_lock_reject_old_surface_requests() {
     let mut fixture = fixture();
     let (mut queue, mut state) = native_window(&fixture);
     let node = fixture.node("surviving native window").id;
     let (pointer, warp) = bind(&mut queue, &mut state);
     focus(&mut fixture, &mut queue, &mut state);
     let serial = state.pointer_warp.enter.as_ref().unwrap().1;
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(node)),
-        output: None,
-    }));
+    fixture.send_to_workspace(node, 2);
     queue.roundtrip(&mut state).unwrap();
     let before = state.pointer_warp.motions;
     warp.warp_pointer(
@@ -511,10 +508,7 @@ fn collapse_and_session_lock_reject_old_surface_requests() {
     );
     queue.roundtrip(&mut state).unwrap();
     assert_eq!(state.pointer_warp.motions, before);
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(node)),
-        output: None,
-    }));
+    fixture.send_to_workspace(node, 1);
     focus(&mut fixture, &mut queue, &mut state);
     let serial = state.pointer_warp.enter.as_ref().unwrap().1;
     let manager: lock_manager::ExtSessionLockManagerV1 = state.registry.as_ref().unwrap().bind(

@@ -407,9 +407,6 @@ fn begin_pointer_move_active<D: SessionDriver>(
         session.xwayland.raise_window(window);
     }
 
-    if let Some(id) = id {
-        session.nodes.clear_direct_motion(id);
-    }
     let drag_size = restore.as_ref().map(|restore| restore.geometry.size);
     let center = drag_size
         .and_then(|size| {

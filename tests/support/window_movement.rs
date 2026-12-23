@@ -103,8 +103,8 @@ fn movement(protocol: &str, motion: &str, scale: f32) {
 }
 
 #[test]
-#[ignore = "requires a Wayland desktop and XWayland; checks exact placement rejection against real landmarks"]
-fn window_movement_exact_placement_rejects_obstacles_and_overflow_without_displacement() {
+#[ignore = "requires a Wayland desktop and XWayland; checks exact placement limits"]
+fn window_movement_exact_placement_rejects_overflow_without_displacement() {
     let mut fixture = Fixture::with_config(
         "animations:\n window-open:\n enabled false\n end\n window-move:\n enabled false\n end\nend\n",
     );
@@ -115,28 +115,8 @@ fn window_movement_exact_placement_rejects_obstacles_and_overflow_without_displa
         [u32::MAX, 0, 0, u32::MAX],
     );
     let first = fixture.node("Exact move target");
-    let (_second_queue, _second_state) = native_window_named(
-        &fixture,
-        "Exact move blocker",
-        "halley.test.blocker",
-        [0, u32::MAX, 0, u32::MAX],
-    );
-    let blocker = fixture.node("Exact move blocker");
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(blocker.id)),
-        output: None,
-    }));
-    let blocker = fixture.node("Exact move blocker");
     let saved = fixture.node("Exact move target");
-    for (x, y) in [
-        (
-            (blocker.pos_x - first.width / 2.0).round() as i32,
-            (blocker.pos_y - first.height / 2.0).round() as i32,
-        ),
-        (i32::MAX, 0),
-        (0, i32::MAX),
-        (i32::MIN, i32::MIN),
-    ] {
+    for (x, y) in [(i32::MAX, 0), (0, i32::MAX), (i32::MIN, i32::MIN)] {
         let response = fixture.request(Request::Node(NodeRequest::MoveTo {
             x,
             y,
@@ -151,7 +131,7 @@ fn window_movement_exact_placement_rejects_obstacles_and_overflow_without_displa
                     ..
                 })
             ),
-            "blocked exact placement unexpectedly succeeded: {response:?}"
+            "overflowing exact placement unexpectedly succeeded: {response:?}"
         );
         let after = fixture.node("Exact move target");
         assert_eq!((after.pos_x, after.pos_y), (saved.pos_x, saved.pos_y));

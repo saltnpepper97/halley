@@ -14,11 +14,15 @@ Historical entries are backfilled from the package manifest and source history.
 ### Changed
 - `NodeSelector::Latest`, and requests without a selector, only consider
   windows on workspaces that are showing.
+- `Client::move_node` and `Client::move_node_by` move a window exactly as far as
+  asked. Nothing on the Field blocks or redirects a move.
 
 ### Removed
+- Collapsed nodes: `Client::collapse_node`, `restore_node` and `toggle_node`,
+  `NodeState`, and `NodeInfo::state`.
 - Clusters, which Halley no longer has: the cluster, stack and tile methods on
   `Client`, the cluster types and events, `EventTopic::Clusters`,
-  `Snapshot::clusters`, and `NodeKind::Core`/`NodeState::Core`. The semantic
+  `Snapshot::clusters`, and `NodeKind::Core`. The semantic
   API version is now 2, so an older client is told the versions differ.
 
 ## [0.6.0] - 2026-11-09

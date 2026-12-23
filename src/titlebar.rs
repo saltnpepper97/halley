@@ -134,7 +134,6 @@ impl WindowChrome {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Control {
     Close,
-    Minimize,
     Maximize,
 }
 
@@ -405,8 +404,8 @@ fn control_geometry<K>(titlebar: Rectangle<i32, K>, config: &Titlebars) -> Vec<C
         return Vec::new();
     }
     let controls = match config.button_position {
-        TitlebarButtonPosition::Left => [Control::Close, Control::Maximize, Control::Minimize],
-        TitlebarButtonPosition::Right => [Control::Minimize, Control::Maximize, Control::Close],
+        TitlebarButtonPosition::Left => [Control::Close, Control::Maximize],
+        TitlebarButtonPosition::Right => [Control::Maximize, Control::Close],
     };
     controls
         .into_iter()
@@ -462,7 +461,7 @@ pub struct RenderedMetrics {
 
 /// Scale titlebar metrics from their native values as a unit. In particular,
 /// glyph padding belongs to the native titlebar: subtracting it after the
-/// titlebar has already been scaled makes controls collapse much faster than
+/// titlebar has already been scaled makes controls shrink much faster than
 /// their window while zooming out.
 pub fn rendered_metrics(config: &Titlebars, font_size_px: u16, scale: f32) -> RenderedMetrics {
     let native_height = effective_height(config, font_size_px);
@@ -661,7 +660,6 @@ mod tests {
         );
         assert_eq!(layout.controls[0].control, Control::Close);
         assert_eq!(layout.controls[1].control, Control::Maximize);
-        assert_eq!(layout.controls[2].control, Control::Minimize);
         assert_eq!(layout.controls[0].rect.loc, Point::from((97, 68)));
         assert_eq!(layout.content.loc, Point::from((100, 100)));
     }
@@ -679,9 +677,9 @@ mod tests {
             &config,
         );
 
-        assert_eq!(layout.controls[2].control, Control::Close);
+        assert_eq!(layout.controls[1].control, Control::Close);
         assert_eq!(
-            layout.controls[2].rect,
+            layout.controls[1].rect,
             Rectangle::new((268, 0).into(), (32, 32).into())
         );
     }

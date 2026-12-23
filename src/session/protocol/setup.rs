@@ -1,5 +1,6 @@
 //! Install the Wayland globals shared by both session backends.
 
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::wayland::background_effect::BackgroundEffectState;
 use smithay::wayland::compositor::CompositorState;
@@ -63,7 +64,16 @@ impl<D: SessionDriver> Session<D> {
             ),
             dmabuf_state,
             dmabuf_global,
-            XdgShellState::new::<Self>(&display_handle),
+            // No `Minimize`: Halley has no minimized state, so clients should
+            // not offer a button for it.
+            XdgShellState::new_with_capabilities::<Self>(
+                &display_handle,
+                [
+                    xdg_toplevel::WmCapabilities::Fullscreen,
+                    xdg_toplevel::WmCapabilities::Maximize,
+                    xdg_toplevel::WmCapabilities::WindowMenu,
+                ],
+            ),
             smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&display_handle),
             smithay::wayland::xdg_foreign::XdgForeignState::new::<Self>(&display_handle),
             XdgActivationState::new::<Self>(&display_handle),

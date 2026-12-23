@@ -308,9 +308,9 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&args(&["node", "collapse", "focused"])),
+            parse(&args(&["node", "close", "focused"])),
             Ok(Action::Node {
-                request: NodeCommand::Collapse {
+                request: NodeCommand::Close {
                     selector: Some(NodeSelector::Focused),
                     output: None,
                 },

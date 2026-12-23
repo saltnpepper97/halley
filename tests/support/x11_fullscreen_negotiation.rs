@@ -781,7 +781,7 @@ fn game_mod_f_negotiates_windowed_state_and_keeps_client_modes_authoritative() {
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER; ordinary decorated game window"]
-fn windowed_game_has_an_ordinary_frame_and_survives_minimize_remap() {
+fn windowed_game_has_an_ordinary_frame_and_refuses_minimize() {
     let (mut fixture, connection, window, _width, _height) = setup_with_config(
         false,
         r##"
@@ -899,28 +899,34 @@ end
     });
     let geometry = connection.get_geometry(window).unwrap().reply().unwrap();
     assert_eq!((geometry.width, geometry.height), (240, 160));
-    let (x, y, w, _) = rect();
-    click(x + w - 80, y - 16);
-    wait_for("minimize from the server frame", || {
-        let state = connection
-            .get_property(false, window, atom(b"WM_STATE"), atom(b"WM_STATE"), 0, 2)
-            .unwrap()
-            .reply()
-            .unwrap();
-        (state.value32().and_then(|mut v| v.next()) == Some(3)).then_some(())
-    });
-    assert_eq!(
+    // Halley has no minimized state: the window keeps showing, and the client
+    // is told so through ICCCM and EWMH instead of being left waiting.
+    let property = |name: &[u8], kind: u32| {
         connection
-            .get_window_attributes(window)
+            .get_property(false, window, atom(name), kind, 0, 32)
             .unwrap()
             .reply()
             .unwrap()
-            .map_state,
-        x11rb::protocol::xproto::MapState::UNVIEWABLE,
-        "minimize must hide the X11 frame as well as the compositor view"
+            .value32()
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    let atoms = u32::from(AtomEnum::ATOM);
+    assert!(
+        !property(b"_NET_WM_ALLOWED_ACTIONS", atoms).contains(&atom(b"_NET_WM_ACTION_MINIMIZE"))
     );
-    // A client may repeat the iconify request after observing the WM's own
-    // minimize. This is still the accepted state, not a failed new operation.
+    connection
+        .change_window_attributes(
+            window,
+            &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
+                .event_mask(EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY),
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+    while connection.poll_for_event().unwrap().is_some() {}
+    let wm_state = atom(b"WM_STATE");
     connection
         .send_event(
             false,
@@ -930,66 +936,28 @@ end
         )
         .unwrap();
     connection.flush().unwrap();
-    thread::sleep(Duration::from_millis(200));
-    let wm_state = connection
-        .get_property(false, window, atom(b"WM_STATE"), atom(b"WM_STATE"), 0, 2)
-        .unwrap()
-        .reply()
-        .unwrap();
+    wait_for("the refusal is published", || {
+        while let Some(event) = connection.poll_for_event().unwrap() {
+            if let x11rb::protocol::Event::PropertyNotify(event) = event
+                && event.atom == wm_state
+            {
+                return Some(());
+            }
+        }
+        None
+    });
+    assert_eq!(property(b"WM_STATE", wm_state).first(), Some(&1));
+    assert!(!property(b"_NET_WM_STATE", atoms).contains(&atom(b"_NET_WM_STATE_HIDDEN")));
     assert_eq!(
-        wm_state.value32().unwrap().next(),
-        Some(3),
-        "repeated minimize must remain iconic"
-    );
-    // Wine can unmap/remap the same XID while acknowledging iconification.
-    // That is still this minimized window, not a new fullscreen launch.
-    connection.unmap_window(window).unwrap().check().unwrap();
-    connection.map_window(window).unwrap().check().unwrap();
-    thread::sleep(Duration::from_millis(200));
-    assert_eq!(presented()["rect"], serde_json::Value::Null);
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(id)),
-        output: None,
-    }));
-    wait_for("restore remaps the X11 frame", || {
-        (connection
+        connection
             .get_window_attributes(window)
             .unwrap()
             .reply()
             .unwrap()
-            .map_state
-            == x11rb::protocol::xproto::MapState::VIEWABLE)
-            .then_some(())
-    });
-    wait_for("restored presentation is associated", || {
-        presented()["rect"].is_array().then_some(())
-    });
-    let (x, y, w, _) = rect();
-    click(x + w - 80, y - 16);
-    wait_for("second minimize", || {
-        presented()["rect"].is_null().then_some(())
-    });
-    connection.unmap_window(window).unwrap().check().unwrap();
-    thread::sleep(Duration::from_millis(200));
-    assert!(presented()["rect"].is_null());
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(id)),
-        output: None,
-    }));
-    wait_for(
-        "restore requests a fresh map when the client is unmapped",
-        || {
-            (connection
-                .get_window_attributes(window)
-                .unwrap()
-                .reply()
-                .unwrap()
-                .map_state
-                == x11rb::protocol::xproto::MapState::VIEWABLE
-                && presented()["rect"].is_array())
-            .then_some(())
-        },
+            .map_state,
+        x11rb::protocol::xproto::MapState::VIEWABLE
     );
+    assert!(presented()["rect"].is_array());
     let geometry = connection.get_geometry(window).unwrap().reply().unwrap();
     let r = rect();
     assert_eq!((geometry.width, geometry.height), (r.2 as u16, r.3 as u16));

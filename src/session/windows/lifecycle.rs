@@ -17,21 +17,6 @@ struct FocusSuccession {
     clipboard_return: Option<crate::wayland::clipboard_helper::SavedFocus>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CloseSuccessorAction {
-    FocusWindow,
-    FocusNode,
-    RestoreNode,
-}
-
-fn close_successor_action(collapsed: bool, restore_nodes: bool) -> CloseSuccessorAction {
-    match (collapsed, restore_nodes) {
-        (false, _) => CloseSuccessorAction::FocusWindow,
-        (true, false) => CloseSuccessorAction::FocusNode,
-        (true, true) => CloseSuccessorAction::RestoreNode,
-    }
-}
-
 fn close_handoff_needs_fallback(active_before_cleanup: bool) -> bool {
     !active_before_cleanup
 }
@@ -153,8 +138,8 @@ fn closing_parent_chain<D: SessionDriver>(
         return Vec::new();
     };
     let mut parents = Vec::new();
-    // Collapsed parents leave Space but retain their declared relationships.
-    // Follow them through the registry without restoring or focusing them.
+    // Parents on a hidden workspace leave Space but retain their declared
+    // relationships. Follow them through the registry without focusing them.
     let windows = || {
         session
             .wayland
@@ -204,7 +189,7 @@ pub(crate) fn capture_unmap_parents<D: SessionDriver>(session: &Session<D>, surf
 
 /// Dialog dismissal returns to its nearest surviving, focusable parent rather
 /// than an unrelated MRU window. Revalidate after unmap; a parent may close,
-/// collapse, or leave the active workspace in the same dispatch batch.
+/// or leave the active workspace in the same dispatch batch.
 fn parent_focus_successor<D: SessionDriver>(
     session: &Session<D>,
     parents: &[WlSurface],
@@ -216,7 +201,6 @@ fn parent_focus_successor<D: SessionDriver>(
             .and_then(|id| session.nodes.record(id))?;
         (surface.alive()
             && record.shown()
-            && !record.collapsed
             && session.wayland.managed_windows.contains(surface)
             && session
                 .wayland
@@ -438,31 +422,11 @@ fn apply_close_focus<D: SessionDriver>(
         .as_ref()
         .and_then(|surface| session.nodes.id_for_surface(surface));
     if let Some(id) = successor {
-        let collapsed = session
-            .nodes
-            .record(id)
-            .is_some_and(|record| record.collapsed);
         let serial = SERIAL_COUNTER.next_serial();
-        match close_successor_action(collapsed, session.settings.field.close_restore_nodes) {
-            CloseSuccessorAction::FocusWindow => {
-                if let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) {
-                    super::focus_window_after_close(session, &window, serial);
-                }
-                crate::nodes::pan_after_close_restore(session, id, focus.pan);
-            }
-            CloseSuccessorAction::FocusNode => {
-                crate::window::clear_focus(&mut session.wayland);
-                session
-                    .nodes
-                    .focus(Some(id), session.start_time.elapsed().as_millis() as u64);
-                super::sync_keyboard_focus(session, serial);
-                session.request_redraw();
-            }
-            CloseSuccessorAction::RestoreNode => {
-                let _ = crate::nodes::restore_for_close(session, id, serial);
-                crate::nodes::pan_after_close_restore(session, id, focus.pan);
-            }
+        if let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) {
+            super::focus_window_after_close(session, &window, serial);
         }
+        crate::nodes::pan_after_close_restore(session, id, focus.pan);
     } else {
         crate::window::clear_focus(&mut session.wayland);
         session
@@ -475,10 +439,7 @@ fn apply_close_focus<D: SessionDriver>(
 mod tests {
     use std::collections::HashMap;
 
-    use super::{
-        CloseSuccessorAction, close_handoff_needs_fallback, close_successor_action,
-        select_ordered_successor,
-    };
+    use super::{close_handoff_needs_fallback, select_ordered_successor};
 
     #[test]
     fn active_close_handoff_is_not_restarted_after_unmap() {
@@ -582,34 +543,6 @@ mod tests {
                 |_| 0
             ),
             None
-        );
-    }
-
-    #[test]
-    fn collapsed_successor_stays_a_node_by_default() {
-        assert_eq!(
-            close_successor_action(true, false),
-            CloseSuccessorAction::FocusNode
-        );
-    }
-
-    #[test]
-    fn collapsed_successor_restores_when_enabled() {
-        assert_eq!(
-            close_successor_action(true, true),
-            CloseSuccessorAction::RestoreNode
-        );
-    }
-
-    #[test]
-    fn active_successor_focus_is_independent_of_node_restore_policy() {
-        assert_eq!(
-            close_successor_action(false, false),
-            CloseSuccessorAction::FocusWindow
-        );
-        assert_eq!(
-            close_successor_action(false, true),
-            CloseSuccessorAction::FocusWindow
         );
     }
 }

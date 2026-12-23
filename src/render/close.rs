@@ -16,7 +16,6 @@ use smithay::wayland::seat::WaylandFocus;
 
 use crate::animation::close::CloseTimeline;
 use crate::presentation::camera::OutputCameras;
-use halley_core::field::Vec2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct CloseBorder {
@@ -44,7 +43,6 @@ pub struct CloseSnapshotMetadata {
     pub border: Option<CloseBorder>,
     pub content_radius: f32,
     pub shadow: Option<bool>,
-    pub collapse_target: Option<Vec2>,
 }
 
 struct CapturedWindow {
@@ -104,12 +102,11 @@ impl WindowCloseAnimations {
         window: &Window,
         texture: super::window_texture::WindowTexture,
         metadata: CloseSnapshotMetadata,
-        node_collapse: bool,
     ) -> Result<bool, Box<dyn Error>> {
         let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) else {
             return Ok(false);
         };
-        if !snapshot_enabled(&self.config, node_collapse) {
+        if !close_enabled(&self.config) {
             self.provisional.remove(&surface);
             self.pending.remove(&surface);
             return Ok(false);
@@ -141,12 +138,11 @@ impl WindowCloseAnimations {
         let Some(captured) = self.pending.remove(surface) else {
             return false;
         };
-        let node_collapse = captured.metadata.collapse_target.is_some();
-        if !snapshot_enabled(&self.config, node_collapse) {
+        if !close_enabled(&self.config) {
             return false;
         }
 
-        let config = snapshot_animation(&self.config, node_collapse);
+        let config = self.config.window_close.clone();
         self.active.insert(
             surface.clone(),
             ActiveClose {
@@ -179,14 +175,6 @@ impl WindowCloseAnimations {
             return false;
         }
         self.active.remove(surface).is_some()
-    }
-
-    pub fn retarget_pending_to_node(&mut self, surface: &WlSurface, target: Vec2) -> bool {
-        let Some(captured) = self.pending.get_mut(surface) else {
-            return false;
-        };
-        captured.metadata.collapse_target = Some(target);
-        true
     }
 
     pub fn has_pending(&self, surface: &WlSurface) -> bool {
@@ -247,12 +235,10 @@ impl WindowCloseAnimations {
     pub fn reload(&mut self, config: Animations) {
         self.config = config;
         if !close_enabled(&self.config) {
+            self.pending.clear();
             self.provisional.clear();
             self.speculative.clear();
         }
-        self.pending.retain(|_, captured| {
-            snapshot_enabled(&self.config, captured.metadata.collapse_target.is_some())
-        });
     }
 
     pub fn is_animating_on_output(&self, output: &Output, now: Duration) -> bool {
@@ -293,8 +279,7 @@ impl WindowCloseAnimations {
                 let start = destination_for(metadata, output, output_geometry, cameras)?;
                 let visual = active.timeline.visual_at(now);
                 let shader_geo = visual.shader_geo(start, metadata.retract_origin);
-                if metadata.collapse_target.is_none()
-                    && active.timeline.shader_pixels()
+                if active.timeline.shader_pixels()
                     && shaders.close_available()
                     && shader_geo.size.w > 0
                     && shader_geo.size.h > 0
@@ -329,14 +314,7 @@ impl WindowCloseAnimations {
                         order: active.captured.order,
                     });
                 }
-                let destination = if let Some(target) = metadata.collapse_target {
-                    let camera = cameras.get(&output.name())?;
-                    let target = crate::nodes::screen_from_world(target, camera, output_geometry)
-                        - output_geometry.loc;
-                    collapse_destination(start, target, visual.progress)
-                } else {
-                    visual.destination(start, metadata.retract_origin)
-                };
+                let destination = visual.destination(start, metadata.retract_origin);
                 if destination.size.w <= 0 || destination.size.h <= 0 || visual.alpha <= 0.0 {
                     return None;
                 }
@@ -396,59 +374,6 @@ fn closing_render(
         stack_index: metadata.stack_index,
         order: captured.order,
     })
-}
-
-fn collapse_destination(
-    start: Rectangle<i32, Physical>,
-    target: smithay::utils::Point<i32, Logical>,
-    progress: f64,
-) -> Rectangle<i32, Physical> {
-    let progress = progress.clamp(0.0, 1.0);
-    let start_center = (
-        start.loc.x as f64 + start.size.w as f64 * 0.5,
-        start.loc.y as f64 + start.size.h as f64 * 0.5,
-    );
-    let center = (
-        start_center.0 + (f64::from(target.x) - start_center.0) * progress,
-        start_center.1 + (f64::from(target.y) - start_center.1) * progress,
-    );
-    let scale = 1.0 - progress;
-    let size = (
-        (f64::from(start.size.w) * scale).round().max(1.0) as i32,
-        (f64::from(start.size.h) * scale).round().max(1.0) as i32,
-    );
-    Rectangle::new(
-        (
-            (center.0 - f64::from(size.0) * 0.5).round() as i32,
-            (center.1 - f64::from(size.1) * 0.5).round() as i32,
-        )
-            .into(),
-        size.into(),
-    )
-}
-
-fn snapshot_enabled(config: &Animations, node_collapse: bool) -> bool {
-    if node_collapse {
-        config.enabled && config.node.enabled && config.node.collapse_duration_ms > 0
-    } else {
-        close_enabled(config)
-    }
-}
-
-fn snapshot_animation(
-    config: &Animations,
-    node_collapse: bool,
-) -> halley_config::WindowCloseAnimation {
-    if node_collapse {
-        halley_config::WindowCloseAnimation {
-            enabled: config.node.enabled,
-            duration_ms: config.node.collapse_duration_ms,
-            animation_type: halley_config::WindowCloseAnimationType::Shrink,
-            custom_shader: None,
-        }
-    } else {
-        config.window_close.clone()
-    }
 }
 
 fn close_enabled(config: &Animations) -> bool {
@@ -514,66 +439,6 @@ mod tests {
     }
 
     #[test]
-    fn node_collapse_timeline_is_independent_of_marker_and_close_shader() {
-        let mut animations = Animations::default();
-        animations.node.duration_ms = 900;
-        animations.node.collapse_duration_ms = 280;
-        animations.window_close.duration_ms = 1700;
-        animations.window_close.custom_shader = Some("close.frag".into());
-        let collapse =
-            CloseTimeline::new(snapshot_animation(&animations, true), Duration::ZERO, 1.0);
-        let close = CloseTimeline::new(snapshot_animation(&animations, false), Duration::ZERO, 1.0);
-        assert!(!collapse.shader_pixels());
-        assert!(close.shader_pixels());
-        assert_eq!(collapse.visual_at(Duration::from_millis(140)).progress, 0.5);
-        assert!(collapse.is_finished_at(Duration::from_millis(280)));
-        assert!(!close.is_finished_at(Duration::from_millis(280)));
-        assert!(close.is_finished_at(Duration::from_millis(1700)));
-        assert_eq!(animations.node.duration_ms, 900);
-    }
-
-    #[test]
-    fn node_collapse_has_its_own_enable_and_zero_duration_policy() {
-        let mut animations = Animations::default();
-        animations.window_close.enabled = false;
-        animations.window_close.duration_ms = 0;
-        animations.node.duration_ms = 0;
-        assert!(snapshot_enabled(&animations, true));
-        assert!(!snapshot_enabled(&animations, false));
-        animations.node.collapse_duration_ms = 0;
-        assert!(!snapshot_enabled(&animations, true));
-        animations.node.collapse_duration_ms = 280;
-        animations.node.enabled = false;
-        assert!(!snapshot_enabled(&animations, true));
-        animations.node.enabled = true;
-        animations.enabled = false;
-        assert!(!snapshot_enabled(&animations, true));
-        animations = Animations::default();
-        animations.node.enabled = false;
-        assert!(snapshot_enabled(&animations, false));
-    }
-
-    #[test]
-    fn node_collapse_moves_and_shrinks_into_its_target() {
-        let start = Rectangle::<i32, Physical>::new((100, 200).into(), (800, 600).into());
-        let target = smithay::utils::Point::<i32, Logical>::from((900, 700));
-
-        assert_eq!(collapse_destination(start, target, 0.0), start);
-        let middle = collapse_destination(start, target, 0.5);
-        assert_eq!(middle.size, (400, 300).into());
-        assert_eq!(
-            (
-                middle.loc.x + middle.size.w / 2,
-                middle.loc.y + middle.size.h / 2,
-            ),
-            (700, 600)
-        );
-        let end = collapse_destination(start, target, 1.0);
-        assert_eq!(end.size, (1, 1).into());
-        assert_eq!(end.loc, target.to_physical(1));
-    }
-
-    #[test]
     fn windowed_ghost_tracks_camera_translation_and_scale() {
         let initial = Rectangle::new((250, 150).into(), (400, 300).into());
         let captured = Rectangle::new((100, 50).into(), (800, 600).into());
@@ -608,7 +473,6 @@ mod tests {
             border: None,
             content_radius: 0.0,
             shadow: None,
-            collapse_target: None,
         };
 
         assert_eq!(

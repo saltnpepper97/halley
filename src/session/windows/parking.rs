@@ -27,7 +27,6 @@ fn stack_index<D: SessionDriver>(session: &Session<D>, record: &NodeRecord) -> u
         .space
         .elements()
         .position(|window| window == &record.window)
-        .or(record.collapsed_stack_index)
         .unwrap_or(0)
 }
 
@@ -43,7 +42,7 @@ pub(super) fn park<D: SessionDriver>(
         return;
     }
     let stack_index = stack_index(session, &record);
-    if record.attached && !record.collapsed {
+    if record.attached {
         take_off_screen(session, id, &record);
     }
     session.nodes.park(
@@ -140,7 +139,7 @@ pub(super) fn unpark<D: SessionDriver>(
         let Some(record) = session.nodes.record(id).cloned() else {
             continue;
         };
-        if !record.attached || record.collapsed {
+        if !record.attached {
             continue;
         }
         put_on_screen(session, &record);

@@ -54,15 +54,6 @@ fn main() -> ExitCode {
                 NodeCommand::Focus { selector, output } => {
                     client.focus_node(selector, output.as_deref())?;
                 }
-                NodeCommand::Collapse { selector, output } => {
-                    client.collapse_node(selector, output.as_deref())?;
-                }
-                NodeCommand::Restore { selector, output } => {
-                    client.restore_node(selector, output.as_deref())?;
-                }
-                NodeCommand::Toggle { selector, output } => {
-                    client.toggle_node(selector, output.as_deref())?;
-                }
                 NodeCommand::Close { selector, output } => {
                     client.close_node(selector, output.as_deref())?;
                 }

@@ -105,17 +105,11 @@ impl Bounds {
 /// The camera view that shows `bounds` on an output of `screen` logical
 /// pixels: a centre in global Field coordinates and a render scale. The
 /// scale never magnifies past 1.0 and never drops below [`MIN_SCALE`].
-///
-/// `node_margin_px` is extra screen room around the edges for nodes. Nodes are
-/// drawn at a fixed screen size, and as the camera zooms out the zoom reflow
-/// pushes them up to about one node away from neighbouring windows, so the
-/// room they need is constant in screen pixels rather than in Field units.
-pub(crate) fn fit(bounds: Bounds, screen: Vec2, node_margin_px: f32) -> (Vec2, f32) {
+pub(crate) fn fit(bounds: Bounds, screen: Vec2) -> (Vec2, f32) {
     let width = (bounds.max.x - bounds.min.x).max(1.0);
     let height = (bounds.max.y - bounds.min.y).max(1.0);
-    let margin = MARGIN_PX + node_margin_px.max(0.0);
-    let room_x = (screen.x - margin * 2.0).max(1.0);
-    let room_y = (screen.y - margin * 2.0).max(1.0);
+    let room_x = (screen.x - MARGIN_PX * 2.0).max(1.0);
+    let room_y = (screen.y - MARGIN_PX * 2.0).max(1.0);
     let scale = (room_x / width).min(room_y / height).clamp(MIN_SCALE, 1.0);
     let center = Vec2 {
         x: (bounds.min.x + bounds.max.x) * 0.5,
@@ -174,18 +168,12 @@ pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
         let Some(camera) = session.cameras.get_mut_for_pan(&name) else {
             continue;
         };
-        // Room for a node drawn at the edge plus one reflow push away from a
-        // neighbouring window: a node diameter and its gap on top of the
-        // half diameter it already needs.
-        let node_margin =
-            crate::nodes::NODE_DIAMETER_PX * 1.5 + session.settings.field.gap.max(0.0);
         let (center, scale) = fit(
             bounds,
             Vec2 {
                 x: geometry.size.w as f32,
                 y: geometry.size.h as f32,
             },
-            node_margin,
         );
         let fitted = Fitted {
             saved_center: camera.target_center,
@@ -240,23 +228,13 @@ pub(crate) fn leave_output<D: SessionDriver>(session: &mut Session<D>, output: &
     }
 }
 
-/// Everything zoom to fit shows on one output: its Field windows and its
-/// collapsed nodes.
+/// Everything zoom to fit shows on one output: its Field windows.
 fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Option<Bounds> {
     session
         .nodes
         .records()
         .filter(|record| record.shown() && record.output == output)
         .filter_map(|record| {
-            if record.collapsed {
-                // A node is drawn at a fixed screen size, so its room is
-                // reserved in screen pixels by `node_margin_px`, not here.
-                let node = session.nodes.field().node(record.id)?;
-                return Some(Bounds {
-                    min: node.pos,
-                    max: node.pos,
-                });
-            }
             let client = session.wayland.space.element_geometry(&record.window)?;
             Some(Bounds::around(crate::titlebar::outer_rect_for_client(
                 &record.window,
@@ -270,7 +248,6 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
 
 /// What a plain click at `position` picks while its monitor is fitted.
 enum Pick {
-    Node(NodeId),
     Window(NodeId),
     Field,
 }
@@ -282,9 +259,6 @@ fn pick_at<D: SessionDriver>(
     camera: &Camera,
     position: Point<f64, Logical>,
 ) -> Pick {
-    if let Some(id) = session.nodes.hit_test(output, geometry, camera, position) {
-        return Pick::Node(id);
-    }
     let world =
         crate::input::grab::screen_to_world_on_output((position.x, position.y), camera, geometry);
     let world = Point::<i32, Logical>::from((world.x.round() as i32, world.y.round() as i32));
@@ -298,7 +272,7 @@ fn pick_at<D: SessionDriver>(
                 .nodes
                 .id_for_surface(window.wl_surface()?.as_ref())?;
             let record = session.nodes.record(id)?;
-            if record.output != output.name() || record.collapsed || !record.shown() {
+            if record.output != output.name() || !record.shown() {
                 return None;
             }
             let client = session.wayland.space.element_geometry(window)?;
@@ -314,11 +288,10 @@ fn pick_at<D: SessionDriver>(
         .unwrap_or(Pick::Field)
 }
 
-/// Zooms back in on the picked window or node and focuses it. A collapsed
-/// node is restored. An empty-Field pick just returns to the saved views.
+/// Zooms back in on the picked window and focuses it. An empty-Field pick just returns to the saved views.
 fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
     let target = match pick {
-        Pick::Node(id) | Pick::Window(id) => Some(id),
+        Pick::Window(id) => Some(id),
         Pick::Field => None,
     };
     let saved = session.interactions.zoom_fit.by_output.get(output).copied();
@@ -421,7 +394,7 @@ mod tests {
 
     #[test]
     fn fits_spread_out_windows_and_centres_on_them() {
-        let (center, scale) = fit(bounds((-2000.0, -500.0), (2000.0, 1500.0)), SCREEN, 0.0);
+        let (center, scale) = fit(bounds((-2000.0, -500.0), (2000.0, 1500.0)), SCREEN);
         assert_eq!(center, Vec2 { x: 0.0, y: 500.0 });
         let visible_w = SCREEN.x / scale;
         let visible_h = SCREEN.y / scale;
@@ -431,25 +404,10 @@ mod tests {
 
     #[test]
     fn never_magnifies_and_never_zooms_past_the_floor() {
-        let (_, small) = fit(bounds((0.0, 0.0), (300.0, 200.0)), SCREEN, 0.0);
+        let (_, small) = fit(bounds((0.0, 0.0), (300.0, 200.0)), SCREEN);
         assert_eq!(small, 1.0, "a few small windows are shown at full size");
-        let (_, huge) = fit(bounds((0.0, 0.0), (100_000.0, 100_000.0)), SCREEN, 0.0);
+        let (_, huge) = fit(bounds((0.0, 0.0), (100_000.0, 100_000.0)), SCREEN);
         assert_eq!(huge, MIN_SCALE);
-    }
-
-    #[test]
-    fn nodes_at_the_edge_keep_screen_room_at_any_zoom() {
-        // A node far to the left of a window: after fitting, the node must
-        // sit at least `node_margin` screen pixels inside the screen edge.
-        let node_margin = 100.0;
-        let content = bounds((-6000.0, 0.0), (2000.0, 900.0));
-        let (center, scale) = fit(content, SCREEN, node_margin);
-        let left_edge_world = center.x - SCREEN.x * 0.5 / scale;
-        let node_screen_x = (content.min.x - left_edge_world) * scale;
-        assert!(
-            node_screen_x >= node_margin,
-            "node is {node_screen_x}px from the edge"
-        );
     }
 
     #[test]

@@ -78,56 +78,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     session.request_redraw();
 
     if motion.is_some()
-        && let crate::input::grab::Grab::PendingNode {
-            id,
-            surface,
-            press_screen,
-            screen_offset,
-            ..
-        } = session.interactions.grab()
-    {
-        let dx = position_after.0 - press_screen.x;
-        let dy = position_after.1 - press_screen.y;
-        if dx.hypot(dy) >= NODE_DRAG_THRESHOLD_PX && !crate::session::node_user_pinned(session, *id)
-        {
-            let id = *id;
-            let surface = surface.clone();
-            let screen_offset = *screen_offset;
-            if let Some((output, output_geometry)) =
-                output_at_pointer(&session.wayland.space, position_after)
-                && let Some(camera) = session.cameras.get(&output.name())
-            {
-                let pointer_world = crate::input::grab::screen_to_world_on_output(
-                    position_after,
-                    camera,
-                    output_geometry,
-                );
-                let offset = crate::input::grab::screen_offset_to_world(screen_offset, camera);
-                let desired = halley_core::field::Vec2 {
-                    x: pointer_world.x + offset.x,
-                    y: pointer_world.y + offset.y,
-                };
-                crate::nodes::set_collapsed_output(session, id, &output);
-                session.nodes.clear_direct_motion(id);
-                session
-                    .interactions
-                    .begin_grab(crate::input::grab::Grab::MoveNode {
-                        id,
-                        surface,
-                        screen_offset,
-                        last_world: desired,
-                        last_update: crate::frame_clock::monotonic_now(),
-                        velocity: halley_core::field::Vec2 { x: 0.0, y: 0.0 },
-                    });
-                session.cursor.set_override(
-                    crate::cursor::OverrideSource::Grab,
-                    Some(smithay::input::pointer::CursorIcon::Grabbing),
-                );
-            }
-        }
-    }
-
-    if motion.is_some()
         && let crate::input::grab::Grab::PendingWindowMove(pending) = session.interactions.grab()
     {
         let pending = pending.clone();
@@ -291,15 +241,13 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                 };
                 if output_changed {
                     if let Some(id) = id {
-                        crate::nodes::set_collapsed_output(session, id, &output);
+                        crate::nodes::set_output(session, id, &output);
                     } else {
                         wayland::set_window_output(&window, &output);
                     }
                 }
                 if let Some(id) = id {
-                    if !session.nodes.physics_enabled() {
-                        let _ = crate::nodes::move_grabbed_body_rigid(session, id, desired_center);
-                    }
+                    let _ = crate::nodes::move_window_center(session, id, desired_center);
                 } else {
                     session
                         .wayland
@@ -317,65 +265,12 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                     *last_update = now;
                     *velocity = sampled;
                 }
-                if id.is_some() && session.nodes.physics_enabled() {
-                    session.request_redraw();
-                }
                 if output_changed {
                     wayland::popup::update_reactive_for_window(
                         &session.wayland,
                         crate::session::popup_unconstrain_context!(session),
                         &window,
                     );
-                }
-            }
-        }
-        crate::input::grab::Grab::MoveNode {
-            id,
-            screen_offset,
-            last_world,
-            last_update,
-            velocity,
-            ..
-        } => {
-            let id = *id;
-            let screen_offset = *screen_offset;
-            let previous = *last_world;
-            let last_update = *last_update;
-            let previous_velocity = *velocity;
-            if let Some((output, output_geometry)) =
-                output_at_pointer(&session.wayland.space, position_after)
-                && let Some(camera) = session.cameras.get(&output.name())
-            {
-                let pointer_world = crate::input::grab::screen_to_world_on_output(
-                    position_after,
-                    camera,
-                    output_geometry,
-                );
-                let offset = crate::input::grab::screen_offset_to_world(screen_offset, camera);
-                let desired = halley_core::field::Vec2 {
-                    x: pointer_world.x + offset.x,
-                    y: pointer_world.y + offset.y,
-                };
-                let now = crate::frame_clock::monotonic_now();
-                let sampled =
-                    sampled_drag_velocity(previous, desired, previous_velocity, last_update, now);
-                crate::nodes::set_collapsed_output(session, id, &output);
-                if !session.nodes.physics_enabled() {
-                    let _ = crate::nodes::move_grabbed_body_rigid(session, id, desired);
-                }
-                if let crate::input::grab::Grab::MoveNode {
-                    last_world,
-                    last_update,
-                    velocity,
-                    ..
-                } = session.interactions.grab_mut()
-                {
-                    *last_world = desired;
-                    *last_update = now;
-                    *velocity = sampled;
-                }
-                if session.nodes.physics_enabled() {
-                    session.request_redraw();
                 }
             }
         }
@@ -393,8 +288,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         crate::input::grab::Grab::ResizeWindow(_) => {}
         crate::input::grab::Grab::None
         | crate::input::grab::Grab::MovePopup { .. }
-        | crate::input::grab::Grab::PendingWindowMove(_)
-        | crate::input::grab::Grab::PendingNode { .. } => {}
+        | crate::input::grab::Grab::PendingWindowMove(_) => {}
     }
 
     if resize_preview_changed {
@@ -417,7 +311,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
             );
         }
         super::super::pointer::finish_frame(session, &pointer_handle);
-        // Keep shell hover cursors and landmarks from replacing the client's
+        // Keep shell hover cursors from replacing the client's
         // cursor while its implicit grab owns pointer delivery.
         if super::super::pointer::client_click_grab_active(session) {
             return None;
@@ -446,33 +340,15 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
             session.interactions.titlebar_hovered = titlebar_hovered;
             session.request_redraw();
         }
-        let node_grab_active = session.interactions.grab().landmark_active();
-        let now = crate::frame_clock::monotonic_now();
-        let hovered_node = (!node_grab_active)
-            .then(|| node_at_pointer(session))
-            .flatten();
-        if let Some((id, output)) = hovered_node.as_ref() {
-            super::super::focus::focus_node_from_hover(
-                session,
-                *id,
-                output,
-                SERIAL_COUNTER.next_serial(),
-            );
-        }
-        let hovered = hovered_node.map(|(id, _)| id);
-        let node_changed = session.nodes.set_hovered(hovered, now);
         if let Some(handle) = border_resize_hover {
             session.cursor.set_override(
                 crate::cursor::OverrideSource::Hover,
                 Some(handle.cursor_icon()),
             );
-        } else if !node_grab_active {
+        } else {
             session
                 .cursor
                 .set_override(crate::cursor::OverrideSource::Hover, None);
-        }
-        if node_changed {
-            session.request_redraw();
         }
     }
     if motion.is_some() && super::super::pointer::constraint_suspended_for_grab(session) {

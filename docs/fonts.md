@@ -18,9 +18,7 @@ selected family does not contain a requested glyph.
 `size` is the compositor UI size in logical pixels and is clamped from 6 through 96. Every
 compositor-owned label, badge, dialog, notification, and overlay uses this
 exact configured size. Individual overlays do not apply hidden legacy size
-offsets; hierarchy comes from colour, chrome, and placement instead. Node
-markers reserve their center for real application icons and remain blank while
-an icon is loading or unavailable. Text is rasterized for each monitor's [display scale](display-scale.md),
+offsets; hierarchy comes from colour, chrome, and placement instead. Text is rasterized for each monitor's [display scale](display-scale.md),
 so a larger display scale also enlarges text without relying on a small bitmap.
 
 The section live-reloads with the rest of `halley.rune`. A successful font

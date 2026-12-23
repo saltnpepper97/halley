@@ -541,10 +541,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             applied_input,
             system_color_scheme,
         ),
-        nodes: crate::nodes::NodesState::new_with_color_scheme(
-            &runtime_config,
-            system_color_scheme,
-        ),
+        nodes: crate::nodes::NodesState::new(),
         trail: crate::trail::TrailState::new(runtime_config.trail),
         api_subscriptions: crate::ipc::ApiSubscriptions::default(),
         window_rules: crate::window::rules::WindowRulesState::new(
@@ -678,9 +675,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         app.apply_system_color_scheme(scheme);
     }) {
         eventline::warn!("appearance: failed to start system colour watcher: {err}");
-    }
-    if let Err(err) = super::install_node_decay_timer(&event_loop.handle()) {
-        eventline::warn!("nodes: failed to start decay timer: {err}");
     }
     if let Err(err) = sleep::install(&event_loop.handle()) {
         eventline::warn!("system sleep: failed to install monitor: {err}");
@@ -1049,7 +1043,6 @@ fn complete_vblank(
 
 fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
     let elapsed = app.start_time.elapsed();
-    let callback_now = crate::frame_clock::monotonic_now();
     let primary = app.driver.backend.primary_output();
     let frame_callback_sequence = app
         .driver
@@ -1099,13 +1092,6 @@ fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
                     },
                 );
             });
-        crate::nodes::send_hover_preview_frame(
-            &app.nodes,
-            output,
-            elapsed,
-            callback_now,
-            frame_callback_sequence,
-        );
     }
     wayland::layer_shell::send_frames(output, elapsed, frame_callback_sequence);
     crate::cursor::surface::send_frame(
@@ -1276,7 +1262,6 @@ fn apply_tty_output_config(app: &mut TtyApp, outputs_config: &[halley_config::Ou
 fn redraw_queued_outputs(app: &mut TtyApp, loop_handle: &LoopHandle<'_, TtyApp>) {
     let now = crate::frame_clock::monotonic_now();
     let _ = super::input::tick_grabbed_window_edge_pan(app, now);
-    let _ = crate::nodes::tick_physics(app, now);
     // Match startup's connector/CRTC activation order. Iterating the
     // `HashMap` made a multi-output DPMS wake nondeterministic, so the
     // primary could intermittently queue its modeset before the secondary
@@ -1333,16 +1318,11 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                     app.settings.input.gestures.pan_decay_rate,
                     dt.as_secs_f32(),
                 );
-                (animating, (before != after).then_some((before, after)))
+                (animating, (before != after).then_some(after))
             });
     let camera_animating = zoom_tick.is_some_and(|(animating, _)| animating);
     let edge_pan_animating = super::input::grabbed_window_edge_pan_active_on(app, &output.name());
-    if let Some((before, after)) = zoom_tick.and_then(|(_, scales)| scales) {
-        if after < before {
-            crate::nodes::reconcile_landmarks_for_zoom(app, &output.name(), after);
-        } else {
-            crate::nodes::restore_landmarks_for_zoom(app, &output.name(), after);
-        }
+    if let Some(after) = zoom_tick.and_then(|(_, changed)| changed) {
         app.shell.overlays.show_zoom_indicator(
             &output.name(),
             after,
@@ -1381,9 +1361,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         .render
         .workspace_slides
         .tick(&output.name(), target_presentation_time);
-    let node_animating = app
-        .nodes
-        .is_animating_on_output(&output.name(), target_presentation_time);
     let bearings_animating = app.shell.bearings.tick(
         &output.name(),
         target_presentation_time,
@@ -1420,16 +1397,14 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         app.cursor_policy
             .schedule_animation(output, next_cursor_frame);
     }
-    // Node animation still includes collapse, slide, preview and physics
-    // geometry. Keep its conservative safeguard alongside camera/window
-    // transitions; local overlays report their own geometry/alpha damage.
+    // Camera and window transitions move geometry under the damage tracker, so
+    // they ask for full-scene redraws; local overlays report their own damage.
     let geometry_animating = camera_animating
         || edge_pan_animating
         || fullscreen_camera_changed
         || window_animating
         || closing_animating
         || workspace_animating
-        || node_animating
         || background_animating
         || fullscreen_animating
         || maximize_animating;
@@ -1476,7 +1451,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 window_rules: &app.window_rules,
                 screencast: &app.capture.screencast,
                 layer_rules: &app.settings.layer_rules,
-                node_grab_active: app.interactions.grab().landmark_active(),
                 titlebar_hovered: app.interactions.titlebar_hovered.as_ref(),
                 titlebar_pressed: app.interactions.titlebar_pressed.as_ref(),
             },
@@ -1594,9 +1568,6 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
         || app.settings.debug.overlay_fps
         || app.shell.focus_cycle.session().is_some()
         || app.shell.bearings.mix(&output.name()) > 0.002
-        || app
-            .nodes
-            .hover_preview_visible_on_output(&output.name(), now)
     {
         return false;
     }

@@ -182,12 +182,6 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 _ => None,
             };
             let reply = serde_json::json!({"layout_error": layout_error, "open": app.shell.focus_cycle.is_open(), "active": app.shell.focus_cycle.is_active(),
-                "notices": app.wayland.space.outputs().filter_map(|output| {
-                    let origin = output.current_location();
-                    let (target, rect) = app.shell.overlays.notice_card(&output.name())?;
-                    Some(serde_json::json!({"output": output.name(), "target": target.as_u64(),
-                        "rect": [origin.x + rect.loc.x, origin.y + rect.loc.y, rect.size.w, rect.size.h]}))
-                }).collect::<Vec<_>>(),
                 "bearings": app.wayland.space.outputs().map(|output| {
                     let origin = output.current_location();
                     let chips = app.shell.bearings.hitboxes(&output.name()).into_iter().map(|hitbox| serde_json::json!({"id": hitbox.target.as_u64(),

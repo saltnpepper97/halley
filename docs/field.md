@@ -1,24 +1,22 @@
 # Field behavior and maximize
 
 The Field is where the normal Halley workflow happens: launch freely, position
-windows so they overlap naturally, collapse finished work intentionally with
-`Mod+N` into clickable nodes, and retrieve it spatially — one step with
-directional focus, recently with `Alt+Tab`, offscreen with Bearings, all at once
-with zoom to fit, and by name with Halley Lift. [Keybind triggers and
+windows so they overlap naturally, and retrieve them spatially — one step with
+directional focus, recently with `Alt+Tab`, all at once with zoom to fit, and by
+name with Halley Lift. [Keybind triggers and
 actions](keybinds.md) owns the action reference and the README opens with the
 same loop; this document owns the shared spatial policy.
 
 Each monitor has numbered [workspaces](workspaces.md), and each workspace is a
 separate Field with its own windows, position and zoom.
 
-The `field:` section owns the shared spatial policy for window clearance,
-camera zoom, close succession, and Halley's field-maximized state:
+The `field:` section owns the shared spatial policy for the maximize
+inset, camera zoom, close succession, and Halley's field-maximized state:
 
 ```rune
 field:
   gap 20.0
   close-restore-focus true
-  close-restore-nodes false
   close-restore-pan "if-offscreen"
 
   pins:
@@ -37,27 +35,15 @@ field:
 end
 ```
 
-`gap` is measured in logical output pixels. It is both the inset between a
-field-maximized window border and the usable monitor work area and the
-clearance reserved between collapsed landmarks and active windows. Active
-windows can still overlap each other.
-
-Fullscreen and maximized windows are temporary presentations outside the Field
-collision policy. Entering either leaves nearby collapsed nodes in
-place, including while the client is completing a presentation handoff.
-Landmarks render underneath the presenting window and do not intercept input
-where it covers them; they retain their saved Field stack depth after exit.
-This applies to client-requested fullscreen (such as browser video), compositor
-fullscreen, and games. Normal Field window movement and resizing still reserve
-landmark clearance.
+`gap` is measured in logical output pixels. It is the inset between a
+field-maximized window border and the usable monitor work area. Windows on the
+Field can overlap each other freely.
 
 ## Pinning
 
 The default `Mod+P` binding runs `toggle-focused-pin`. A pinned field window
-or collapsed node stays fixed in field space: pointer and IPC movement and
-interactive resize are rejected, and landmark collisions treat it as an
-immovable anchor. Pinned windows do not decay automatically, but can still be
-collapsed manually. Focus, field maximize, fullscreen, collapse, restore, and
+stays fixed in Field space: pointer and IPC movement and interactive resize are
+rejected. Focus, field maximize, fullscreen, and
 close continue to work. Maximize and fullscreen are temporary presentations;
 leaving either returns the window to the same pinned field placement. Pin state
 is runtime-only and is reported by `halleyctl node list` and `node info`.
@@ -68,7 +54,7 @@ or `top-right`; `colour` and `background-colour` accept `auto`, `light`,
 server-decorated window moves the badge into its titlebar opposite the window
 controls, reserving that space from the title and app icon. Fullscreen hides
 the window badge with the rest of the compositor chrome. The same artwork also
-appears on collapsed nodes and pinned Bearings chips.
+appears on pinned Bearings chips.
 
 Camera zoom is always smooth and never magnifies beyond native scale 1.0.
 `min` is clamped from 0.05 through 1.0, `step` from 1.001 through 8.0, and
@@ -94,7 +80,7 @@ Field maximize is separate from fullscreen:
 - it fills the layer-shell non-exclusive work area, inset by `field.gap`, so
   panels remain visible;
 - it preserves the target's stack slot and every bystander's stack slot;
-- windows and nodes remain visible in front or behind according to that
+- other windows remain visible in front or behind according to that
   existing order;
 - it keeps the output camera center fixed, eases its scale to native 1.0, and
   locks pan and zoom only on that monitor until exit;
@@ -107,7 +93,7 @@ Field maximize is separate from fullscreen:
 Each output has an independent maximize session. Maximizing a different window
 on the same output retargets without restoring and reapplying the camera.
 Mod+left drag ends field maximize and continues with the same cursor-relative
-grab point. Resize is blocked while maximized. Collapsing, minimizing, closing,
+grab point. Resize is blocked while maximized. Closing,
 unmapping, or entering fullscreen ends field maximize cleanly.
 Alt+Tab preserves maximize when its selected target already fits onscreen and
 exits it only for a reveal that needs panning; see the canonical
@@ -135,25 +121,20 @@ See [Animations](animations.md) for every curve and motion knob.
 
 When `close-restore-focus` is true, closing a dialog first returns keyboard
 focus to its nearest surviving, focusable parent. This includes native, portal,
-and X11 dialogs; collapsed or unavailable parents are skipped. If no eligible
+and X11 dialogs; unavailable parents are skipped. If no eligible
 parent survives, Halley selects the most recently focused surviving window on
 the same output, then falls back to the global MRU window. Closing a background
-window leaves the current focus alone. An active successor is focused normally.
-A collapsed successor remains collapsed and becomes Halley's logical node focus
-by default. Set `close-restore-nodes` to true to restore and focus that node in
-the same close action. When `close-restore-focus` is false, closing the focused
-window clears focus instead of selecting a successor, regardless of
-`close-restore-nodes`.
+window leaves the current focus alone. When `close-restore-focus` is false, closing the focused
+window clears focus instead of selecting a successor.
 
-`close-restore-pan` controls the camera when an active successor is focused or
-a collapsed successor is restored:
+`close-restore-pan` controls the camera when a successor is focused:
 
 - `"never"` changes focus without moving the camera.
 - `"if-offscreen"` is the default. A fully offscreen successor is moved into
   view by the minimum required pan; a partly clipped window does not move.
 - `"always"` centers the successor.
 
-Restoration and camera motion begin together. Closing a field-maximized target
+Closing a field-maximized target
 first restores its exact pre-maximize camera, then applies the successor
 policy. Closing a window stacked above a maximized window leaves that
 maximize session intact.

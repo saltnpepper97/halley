@@ -42,10 +42,6 @@ mod accessible_capture;
 mod alt_tab_visibility;
 #[path = "support/bearings_restore.rs"]
 mod bearings_restore;
-#[path = "support/collapsed_node_close.rs"]
-mod collapsed_node_close;
-#[path = "support/decay_notice_restore.rs"]
-mod decay_notice_restore;
 #[path = "support/fifo_nested.rs"]
 mod fifo_nested;
 #[path = "support/fullscreen_multi_output.rs"]
@@ -58,8 +54,6 @@ mod image_copy_client;
 mod image_copy_nested;
 #[path = "support/keyboard_leds.rs"]
 mod keyboard_leds;
-#[path = "support/landmark_presentation.rs"]
-mod landmark_presentation;
 #[path = "support/multi_keyboard.rs"]
 mod multi_keyboard;
 #[path = "support/offscreen_pointer.rs"]
@@ -286,6 +280,16 @@ impl Fixture {
 
     fn ack(&mut self, request: Request) {
         assert!(matches!(self.request(request), Response::Ack));
+    }
+
+    /// Put a window, and any dialogs it has, on a workspace of its monitor.
+    /// Workspace 1 is the one showing at first.
+    fn send_to_workspace(&mut self, id: u64, number: u8) {
+        self.ack(Request::Workspace(halley_ipc::WorkspaceRequest::Move {
+            number,
+            selector: Some(NodeSelector::Id(id)),
+            output: None,
+        }));
     }
 }
 
@@ -896,7 +900,7 @@ fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn dialog_close_respects_focus_policy_and_parent_availability() {
     use x11rb::protocol::xproto::PropMode;
-    for case in ["background", "disabled", "collapsed", "destroyed", "nested"] {
+    for case in ["background", "disabled", "hidden", "destroyed", "nested"] {
         let extra = if case == "disabled" {
             "field:\n  close-restore-focus false\nend\n"
         } else {
@@ -940,17 +944,17 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
                 < frames.iter().position(|frame| *frame == dialog_frame)?)
             .then_some(())
         });
-        if case == "collapsed" || case == "nested" {
-            fixture.ack(Request::Node(NodeRequest::Collapse {
-                selector: Some(NodeSelector::Id(parent_id)),
-                output: None,
-            }));
-        }
-        if case == "collapsed" {
-            fixture.ack(Request::Node(NodeRequest::Collapse {
-                selector: Some(NodeSelector::Id(ancestor_id)),
-                output: None,
-            }));
+        // A dialog follows its parent, so it is brought back afterwards.
+        if case == "hidden" || case == "nested" {
+            fixture.send_to_workspace(
+                if case == "hidden" {
+                    ancestor_id
+                } else {
+                    parent_id
+                },
+                2,
+            );
+            fixture.send_to_workspace(dialog_id, 1);
         }
         if case == "destroyed" {
             x11.destroy_window(parent).unwrap().check().unwrap();
@@ -1002,12 +1006,9 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
                     && nodes
                         .iter()
                         .filter(|node| {
-                            node.id == parent_id || (case == "collapsed" && node.id == ancestor_id)
+                            node.id == parent_id || (case == "hidden" && node.id == ancestor_id)
                         })
-                        .all(|node| {
-                            case != "collapsed" && case != "nested"
-                                || node.state == halley_ipc::NodeState::Node
-                        }))
+                        .all(|node| case != "hidden" && case != "nested" || !node.visible))
                 .then_some(())
             }
         });
@@ -1016,22 +1017,19 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn disconnect_removes_live_and_collapsed_x11_windows_preserving_native_windows() {
+fn disconnect_removes_live_and_hidden_x11_windows_preserving_native_windows() {
     let mut fixture = Fixture::new();
     let _native = native_window(&fixture);
     let native_id = fixture.node("surviving native window").id;
     let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
-    x11_window(&x11, "collapsed X11 window");
-    let collapsed = fixture.node("collapsed X11 window").id;
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(collapsed)),
-        output: None,
-    }));
+    x11_window(&x11, "hidden X11 window");
+    let hidden = fixture.node("hidden X11 window").id;
+    fixture.send_to_workspace(hidden, 2);
     x11_window(&x11, "live X11 one");
     fixture.node("live X11 one");
     x11_window(&x11, "live X11 two");
     fixture.node("live X11 two");
-    assert!(fixture.nodes().iter().any(|node| node.id == collapsed));
+    assert!(fixture.nodes().iter().any(|node| node.id == hidden));
     assert_eq!(
         unsafe { libc::kill(fixture.xwayland as i32, libc::SIGKILL) },
         0
@@ -1538,7 +1536,7 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
+fn xdg_dialog_nested_and_hidden_children_do_not_strand_keyboard_focus() {
     let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
@@ -1576,16 +1574,10 @@ fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
     nested_queue.roundtrip(&mut nested).unwrap();
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, nested_id, &mut nested_queue, &mut nested);
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(nested_id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(nested_id, 2);
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, child_id, &mut child_queue, &mut child);
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(child_id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(child_id, 2);
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, parent_id, &mut parent_queue, &mut parent);
 }

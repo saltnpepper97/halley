@@ -217,8 +217,7 @@ impl<D: SessionDriver> Session<D> {
     }
 
     pub fn apply_system_color_scheme(&mut self, scheme: halley_config::SystemColorScheme) {
-        let changed = self.settings.set_system_color_scheme(scheme)
-            | self.nodes.set_system_color_scheme(scheme);
+        let changed = self.settings.set_system_color_scheme(scheme);
         if changed {
             eventline::debug!("appearance: applied system colour scheme {scheme:?}");
             self.request_redraw();
@@ -337,47 +336,6 @@ impl<D: SessionDriver> Session<D> {
         true
     }
 
-    /// Shows the one-time explanation for an automatic decay collapse.
-    ///
-    /// Both the automatic and the manual collapse paths share one seam, so this
-    /// is called for every collapse and the trigger decides: a manual `Mod+N`
-    /// collapse is silent, because the user performed it deliberately and saw
-    /// it happen. An automatic collapse explains itself once per user state,
-    /// not once per application or session, and only as an ordinary non-modal
-    /// notification. It never takes keyboard focus; clicking it restores and
-    /// focuses the collapsed window `id`. It uses the longer error duration so
-    /// there is time to read and click it.
-    pub fn note_collapse(
-        &mut self,
-        decay: bool,
-        id: halley_core::field::NodeId,
-        title: &str,
-        app_id: Option<&str>,
-    ) -> bool {
-        let trigger = super::decay_notice::CollapseTrigger::for_decay(decay);
-        if !super::decay_notice::explanation_due(trigger, self.user_state.decay_notice_shown()) {
-            return false;
-        }
-        let output = self.notification_output_name();
-        let zoom_fit_key = super::decay_notice::zoom_fit_key(&self.keyboard.binds);
-        let message = super::decay_notice::collapsed_into_node_message(
-            title,
-            app_id,
-            zoom_fit_key.as_deref(),
-        );
-        self.shell.overlays.show_decay_notice(
-            output.clone(),
-            message,
-            id,
-            self.settings.overlays.notifications.error_duration_ms,
-            crate::frame_clock::monotonic_now(),
-        );
-        self.user_state.record_decay_notice_shown();
-        eventline::info!("decay: explaining the first automatic collapse on {output}");
-        self.request_redraw();
-        true
-    }
-
     pub fn cancel_exit_confirmation(&mut self) {
         if self
             .shell
@@ -433,9 +391,6 @@ impl<D: SessionDriver> Session<D> {
             || window_rules_redraw
             || cursor_changed
             || cursor_visibility_changed;
-        let nodes_redraw = self
-            .nodes
-            .reload(config, crate::frame_clock::monotonic_now());
         self.trail.reload(config.trail);
         let bearings_redraw = self.shell.bearings.reload(config.bearings);
         let zoom_indicator_redraw = self
@@ -480,11 +435,7 @@ impl<D: SessionDriver> Session<D> {
                 .fullscreen_textures
                 .remove_owner(crate::render::fullscreen_texture::TextureTransitionOwner::Maximize);
         }
-        if nodes_redraw {
-            crate::nodes::reconcile_landmarks(self, None);
-        }
         if redraw
-            || nodes_redraw
             || bearings_redraw
             || zoom_indicator_redraw
             || font_redraw

@@ -1,6 +1,5 @@
 use super::state::WindowState;
 use super::*;
-use x11rb::properties::WmHintsState;
 
 fn sync_allowed_actions(
     control: Option<&crate::xwayland::control::X11Control>,
@@ -52,7 +51,6 @@ pub(super) fn forget_window<D: SessionDriver>(
     session
         .xwayland
         .forget_client_geometry_guard(surface.window_id());
-    session.xwayland.forget_close_request(surface.window_id());
     session.xwayland.forget_frame_extents(surface.window_id());
     let was_pending = session
         .xwayland
@@ -156,24 +154,17 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 surface.is_mapped(),
             ),
         );
-        if let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface) {
-            // An iconic client can unmap/remap its XID without becoming a new
-            // application window. Recreate its XWM frame but retain its node,
-            // minimized state, and compositor presentation.
+        if window_for_surface(&self.wayland, &self.nodes, &surface).is_some() {
+            // A client can remap its XID without becoming a new application
+            // window. Recreate its XWM frame but retain its node and
+            // compositor presentation.
             if surface.wl_surface().is_none()
                 && let Err(err) = surface.set_mapped(true)
             {
                 eventline::warn!("xwayland: failed to remap managed frame: {err}");
             }
-            let collapsed = node_for_surface(&self.nodes, &surface)
-                .and_then(|id| self.nodes.record(id))
-                .is_some_and(|record| record.collapsed);
-            if collapsed {
-                self.xwayland.set_window_iconic(&window);
-            } else {
-                self.xwayland
-                    .transition_surface(&surface, WindowState::Normal);
-            }
+            self.xwayland
+                .transition_surface(&surface, WindowState::Normal);
             self.request_redraw();
             return;
         }
@@ -185,10 +176,6 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             return;
         }
         let initial_size = surface.geometry().size;
-        let initial_iconic = matches!(
-            surface.hints().and_then(|hints| hints.initial_state),
-            Some(WmHintsState::Iconic)
-        );
         if let Err(err) = surface.set_mapped(true) {
             eventline::warn!("xwayland: failed to map window: {err}");
             return;
@@ -197,11 +184,6 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             .transition_surface(&surface, WindowState::Normal);
         sync_allowed_actions(self.xwayland.control.as_ref(), &surface);
         sync_urgency(&surface);
-        if initial_iconic {
-            self.xwayland
-                .managed_states
-                .transition(surface.window_id(), WindowState::Iconic);
-        }
         let window = Window::new_x11_window(surface.clone());
         self.xwayland.pending_windows.insert(
             surface.window_id(),
@@ -212,11 +194,10 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             },
         );
         eventline::debug!(
-            "xwayland: map requested xid={} fullscreen={} maximized={} initial_iconic={} initial={}x{}",
+            "xwayland: map requested xid={} fullscreen={} maximized={} initial={}x{}",
             surface.window_id(),
             surface.is_fullscreen(),
             surface.is_maximized(),
-            initial_iconic,
             initial_size.w,
             initial_size.h
         );
@@ -257,26 +238,6 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             "unmapped",
             format_args!("geometry={:?}", surface.last_configure()),
         );
-        let collapsed = node_for_surface(&self.nodes, &surface)
-            .and_then(|id| self.nodes.record(id))
-            .is_some_and(|record| record.collapsed);
-        let close_requested = self
-            .xwayland
-            .close_request_pending(surface.window_id(), crate::frame_clock::monotonic_now());
-        if collapsed && collapsed_unmap(close_requested) == CollapsedUnmap::RetainIconic {
-            // Without a close request this is a client remap cycle around an
-            // accepted iconification (Wine does this). Smithay has retired the
-            // XWM frame, but the client window still exists. DestroyNotify
-            // remains the final lifetime boundary for this minimized window.
-            self.xwayland
-                .transition_surface(&surface, WindowState::Iconic);
-            self.request_redraw();
-            return;
-        }
-        // Otherwise this is an ICCCM withdrawal. A collapsed client that
-        // answers a close request by unmapping without destroying (Steam
-        // keeps its window for the tray) must leave the Field like any
-        // closed window instead of stranding a node with no client behind it.
         cancel_pending_override_redirect(self, surface.window_id());
         self.xwayland
             .override_redirect_placements
@@ -697,34 +658,23 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn minimize_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        let accepted = node_for_surface(&self.nodes, &surface).is_some_and(|id| {
-            // The client can echo IconicState after the WM minimizes it.
-            // It remains accepted; rejecting the duplicate would publish
-            // NormalState and can make Wine remap the fullscreen window.
-            self.nodes.record(id).is_some_and(|record| record.collapsed)
-                || crate::nodes::collapse(self, id, SERIAL_COUNTER.next_serial())
-        });
-        if !accepted {
-            // Keep both EWMH and ICCCM state truthful when a minimize cannot
-            // be honored (for example, while fullscreen owns the window).
-            // Some clients stop presenting as soon as they send
-            // WM_CHANGE_STATE(IconicState) and wait for WM_STATE to confirm or
-            // reject the request. Re-publish NormalState even when it was
-            // already our tracked state so the client receives that rejection.
-            if let Err(err) = surface.set_hidden(false) {
-                eventline::warn!("xwayland: failed to reject minimize request: {err}");
-            }
-            self.xwayland
-                .transition_surface(&surface, WindowState::Normal);
+        // Halley has no minimized state, so every request is refused. Some
+        // clients stop presenting as soon as they send
+        // WM_CHANGE_STATE(IconicState) and wait for WM_STATE to confirm or
+        // reject it. Re-publish NormalState even when it was already our
+        // tracked state so the client receives that rejection and both EWMH
+        // and ICCCM state stay truthful.
+        if let Err(err) = surface.set_hidden(false) {
+            eventline::warn!("xwayland: failed to reject minimize request: {err}");
         }
+        self.xwayland
+            .transition_surface(&surface, WindowState::Normal);
         self.request_redraw();
     }
 
     fn unminimize_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        if let Some(id) = node_for_surface(&self.nodes, &surface)
-            && !crate::session::workspaces::ask_for_attention(self, id)
-        {
-            let _ = crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
+        if let Some(id) = node_for_surface(&self.nodes, &surface) {
+            crate::session::workspaces::ask_for_attention(self, id);
         }
         self.request_redraw();
     }
@@ -930,7 +880,8 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         eventline::warn!("xwayland: window manager disconnected");
 
         // Snapshot before either Space refresh or dropping X11Wm can discard
-        // the mapped windows. Collapsed windows live only in NodesState.
+        // the mapped windows. Windows on hidden workspaces live only in
+        // NodesState.
         let mut surfaces = Vec::new();
         for surface in self
             .wayland

@@ -973,7 +973,7 @@ input:
   gestures:
     swipe-left-5 "trail-prev"
     swipe-right-5 "monitor focus DP-1"
-    zoom-fit-swipe-up-3 "toggle-state"
+    zoom-fit-swipe-up-3 "toggle-focused-pin"
     apogee-swipe-down-3 "zoom-fit-close"
     hold-2 "zoom-reset"
   end

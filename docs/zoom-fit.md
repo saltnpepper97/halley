@@ -1,19 +1,18 @@
 # Zoom to fit
 
-`Mod+O` zooms out until you can see every window and node on each monitor.
+`Mod+O` zooms out until you can see every window on each monitor.
 Click the one you want and Halley zooms back in on it. Press `Mod+O` again, or
 Escape, to go back to where you were.
 
 ## Details
 
 Zoom to fit is the Field itself, zoomed out. Nothing moves and no separate
-screen opens: each monitor's camera eases out until all of its windows and
-collapsed nodes fit, with a small margin.
+screen opens: each monitor's camera eases out until all of its windows
+fit, with a small margin.
 
 While zoomed out:
 
 - A plain click on a window zooms back in centred on it and focuses it.
-- A plain click on a collapsed node zooms back in and restores it.
 - A click on empty Field, `Mod+O` again, or Escape returns every monitor to the
   view it had before.
 - `Mod`-clicks and drags still work, so you can move windows around while you

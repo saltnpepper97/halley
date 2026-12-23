@@ -220,14 +220,6 @@ where
         super::screenshot::activate(session, hit);
         return;
     }
-    if let Some(id) = super::decay_notice::click_target(session, screen) {
-        session
-            .interactions
-            .screenshot_touches
-            .suppress(event.slot());
-        super::decay_notice::restore_target(session, id);
-        return;
-    }
     let Some(route) = route(session, screen) else {
         return;
     };
@@ -361,8 +353,6 @@ where
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,
-                &session.settings.decorations,
-                &session.settings.font,
                 &surface,
                 crate::frame_clock::monotonic_now(),
             ) else {
@@ -407,11 +397,7 @@ where
             )
         });
         if activates {
-            super::activate_titlebar_control(
-                session,
-                &decoration.target,
-                SERIAL_COUNTER.next_serial(),
-            );
+            super::activate_titlebar_control(session, &decoration.target);
         } else if decoration.target.control == crate::titlebar::Control::Close {
             super::closing::discard_close_control(session, &decoration.target.window);
         }

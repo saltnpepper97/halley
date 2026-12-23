@@ -279,27 +279,14 @@ pub enum NodeRequest {
         selector: Option<NodeSelector>,
         output: Option<String>,
     },
-    Collapse {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    Restore {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    Toggle {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    /// Directional movement that stops at the first obstacle. Appended to
-    /// preserve the encoding of existing node requests.
+    /// Directional movement by a chosen distance.
     MoveBy {
         direction: NodeMoveDirection,
         distance: u32,
         selector: Option<NodeSelector>,
         output: Option<String>,
     },
-    /// Exact Field placement. Appended for existing request compatibility.
+    /// Exact Field placement of the client's top-left corner.
     MoveTo {
         x: i32,
         y: i32,
@@ -312,14 +299,6 @@ pub enum NodeRequest {
 #[serde(rename_all = "kebab-case")]
 pub enum NodeKind {
     Surface,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum NodeState {
-    Active,
-    Drifting,
-    Node,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -354,7 +333,6 @@ pub struct NodeInfo {
     /// The number of its workspace on that output.
     pub workspace: u8,
     pub kind: NodeKind,
-    pub state: NodeState,
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,

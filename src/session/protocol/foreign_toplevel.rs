@@ -3,7 +3,7 @@
 use halley_core::field::NodeId;
 use smithay::input::Seat;
 use smithay::reexports::wayland_server::Resource;
-use smithay::utils::{IsAlive, SERIAL_COUNTER};
+use smithay::utils::IsAlive;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::foreign_toplevel_list::{
     ForeignToplevelListHandler, ForeignToplevelListState,
@@ -94,7 +94,6 @@ fn snapshots<D: SessionDriver>(session: &Session<D>) -> Vec<Snapshot> {
                 app_id,
                 activated: focus.as_ref() == Some(&record.surface)
                     && !session.session_lock.active(),
-                minimized: record.collapsed,
                 maximized: session.maximize.contains(&record.surface),
                 fullscreen: session.fullscreen.is_fullscreen_or_pending(&record.surface),
                 outputs: session
@@ -157,16 +156,6 @@ impl<D: SessionDriver> Handler for Session<D> {
                 super::activate_node(self, id, false);
             }
             Action::Close => super::request_window_close(self, &record.window),
-            Action::Minimize(desired) => {
-                if record.collapsed == desired {
-                    return;
-                }
-                if desired {
-                    crate::nodes::collapse(self, id, SERIAL_COUNTER.next_serial());
-                } else {
-                    super::activate_node(self, id, false);
-                }
-            }
             Action::Maximize(desired) => {
                 if desired && !self.maximize.contains(&record.surface) {
                     super::activate_node(self, id, false);
@@ -181,7 +170,7 @@ impl<D: SessionDriver> Handler for Session<D> {
                 if desired {
                     super::activate_node(self, id, false);
                 }
-                let Some(record) = self.nodes.record(id).filter(|r| !r.collapsed).cloned() else {
+                let Some(record) = self.nodes.record(id).cloned() else {
                     return;
                 };
                 super::set_record_fullscreen(self, record, desired);

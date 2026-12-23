@@ -184,7 +184,7 @@ fn ui_library_migration_matches_recorded_frames() {
                 }
                 for millis in [0, 45, 90, 180, 500, 590, 700] {
                     let snapshot = overlays.snapshot(&output.name(), Duration::from_millis(millis));
-                    let scene = resources.scene(&mut renderer, &output, snapshot, &config, None);
+                    let scene = resources.scene(&mut renderer, &output, snapshot, &config);
                     let (pixels, _) = read_pixels(
                         &mut renderer,
                         &mut target,
@@ -268,7 +268,6 @@ impl SceneResources {
         output: &Output,
         snapshot: OverlaySnapshot,
         config: &halley_config::Overlays,
-        label_mix: Option<f32>,
     ) -> Vec<SceneElement> {
         let scale = output.current_scale().fractional_scale();
         self.text.set_display_scale(scale);
@@ -291,27 +290,6 @@ impl SceneResources {
             config,
         )
         .unwrap();
-        if let Some(hover_mix) = label_mix {
-            elements.extend(
-                nodes::landmark_label_elements(
-                    renderer,
-                    &mut self.nodes,
-                    &mut self.text,
-                    nodes::LandmarkLabel {
-                        center: (220, 220),
-                        marker_side: 64,
-                        output_size: SIZE,
-                        text: "Work terminal",
-                        shape: halley_config::NodeShape::Squircle,
-                        fill: (0.15, 0.18, 0.22),
-                        ring: (0.6, 0.3, 0.1),
-                        hover_mix,
-                        alpha: 0.9,
-                    },
-                )
-                .unwrap(),
-            );
-        }
         append_compositor_overlay_blur(
             renderer,
             output,
@@ -391,7 +369,7 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
     let reference_output = output("reference");
     let mut comparisons = 0;
     for buffers in 1..=3 {
-        for case in ["notification", "zoom", "node-label"] {
+        for case in ["notification", "zoom"] {
             let config = halley_config::Overlays {
                 zoom_indicator: halley_config::ZoomIndicator {
                     hold_duration_ms: 120,
@@ -411,7 +389,6 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                     Duration::ZERO,
                 );
             }
-            let nodes = crate::nodes::NodesState::new(&halley_config::RuntimeConfig::default());
             let mut actual_resources = SceneResources::new();
             let mut reference_resources = SceneResources::new();
             let mut targets: Vec<GlesTexture> = (0..buffers)
@@ -430,16 +407,10 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
             let mut saw_settled = false;
             let mut saw_visible = false;
             // Include enough settled frames to drain damage history for all buffer ages.
-            let ticks = if case == "node-label" { 160 } else { 42 };
-            for tick in 0..ticks {
+            for tick in 0..42 {
                 let now = Duration::from_millis(tick as u64 * 15);
                 overlays.wakeup(now);
-                let label_mix = (case == "node-label")
-                    .then(|| nodes.label_hover_mix(halley_core::field::NodeId::new(1), tick < 90));
-                let label_animating =
-                    label_mix.is_some_and(|mix| mix != if tick < 90 { 1.0 } else { 0.0 });
-                let local_animating =
-                    overlays.animating_on_output("actual", now) || label_animating;
+                let local_animating = overlays.animating_on_output("actual", now);
                 let demand = FrameDemand::new(false, local_animating, false);
                 assert_eq!(demand.keep_redrawing, local_animating);
                 assert_eq!(demand.force_full_repaint, local_animating);
@@ -449,7 +420,6 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                     &actual_output,
                     snapshot.clone(),
                     &config,
-                    label_mix,
                 );
                 saw_visible |= scene
                     .iter()
@@ -472,13 +442,8 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                 );
                 // Independent effect caches keep the always-full reference from
                 // refreshing or repairing the scene under test.
-                let reference_scene = reference_resources.scene(
-                    &mut renderer,
-                    &reference_output,
-                    snapshot,
-                    &config,
-                    label_mix,
-                );
+                let reference_scene =
+                    reference_resources.scene(&mut renderer, &reference_output, snapshot, &config);
                 let (reference_prepared, _) =
                     crate::render::conservative::prepare(&reference_scene);
                 let (expected, _) = read_pixels(
@@ -593,7 +558,6 @@ fn screenshot_preview_pixels_and_fade_match_full_repaint() {
                     &actual_output,
                     snapshot.clone(),
                     &config,
-                    None,
                 );
                 let (prepared, blur) = crate::render::conservative::prepare(&scene);
                 let age = if tick < buffers || demand.force_full_repaint || blur {
@@ -637,13 +601,8 @@ fn screenshot_preview_pixels_and_fade_match_full_repaint() {
                         .unwrap();
                     }
                 }
-                let reference_scene = reference_resources.scene(
-                    &mut renderer,
-                    &reference_output,
-                    snapshot,
-                    &config,
-                    None,
-                );
+                let reference_scene =
+                    reference_resources.scene(&mut renderer, &reference_output, snapshot, &config);
                 let (reference_prepared, _) =
                     crate::render::conservative::prepare(&reference_scene);
                 let (expected, _) = read_pixels(
@@ -719,20 +678,10 @@ fn display_scaling_matches_full_repaint_with_text_blur_shadows_and_buffer_reuse(
             let now = Duration::from_millis(tick * 20);
             overlays.wakeup(now);
             let snapshot = overlays.snapshot("scaled-actual", now);
-            let scene = actual_resources.scene(
-                &mut renderer,
-                &actual_output,
-                snapshot.clone(),
-                &config,
-                None,
-            );
-            let reference_scene = reference_resources.scene(
-                &mut renderer,
-                &reference_output,
-                snapshot,
-                &config,
-                None,
-            );
+            let scene =
+                actual_resources.scene(&mut renderer, &actual_output, snapshot.clone(), &config);
+            let reference_scene =
+                reference_resources.scene(&mut renderer, &reference_output, snapshot, &config);
             let (prepared, blur) = crate::render::conservative::prepare(&scene);
             let (reference_prepared, _) = crate::render::conservative::prepare(&reference_scene);
             let age = usize::from(

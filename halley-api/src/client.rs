@@ -145,8 +145,7 @@ impl Client {
             output: output.map(str::to_owned),
         }))
     }
-    /// Move by up to `distance` Field units along one axis, stopping at the
-    /// first landmark obstruction. Expanded windows may overlap each other.
+    /// Move by `distance` Field units along one axis. Windows may overlap.
     /// Requires `node-move-distance-v1`; distance must be in `1..=i32::MAX`.
     pub fn move_node_by(
         &self,
@@ -185,7 +184,7 @@ impl Client {
         }))
     }
 
-    /// Place the window's client top-left (or a collapsed marker's center) at
+    /// Place the window's client top-left at
     /// exact coordinates in its monitor's Field. Requires `node-move-to-v1`.
     pub fn move_node_to(
         &self,
@@ -219,33 +218,6 @@ impl Client {
             output: output.map(str::to_owned),
         }))
     }
-    pub fn collapse_node(
-        &self,
-        selector: Option<NodeSelector>,
-        output: Option<&str>,
-    ) -> Result<()> {
-        self.ack(halley_ipc::Request::Node(
-            halley_ipc::NodeRequest::Collapse {
-                selector: selector.map(selector_wire),
-                output: output.map(str::to_owned),
-            },
-        ))
-    }
-    pub fn restore_node(&self, selector: Option<NodeSelector>, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Node(
-            halley_ipc::NodeRequest::Restore {
-                selector: selector.map(selector_wire),
-                output: output.map(str::to_owned),
-            },
-        ))
-    }
-    pub fn toggle_node(&self, selector: Option<NodeSelector>, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Node(halley_ipc::NodeRequest::Toggle {
-            selector: selector.map(selector_wire),
-            output: output.map(str::to_owned),
-        }))
-    }
-
     pub fn navigate_trail(&self, direction: TrailDirection, output: Option<&str>) -> Result<()> {
         let output = output.map(str::to_owned);
         self.ack(halley_ipc::Request::Trail(match direction {

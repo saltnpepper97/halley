@@ -6,8 +6,7 @@ fragment-shader path.
 
 `type` still chooses the geometry timeline. The shader, when it compiles,
 replaces scale and fade. `launch` and `retract` still travel; in-place types
-(`center-out`, `fade`, `shrink`) keep the real window rectangle. Node collapse
-never uses a shader.
+(`center-out`, `fade`, `shrink`) keep the real window rectangle.
 
 ```rune
 animations:
@@ -113,8 +112,7 @@ of being drawn as a separate rectangle. Closing shaders omit the ordinary
 geometry-based shadow, which cannot follow fragmented or dissolved pixels.
 
 The shader interface is not a compatibility guarantee. Opening windows that
-are also fullscreen or maximized keep the live tree. Closing
-windows that collapse into a node keep the CPU collapse.
+are also fullscreen or maximized keep the live tree.
 
 In-flight open and close animations keep the shader path chosen when they
 started. A newly compiled program is used on the next frame.

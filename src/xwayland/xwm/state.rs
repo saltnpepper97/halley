@@ -5,7 +5,6 @@ pub(in crate::xwayland) enum WindowState {
     #[default]
     Withdrawn,
     Normal,
-    Iconic,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +46,7 @@ impl ManagedStateRegistry {
         generation
     }
 
+    #[cfg(test)]
     pub fn state(&self, xid: u32) -> WindowState {
         self.windows
             .get(&xid)
@@ -111,8 +111,6 @@ mod tests {
         states.register(7);
         states.transition(7, WindowState::Normal);
         assert_eq!(states.state(7), WindowState::Normal);
-        states.transition(7, WindowState::Iconic);
-        assert_eq!(states.state(7), WindowState::Iconic);
         states.transition(7, WindowState::Withdrawn);
         assert_eq!(states.state(7), WindowState::Withdrawn);
     }

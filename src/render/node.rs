@@ -13,8 +13,6 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-const SQUARE: &str = include_str!("shaders/node_square.frag");
-const SQUIRCLE: &str = include_str!("shaders/node_squircle.frag");
 const LABEL_SQUARE: &str = include_str!("shaders/ui_rect_square.frag");
 const LABEL_ROUNDED: &str = include_str!("shaders/ui_rect_rounded.frag");
 const DASHED_OUTLINE: &str = include_str!("shaders/dashed_outline.frag");
@@ -23,13 +21,10 @@ const DASHED_OUTLINE: &str = include_str!("shaders/dashed_outline.frag");
 /// identity. See [`crate::render::ids`] for why this matters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NodeSlot {
-    NodeBody(u32),
-    NodeLabel(u32),
     OverlayCard(u32),
     AppIcon(u32),
     SessionLockBackdrop,
     FocusCycleBackdrop,
-    HoverPreviewFallback,
     ShellBackdrop,
     SourceChooserBackdrop,
     /// One of the four dimmed regions around the capture selection.
@@ -65,35 +60,9 @@ fn hash_floats(values: impl IntoIterator<Item = f32>, hasher: &mut DefaultHasher
     }
 }
 
-fn shape_tag(shape: halley_config::NodeShape) -> u8 {
-    match shape {
-        halley_config::NodeShape::Square => 0,
-        halley_config::NodeShape::Squircle => 1,
-    }
-}
-
-fn node_commit(shape: halley_config::NodeShape, style: NodeStyle) -> CommitCounter {
-    let mut hasher = DefaultHasher::new();
-    shape_tag(shape).hash(&mut hasher);
-    hash_floats(
-        [
-            style.border_rgb.0,
-            style.border_rgb.1,
-            style.border_rgb.2,
-            style.fill_rgb.0,
-            style.fill_rgb.1,
-            style.fill_rgb.2,
-            style.opacity,
-        ],
-        &mut hasher,
-    );
-    style.flat_fill.hash(&mut hasher);
-    finish_commit(hasher)
-}
-
 #[allow(clippy::too_many_arguments)]
 fn label_commit(
-    shape: halley_config::NodeShape,
+    rounded: bool,
     fill: (f32, f32, f32, f32),
     border: (f32, f32, f32, f32),
     destination: Rectangle<i32, Physical>,
@@ -103,7 +72,7 @@ fn label_commit(
     border_px: f32,
 ) -> CommitCounter {
     let mut hasher = DefaultHasher::new();
-    shape_tag(shape).hash(&mut hasher);
+    rounded.hash(&mut hasher);
     destination.size.w.hash(&mut hasher);
     destination.size.h.hash(&mut hasher);
     hash_floats(
@@ -153,8 +122,6 @@ fn string_commit(value: &str) -> CommitCounter {
 struct Resources {
     context: ContextId<GlesTexture>,
     texture: GlesTexture,
-    square: GlesTexProgram,
-    squircle: GlesTexProgram,
     label_square: GlesTexProgram,
     label_rounded: GlesTexProgram,
     dashed_outline: GlesTexProgram,
@@ -179,18 +146,6 @@ pub struct OverlayCardStyle {
 }
 
 #[derive(Debug)]
-pub struct NodeRenderElement {
-    base: TextureRenderElement<GlesTexture>,
-    texture: GlesTexture,
-    program: GlesTexProgram,
-    border: (f32, f32, f32, f32),
-    fill: (f32, f32, f32, f32),
-    fill_alpha: f32,
-    flat_fill: bool,
-    commit: CommitCounter,
-}
-
-#[derive(Debug)]
 pub struct LabelRenderElement {
     base: TextureRenderElement<GlesTexture>,
     texture: GlesTexture,
@@ -209,14 +164,6 @@ impl LabelRenderElement {
     pub fn corner_radius(&self) -> f32 {
         self.corner_radius
     }
-}
-
-#[derive(Clone, Copy)]
-pub struct NodeStyle {
-    pub border_rgb: (f32, f32, f32),
-    pub fill_rgb: (f32, f32, f32),
-    pub opacity: f32,
-    pub flat_fill: bool,
 }
 
 #[derive(Debug)]
@@ -305,10 +252,8 @@ impl NodeRenderer {
         let index = *occurrence;
         *occurrence = occurrence.wrapping_add(1);
         let slot = match kind {
-            0 => NodeSlot::NodeBody(index),
-            1 => NodeSlot::NodeLabel(index),
-            2 => NodeSlot::OverlayCard(index),
-            3 => NodeSlot::AppIcon(index),
+            0 => NodeSlot::OverlayCard(index),
+            1 => NodeSlot::AppIcon(index),
             _ => unreachable!("unknown node render slot kind"),
         };
         self.ids.for_output(&self.active_output).id(slot)
@@ -326,126 +271,13 @@ impl NodeRenderer {
         self.icons.poll(renderer);
     }
 
-    pub fn element(
-        &mut self,
-        renderer: &mut GlesRenderer,
-        destination: Rectangle<i32, Physical>,
-        shape: halley_config::NodeShape,
-        style: NodeStyle,
-    ) -> Result<NodeRenderElement, Box<dyn Error>> {
-        let id = self.dynamic_id(0);
-        self.ensure_resources(renderer)?;
-        let resources = self.resources.as_ref().expect("ensured above");
-        let program = match shape {
-            halley_config::NodeShape::Square => resources.square.clone(),
-            halley_config::NodeShape::Squircle => resources.squircle.clone(),
-        };
-        let source = Rectangle::<f64, Logical>::new(
-            (0.0, 0.0).into(),
-            (
-                resources.texture.size().w as f64,
-                resources.texture.size().h as f64,
-            )
-                .into(),
-        );
-        let base = TextureRenderElement::from_static_texture(
-            id,
-            resources.context.clone(),
-            destination.loc.to_f64(),
-            resources.texture.clone(),
-            1,
-            Transform::Normal,
-            Some(1.0),
-            Some(source),
-            Some(destination.size.to_logical(1)),
-            None,
-            Kind::Unspecified,
-        );
-        let fill = (style.fill_rgb.0, style.fill_rgb.1, style.fill_rgb.2, 1.0);
-        Ok(NodeRenderElement {
-            base,
-            texture: resources.texture.clone(),
-            program,
-            border: (
-                style.border_rgb.0,
-                style.border_rgb.1,
-                style.border_rgb.2,
-                3.0 / 26.0,
-            ),
-            fill,
-            fill_alpha: style.opacity,
-            flat_fill: style.flat_fill,
-            commit: node_commit(shape, style),
-        })
-    }
-
-    pub fn label_element(
-        &mut self,
-        renderer: &mut GlesRenderer,
-        destination: Rectangle<i32, Physical>,
-        shape: halley_config::NodeShape,
-        rgb: (f32, f32, f32),
-        alpha: f32,
-    ) -> Result<LabelRenderElement, Box<dyn Error>> {
-        let id = self.dynamic_id(1);
-        self.ensure_resources(renderer)?;
-        let resources = self.resources.as_ref().expect("ensured above");
-        let program = match shape {
-            halley_config::NodeShape::Square => resources.label_square.clone(),
-            halley_config::NodeShape::Squircle => resources.label_rounded.clone(),
-        };
-        let source = Rectangle::<f64, Logical>::new(
-            (0.0, 0.0).into(),
-            (
-                resources.texture.size().w as f64,
-                resources.texture.size().h as f64,
-            )
-                .into(),
-        );
-        let base = TextureRenderElement::from_static_texture(
-            id,
-            resources.context.clone(),
-            destination.loc.to_f64(),
-            resources.texture.clone(),
-            1,
-            Transform::Normal,
-            Some(alpha.clamp(0.0, 1.0)),
-            Some(source),
-            Some(destination.size.to_logical(1)),
-            None,
-            Kind::Unspecified,
-        );
-        Ok(LabelRenderElement {
-            base,
-            texture: resources.texture.clone(),
-            program,
-            fill: (rgb.0, rgb.1, rgb.2, 1.0),
-            border: (rgb.0, rgb.1, rgb.2, 1.0),
-            size: (destination.size.w as f32, destination.size.h as f32),
-            corner_radius: destination.size.h as f32 * 0.32,
-            inner_offset: 0.0,
-            inner_corner_radius: destination.size.h as f32 * 0.32,
-            border_px: 0.0,
-            commit: label_commit(
-                shape,
-                (rgb.0, rgb.1, rgb.2, 1.0),
-                (rgb.0, rgb.1, rgb.2, 1.0),
-                destination,
-                destination.size.h as f32 * 0.32,
-                0.0,
-                destination.size.h as f32 * 0.32,
-                0.0,
-            ),
-        })
-    }
-
     pub fn overlay_card_element(
         &mut self,
         renderer: &mut GlesRenderer,
         destination: Rectangle<i32, Physical>,
         style: OverlayCardStyle,
     ) -> Result<LabelRenderElement, Box<dyn Error>> {
-        let id = self.dynamic_id(2);
+        let id = self.dynamic_id(0);
         self.ensure_resources(renderer)?;
         let resources = self.resources.as_ref().expect("ensured above");
         let metrics = overlay_card_metrics(destination.size, style.content_radius, style.border_px);
@@ -487,11 +319,7 @@ impl NodeRenderer {
             inner_corner_radius: metrics.inner_radius,
             border_px: metrics.border_width,
             commit: label_commit(
-                if metrics.content_radius > 0.0 {
-                    halley_config::NodeShape::Squircle
-                } else {
-                    halley_config::NodeShape::Square
-                },
+                metrics.content_radius > 0.0,
                 style.fill,
                 style.border,
                 destination,
@@ -510,7 +338,7 @@ impl NodeRenderer {
         destination: Rectangle<i32, Physical>,
         alpha: f32,
     ) -> Option<NodeTextureElement> {
-        let id = self.dynamic_id(3);
+        let id = self.dynamic_id(1);
         self.icons
             .element(renderer, id, app_id, destination, alpha.clamp(0.0, 1.0))
             .map(|base| NodeTextureElement {
@@ -607,15 +435,6 @@ impl NodeRenderer {
         }
         let texture =
             renderer.import_memory(&[255_u8; 4 * 4 * 4], Fourcc::Abgr8888, (4, 4).into(), false)?;
-        let uniforms = [
-            UniformName::new("node_color", UniformType::_4f),
-            UniformName::new("fill_color", UniformType::_4f),
-            UniformName::new("flat_fill", UniformType::_1f),
-            UniformName::new("center_flat_fill", UniformType::_1f),
-            UniformName::new("fill_alpha", UniformType::_1f),
-        ];
-        let square = renderer.compile_custom_texture_shader(SQUARE, &uniforms)?;
-        let squircle = renderer.compile_custom_texture_shader(SQUIRCLE, &uniforms)?;
         let label_uniforms = [
             UniformName::new("node_color", UniformType::_4f),
             UniformName::new("fill_color", UniformType::_4f),
@@ -642,40 +461,11 @@ impl NodeRenderer {
         self.resources = Some(Resources {
             context,
             texture,
-            square,
-            squircle,
             label_square,
             label_rounded,
             dashed_outline,
         });
         Ok(())
-    }
-}
-
-impl Element for NodeRenderElement {
-    fn id(&self) -> &Id {
-        self.base.id()
-    }
-    fn current_commit(&self) -> CommitCounter {
-        self.commit
-    }
-    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        self.base.geometry(scale)
-    }
-    fn transform(&self) -> Transform {
-        self.base.transform()
-    }
-    fn src(&self) -> Rectangle<f64, Buffer> {
-        self.base.src()
-    }
-    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::default()
-    }
-    fn alpha(&self) -> f32 {
-        1.0
-    }
-    fn kind(&self) -> Kind {
-        Kind::Unspecified
     }
 }
 
@@ -804,71 +594,9 @@ impl RenderElement<GlesRenderer> for LabelRenderElement {
     }
 }
 
-impl RenderElement<GlesRenderer> for NodeRenderElement {
-    fn draw(
-        &self,
-        frame: &mut GlesFrame<'_, '_>,
-        src: Rectangle<f64, Buffer>,
-        dst: Rectangle<i32, Physical>,
-        damage: &[Rectangle<i32, Physical>],
-        opaque_regions: &[Rectangle<i32, Physical>],
-        _cache: Option<&UserDataMap>,
-    ) -> Result<(), GlesError> {
-        frame.render_texture_from_to(
-            &self.texture,
-            src,
-            dst,
-            damage,
-            opaque_regions,
-            Transform::Normal,
-            1.0,
-            Some(&self.program),
-            &[
-                Uniform::new("node_color", self.border),
-                Uniform::new("fill_color", self.fill),
-                Uniform::new("flat_fill", if self.flat_fill { 1.0_f32 } else { 0.0_f32 }),
-                Uniform::new("center_flat_fill", 0.0_f32),
-                Uniform::new("fill_alpha", self.fill_alpha),
-            ],
-        )
-    }
-
-    fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn node_commits_are_stable_but_follow_shader_inputs() {
-        let style = NodeStyle {
-            border_rgb: (0.8, 0.2, 0.1),
-            fill_rgb: (0.1, 0.2, 0.3),
-            opacity: 0.9,
-            flat_fill: false,
-        };
-        assert_eq!(
-            node_commit(halley_config::NodeShape::Squircle, style),
-            node_commit(halley_config::NodeShape::Squircle, style)
-        );
-        assert_ne!(
-            node_commit(halley_config::NodeShape::Squircle, style),
-            node_commit(
-                halley_config::NodeShape::Squircle,
-                NodeStyle {
-                    opacity: 0.5,
-                    ..style
-                }
-            )
-        );
-        assert_ne!(
-            node_commit(halley_config::NodeShape::Squircle, style),
-            node_commit(halley_config::NodeShape::Square, style)
-        );
-    }
 
     #[test]
     fn animated_outline_commits_follow_geometry_and_phase_inputs() {

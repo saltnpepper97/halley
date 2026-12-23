@@ -30,8 +30,7 @@ current visible position and then tracks the pointer directly.
 Use `motion "spring"` with `damping-ratio` and `stiffness` for a spring response,
 just like fullscreen below. Disabling `animations.enabled`, disabling
 `window-move.enabled`, or choosing an easing duration of zero makes new moves
-immediate. Reloaded settings apply to subsequent moves. Collapsed node markers
-retain their existing node slide; fullscreen and maximize transitions keep their own animation settings.
+immediate. Reloaded settings apply to subsequent moves. Fullscreen and maximize transitions keep their own animation settings.
 
 Interactive pointer resize has its own `animations.smooth-resize` block. It is
 enabled by default with a 90 ms response duration: lower values track the
@@ -142,39 +141,6 @@ override-redirect popups are not window-close animation targets.
 An optional `custom-shader` path on `window-open` or `window-close` replaces
 the type's scale and fade with a user fragment shader. Launch and retract
 still travel. This is an advanced feature; see `docs/window-shaders.md`.
-
-Node marker appearance uses a short ease-out scale transition. Restoration and optional
-camera centering start together; it never centers first and waits for a second
-action to restore the window.
-
-When a live window becomes a node, its inert GPU snapshot travels and shrinks
-into the legal landmark position while retaining the window's stack depth.
-This drop always shrinks into the node even when ordinary window closes are
-configured as `fade`; ordinary closes continue to use the selected close type.
-
-```rune
-animations:
-  node:
-    enabled true
-    duration-ms 280 # Node marker appearance.
-    collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
-  end
-end
-```
-
-`duration-ms` controls node marker appearance; `collapse-duration-ms` controls
-only the window snapshot shrinking and traveling into its node, for both manual
-collapse (`Mod+N`) and automatic decay. Each defaults to 280 ms and is independent
-of `window-close.duration-ms` and close custom shaders. Collapse uses the CPU
-shrink path; ordinary close shader timing remains unchanged.
-
-`animations.enabled` and `animations.node.enabled` gate both node transitions.
-Setting either to `false` makes both immediate. Setting either duration to `0`
-skips only its own transition: a zero marker duration does not skip the window
-collapse, and a zero collapse duration does not skip marker appearance. Window restoration still uses the configured window-open
-animation. Landmark collision relocation uses the old 520ms damped slide;
-labels independently use the old back-loaded hover slide/grow/fade and request
-frames until settled.
 
 Maximizing during a fullscreen exit takes over at the current animated window
 rectangle and retains the original windowed restore placement.

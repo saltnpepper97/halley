@@ -76,7 +76,7 @@ new methods. Reloading configuration does not replace the running executable.
 
 ## Shadows
 
-`effects.shadows` has independent `window`, `node`, and `overlay` layers. Each
+`effects.shadows` has independent `window` and `overlay` layers. Each
 supports `enabled`, `colour` (`color` is an alias), `blur-radius`, `spread`,
 `offset-x`, and `offset-y`.
 Backdrop method selection does not change shadow rendering. See the complete

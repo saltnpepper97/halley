@@ -65,8 +65,6 @@ impl Handler for Server {
                 "activate"
             }
             Action::Close => "close",
-            Action::Minimize(true) => "minimize",
-            Action::Minimize(false) => "restore",
             Action::Maximize(true) => "maximize",
             Action::Maximize(false) => "unmaximize",
             Action::Fullscreen(true, output) => {
@@ -122,7 +120,6 @@ fn window(key: u64, name: &str) -> Snapshot {
         title: name.into(),
         app_id: "org.test.App".into(),
         activated: false,
-        minimized: false,
         maximized: false,
         fullscreen: false,
         outputs: vec![],
@@ -435,18 +432,16 @@ fn initial_properties_updates_states_and_no_redundant_done() {
     assert!(fixture.state.events.is_empty());
     let mut changed = window(1, "changed");
     changed.app_id.clear();
-    changed.minimized = true;
     changed.maximized = true;
     changed.fullscreen = true;
     fixture.replace(vec![changed.clone(), window(2, "X11")]);
     assert_eq!(
         fixture.state.events(id),
-        ["title=changed", "app_id=", "state=[0, 1, 3]", "done"]
+        ["title=changed", "app_id=", "state=[0, 3]", "done"]
     );
     assert_eq!(fixture.handle("changed").id().protocol_id(), id);
     assert_eq!(fixture.state.identifiers.len(), 2);
     fixture.state.events.clear();
-    changed.minimized = false;
     changed.activated = true;
     fixture.replace(vec![changed, window(2, "X11")]);
     assert_eq!(fixture.state.events(id), ["state=[0, 2, 3]", "done"]);
@@ -582,8 +577,6 @@ fn unmap_remap_retires_old_handles_and_stale_actions_are_ignored() {
         [
             (1, "maximize"),
             (1, "unmaximize"),
-            (1, "minimize"),
-            (1, "restore"),
             (1, "fullscreen"),
             (1, "unfullscreen"),
             (1, "close")
@@ -868,20 +861,11 @@ fn nested_halley_native_actions_and_lifecycle() {
     live_wait(&mut queue, &mut state, |s| {
         s.states.get(&id).is_some_and(|states| states.contains(&2))
     });
+    // Halley has no minimized state, so a taskbar's request changes nothing.
     handle.set_minimized();
-    live_wait(&mut queue, &mut state, |s| {
-        s.states.get(&id).is_some_and(|states| states.contains(&1))
-    });
-    handle.activate(&seat); // Activation itself must restore a collapsed node.
-    live_wait(&mut queue, &mut state, |s| {
-        s.states
-            .get(&id)
-            .is_some_and(|states| !states.contains(&1) && states.contains(&2))
-    });
-    handle.set_minimized();
-    live_wait(&mut queue, &mut state, |s| s.states[&id].contains(&1));
     handle.unset_minimized();
-    live_wait(&mut queue, &mut state, |s| !s.states[&id].contains(&1));
+    queue.roundtrip(&mut state).unwrap();
+    assert!(!state.states[&id].contains(&1));
     handle.set_maximized();
     live_wait(&mut queue, &mut state, |s| s.states[&id].contains(&0));
     handle.set_maximized();
@@ -1073,12 +1057,6 @@ fn nested_halley_xwayland_actions_and_override_redirect_exclusion() {
     assert!(state.events(id).contains(&"app_id=ForeignTest"));
     handle.activate(&seat);
     live_wait(&mut queue, &mut state, |s| s.states[&id].contains(&2));
-    handle.set_minimized();
-    live_wait(&mut queue, &mut state, |s| s.states[&id].contains(&1));
-    handle.activate(&seat);
-    live_wait(&mut queue, &mut state, |s| {
-        !s.states[&id].contains(&1) && s.states[&id].contains(&2)
-    });
     handle.set_maximized();
     live_wait(&mut queue, &mut state, |s| s.states[&id].contains(&0));
     handle.unset_maximized();

@@ -295,8 +295,6 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,
             maximize: &session.maximize,
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
             now,
         },
         window,
@@ -307,8 +305,6 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
-        &session.settings.decorations,
-        &session.settings.font,
         window,
         &output,
         now,
@@ -360,10 +356,9 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     );
     let _ = write!(
         state,
-        "node={{id:{:?},record_geometry:{:?},collapsed:{:?},attached:{:?}}} ",
+        "node={{id:{:?},record_geometry:{:?},attached:{:?}}} ",
         node_id,
         record.map(|record| record.geometry),
-        record.map(|record| record.collapsed),
         record.map(|record| record.attached),
     );
     let _ = write!(

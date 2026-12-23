@@ -31,5 +31,5 @@ the binary does not change an existing session.
 
 The automated nested checks use a disposable compositor and cover fractional
 scale/fullscreen coordinates, stale serials and invalid/unfocused targets,
-subsurface offsets, shaped input regions, lock/confinement, collapse, and
-session lock. Native multi-monitor and Field interaction checks remain manual.
+subsurface offsets, shaped input regions, lock/confinement, hidden workspaces,
+and session lock. Native multi-monitor and Field interaction checks remain manual.

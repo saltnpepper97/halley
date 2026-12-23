@@ -20,7 +20,6 @@ pub(super) fn focused_window_record<D: SessionDriver>(
         .as_ref()
         .and_then(|surface| session.nodes.id_for_surface(surface))
         .and_then(|id| session.nodes.record(id))
-        .filter(|record| !record.collapsed)
         .filter(belongs_to_output)
         .cloned()
         .or_else(|| {
@@ -28,12 +27,7 @@ pub(super) fn focused_window_record<D: SessionDriver>(
                 Some(output) => session.nodes.focused_on_output(output),
                 None => session.nodes.focused(),
             }?;
-            session
-                .nodes
-                .record(id)
-                .filter(|record| !record.collapsed)
-                .filter(belongs_to_output)
-                .cloned()
+            session.nodes.record(id).filter(belongs_to_output).cloned()
         })
 }
 
@@ -94,8 +88,6 @@ pub(super) fn toggle_focused_pin<D: SessionDriver>(
     if !set_node_user_pinned(session, id, pinned) {
         return false;
     }
-    session.nodes.clear_decay(id);
-    session.nodes.clear_direct_motion(id);
     session.request_redraw();
     true
 }

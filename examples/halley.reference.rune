@@ -155,7 +155,7 @@ input:
     zoom-fit-swipe-down-4 "zoom-fit-close"
     # swipe-left-4 "trail-prev"
     # swipe-right-4 "trail-next"
-    # hold-3 "toggle-state"
+    # hold-3 "maximize-focused"
   end
 
   touchpad:
@@ -290,7 +290,7 @@ decorations:
   # decorations. They replace the border's top edge, not the other 3 sides.
   titlebars:
     enabled true
-    # Left uses close/maximize/minimize; right uses minimize/maximize/close.
+    # Left uses close/maximize; right uses maximize/close.
     button-position "right"
     # The application icon follows the title as one left/center/right group.
     title-position "center"
@@ -327,7 +327,7 @@ end
 
 # Shared compositor-owned UI. This styles Alt+Tab, Bearings, configuration
 # notices, the zoom indicator, and the exit confirmation.
-# Window decorations and node labels keep their own existing configuration.
+# Window decorations keep their own existing configuration.
 overlays:
   background-colour "auto"
   text-colour "auto"
@@ -406,15 +406,6 @@ effects:
       colour "#05030530"
     end
 
-    node:
-      enabled true
-      blur-radius 14
-      spread 0
-      offset-x 0
-      offset-y 3
-      colour "#05030524"
-    end
-
     overlay:
       enabled true
       blur-radius 24
@@ -476,9 +467,10 @@ rules:
   # end
 end
 
-# Offscreen node navigation. Bearings are laid out independently per monitor
-# around that monitor's current camera view. Hold Mod+Z for a temporary view;
-# Mod+Shift+Z toggles a persistent view.
+# Offscreen window navigation. Bearings are laid out independently per monitor
+# around that monitor's current camera view. They stay hidden until a key bound
+# to "bearings-show" (while held) or "bearings-toggle" asks for them, and no key
+# is by default.
 bearings:
   show-distance true
   show-icons true
@@ -490,29 +482,17 @@ bearings:
   blur true
 end
 
-# Collapse focused work manually with Mod+N; its node remains clickable, and
-# either the node or Mod+N restores the window immediately. Automatic decay is
-# off by default. When enabled, a window left entirely off screen collapses
-# after `delay-seconds` (10 minutes by default); a window you can see, even
-# partly, never decays. The first automatic collapse explains itself once in
-# a non-modal notice.
-decay:
-  enabled false
-  delay-seconds 600
-end
-
-# Field behavior shared by active windows, collapsed landmarks, and camera
-# movement. Active windows may overlap one another; only collapsed landmarks
-# reserve readable space against nodes and active windows.
+# Field behavior shared by windows and camera movement. Windows may overlap one
+# another.
 field:
   # Maximized windows are inset from the usable output area by this amount.
-  # The same value is the clearance between landmarks and active windows.
+  # New windows keep the same clearance from their neighbours.
   gap 20.0
 
-  # Pinned windows and nodes stay locked in place. A window
+  # Pinned windows stay locked in place. A window
   # with a server titlebar shows its badge opposite the control buttons;
   # fullscreen hides it with the rest of the compositor chrome. The same
-  # badge is shown on the entity and on its offscreen Bearings chip.
+  # badge is shown on its offscreen Bearings chip.
   pins:
     corner "top-right"
     colour "#d65d26"
@@ -522,19 +502,12 @@ field:
 
   # After the focused window closes, focus the most recently used window on
   # the same output, then on any output. Set this to false to clear focus
-  # instead; the two settings below then have no effect.
+  # instead; the setting below then has no effect.
   close-restore-focus true
 
-  # The selected successor may already be a collapsed node. False keeps it
-  # collapsed while making it Halley's logical node focus, so node-aware
-  # commands still target it without unexpectedly turning it back into a
-  # window. True restores the node and focuses it as part of the close.
-  close-restore-nodes false
-
-  # Camera behavior after focusing an active successor or restoring a node:
-  # "never" leaves the camera alone, "if-offscreen" minimally reveals only a
-  # fully offscreen successor, and "always" centers the successor. A node kept
-  # collapsed by close-restore-nodes false does not move the camera.
+  # Camera behavior after focusing the successor: "never" leaves the camera
+  # alone, "if-offscreen" minimally reveals only a fully offscreen successor,
+  # and "always" centers the successor.
   close-restore-pan "if-offscreen"
 
   # Camera zoom changes both presentation and input coordinates. Halley only
@@ -548,38 +521,6 @@ field:
   end
 end
 
-# Old-Halley contact motion for nodes and node/window displacement. Off by
-# default for rigid movement: once contact begins, each unit pushed transfers
-# directly to the contacted node or movable node chain. Enable it for
-# springy contact motion; `damping` only applies while it is enabled.
-physics:
-  enabled false
-  damping 0.45
-end
-
-placement:
-  landmarks:
-    strategy "nearest-free"
-    normal-blocker "relocate"
-  end
-end
-
-node:
-  show-labels "hover"
-  show-app-icons "always"
-  shape "squircle"
-  label-shape "squircle"
-  icon-size 0.72
-  opacity 1.0
-  background-colour "auto"
-  border-colour "#474d59"
-  border-colour-highlighted "#d65d26"
-
-  # "never", "if-offscreen", or "always". Panning and restoration begin
-  # together; there is no center-first, restore-second interaction.
-  click-collapsed-pan "never"
-end
-
 debug:
   # Graphics compatibility workaround. Requires restarting Halley.
   # Set true to stop advertising explicit sync to applications.
@@ -589,9 +530,8 @@ debug:
   overlay-fps false
 end
 
-# Browser-like per-monitor window focus history. Navigating the trail restores
-# collapsed nodes and minimally reveals live windows without disturbing the
-# forward history.
+# Browser-like per-monitor window focus history. Navigating the trail minimally
+# reveals windows without disturbing the forward history.
 trail:
   history-length 32
   wrap true
@@ -728,12 +668,6 @@ animations:
     # stiffness 800.0
   end
 
-  node:
-    enabled true
-    duration-ms 280 # Node marker appearance.
-    collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
-  end
-
   # The slide when a monitor changes workspace. The wallpaper and panels stay
   # still.
   workspace:
@@ -757,8 +691,8 @@ keybinds:
   # "left-super", "right-alt", or "left-ctrl".
   mod "super"
 
-  # The normal Field loop: launch freely, position and overlap naturally,
-  # collapse finished work with Mod+N, and retrieve it spatially.
+  # The normal Field loop: launch freely, position and overlap naturally, and
+  # find it all again spatially.
   #
   # Built-in compositor actions.
   # `quit` opens the compositor-owned confirmation; Enter leaves and Escape
@@ -767,18 +701,15 @@ keybinds:
   "$var.mod+q" "close-focused"
   "$var.mod+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
-  # Collapse the focused window into its clickable node, or restore it. A single
-  # click on the node does the same. Automatic decay, when enabled, is a
-  # separate timer for windows left off screen.
-  "$var.mod+n" "toggle-state"
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+o" "zoom-fit"
-  "$var.mod+z" "bearings-show"
-  "$var.mod+shift+z" "bearings-toggle"
+  # Point at off-screen windows: while held, or until pressed again.
+  # "$var.mod+z" "bearings-show"
+  # "$var.mod+shift+z" "bearings-toggle"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   # Focus the most recently used Field window and pan it to the center without
-  # changing its geometry or restoring it from a collapsed node.
+  # changing its geometry.
   "$var.mod+h" "center-last-focused"
 
   # Jump to the adjacent monitor and focus its most recently focused window.
@@ -827,8 +758,8 @@ keybinds:
   # "$var.mod+shift+k" "pan-field up" with scope "field"
   # "$var.mod+shift+l" "pan-field right" with scope "field"
 
-  # Move the focused or most-recent Field window/node by 80 Field units.
-  # Optional distance: "node-move right 10" stops at obstacles along that axis.
+  # Move the focused or most-recent Field window by 80 Field units.
+  # Optional distance: "node-move right 10".
   # Alt keeps this distinct from directional focus.
   "$var.mod+alt+left" "node-move left"
   "$var.mod+alt+right" "node-move right"

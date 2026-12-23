@@ -1,7 +1,6 @@
 use std::ffi::OsStr;
 
 use smithay::output::Output;
-use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::seat::WaylandFocus;
 
 use super::{Session, SessionDriver, focus_output_target};
@@ -98,11 +97,6 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::ToggleFieldMaximize => {
             super::super::toggle_focused_field_maximize(session, action_output.as_deref())
         }
-        super::dispatch::SessionControl::ToggleState => crate::nodes::toggle_focused_on_output(
-            session,
-            action_output.as_deref(),
-            SERIAL_COUNTER.next_serial(),
-        ),
         super::dispatch::SessionControl::ToggleFocusedPin => {
             super::super::toggle_focused_pin(session, action_output.as_deref());
         }

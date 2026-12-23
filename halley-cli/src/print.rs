@@ -3,8 +3,7 @@ use std::fmt::Write;
 use std::process::ExitCode;
 
 use halley_api::{
-    ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole, NodeState, OutputInfo, TrailInfo,
-    WorkspaceInfo,
+    ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole, OutputInfo, TrailInfo, WorkspaceInfo,
 };
 use serde::Serialize;
 
@@ -200,7 +199,6 @@ fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
         writeln!(formatted, "{pad}output: {output}").unwrap();
     }
     writeln!(formatted, "{pad}workspace: {}", node.workspace).unwrap();
-    writeln!(formatted, "{pad}state: {}", node_state(node.state)).unwrap();
     if let Some(app_id) = &node.app_id {
         writeln!(formatted, "{pad}app: {app_id}").unwrap();
     }
@@ -238,14 +236,6 @@ fn format_relation(
     match relation {
         Some(id) => writeln!(formatted, "{pad}{label}: {id}").unwrap(),
         None => writeln!(formatted, "{pad}{label}: (none)").unwrap(),
-    }
-}
-
-fn node_state(state: NodeState) -> &'static str {
-    match state {
-        NodeState::Active => "active",
-        NodeState::Drifting => "drifting",
-        NodeState::Node => "node",
     }
 }
 
@@ -355,7 +345,6 @@ mod tests {
             output: Some("DP-1".into()),
             workspace: 1,
             kind: NodeKind::Surface,
-            state: NodeState::Active,
             visible: true,
             focused,
             latest,

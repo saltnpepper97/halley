@@ -18,7 +18,6 @@ const PIN_SVG: &[u8] = include_bytes!("../../assets/pin.svg");
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PinSlot {
     Window(u64),
-    Node(u64),
     BearingNode(u64),
 }
 
@@ -99,25 +98,6 @@ pub fn scaled_radius(pins: &halley_config::Pins, radius: i32) -> i32 {
     ((radius as f32) * pins.size.clamp(0.5, 3.0))
         .round()
         .max(1.0) as i32
-}
-
-pub fn landmark_badge_rect(
-    pins: &halley_config::Pins,
-    center: (i32, i32),
-    marker_side: i32,
-) -> Rectangle<i32, Physical> {
-    let marker_radius = marker_side as f32 / 2.0;
-    let radius = scaled_radius(pins, ((marker_radius / 3.0).round() as i32).clamp(7, 12));
-    let offset = (marker_radius * 0.78).round() as i32;
-    let cx = match pins.corner {
-        halley_config::PinBadgeCorner::TopLeft => center.0 - offset,
-        halley_config::PinBadgeCorner::TopRight => center.0 + offset,
-    };
-    let cy = center.1 - offset;
-    Rectangle::new(
-        (cx - radius, cy - radius).into(),
-        (radius * 2, radius * 2).into(),
-    )
 }
 
 pub fn window_badge_rect(
@@ -290,17 +270,6 @@ fn raster_badge(glyph: [u8; 3], fill: [u8; 3]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn badge_corner_and_size_follow_pin_configuration() {
-        let pins = halley_config::Pins {
-            corner: halley_config::PinBadgeCorner::TopLeft,
-            size: 1.5,
-            ..halley_config::Pins::default()
-        };
-        let rect = landmark_badge_rect(&pins, (100, 80), 60);
-        assert_eq!(rect, Rectangle::new((62, 42).into(), (30, 30).into()));
-    }
 
     #[test]
     fn titlebar_badge_uses_the_side_opposite_window_controls() {

@@ -208,6 +208,7 @@ const RETIRED_ACTIONS: &[&str] = &[
     "cluster-layout-cycle",
     "cluster-layout cycle",
     "cluster-toggle-float",
+    "toggle-state",
 ];
 
 /// Retired actions that ended in a direction, in every accepted spelling.
@@ -327,7 +328,6 @@ fn parse_current(s: &str) -> Action {
         "close-focused" => Action::CloseFocusedWindow,
         "toggle-fullscreen" => Action::ToggleFullscreen,
         "maximize-focused" => Action::ToggleFieldMaximize,
-        "toggle-state" => Action::ToggleState,
         "toggle-focused-pin" => Action::ToggleFocusedPin,
         "zoom-fit" => Action::ZoomFit,
         "bearings-show" => Action::BearingsShow,
@@ -736,6 +736,7 @@ keybinds:
   "$var.mod+left" "cluster-focus-left"
   "$var.mod+ctrl+right" "tile swap right" with scope "tile"
   "$var.mod+x" "quit" with scope "stack"
+  "$var.mod+n" "toggle-state"
   "$var.mod+t" "default-terminal"
 end
 "#,
@@ -864,8 +865,8 @@ mod spelling_tests {
             Ok(Some(Action::Spawn("my_script --flag".into())))
         );
         assert_eq!(
-            parse_action_checked("toggle_state"),
-            Ok(Some(Action::ToggleState))
+            parse_action_checked("zoom_reset"),
+            Ok(Some(Action::ZoomReset))
         );
     }
 }

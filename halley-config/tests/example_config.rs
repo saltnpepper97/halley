@@ -26,7 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 68);
+    assert_eq!(keybinds.binds.len(), 65);
 
     let drag_pan = keybinds
         .binds
@@ -87,14 +87,6 @@ fn example_config_parses_end_to_end() {
     assert_eq!(maximize.key, "m");
     assert!(maximize.modifiers.super_key);
 
-    let toggle_state = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::ToggleState)
-        .expect("toggle-state bind present");
-    assert_eq!(toggle_state.key, "n");
-    assert!(toggle_state.modifiers.super_key);
-
     let toggle_pin = keybinds
         .binds
         .iter()
@@ -103,24 +95,6 @@ fn example_config_parses_end_to_end() {
     assert_eq!(toggle_pin.key, "p");
     assert!(toggle_pin.modifiers.super_key);
     assert!(!toggle_pin.repeat);
-
-    let bearings_show = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::BearingsShow)
-        .expect("bearings-show bind present");
-    assert_eq!(bearings_show.key, "z");
-    assert!(bearings_show.modifiers.super_key);
-    assert!(!bearings_show.modifiers.shift);
-
-    let bearings_toggle = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::BearingsToggle)
-        .expect("bearings-toggle bind present");
-    assert_eq!(bearings_toggle.key, "z");
-    assert!(bearings_toggle.modifiers.super_key);
-    assert!(bearings_toggle.modifiers.shift);
 
     let field_left = keybinds
         .binds
@@ -367,13 +341,6 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
                 .unwrap(),
             0
         );
-        assert_eq!(
-            config
-                .get::<u64>("animations.node.collapse-duration-ms")
-                .unwrap(),
-            280
-        );
-        assert_eq!(runtime.animations.node.duration_ms, 280);
         assert!(
             config
                 .get::<bool>("animations.window-move.enabled")
@@ -401,7 +368,6 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
             runtime.animations.window_move,
             halley_config::WindowMoveAnimation::default()
         );
-        assert_eq!(runtime.decay, halley_config::Decay::default());
         assert!(runtime.animations.window_open.custom_shader.is_none());
         assert!(runtime.animations.window_close.custom_shader.is_none());
         assert!(
@@ -473,25 +439,27 @@ fn omitted_recent_options_use_defaults_without_backfilling_the_file() {
             }),
         }
     );
-    assert_eq!(runtime.decay, halley_config::Decay::default());
-    assert!(!runtime.decay.enabled);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), existing);
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
     std::fs::remove_dir_all(root).unwrap();
 }
 
 /// The starter keeps every built-in binding except the advanced node-move and
-/// window-transfer chords, and always keeps the pointer grabs: without
+/// window-transfer chords and Bearings, which is off unless bound, and always keeps the pointer grabs: without
 /// `click-left` the empty Field could not be dragged.
 #[test]
 fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 60);
+    assert_eq!(keybinds.binds.len(), 57);
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
-        Action::MoveNode(_) | Action::MoveNodeBy { .. } | Action::TransferWindow(_)
+        Action::MoveNode(_)
+            | Action::MoveNodeBy { .. }
+            | Action::TransferWindow(_)
+            | Action::BearingsShow
+            | Action::BearingsToggle
     )));
     for action in [
         Action::PointerMoveWindow,
@@ -527,7 +495,6 @@ fn starter_is_short_and_links_the_full_documentation() {
         "cursor",
         "decorations",
         "font",
-        "decay",
         "screenshot",
         "animations",
         "keybinds",

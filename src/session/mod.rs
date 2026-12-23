@@ -22,8 +22,6 @@ mod commit_timing;
 mod config_source;
 #[path = "input/cursor.rs"]
 mod cursor;
-#[path = "onboarding/decay_notice.rs"]
-mod decay_notice;
 #[path = "startup/environment.rs"]
 pub mod environment;
 #[path = "workspace/ext_workspace.rs"]
@@ -112,9 +110,7 @@ pub(crate) use navigation::{activate_node, center_pointer_on_output};
 pub(crate) use node_controls::*;
 pub use settings::RuntimeSettings;
 pub use state::{OutputDriver, RenderDriver, Session, SessionDriver};
-use timing::{
-    install_frame_callback_fallback_timer, install_node_decay_timer, install_overlay_timer,
-};
+use timing::{install_frame_callback_fallback_timer, install_overlay_timer};
 pub(crate) use timing::{release_fifo_barriers, schedule_fifo_barriers};
 pub(crate) use window_presentation::*;
 
@@ -127,8 +123,6 @@ macro_rules! popup_unconstrain_context {
             window_animations: &$session.window_animations,
             fullscreen: &$session.fullscreen,
             maximize: &$session.maximize,
-            decorations: &$session.settings.decorations,
-            font: &$session.settings.font,
             now: $crate::frame_clock::monotonic_now(),
         }
     };
@@ -200,7 +194,6 @@ pub(crate) fn request_window_close<D: SessionDriver>(
     if let Some(toplevel) = window.toplevel() {
         toplevel.send_close();
     } else {
-        session.xwayland.note_close_requested(window);
         crate::xwayland::close_window(window);
         closing::start_shortcut_close(session, window, frozen);
     }
@@ -212,7 +205,6 @@ pub(crate) fn request_window_close<D: SessionDriver>(
 pub(crate) fn activate_titlebar_control<D: SessionDriver>(
     session: &mut Session<D>,
     target: &crate::titlebar::ButtonTarget,
-    serial: smithay::utils::Serial,
 ) {
     if !crate::titlebar::control_enabled(&target.window, target.control) {
         return;
@@ -226,15 +218,6 @@ pub(crate) fn activate_titlebar_control<D: SessionDriver>(
                 .is_some_and(|id| crate::nodes::close(session, id));
             if !closed {
                 request_window_close(session, &target.window);
-            }
-        }
-        crate::titlebar::Control::Minimize => {
-            if let Some(id) = target
-                .window
-                .wl_surface()
-                .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            {
-                let _ = crate::nodes::collapse(session, id, serial);
             }
         }
         crate::titlebar::Control::Maximize => {
@@ -273,12 +256,7 @@ pub(crate) fn sync_keyboard_focus<D: SessionDriver>(
         session
             .nodes
             .focus_surface(&surface, session.start_time.elapsed().as_millis() as u64);
-    } else if session.nodes.focused().is_some_and(|id| {
-        session
-            .nodes
-            .record(id)
-            .is_some_and(|record| !record.collapsed)
-    }) {
+    } else if session.nodes.focused().is_some() {
         session.nodes.focus(None, 0);
     }
     let focused = wayland::focus::current(

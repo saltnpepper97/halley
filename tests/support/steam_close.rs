@@ -309,7 +309,7 @@ fn steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors() 
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER"]
-fn steam_shortcut_close_preserves_main_collapsed_and_native_advisory_close() {
+fn steam_shortcut_close_preserves_main_and_native_advisory_close() {
     let mut fixture = Fixture::with_two_outputs("animations:\n enabled false\nend\n");
     let input = Input::new(&fixture);
     let (connection, _) = x11rb::connect(Some(&fixture.display)).unwrap();
@@ -323,22 +323,6 @@ fn steam_shortcut_close_preserves_main_collapsed_and_native_advisory_close() {
     });
     assert!(!rect(&input, main_id).is_null());
     assert_eq!(input.state()["focused"], main_id);
-
-    let dialog = steam_window(&connection, "Friends List", 0xffffff);
-    let id = fixture.node("Friends List").id;
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(id)),
-        output: None,
-    }));
-    input.key(65, true);
-    input.key(65, false);
-    wait_for("collapsed Steam window receives normal delete", || {
-        deletes(&connection).contains(&dialog).then_some(())
-    });
-    assert_eq!(
-        fixture.node("Friends List").state,
-        halley_ipc::NodeState::Node
-    );
 
     let (mut queue, mut client) = native_window(&fixture);
     let native = fixture.node("surviving native window").id;

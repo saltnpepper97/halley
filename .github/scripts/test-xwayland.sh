@@ -70,18 +70,15 @@ test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 # Keep an explicit, finite suite. Manual previews and toolkit tests stay manual.
 cases=(
     steam_close::steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors
-    steam_close::steam_shortcut_close_preserves_main_collapsed_and_native_advisory_close
-    collapsed_node_close::close_key_targets_focused_collapsed_window
-    collapsed_node_close::close_key_sends_x11_delete_to_focused_collapsed_window
-    collapsed_node_close::collapsed_x11_window_that_withdraws_on_close_leaves_the_field
+    steam_close::steam_shortcut_close_preserves_main_and_native_advisory_close
     closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window
-    disconnect_removes_live_and_collapsed_x11_windows_preserving_native_windows
+    disconnect_removes_live_and_hidden_x11_windows_preserving_native_windows
     parent_dialog_stacking_survives_focus_and_late_x11_parent_changes
     offscreen_pointer::offscreen_x11_capture_and_recenter_preserve_input_and_live_frames
     pointer_warp::touchpad_scroll_frames_include_only_scroll_events
     x11_fullscreen_negotiation::fullscreen_keeps_its_geometry_when_a_client_requests_an_old_video_mode
     x11_fullscreen_negotiation::fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints
-    x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_survives_minimize_remap
+    x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_refuses_minimize
     workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)

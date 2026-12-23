@@ -85,7 +85,6 @@ pub enum Action {
     CloseFocusedWindow,
     ToggleFullscreen,
     ToggleFieldMaximize,
-    ToggleState,
     ToggleFocusedPin,
     /// Zoom every Field monitor out to fit everything on it, or zoom back.
     ZoomFit,
@@ -118,8 +117,7 @@ pub enum Action {
     /// Pan the Field from an empty-background pointer drag.
     PointerPanField,
     /// Pan the Field from a pointer drag that may begin anywhere on an output:
-    /// over windows, titlebars, and collapsed nodes as well as empty
-    /// background. It declines (and the press reaches the client) only while
+    /// over windows and titlebars as well as empty background. It declines (and the press reaches the client) only while
     /// fullscreen or Field maximize owns the camera, over shell layers such as panels and overlays, and while a
     /// client holds a pointer lock or confinement.
     PointerPanFieldAlways,

@@ -204,13 +204,6 @@ pub struct FullscreenAnimation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NodeAnimation {
-    pub enabled: bool,
-    pub duration_ms: u32,
-    pub collapse_duration_ms: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SmoothResizeAnimation {
     pub enabled: bool,
     pub duration_ms: u32,
@@ -281,16 +274,6 @@ impl Default for WorkspaceAnimation {
     }
 }
 
-impl Default for NodeAnimation {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            duration_ms: 280,
-            collapse_duration_ms: 280,
-        }
-    }
-}
-
 impl Default for FullscreenAnimation {
     fn default() -> Self {
         Self {
@@ -309,7 +292,6 @@ pub struct Animations {
     pub fullscreen: FullscreenAnimation,
     pub maximize: MaximizeAnimation,
     pub smooth_resize: SmoothResizeAnimation,
-    pub node: NodeAnimation,
     pub workspace: WorkspaceAnimation,
 }
 
@@ -323,7 +305,6 @@ impl Default for Animations {
             fullscreen: FullscreenAnimation::default(),
             maximize: MaximizeAnimation::default(),
             smooth_resize: SmoothResizeAnimation::default(),
-            node: NodeAnimation::default(),
             workspace: WorkspaceAnimation::default(),
         }
     }
@@ -437,14 +418,6 @@ pub fn parse_animations(config: &RuneConfig) -> Animations {
                     defaults.smooth_resize.duration_ms,
                 )
                 .clamp(1, 2_000),
-        },
-        node: NodeAnimation {
-            enabled: config.get_or("animations.node.enabled", defaults.node.enabled),
-            duration_ms: config.get_or("animations.node.duration-ms", defaults.node.duration_ms),
-            collapse_duration_ms: config.get_or(
-                "animations.node.collapse-duration-ms",
-                defaults.node.collapse_duration_ms,
-            ),
         },
         workspace: WorkspaceAnimation {
             enabled: config.get_or("animations.workspace.enabled", defaults.workspace.enabled),

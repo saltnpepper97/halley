@@ -25,7 +25,6 @@ pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
                 .nodes
                 .id_for_surface(surface)
                 .and_then(|id| session.nodes.record(id))
-                .filter(|record| !record.collapsed)
                 .cloned()
         {
             set_record_fullscreen(session, record, true);
@@ -310,7 +309,6 @@ pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
         .nodes
         .id_for_surface(surface)
         .and_then(|id| session.nodes.record(id))
-        .filter(|record| !record.collapsed)
         .cloned()
     else {
         return false;
@@ -500,8 +498,6 @@ pub(crate) fn presented_window_rect<D: SessionDriver>(
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,
             maximize: &session.maximize,
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
             now,
         },
         window,

@@ -60,7 +60,6 @@ pub struct ShadowLayer {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadows {
     pub window: ShadowLayer,
-    pub node: ShadowLayer,
     pub overlay: ShadowLayer,
 }
 
@@ -74,14 +73,6 @@ impl Default for Shadows {
                 offset_x: 0.0,
                 offset_y: 5.0,
                 color: rgba(0x05, 0x03, 0x05, 0x30),
-            },
-            node: ShadowLayer {
-                enabled: true,
-                blur_radius: 14.0,
-                spread: 0.0,
-                offset_x: 0.0,
-                offset_y: 3.0,
-                color: rgba(0x05, 0x03, 0x05, 0x24),
             },
             overlay: ShadowLayer {
                 enabled: true,
@@ -210,7 +201,6 @@ fn parse_shadows(config: &RuneConfig) -> Result<Shadows, EffectsParseError> {
     let defaults = Shadows::default();
     Ok(Shadows {
         window: parse_shadow_layer(config, "effects.shadows.window", defaults.window)?,
-        node: parse_shadow_layer(config, "effects.shadows.node", defaults.node)?,
         overlay: parse_shadow_layer(config, "effects.shadows.overlay", defaults.overlay)?,
     })
 }

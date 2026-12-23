@@ -29,7 +29,6 @@ An older section name works for every key in the section it became.
 | `field.pins.badge-corner` | `field.pins.corner` |
 | `field.pins.pin-colour` | `field.pins.colour` |
 | `field.pins.bg-colour` | `field.pins.background-colour` |
-| `decay.outside-delay-seconds` | `decay.delay-seconds` |
 
 ## Renamed gesture names
 
@@ -48,7 +47,8 @@ in the table linked above.
 
 `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
 Apogee. `clusters:`, `tile:` and `stacking:` are no longer read, because
-clusters are gone. A config that still has them loads normally; the sections
+clusters are gone. `node:`, `physics:`, `placement:` and `decay:` are no longer
+read, because windows no longer collapse into nodes. A config that still has them loads normally; the sections
 can be deleted.
 
 ## Removed settings
@@ -56,11 +56,11 @@ can be deleted.
 These are no longer read. A config that still has them loads normally; they can
 be deleted.
 
-- `decay.inside-delay-seconds`: [automatic decay](nodes.md#automatic-decay)
-  applies only to windows entirely off screen.
 - `decay-zone:` (or `focus-ring:`) inside a `view.output` entry, and
-  `debug.show-decay-zone` (or `debug.show-focus-ring`): the screen edge is the
-  only boundary.
+  `debug.show-decay-zone` (or `debug.show-focus-ring`): the decay they
+  belonged to is gone.
+- `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
+  because windows no longer collapse into nodes.
 - `animations.arrange:`, because Arrange is gone.
 - `animations.cluster:`, the `cluster:` entries inside `autostart:`, and
   `cluster-participation` in a window rule, because clusters are gone.
@@ -70,6 +70,7 @@ be deleted.
 A key or gesture bound to one of these does nothing, as if it were not bound.
 The name is never run as a shell command.
 
+- `toggle-state`: windows no longer collapse into nodes.
 - `arrange-visible`, `undo-arrange`: Arrange is gone.
 - `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
   `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`

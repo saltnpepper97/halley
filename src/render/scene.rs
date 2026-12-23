@@ -27,7 +27,6 @@ mod close_stack;
 mod desktop;
 mod effects;
 mod live_collection;
-pub(crate) mod nodes;
 mod overview;
 mod privacy;
 mod window_stack;
@@ -38,8 +37,7 @@ use effects::{
     LayerSceneStyle, OverlayEffectStyle, append_compositor_overlay_blur, append_overlay_shadows,
     layer_surface_scene_elements,
 };
-use nodes::{NodeElementContext, node_elements};
-use overview::{FocusCycleRenderContext, focus_cycle_elements, hover_preview_elements};
+use overview::{FocusCycleRenderContext, focus_cycle_elements};
 use privacy::CapturePrivacy;
 pub(crate) use windows::append_titlebar_elements;
 use windows::{
@@ -70,7 +68,6 @@ render_elements! {
     WindowOpen=super::window_open::WindowOpenElement,
     WindowBorder=super::window_decoration::RoundedBorderElement,
     RoundedTexture=super::window_decoration::RoundedTextureElement,
-    Node=super::node::NodeRenderElement,
     NodeLabel=super::node::LabelRenderElement,
     NodeTexture=super::node::NodeTextureElement,
     DashedOutline=super::node::DashedOutlineElement,
@@ -134,6 +131,27 @@ fn omit_window_scene(scene: &mut LiveWindowScene) {
     omit_elements(&mut scene.popup_elements);
 }
 
+/// Load the icons of the windows on this output while they are only windows, so
+/// Alt+Tab and Bearings show them at once instead of a moment late.
+fn preload_app_icons(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    request: &mut RenderRequest<'_>,
+) {
+    let name = output.name();
+    for record in request.desktop.nodes.records() {
+        if record.shown()
+            && record.output == name
+            && let Some(app_id) = record.app_id.as_deref()
+        {
+            request
+                .resources
+                .node_renderer
+                .request_app_icon(renderer, app_id);
+        }
+    }
+}
+
 /// Ready the renderers that windows and nodes draw with for a new scene.
 fn begin_desktop_scene(
     renderer: &mut GlesRenderer,
@@ -150,6 +168,7 @@ fn begin_desktop_scene(
         .backdrop_blur_renderer
         .begin_scene(&output.name());
     request.resources.node_renderer.begin_scene(&output.name());
+    preload_app_icons(renderer, output, request);
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
 }

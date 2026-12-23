@@ -187,22 +187,6 @@ pub enum Grab {
         last_update: Duration,
         velocity: Vec2,
     },
-    /// A node press that is still eligible to become a single-click restore.
-    PendingNode {
-        id: halley_core::field::NodeId,
-        surface: WlSurface,
-        press_screen: Point<f64, Logical>,
-        screen_offset: Vec2,
-    },
-    /// A collapsed marker being carried without restoring its client window.
-    MoveNode {
-        id: halley_core::field::NodeId,
-        surface: WlSurface,
-        screen_offset: Vec2,
-        last_world: Vec2,
-        last_update: Duration,
-        velocity: Vec2,
-    },
     /// Camera pan drag (`pan-field`, `pan-field-always`, or `move-window`
     /// falling back on empty background). The output is captured at press
     /// time so crossing a boundary mid-drag never pans both monitors, and the
@@ -226,12 +210,6 @@ impl Grab {
         *self = Self::Pan { output, button };
         true
     }
-
-    /// Whether a collapsed node is being pressed or moved. Hover presentation
-    /// is suppressed while the pointer owns it.
-    pub fn landmark_active(&self) -> bool {
-        matches!(self, Self::PendingNode { .. } | Self::MoveNode { .. })
-    }
 }
 
 pub fn belongs_to_surface(grab: &Grab, surface: &WlSurface) -> bool {
@@ -240,22 +218,13 @@ pub fn belongs_to_surface(grab: &Grab, surface: &WlSurface) -> bool {
         Grab::PendingWindowMove(pending) => Some(&pending.window),
         Grab::MoveWindow { window, .. } | Grab::MovePopup { window, .. } => Some(window),
         Grab::ResizeWindow(resize) => Some(&resize.window),
-        Grab::None | Grab::Pan { .. } | Grab::PendingNode { .. } | Grab::MoveNode { .. } => None,
+        Grab::None | Grab::Pan { .. } => None,
     };
     window.is_some_and(|window| {
         window.wl_surface().is_some_and(|candidate| {
             crate::wayland::compositor::root_surface(candidate.as_ref()) == root
         })
-    }) || matches!(
-        grab,
-        Grab::PendingNode {
-            surface: candidate,
-            ..
-        } | Grab::MoveNode {
-            surface: candidate,
-            ..
-        } if crate::wayland::compositor::root_surface(candidate) == root
-    )
+    })
 }
 
 /// Which edges a resize drag moves. The opposite edges stay anchored, so
@@ -755,14 +724,6 @@ pub fn screen_delta_to_world(dx: f64, dy: f64, camera: &Camera) -> Vec2 {
     Vec2 {
         x: dx as f32 / scale,
         y: dy as f32 / scale,
-    }
-}
-
-pub fn screen_offset_to_world(offset: Vec2, camera: &Camera) -> Vec2 {
-    let scale = crate::input::zoom::scale(camera);
-    Vec2 {
-        x: offset.x / scale,
-        y: offset.y / scale,
     }
 }
 
@@ -1370,34 +1331,6 @@ mod tests {
         assert_eq!(
             screen_delta_to_world(100.0, 50.0, &camera),
             Vec2 { x: 200.0, y: 100.0 }
-        );
-    }
-
-    #[test]
-    fn screen_grab_offset_stays_visually_fixed_across_zoom_levels() {
-        let mut camera = camera_at_rest();
-        let offset = Vec2 {
-            x: -200.0,
-            y: -80.0,
-        };
-        assert_eq!(
-            screen_offset_to_world(offset, &camera),
-            Vec2 {
-                x: -200.0,
-                y: -80.0
-            }
-        );
-
-        camera.view_size = Vec2 {
-            x: 2560.0,
-            y: 1600.0,
-        };
-        assert_eq!(
-            screen_offset_to_world(offset, &camera),
-            Vec2 {
-                x: -400.0,
-                y: -160.0
-            }
         );
     }
 

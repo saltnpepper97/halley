@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) fn set_collapsed_output<D: crate::session::SessionDriver>(
+pub(crate) fn set_output<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     id: NodeId,
     output: &Output,
@@ -29,30 +29,46 @@ pub(crate) fn set_collapsed_output<D: crate::session::SessionDriver>(
             crate::wayland::focus::select_output(&mut session.wayland, output);
         }
     }
-    session.nodes.clear_direct_motion(id);
 }
 
-pub fn toggle_focused_on_output<D: crate::session::SessionDriver>(
+/// Moves a window so its centre is at `center` in the Field, without changing
+/// its size or stacking.
+pub(crate) fn move_window_center<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
-    output: Option<&str>,
-    serial: smithay::utils::Serial,
-) {
-    let id = match output {
-        Some(output) => session.nodes.focused_on_output(output),
-        None => session.nodes.focused(),
+    id: NodeId,
+    center: Vec2,
+) -> bool {
+    session.nodes.sync_from_space(&session.wayland.space);
+    let Some(record) = session.nodes.record(id) else {
+        return false;
     };
-    let Some(id) = id else {
-        return;
-    };
-    if session
-        .nodes
-        .record(id)
-        .is_some_and(|record| record.collapsed)
+    if !record.shown()
+        || session.fullscreen.is_fullscreen_or_pending(&record.surface)
+        || session.maximize.is_maximized_or_pending(&record.surface)
     {
-        let _ = restore(session, id, serial);
-    } else {
-        let _ = collapse(session, id, serial);
+        return false;
     }
+    let window = record.window.clone();
+    let geometry = centered_rect(center, record.geometry.size);
+    if geometry == record.geometry {
+        return false;
+    }
+    if let Some(node) = session.nodes.field.node_mut(id) {
+        node.pos = center;
+    }
+    // `Space::map_element` would also raise the window.
+    session
+        .wayland
+        .space
+        .relocate_element(&window, geometry.loc);
+    if let Some(record) = session.nodes.record_mut(id) {
+        record.geometry = geometry;
+    }
+    if crate::xwayland::is_x11(&window) {
+        crate::xwayland::configure_window(session, &window, geometry);
+    }
+    session.request_redraw();
+    true
 }
 
 pub fn close_focused_on_output<D: crate::session::SessionDriver>(
@@ -66,8 +82,8 @@ pub fn close_focused_on_output<D: crate::session::SessionDriver>(
         })
     };
 
-    // The live client focus is authoritative for windows; logical focus covers
-    // collapsed nodes, which hold no client surface.
+    // The live client focus is authoritative; logical focus covers a window that
+    // is losing its client surface.
     let client_focused = session
         .wayland
         .focused_window
@@ -104,282 +120,6 @@ fn preferred_close_candidate(
     output_focused: Option<NodeId>,
 ) -> Option<NodeId> {
     client_focused.or(logical_focused).or(output_focused)
-}
-
-pub fn collapse<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-) -> bool {
-    collapse_inner(session, id, serial, false)
-}
-
-fn collapse_for_decay<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-) -> bool {
-    collapse_inner(session, id, serial, true)
-}
-
-fn collapse_inner<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-    decay: bool,
-) -> bool {
-    let Some(record) = session.nodes.record(id).cloned() else {
-        return false;
-    };
-    if record.collapsed
-        || !record.shown()
-        || session.fullscreen.is_fullscreen_or_pending(&record.surface)
-    {
-        return false;
-    }
-    let maximize_restore = session.maximize.restore(&record.surface);
-    let Some(geometry) = maximize_restore
-        .as_ref()
-        .map(|restore| restore.geometry)
-        .or_else(|| session.wayland.space.element_geometry(&record.window))
-    else {
-        return false;
-    };
-    let Some(stack_index) = session
-        .wayland
-        .space
-        .elements()
-        .position(|candidate| candidate == &record.window)
-    else {
-        return false;
-    };
-    let client_was_focused = session.wayland.focused_window.as_ref() == Some(&record.surface);
-    let logical_focus =
-        logical_focus_after_collapse(session.nodes.focused(), id, client_was_focused);
-
-    let _ = crate::session::closing::capture_window_for_node(session, &record.window, decay);
-    session.window_animations.remove(&record.surface);
-    if let Some(restore) = session.maximize.take_restore(&record.surface) {
-        session.render.fullscreen_textures.remove(&restore.surface);
-        crate::session::configure_field_geometry(session, &restore);
-        let _ = session.cameras.apply_field_maximize(&record.output, None);
-        if let Some(record) = session.nodes.record_mut(id) {
-            record.geometry = restore.geometry;
-        }
-    }
-    crate::session::cancel_grab_for_surface(session, &record.surface);
-    if crate::xwayland::is_x11(&record.window) {
-        // Publish the accepted minimize before focus loss. An exclusive
-        // fullscreen client can otherwise start a conflicting mode change
-        // while its X11 frame still appears viewable and normal.
-        crate::xwayland::set_hidden(&record.window, true);
-        session.xwayland.set_window_iconic(&record.window);
-    }
-    if client_was_focused {
-        // A collapsed surface must not keep receiving keyboard input, but the
-        // node remains Halley's logical command/focus target.
-        crate::window::clear_focus(&mut session.wayland);
-    }
-    session.wayland.space.unmap_elem(&record.window);
-    if record.window.toplevel().is_some() {
-        session
-            .wayland
-            .offstage
-            .insert(record.surface.clone(), record.window.clone());
-    }
-    let collapse_origin = rect_center(geometry);
-    let scale = session
-        .cameras
-        .get(&record.output)
-        .map(crate::presentation::camera::scale)
-        .unwrap_or(1.0);
-    let node_position = session.nodes.nearest_free_position(
-        id,
-        collapse_origin,
-        scale,
-        PlacementContext {
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
-            fullscreen: &session.fullscreen,
-            maximize: &session.maximize,
-        },
-    );
-    if let Some(node) = session.nodes.field.node_mut(id) {
-        node.pos = node_position;
-        node.intrinsic_size = vec_size(geometry);
-    }
-    // Collapsing places a landmark for real; any remembered zoom home for this
-    // node belonged to a different, now superseded position.
-    session.nodes.commit_zoom_home(id);
-    if let Some(record) = session.nodes.record_mut(id) {
-        record.geometry = geometry;
-        record.collapsed_stack_index = Some(stack_index);
-    }
-    let now_ms = session.start_time.elapsed().as_millis() as u64;
-    if !session.nodes.set_collapsed(id, true, now_ms) {
-        return false;
-    }
-    if let Some(record) = session.nodes.record_mut(id) {
-        record.collapsed_at = crate::frame_clock::monotonic_now();
-    }
-    session.nodes.start_landmark_slide(
-        id,
-        collapse_origin,
-        node_position,
-        crate::frame_clock::monotonic_now(),
-    );
-    session
-        .render
-        .window_close_animations
-        .retarget_pending_to_node(&record.surface, node_position);
-    let _ = crate::session::closing::start(session, &record.surface);
-    let focus_changed = session.nodes.focus(logical_focus, now_ms);
-    if focus_changed && let Some(id) = logical_focus {
-        session.record_trail_focus(id);
-    }
-    crate::session::sync_keyboard_focus(session, serial);
-    crate::session::reconcile_pointer_constraints(session);
-    // Automatic decay and manual `Mod+N` share this seam; the collapse trigger
-    // decides whether this one explains itself. See `session::decay_notice`.
-    session.note_collapse(decay, id, &record.title, record.app_id.as_deref());
-    session.request_redraw();
-    true
-}
-
-pub fn restore<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-) -> bool {
-    restore_with_centering(session, id, serial, None)
-}
-
-pub fn restore_for_close<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-) -> bool {
-    restore_without_centering(session, id, serial)
-}
-
-fn restore_without_centering<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-) -> bool {
-    restore_with_centering(
-        session,
-        id,
-        serial,
-        Some(halley_config::RestoreCentering::Never),
-    )
-}
-
-/// The centering used when a navigation surface (Bearings, Trail, directional
-/// focus) restores a collapsed node. Those surfaces exist to reach windows,
-/// often off-screen ones, so `never` is raised to `if-offscreen`: the window
-/// must come back where the user can see it. `if-offscreen` and `always`
-/// already satisfy that and are kept as configured.
-fn reveal_centering(
-    configured: halley_config::RestoreCentering,
-) -> halley_config::RestoreCentering {
-    match configured {
-        halley_config::RestoreCentering::Never => halley_config::RestoreCentering::IfOffscreen,
-        other => other,
-    }
-}
-
-fn restore_with_centering<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-    centering: Option<halley_config::RestoreCentering>,
-) -> bool {
-    let Some(record) = session.nodes.record(id).cloned() else {
-        return false;
-    };
-    if !record.collapsed || !record.shown() {
-        return false;
-    }
-    let Some(node) = session.nodes.field.node(id).cloned() else {
-        return false;
-    };
-    let size = record.geometry.size;
-    let location = Point::<i32, Logical>::from((
-        (node.pos.x - size.w as f32 / 2.0).round() as i32,
-        (node.pos.y - size.h as f32 / 2.0).round() as i32,
-    ));
-    session
-        .wayland
-        .space
-        .map_element(record.window.clone(), location, true);
-    crate::xwayland::set_hidden(&record.window, false);
-    session.xwayland.set_window_normal(&record.window);
-    // A collapsed window is not in the space, so a decoration reload while it
-    // was collapsed never reached it.
-    session.xwayland.sync_frame_extents(
-        &record.window,
-        &session.settings.decorations,
-        &session.settings.font,
-    );
-    session.wayland.offstage.remove(&record.surface);
-    let now = crate::frame_clock::monotonic_now();
-    let now_ms = session.start_time.elapsed().as_millis() as u64;
-    let _ = session.nodes.set_collapsed(id, false, now_ms);
-    if let Some(record) = session.nodes.record_mut(id) {
-        record.collapsed_stack_index = None;
-    }
-    // The window is now placed at the displayed center, so that position is
-    // real rather than a reversible zoom offset.
-    session.nodes.commit_zoom_home(id);
-    reconcile_landmarks(session, Some(&record.output));
-    crate::session::closing::mapped(session, &record.surface);
-    crate::window::focus_and_raise(&mut session.wayland, &record.window);
-    session.xwayland.raise_window(&record.window);
-
-    let output = {
-        session
-            .wayland
-            .space
-            .outputs()
-            .find(|output| output.name() == record.output)
-            .cloned()
-    };
-    if let Some(output) = output {
-        let started = crate::session::opening::start(session, record.surface.clone(), &output, now);
-        if started && crate::xwayland::is_x11(&record.window) {
-            session
-                .window_animations
-                .defer_opening_until_commit(&record.surface, now);
-        }
-        let should_center = match centering.unwrap_or(session.nodes.config.restore_centering) {
-            halley_config::RestoreCentering::Never => false,
-            halley_config::RestoreCentering::Always => true,
-            halley_config::RestoreCentering::IfOffscreen => {
-                let Some(output_geometry) = session.wayland.space.output_geometry(&output) else {
-                    return true;
-                };
-                let Some(camera) = session.cameras.get(&record.output) else {
-                    return true;
-                };
-                !output_geometry.contains(screen_from_world(node.pos, camera, output_geometry))
-            }
-        };
-        if should_center
-            && let Some(output_geometry) = session.wayland.space.output_geometry(&output)
-            && let Some(camera) = session.cameras.get_mut(&record.output)
-        {
-            camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
-            camera.target_center = Vec2 {
-                x: node.pos.x - output_geometry.loc.x as f32,
-                y: node.pos.y - output_geometry.loc.y as f32,
-            };
-        }
-    }
-    crate::session::sync_keyboard_focus(session, serial);
-    crate::session::reconcile_pointer_constraints(session);
-    session.request_redraw();
-    true
 }
 
 pub fn pan_after_close_restore<D: crate::session::SessionDriver>(
@@ -486,15 +226,11 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
     }
     let presented = session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface);
-    let target_geometry = if record.collapsed {
-        centered_rect(node.pos, record.geometry.size)
-    } else {
-        session
-            .wayland
-            .space
-            .element_geometry(&record.window)
-            .unwrap_or(record.geometry)
-    };
+    let target_geometry = session
+        .wayland
+        .space
+        .element_geometry(&record.window)
+        .unwrap_or(record.geometry);
     let target_geometry = crate::titlebar::outer_rect_for_client(
         &record.window,
         target_geometry,
@@ -580,26 +316,7 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
     if let Some(output) = selected_output.as_ref() {
         crate::wayland::focus::select_output(&mut session.wayland, output);
     }
-    let activated = if record.collapsed {
-        restore_with_centering(
-            session,
-            id,
-            serial,
-            Some(if center {
-                halley_config::RestoreCentering::Always
-            } else {
-                halley_config::RestoreCentering::Never
-            }),
-        )
-    } else if record.shown() {
-        crate::session::focus_window(session, &record.window, serial);
-        true
-    } else {
-        false
-    };
-    if !activated {
-        return false;
-    }
+    crate::session::focus_window(session, &record.window, serial);
 
     // Presentation owners already place their window at the output center.
     // Rewriting the parked Field camera underneath them would make their later
@@ -638,11 +355,9 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
     true
 }
 
-/// Activate a node and make it visible in one operation. Live windows are
-/// focused immediately; when `pan` is true, the camera only moves far enough
-/// to reveal their bounds. Collapsed nodes follow the configured
-/// restore-centering policy, except that a revealing (`pan`) restore never
-/// leaves the window off screen: see [`reveal_centering`].
+/// Activate a window and make it visible in one operation. It is focused
+/// immediately; when `pan` is true, the camera only moves far enough to reveal
+/// its bounds.
 pub fn focus_or_reveal_node<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     id: NodeId,
@@ -652,10 +367,6 @@ pub fn focus_or_reveal_node<D: crate::session::SessionDriver>(
     let Some(record) = session.nodes.record(id).cloned() else {
         return false;
     };
-    if record.collapsed {
-        let centering = pan.then(|| reveal_centering(session.nodes.config.restore_centering));
-        return restore_with_centering(session, id, serial, centering);
-    }
     if !record.shown() {
         return false;
     }
@@ -696,65 +407,7 @@ pub fn focus_or_reveal_node<D: crate::session::SessionDriver>(
     true
 }
 
-/// Select a collapsed Field node. When `pan` is true, the camera moves only
-/// far enough to fit its restored decorated-window bounds. This intentionally
-/// leaves the node collapsed.
-pub fn reveal_collapsed_node<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-    pan: bool,
-) -> bool {
-    let Some(record) = session.nodes.record(id).cloned() else {
-        return false;
-    };
-    if !record.shown() || !record.collapsed {
-        return false;
-    }
-    let Some(node_position) = session.nodes.field.node(id).map(|node| node.pos) else {
-        return false;
-    };
-    let Some(output) = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == record.output)
-        .cloned()
-    else {
-        return false;
-    };
-    crate::wayland::focus::select_output(&mut session.wayland, &output);
-    crate::window::clear_focus(&mut session.wayland);
-    session
-        .nodes
-        .focus(Some(id), session.start_time.elapsed().as_millis() as u64);
-    crate::session::sync_keyboard_focus(session, serial);
-
-    if let (Some(output_geometry), Some(view)) = (
-        session.wayland.space.output_geometry(&output),
-        session.cameras.view(&record.output),
-    ) {
-        let restored_client = centered_rect(node_position, record.geometry.size);
-        let restored_outer = crate::titlebar::outer_rect_for_client(
-            &record.window,
-            restored_client,
-            &session.settings.decorations,
-            &session.settings.font,
-        );
-        if pan {
-            let delta = minimal_reveal_delta(
-                crate::presentation::camera::world_viewport(view, output_geometry),
-                restored_outer,
-                24,
-            );
-            apply_camera_reveal_delta(session, &record.output, delta);
-        }
-    }
-    session.request_output_redraw(&output);
-    true
-}
-
-pub(super) fn centered_rect(
+fn centered_rect(
     position: Vec2,
     size: smithay::utils::Size<i32, Logical>,
 ) -> Rectangle<i32, Logical> {
@@ -830,76 +483,6 @@ pub(super) fn minimal_reveal_delta(
     }
 }
 
-pub fn tick_decay<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-) -> bool {
-    session.nodes.sync_from_space(&session.wayland.space);
-    let mut views = HashMap::new();
-    for record in session.nodes.records() {
-        if views.contains_key(&record.output) {
-            continue;
-        }
-        let Some(output) = session
-            .wayland
-            .space
-            .outputs()
-            .find(|output| output.name() == record.output)
-        else {
-            continue;
-        };
-        let Some(output_geometry) = session.wayland.space.output_geometry(output) else {
-            continue;
-        };
-        let Some(view) = session.cameras.view(&record.output) else {
-            continue;
-        };
-        let center = crate::presentation::camera::global_center(view.center, output_geometry);
-        let scale = view.scale.max(f32::EPSILON);
-        views.insert(
-            record.output.clone(),
-            super::DecayView {
-                center: Vec2 {
-                    x: center.x,
-                    y: center.y,
-                },
-                size: Vec2 {
-                    x: output_geometry.size.w as f32 / scale,
-                    y: output_geometry.size.h as f32 / scale,
-                },
-            },
-        );
-    }
-    let focused = session.wayland.focused_window.clone();
-    let protected = session
-        .nodes
-        .records()
-        .filter(|record| {
-            session.fullscreen.is_fullscreen_or_pending(&record.surface)
-                || session.maximize.contains(&record.surface)
-                || crate::input::grab::belongs_to_surface(
-                    session.interactions.grab(),
-                    &record.surface,
-                )
-        })
-        .map(|record| record.surface.clone())
-        .collect::<Vec<_>>();
-    let now_ms = session.start_time.elapsed().as_millis() as u64;
-    let ready = session.nodes.decay_candidates(
-        &views,
-        focused.as_ref(),
-        |surface| protected.iter().any(|candidate| candidate == surface),
-        now_ms,
-    );
-    let mut changed = false;
-    // Snapshotting and collapsing several full-size windows in one calloop
-    // callback blocks keyboard dispatch across all outputs. Deadlines are
-    // already checked once per second, so drain overdue nodes incrementally.
-    for id in ready.into_iter().take(1) {
-        changed |= collapse_for_decay(session, id, smithay::utils::SERIAL_COUNTER.next_serial());
-    }
-    changed
-}
-
 #[cfg(test)]
 mod close_tests {
     use super::preferred_close_candidate;
@@ -924,25 +507,5 @@ mod close_tests {
             preferred_close_candidate(None, Some(node), Some(NodeId::new(5))),
             Some(node)
         );
-    }
-}
-
-#[cfg(test)]
-mod reveal_tests {
-    use halley_config::RestoreCentering;
-
-    #[test]
-    fn revealing_restores_never_leave_the_window_off_screen() {
-        assert_eq!(
-            super::reveal_centering(RestoreCentering::Never),
-            RestoreCentering::IfOffscreen
-        );
-    }
-
-    #[test]
-    fn revealing_restores_keep_policies_that_already_reveal() {
-        for policy in [RestoreCentering::IfOffscreen, RestoreCentering::Always] {
-            assert_eq!(super::reveal_centering(policy), policy);
-        }
     }
 }

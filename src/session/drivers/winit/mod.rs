@@ -382,10 +382,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             applied_input,
             system_color_scheme,
         ),
-        nodes: crate::nodes::NodesState::new_with_color_scheme(
-            &runtime_config,
-            system_color_scheme,
-        ),
+        nodes: crate::nodes::NodesState::new(),
         trail: crate::trail::TrailState::new(runtime_config.trail),
         api_subscriptions: crate::ipc::ApiSubscriptions::default(),
         window_rules: crate::window::rules::WindowRulesState::new(
@@ -486,9 +483,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     }) {
         eventline::warn!("appearance: failed to start system colour watcher: {err}");
     }
-    if let Err(err) = super::install_node_decay_timer(&event_loop.handle()) {
-        eventline::warn!("nodes: failed to start decay timer: {err}");
-    }
     if let Err(err) = super::install_overlay_timer(&event_loop.handle()) {
         eventline::warn!("overlays: failed to start lifecycle timer: {err}");
     }
@@ -509,7 +503,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 let target_presentation_time = crate::frame_clock::monotonic_now();
                 let edge_pan_output =
                     super::input::tick_grabbed_window_edge_pan(app, target_presentation_time);
-                let physics_animating = crate::nodes::tick_physics(app, target_presentation_time);
                 let dt = now
                     .duration_since(app.driver.last_camera_tick)
                     .as_secs_f32();
@@ -538,11 +531,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 if let (Some(before), Some(after)) = (zoom_scale_before, zoom_scale_after)
                     && before != after
                 {
-                    if after < before {
-                        crate::nodes::reconcile_landmarks_for_zoom(app, &output_name, after);
-                    } else {
-                        crate::nodes::restore_landmarks_for_zoom(app, &output_name, after);
-                    }
                     app.shell.overlays.show_zoom_indicator(
                         &output_name,
                         after,
@@ -585,9 +573,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     .render
                     .workspace_slides
                     .tick(&output.name(), target_presentation_time);
-                let node_animating = app
-                    .nodes
-                    .is_animating_on_output(&output.name(), target_presentation_time);
                 let bearings_animating = app.shell.bearings.tick(
                     &output.name(),
                     target_presentation_time,
@@ -643,7 +628,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             window_rules: &app.window_rules,
                             screencast: &app.capture.screencast,
                             layer_rules: &app.settings.layer_rules,
-                            node_grab_active: app.interactions.grab().landmark_active(),
                             titlebar_hovered: app.interactions.titlebar_hovered.as_ref(),
                             titlebar_pressed: app.interactions.titlebar_pressed.as_ref(),
                         },
@@ -753,13 +737,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             },
                         );
                     });
-                    crate::nodes::send_hover_preview_frame(
-                        &app.nodes,
-                        &output,
-                        elapsed,
-                        target_presentation_time,
-                        frame_callback_sequence,
-                    );
                 }
                 wayland::layer_shell::send_frames(&output, elapsed, frame_callback_sequence);
                 crate::cursor::surface::send_frame(
@@ -824,14 +801,12 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || window_animating
                     || closing_animating
                     || workspace_animating
-                    || node_animating
                     || bearings_animating
                     || focus_cycle_animating
                     || background_animating
                     || overlay_animating
                     || fullscreen_animating
                     || maximize_animating
-                    || physics_animating
                     || app.render.node_renderer.has_pending_icons()
                     || app.settings.debug.overlay_fps && !app.session_lock.active()
                     || fullscreen_cleanup

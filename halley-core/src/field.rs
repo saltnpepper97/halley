@@ -1,7 +1,3 @@
-use crate::decay::DecayLevel;
-use crate::viewport::Viewport;
-use crate::visual::{NodeVisual, VisualParams, build_visuals, build_visuals_in_view};
-
 use std::collections::HashMap;
 
 /// A stable identity for anything that exists in the Field.
@@ -95,28 +91,17 @@ impl Visibility {
     }
 }
 
-/// Representation state.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NodeState {
-    Active,
-    Drifting,
-    Node, // dot with label
-}
-
 /// A Node is the universal "thing" that exists in the Field.
 #[derive(Clone, Debug)]
 pub struct Node {
     pub id: NodeId,
-    pub state: NodeState,
 
     pub label: String,
 
     /// Center position in Field coordinates.
     pub pos: Vec2,
 
-    pub intrinsic_size: Vec2, // "real" size for Active
-    pub footprint: Vec2,      // spatial occupancy right now
-    pub resize_footprint: Option<Vec2>,
+    pub intrinsic_size: Vec2,
 
     /// Pinned in place (movement constraint). This was previously called `anchored`.
     pub pinned: bool,
@@ -125,31 +110,8 @@ pub struct Node {
     /// (Bearings/Lift). Does NOT bypass visibility rules.
     pub anchor: bool,
 
-    /// Explicit "treat this node as a fixed obstacle other nodes must avoid"
-    /// marker, read by the overlap-avoidance engine. This used to be inferred
-    /// from `NodeState` (`NodeState::Node` implied landmark) — that
-    /// conflated representation state with placement-engine semantics, so
-    /// it's now its own field, set independently by whichever policy (such as
-    /// decay going Cold) decides a node should behave this way. Nothing sets it yet; wiring it up is later work
-    /// (steps 1f/1h), this step only introduces the representation.
-    pub is_landmark: bool,
-
     /// Semantic visibility / participation flags.
     pub visibility: Visibility,
-
-    pub last_touch_ms: u64,
-    pub decay: DecayLevel,
-}
-
-impl Node {
-    /// The footprint a node occupies when shrunk to its "dot with label"
-    /// representation (`NodeState::Node`). Named explicitly rather than
-    /// left as a magic constant inline in `set_state`, so anything that
-    /// needs to know a node's collapsed size can ask for it directly instead
-    /// of duplicating the number.
-    pub fn collapsed_footprint(&self) -> Vec2 {
-        Vec2 { x: 24.0, y: 24.0 }
-    }
 }
 
 /// The infinite 2D space containing all Nodes.
@@ -162,18 +124,12 @@ impl Field {
     fn make_surface_node(id: NodeId, label: String, pos: Vec2, size: Vec2) -> Node {
         Node {
             id,
-            state: NodeState::Active,
             label,
             pos,
             intrinsic_size: size,
-            footprint: size,
-            resize_footprint: None,
             pinned: false,
             anchor: false,
-            is_landmark: false,
             visibility: Visibility::NONE,
-            last_touch_ms: 0,
-            decay: DecayLevel::Hot,
         }
     }
 
@@ -244,19 +200,6 @@ impl Field {
         self.node(id).is_some_and(|n| n.anchor)
     }
 
-    /// Set/unset the landmark marker (see `Node::is_landmark`'s doc comment).
-    pub fn set_landmark(&mut self, id: NodeId, on: bool) -> bool {
-        let Some(n) = self.node_mut(id) else {
-            return false;
-        };
-        n.is_landmark = on;
-        true
-    }
-
-    pub fn is_landmark(&self, id: NodeId) -> bool {
-        self.node(id).is_some_and(|n| n.is_landmark)
-    }
-
     /// Return all experience-visible anchors (stable order).
     pub fn anchors(&self) -> Vec<NodeId> {
         let mut out: Vec<NodeId> = self
@@ -288,8 +231,8 @@ impl Field {
 
     fn bounds_for_node(n: &Node) -> Rect {
         let half = Vec2 {
-            x: n.footprint.x * 0.5,
-            y: n.footprint.y * 0.5,
+            x: n.intrinsic_size.x * 0.5,
+            y: n.intrinsic_size.y * 0.5,
         };
         Rect {
             min: Vec2 {
@@ -345,85 +288,6 @@ impl Field {
         true
     }
 
-    /// Record interaction with a node.
-    pub fn touch(&mut self, id: NodeId, now_ms: u64) -> bool {
-        let Some(n) = self.node_mut(id) else {
-            return false;
-        };
-        n.last_touch_ms = now_ms;
-        n.decay = DecayLevel::Hot;
-
-        n.state = NodeState::Active;
-        n.footprint = n.resize_footprint.unwrap_or(n.intrinsic_size);
-
-        true
-    }
-
-    /// Apply a decay level to a node by mapping it to representation state.
-    pub fn set_decay_level(&mut self, id: NodeId, level: DecayLevel) -> bool {
-        let Some(n) = self.node_mut(id) else {
-            return false;
-        };
-        n.decay = level;
-        self.set_state(
-            id,
-            match level {
-                DecayLevel::Hot => NodeState::Active,
-                DecayLevel::Cold => NodeState::Node,
-            },
-        )
-    }
-
-    pub fn set_state(&mut self, id: NodeId, state: NodeState) -> bool {
-        let Some(n) = self.node_mut(id) else {
-            return false;
-        };
-
-        n.state = state.clone();
-        n.footprint = match state {
-            NodeState::Active => n.resize_footprint.unwrap_or(n.intrinsic_size),
-            NodeState::Drifting => n.footprint,
-            NodeState::Node => n.collapsed_footprint(),
-        };
-
-        true
-    }
-
-    pub fn set_resize_footprint(&mut self, id: NodeId, size: Option<Vec2>) -> bool {
-        let Some(n) = self.nodes.get_mut(&id) else {
-            return false;
-        };
-
-        n.resize_footprint = size;
-        if matches!(n.state, NodeState::Active) {
-            n.footprint = n.resize_footprint.unwrap_or(n.intrinsic_size);
-        }
-
-        true
-    }
-
-    pub fn sync_active_footprint_to_intrinsic(&mut self, id: NodeId) -> bool {
-        let Some(n) = self.nodes.get_mut(&id) else {
-            return false;
-        };
-        n.resize_footprint = None;
-        if matches!(n.state, NodeState::Active) {
-            n.footprint = n.intrinsic_size;
-        }
-        true
-    }
-
-    /// Canonical visuals feed with default parameters.
-    pub fn visuals_visible(&self) -> Vec<NodeVisual> {
-        let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 0.0, y: 0.0 });
-        build_visuals(self, &vp, VisualParams::default())
-    }
-
-    pub fn visuals_in_view(&self, view: Rect) -> Vec<NodeVisual> {
-        let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 0.0, y: 0.0 });
-        build_visuals_in_view(self, &vp, view, VisualParams::default())
-    }
-
     pub fn insert_existing(&mut self, node: Node) {
         // keep ids stable; bump next_node if needed so future spawns don't collide
         self.next_node = self.next_node.max(node.id.as_u64() + 1);
@@ -440,22 +304,6 @@ impl Default for Field {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn landmark_marker_is_independent_of_state_and_defaults_off() {
-        let mut f = Field::new();
-        let id = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(!f.is_landmark(id));
-
-        assert!(f.set_landmark(id, true));
-        assert!(f.is_landmark(id));
-        // Setting the landmark marker doesn't touch representation state.
-        assert_eq!(f.node(id).unwrap().state, NodeState::Active);
-
-        assert!(f.set_landmark(id, false));
-        assert!(!f.is_landmark(id));
-    }
 
     #[test]
     fn carry_respects_pinned() {
@@ -500,61 +348,5 @@ mod tests {
         let ids = f.in_view(view);
         assert!(ids.is_empty());
         assert!(!f.is_visible(a));
-    }
-
-    #[test]
-    fn set_state_changes_footprint() {
-        let mut f = Field::new();
-        let id = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-
-        assert_eq!(f.node(id).unwrap().footprint, Vec2 { x: 100.0, y: 50.0 });
-
-        assert!(f.set_state(id, NodeState::Node));
-        assert_eq!(f.node(id).unwrap().footprint, Vec2 { x: 24.0, y: 24.0 });
-
-        assert!(f.set_state(id, NodeState::Active));
-        assert_eq!(f.node(id).unwrap().footprint, Vec2 { x: 100.0, y: 50.0 });
-    }
-
-    #[test]
-    fn touch_sets_last_touch_and_wakes_node() {
-        let mut f = Field::new();
-        let id = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(f.set_decay_level(id, DecayLevel::Cold));
-        assert_eq!(f.node(id).unwrap().state, NodeState::Node);
-
-        assert!(f.touch(id, 1234));
-        let n = f.node(id).unwrap();
-        assert_eq!(n.last_touch_ms, 1234);
-        assert_eq!(n.decay, DecayLevel::Hot);
-        assert_eq!(n.state, NodeState::Active);
-    }
-
-    #[test]
-    fn set_decay_level_maps_to_representation_state() {
-        let mut f = Field::new();
-        let id = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(f.set_decay_level(id, DecayLevel::Hot));
-        assert_eq!(f.node(id).unwrap().decay, DecayLevel::Hot);
-        assert_eq!(f.node(id).unwrap().state, NodeState::Active);
-
-        assert!(f.set_decay_level(id, DecayLevel::Cold));
-        assert_eq!(f.node(id).unwrap().decay, DecayLevel::Cold);
-        assert_eq!(f.node(id).unwrap().state, NodeState::Node);
-    }
-
-    #[test]
-    fn visuals_skip_hidden_nodes() {
-        let mut f = Field::new();
-        let a = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let b = f.spawn_surface("B", Vec2 { x: 50.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(f.set_hidden(b, true));
-
-        let vis = f.visuals_visible();
-        assert_eq!(vis.len(), 1);
-        assert_eq!(vis[0].id, a);
     }
 }

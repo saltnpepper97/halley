@@ -10,9 +10,9 @@ This file holds settled design and how we work, not progress notes.
 Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
-Halley's design is being reworked (from November 2026). Clusters and Arrange
-are gone and workspaces are in; a new decay and docks are still to come. As each change
-lands, update this section in the same branch so it always describes Halley as
+Halley's design is being reworked (from November 2026). Clusters, Arrange,
+nodes, physics and the old decay are gone and workspaces are in; a new decay and
+docks are still to come. As each change lands, update this section in the same branch so it always describes Halley as
 it is.
 
 ### Workspaces
@@ -41,16 +41,14 @@ it is.
   regular window made fullscreen with Mod+F, such as a browser playing
   fullscreen YouTube, should instead leave fullscreen when switching away to
   another window on the same monitor.
-- **Decay:** Automatic decay is off by default. When enabled, it applies only
-  to windows entirely off screen; a window with any part visible, at any zoom
-  level, never decays. There is no decay zone: the screen edge is the only
-  boundary.
-- **Pinned nodes:** Pinning exempts a window from automatic decay. It must
-  still be possible to manually convert it to a node and restore it from a
-  node.
-- **Closing collapsed windows:** A window collapsed into a node must remain
-  closable with Mod+Q when its node is focused, including when hover focus
-  selects it.
+- **No minimized state:** A window is on its workspace's Field or closed. Halley
+  does not collapse or minimize windows; apps and taskbars that ask are
+  refused in a way they understand.
+- **No collisions:** Windows overlap freely. Nothing on the Field pushes or
+  blocks a window.
+- **Pinned windows:** A pinned window cannot be moved or resized.
+- **Bearings:** Hidden by default, with no default key. It may be removed later,
+  so do not build on it.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
 
@@ -90,11 +88,10 @@ it; Halley currently needs a revision newer than Smithay 0.7 for blur support.
   spelling keeps working, or a retired setting is accepted and ignored, and
   `docs/older-spellings.md` says which. Halley never rewrites a user's config.
 - Compatibility to remove eventually, once the user agrees configs have moved
-  on: `decay.outside-delay-seconds` as an older spelling of
-  `decay.delay-seconds`, and accepting and ignoring the retired
-  `decay.inside-delay-seconds`, `view.output` → `decay-zone:`/`focus-ring:`,
-  and `debug.show-decay-zone`/`show-focus-ring`. Keep them until then so
-  existing configs don't break.
+  on: accepting and ignoring retired sections and settings (`apogee:`,
+  `clusters:`, `node:`, `physics:`, the old `decay:` keys and the rest listed in
+  `docs/older-spellings.md`). Keep them until then so existing configs don't
+  break.
 
 ### Temporary workarounds
 These work around bugs elsewhere. They are not fixes: the real fix belongs

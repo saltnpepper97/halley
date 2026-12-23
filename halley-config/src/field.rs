@@ -60,7 +60,6 @@ pub struct Field {
     pub gap: f32,
     pub pins: Pins,
     pub close_restore_focus: bool,
-    pub close_restore_nodes: bool,
     pub close_restore_pan: CloseRestorePan,
     pub zoom: Zoom,
 }
@@ -71,7 +70,6 @@ impl Default for Field {
             gap: 20.0,
             pins: Pins::default(),
             close_restore_focus: true,
-            close_restore_nodes: false,
             close_restore_pan: CloseRestorePan::IfOffscreen,
             zoom: Zoom::default(),
         }
@@ -223,8 +221,6 @@ pub fn parse_field_checked(config: &RuneConfig) -> Result<Field, FieldParseError
         },
         close_restore_focus: config
             .get_or("field.close-restore-focus", defaults.close_restore_focus),
-        close_restore_nodes: config
-            .get_or("field.close-restore-nodes", defaults.close_restore_nodes),
         close_restore_pan: pan,
         zoom: Zoom {
             enabled: canonical_or_legacy_bool(
@@ -299,7 +295,6 @@ end
                 gap: 24.0,
                 pins: Pins::default(),
                 close_restore_focus: false,
-                close_restore_nodes: true,
                 close_restore_pan: CloseRestorePan::Always,
                 zoom: Zoom {
                     enabled: true,

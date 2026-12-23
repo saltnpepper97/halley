@@ -17,8 +17,7 @@ use crate::session::{Session, SessionDriver};
 use crate::wayland::fullscreen::{ExternalConfigureResult, ExternalTransactionRequest};
 
 use super::lifecycle::{
-    CollapsedUnmap, MapAdmission, OpeningPlacement, collapsed_unmap, map_admission,
-    opening_placement_is_authoritative,
+    MapAdmission, OpeningPlacement, map_admission, opening_placement_is_authoritative,
 };
 use super::{
     OverrideRedirectPlacement, PendingOverrideRedirect, PendingWindow, SavedNormalSize,
@@ -264,7 +263,7 @@ pub(super) fn surface_associated<D: SessionDriver>(
             .nodes
             .focused()
             .and_then(|id| session.nodes.record(id))
-            .is_some_and(|record| record.window == window && !record.collapsed);
+            .is_some_and(|record| record.window == window);
         if session.wayland.focused_window.as_ref() == Some(&previous) || restored_focus {
             crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
         }
@@ -274,28 +273,13 @@ pub(super) fn surface_associated<D: SessionDriver>(
         );
         session.request_redraw();
     }
-    resume_opening_on_buffer(session, &wl_surface);
     consider_map(session, surface.window_id(), Some(&wl_surface));
-}
-
-fn resume_opening_on_buffer<D: SessionDriver>(
-    session: &mut Session<D>,
-    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-) {
-    if with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
-        && session
-            .window_animations
-            .opening_committed(surface, crate::frame_clock::monotonic_now())
-    {
-        session.request_redraw();
-    }
 }
 
 pub(super) fn handle_commit<D: SessionDriver>(
     session: &mut Session<D>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
 ) {
-    resume_opening_on_buffer(session, surface);
     let xid = session
         .xwayland
         .pending_windows
@@ -372,7 +356,6 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         return;
     };
     let saved_maximize = maximize_restore(&surface);
-    let initially_iconic = session.xwayland.managed_states.state(xid) == WindowState::Iconic;
     let mut opening_size = OpeningPlacement::preferred_size(initial_size, window.geometry().size);
     let rule = session.window_rules.track_window(&window);
     if saved_maximize.is_none() && rule.initial_size != (None, None) {
@@ -584,23 +567,18 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         let destination =
             crate::session::workspaces::destination(session, wl_surface.as_ref(), &window, &rule);
         let first_map = session.nodes.id_for_surface(wl_surface.as_ref()).is_none();
-        session.nodes.register_mapped(
-            &session.wayland.space,
-            wl_surface.as_ref(),
-            session.start_time.elapsed().as_millis() as u64,
-        );
+        session
+            .nodes
+            .register_mapped(&session.wayland.space, wl_surface.as_ref());
         if let Some(id) = session.nodes.id_for_surface(wl_surface.as_ref()) {
             hidden =
                 crate::session::workspaces::settle_new_window(session, id, destination, first_map);
-            if first_map && !initially_iconic && saved_maximize.is_none() {
+            if first_map && saved_maximize.is_none() {
                 crate::session::apply_initial_window_presentation(
                     session,
                     wl_surface.as_ref(),
                     &rule,
                 );
-            }
-            if !hidden {
-                crate::nodes::displace_landmarks_for_new_window(session, id);
             }
             crate::session::trace::x11_event(
                 session,
@@ -659,27 +637,15 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     // Establish the final presentation target before starting the independent
     // window-open timeline. This mirrors Hyprland's target-then-animate model:
     // fullscreen owns X11 geometry, while opening owns only visual motion.
-    let started = !initially_iconic
-        && window.wl_surface().is_some_and(|wl_surface| {
-            crate::session::opening::start(
-                session,
-                wl_surface.into_owned(),
-                &output,
-                crate::frame_clock::monotonic_now(),
-            )
-        });
-    if initially_iconic {
-        let collapsed = window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| crate::nodes::collapse(session, id, SERIAL_COUNTER.next_serial()));
-        if !collapsed {
-            session
-                .xwayland
-                .transition_surface(&surface, WindowState::Normal);
-            crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
-        }
-    } else if !surface.is_override_redirect()
+    let started = window.wl_surface().is_some_and(|wl_surface| {
+        crate::session::opening::start(
+            session,
+            wl_surface.into_owned(),
+            &output,
+            crate::frame_clock::monotonic_now(),
+        )
+    });
+    if !surface.is_override_redirect()
         && rule
             .open_focused
             .unwrap_or(rule.open_on_output.is_none() || output == selected_output)

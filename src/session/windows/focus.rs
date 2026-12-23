@@ -163,15 +163,14 @@ pub(crate) fn focus_last_on_output<D: SessionDriver>(
     let record = id.and_then(|id| session.nodes.record(id)).cloned();
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
     match record {
-        Some(record) if !record.collapsed => {
+        Some(record) => {
             super::focus_window(session, &record.window, serial);
         }
-        record => {
+        None => {
             crate::window::clear_focus(&mut session.wayland);
-            session.nodes.focus(
-                record.map(|record| record.id),
-                session.start_time.elapsed().as_millis() as u64,
-            );
+            session
+                .nodes
+                .focus(None, session.start_time.elapsed().as_millis() as u64);
             super::sync_keyboard_focus(session, serial);
         }
     }
@@ -193,7 +192,7 @@ fn modal_focus_target<D: SessionDriver>(
         else {
             return false;
         };
-        record.shown() && !record.collapsed && crate::window::accepts_wm_focus(candidate)
+        record.shown() && crate::window::accepts_wm_focus(candidate)
     })
 }
 
@@ -218,56 +217,6 @@ pub(super) fn reconcile_modal_focus<D: SessionDriver>(session: &mut Session<D>) 
     let layer = session.wayland.focused_layer.take();
     crate::window::focus(&mut session.wayland, &target, true);
     session.wayland.focused_layer = layer;
-    session.request_redraw();
-}
-
-pub(super) fn focus_node_from_hover<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output: &smithay::output::Output,
-    serial: Serial,
-) {
-    if session.settings.input.focus_mode != halley_config::FocusMode::Hover
-        || hover_is_blocked(session)
-        || session.nodes.focused() == Some(id)
-        || !session
-            .nodes
-            .record(id)
-            .is_some_and(|record| record.shown() && record.collapsed)
-    {
-        return;
-    }
-    focus_collapsed_node(session, id, output, serial);
-}
-
-pub(super) fn focus_node_from_pointer<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output: &smithay::output::Output,
-    serial: Serial,
-) {
-    if !session
-        .nodes
-        .record(id)
-        .is_some_and(|record| record.shown() && record.collapsed)
-    {
-        return;
-    }
-    focus_collapsed_node(session, id, output, serial);
-}
-
-fn focus_collapsed_node<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output: &smithay::output::Output,
-    serial: Serial,
-) {
-    crate::wayland::focus::select_output(&mut session.wayland, output);
-    crate::window::clear_focus(&mut session.wayland);
-    session
-        .nodes
-        .focus(Some(id), session.start_time.elapsed().as_millis() as u64);
-    super::sync_keyboard_focus(session, serial);
     session.request_redraw();
 }
 

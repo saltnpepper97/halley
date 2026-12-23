@@ -367,7 +367,7 @@ fn collect_layouts(
         let field_visible = nodes.field().is_visible(record.id);
         let parked_fullscreen = fullscreen.is_presentation_paused(&record.surface);
         if !bearing_node_is_eligible(field_visible, parked_fullscreen)
-            || intersects_view(node.pos, node.footprint, &viewport)
+            || intersects_view(node.pos, node.intrinsic_size, &viewport)
         {
             continue;
         }
@@ -375,7 +375,7 @@ fn collect_layouts(
             continue;
         };
         let lane = Lane::from(bearing);
-        let distance = offscreen_distance(node.pos, node.footprint, &viewport);
+        let distance = offscreen_distance(node.pos, node.intrinsic_size, &viewport);
         let pinned = node.pinned;
         let label = bearing_label(record);
         let distance_text = config
@@ -484,7 +484,7 @@ fn finalize_group(
     let label = if count == 1 {
         nearest.label.clone()
     } else {
-        format!("{count} nodes")
+        format!("{count} windows")
     };
     let pinned = members.iter().any(|member| member.pinned);
     // Count the whole crowded group before applying its nearest target's fade.
@@ -892,7 +892,7 @@ mod tests {
         let groups =
             group_candidates(&mut renderer, &mut text, config, 1.0, candidates.clone()).unwrap();
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].label, "4 nodes");
+        assert_eq!(groups[0].label, "4 windows");
         assert_eq!(groups[0].target, candidates[0].target);
         assert!(groups[0].alpha > 0.002);
 
@@ -922,7 +922,7 @@ mod tests {
         let groups =
             group_candidates(&mut renderer, &mut text, config, 1.0, candidates.clone()).unwrap();
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].label, "4 nodes");
+        assert_eq!(groups[0].label, "4 windows");
         assert_eq!(groups[0].alpha, 1.0);
         let config = halley_config::Bearings {
             show_pinned: false,

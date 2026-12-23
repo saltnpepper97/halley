@@ -17,7 +17,7 @@ state do not share implementation files.
 - `presentation` owns camera transforms plus shared window and field-maximize
   presentation state used by rendering and input mapping.
 - `render` owns scene composition and dedicated persistent GPU resources for
-  backgrounds, effects, decorations, textures, text, nodes, and shell UI.
+  backgrounds, effects, decorations, textures, text, and shell UI.
 - `window` owns backend-neutral managed-window rules and initial routing.
   Wayland and XWayland supply identities and apply the resolved policy without
   maintaining separate rule engines.
@@ -81,8 +81,7 @@ startup owns launch environment and autostart state. Rendering uses a narrow
 closing-scene context and separates replacement scenes, live-window collection,
 stack ordering, desktop assembly, capture privacy, and shared overlays. Window
 rendering and input use the same explicit presentation context; capture geometry
-receives its inputs from a session adapter. Landmark physics is separate from
-node actions, and its body collection receives only the state it needs. The
+receives its inputs from a session adapter. The
 session coordinator and TTY drivers remain substantial integration points and
 warrant care when changing their responsibilities.
 

@@ -24,10 +24,6 @@ All notable changes to this project will be documented in this file.
 - Release `halley-api` 0.6.0 independently, with optional Wayland protocol
   bindings, semantic consumer-test fixtures, and explicit-socket connection
   support without a runtime-directory environment variable.
-- Click the first-decay notice to bring the collapsed window back. It is
-  restored on screen and focused, and the notice fades out. The notice now
-  stays up for 9 seconds instead of 4, and still never takes keyboard focus or
-  blocks anything else.
 - Add `debug.disable-explicit-sync` as a session-wide graphics compatibility
   workaround. It defaults to `false` and requires restarting Halley; existing
   user configurations are not rewritten.
@@ -47,28 +43,26 @@ All notable changes to this project will be documented in this file.
   spellings, which also notes that the current spelling wins when a config
   has both.
 - Replace Apogee with zoom to fit (`Mod+O`). Instead of opening a separate
-  overview screen, each monitor's Field zooms out until every window and node
-  on it fits. Click a window or node to zoom back in on it, or press `Mod+O`
+  overview screen, each monitor's Field zooms out until every window
+  on it fits. Click a window to zoom back in on it, or press `Mod+O`
   again or Escape to return. Nothing moves, `Mod`-drag still moves windows
   while zoomed out, and panning or zooming by hand keeps the new view. Zoom to
-  fit can look further out than `zoom.min`, down to 10%, and leaves room at
-  the edges so nodes pushed aside by nearby windows stay in view. Bindings to
+  fit can look further out than `zoom.min`, down to 10%. Bindings to
   `apogee` and the `apogee-open`, `apogee-close` and `apogee-swipe-*` gestures keep
   working as older spellings of `zoom-fit`, `zoom-fit-open`, `zoom-fit-close`
   and `zoom-fit-swipe-*`. The `apogee:` config section is no longer read and
-  can be deleted. The first-decay notice now says to press the zoom-fit key,
-  or only offers the click when nothing is bound to it.
-- Make automatic decay opt-in and limit it to windows entirely off screen.
-  Decay is now off by default; turn it on with `decay.enabled true`. A window
-  with any part on screen, at any zoom level, never decays, and one left
-  entirely off screen collapses after `decay.delay-seconds` (10 minutes by
-  default). The focus ring is removed: the screen edge is the only boundary.
-  `decay.outside-delay-seconds` keeps working as an older spelling of
-  `delay-seconds`. `decay.inside-delay-seconds`, `focus-ring:` and
-  `debug.show-focus-ring` are no longer read; configs that still have them load
-  normally. Existing configs that state `enabled true` keep decay on.
+  can be deleted.
+- Hide Bearings by default: `Mod+Z` and `Mod+Shift+Z` are no longer bound in
+  new configs. Bind `bearings-show` or `bearings-toggle` to use it. Existing
+  configs keep their own keys.
+- Move windows exactly as far as asked with `node-move` and
+  `halleyctl node move`. Nothing on the Field blocks or redirects a move.
+- Refuse minimize requests from apps and taskbars. Apps that respect it hide
+  their minimize button, and an X11 window that asks to start minimized opens
+  normally.
+- The basics card shows how to close a window in place of collapsing one.
 - Write a short starter config on first run instead of the full 1,000-line
-  file. It covers autostart, input, cursor, decorations, font, decay,
+  file. It covers autostart, input, cursor, decorations, font,
   screenshots, animations and keybinds, and links each section to its page on
   the website. Everything it leaves out keeps the same default as before. The
   full file is now `examples/halley.reference.rune`, for copying options from.
@@ -76,8 +70,7 @@ All notable changes to this project will be documented in this file.
   transfer (`Mod+Alt+Shift+Arrow`); add them from the reference if you use
   them. Existing configs are not changed.
 - Make configs that leave a section out behave like the file Halley writes on
-  first run. Physics is off by default; set `physics.enabled true` to keep it,
-  and its damping default is now 0.45. Pins default to Halley orange
+  first run. Pins default to Halley orange
   (`#d65d26`). Settings your config states are unchanged, and a test now fails
   if the generated config and the built-in defaults drift apart.
 - List every older config key and keybind action spelling Halley still reads
@@ -99,9 +92,6 @@ All notable changes to this project will be documented in this file.
   x11rb to 0.14. Adapt virtual-keyboard and text-input integration while
   preserving direct virtual-key delivery, independent modifier masks,
   configured hardware keyboard state, and session-lock input isolation.
-- Internal: keep node state private to the nodes module, with read accessors
-  and one named entry point for code that rearranges nodes on the Field. No
-  behavior change.
 - Internal: make the compositor pointer grab private, so a grab can only be
   started, updated or ended through methods that keep the grab cursor in step,
   and narrow session fields that only the session module uses. No behavior
@@ -117,6 +107,13 @@ All notable changes to this project will be documented in this file.
   No behavior change.
 
 ### Removed
+- Remove nodes: windows no longer collapse into markers. This takes out
+  `Mod+N` and the `toggle-state` action, the titlebar minimize button,
+  automatic decay with its notice, landmark spacing and physics, the `node:`,
+  `decay:`, `physics:` and `placement:` sections, `field.close-restore-nodes`,
+  `animations.node`, `effects.shadows.node`, and `halleyctl node collapse`,
+  `restore` and `toggle`. Configs that still have the settings load normally,
+  and a key bound to `toggle-state` does nothing.
 - Remove clusters, with their tiling and stacking layouts. This takes out the
   `clusters:` settings, `autostart` cluster entries, the
   `cluster-participation` window rule, `halleyctl cluster`, `halleyctl stack`
@@ -154,7 +151,7 @@ All notable changes to this project will be documented in this file.
 - Make compositor close requests such as Mod+Q dismiss secondary Steam windows
   immediately, matching their close button. Transfer input focus while Steam
   finishes closing, and reveal the window again if it does not close within
-  two seconds. Steam's main window, games, collapsed nodes, and native Wayland
+  two seconds. Steam's main window, games, and native Wayland
   close requests keep their existing behavior.
 - Translate monitor layouts with negative offsets into a shared nonnegative
   desktop for XWayland, preserving the configured relative positions and gaps.
@@ -165,13 +162,6 @@ All notable changes to this project will be documented in this file.
 - Internal: wait for XWayland's asynchronous pointer release in the offscreen
   capture test before checking unrestricted motion, avoiding a timing-dependent
   test failure.
-- Stop nodes drifting away when you zoom out, pan and zoom back in. A
-  placement check that runs whenever a window repaints measured nodes at the
-  zoomed-out size and always searched from the top-left, so panning (which
-  makes windows repaint) pushed nearby nodes further away and made them forget
-  their way back. It now measures at normal size and moves a node the shortest
-  straight way when it really must, and zoomed-out nodes return home as you
-  zoom in.
 - Fix the split-config example, where a stray animation block inside
   `effects.shadows` broke the nesting of the node shadow settings.
 - With fullscreen animations off, stop an X11 window or game from flashing its
@@ -191,19 +181,10 @@ All notable changes to this project will be documented in this file.
   commits whose acquire wait cannot be registered. (#264)
 - Retain replaced and destroyed explicit-sync client buffers until earlier GPU
   reads complete, so client reuse cannot race compositor rendering.
-- Restore a collapsed node into view when Bearings, Trail or directional focus
-  reaches it. Previously, with `node.click-collapsed-pan "never"` (the default),
-  the window restored off screen and took focus out of sight until a second
-  click. Clicking a node on the Field and `toggle-state` still follow the
-  setting exactly.
 - Return a maximized window to maximize when it leaves its own fullscreen,
   such as a browser exiting fullscreen video, instead of dropping it back to
   its normal size in the Field. Leaving `Mod+F` still restores the normal
   window.
-- Stop the first-decay notice from suggesting `Mod+N`, which acts on the
-  focused window rather than the one that just collapsed. It now says the
-  window is still running and that clicking the notice brings it back, and
-  names the key actually bound to zoom to fit.
 - Internal: nested test sessions ignore the host's keyboard and pointer, so
   moving the mouse over their windows can no longer change a test's result.
 - Internal: fix an intermittent nested XWayland test that read a game window's

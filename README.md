@@ -16,9 +16,8 @@
 > **A spatial desktop where windows drift away when you're done and return when you need them.**
 
 Halley is a spatial Wayland compositor built for multi-monitor desktops. Each
-display has its own infinite Field: a camera over freely overlapping windows.
-Windows you stop using collapse into nodes that keep their place, and come back
-when you reach for them again.
+display has its own infinite Field: a camera over freely overlapping windows,
+which keep their place until you reach for them again.
 
 ---
 
@@ -98,36 +97,30 @@ or a click, and reopen it from Lift or with `halleyctl basics`. Nested
 ## Using the Field
 
 Halley is Field-first. Applications open onto the Field, you position them as
-you work, and you clean up when the visible Field becomes cluttered. The whole
-daily workflow is one loop:
+you work, and you retrieve them by where they are. The whole daily workflow is
+one loop:
 
-> Launch freely → position and overlap naturally → collapse work intentionally
-> → retrieve it spatially.
+> Launch freely → position and overlap naturally → retrieve it spatially.
 
 1. **Launch freely.** `Super+D` opens Lift, so whatever you start lands
    directly on the Field.
 2. **Position and overlap naturally.** `Super+Left-drag` moves a window, and
    ordinary windows are free to overlap instead of being solved into slots.
-3. **Collapse work intentionally.** `Super+N` collapses the focused window into
-   its clickable node — the marker that keeps the window's place on the Field —
-   and restores it again.
-4. **Retrieve it spatially.** See [Retrieval](#retrieval) below.
+3. **Retrieve it spatially.** See [Retrieval](#retrieval) below.
 
 ### Retrieval
 
 Finding a window again comes down to four questions:
 
-- **What's next to this?** `Super+Arrow` moves focus to the nearest window or
-  node in that direction.
+- **What's next to this?** `Super+Arrow` moves focus to the nearest window in
+  that direction.
 - **What was I just using?** `Alt+Tab` / `Alt+Shift+Tab` cycles recent windows.
   Trail walks this monitor's focus history with `Super+,` and `Super+.`, and
   `Super+H` centers the last-focused window.
-- **What's out there?** `Super+O` zooms out until you can see every window and
-  node on every monitor; click one to zoom back in on it. For this monitor alone, hold `Super+Z` (or toggle it with
-  `Super+Shift+Z`) to show Bearings: chips at the screen edges pointing to
-  offscreen nodes.
+- **What's out there?** `Super+O` zooms out until you can see every window on
+  every monitor; click one to zoom back in on it.
 - **What's it called?** `Super+D` opens Lift to search applications, running
-  nodes, and compositor actions by name.
+  windows, and compositor actions by name.
 
 ---
 
@@ -137,11 +130,9 @@ Finding a window again comes down to four questions:
 |---|---|
 | **Field** | An infinite, zoomable 2D canvas with an independent camera on each monitor. |
 | **Workspace** | One of ten numbered Fields on each monitor, each with its own windows, position and zoom. |
-| **Node** | A window collapsed into a small marker that keeps its place on the Field. It is still running. |
-| **Decay** | An optional timer that collapses windows left off screen into nodes. |
-| **Pin** | Exempts a window from decay. You can still collapse and restore it yourself. |
+| **Pin** | Keeps a window fixed in place on the Field. |
 | **Trail** | Per-monitor focus history you can walk backward and forward. |
-| **Bearings** | Edge chips pointing to offscreen nodes on this monitor. |
+| **Bearings** | Optional edge chips pointing to offscreen windows on this monitor. No key shows them by default. |
 | **Lift** | Halley's separately installed launcher and search. |
 
 ---
@@ -149,8 +140,8 @@ Finding a window again comes down to four questions:
 ## The Field
 
 Multi-monitor behavior is not an extension of one shared workspace. Every
-output owns its own camera, focus history, fullscreen state, maximize
-state, and decay policy.
+output owns its own camera, focus history, fullscreen state, and
+maximize state.
 
 - **Independent cameras** — pan and zoom one monitor without disturbing the
   others.
@@ -158,14 +149,13 @@ state, and decay policy.
   the other monitors alone. See [workspaces](docs/workspaces.md).
 - **Free overlap** — normal active windows overlap by default instead of being
   forced through a global no-overlap solver.
-- **Decay and pins** — optionally, windows left off screen collapse into
-  nodes after a timer; pinned windows never decay.
+- **Pins** — fix a window in place so it cannot be moved or resized by accident.
 - **Move or carry** — Mod+drag crosses monitor boundaries, while
   Mod+Shift+drag dwells at an edge to carry the window through its current
   output's Field.
-- **Directional focus** — step to the nearest window or node in any direction.
+- **Directional focus** — step to the nearest window in any direction.
 
-See [nodes and decay](docs/nodes.md) for configuration and behavior.
+See [Field behavior](docs/field.md) for configuration and behavior.
 
 ---
 
@@ -178,10 +168,9 @@ See [nodes and decay](docs/nodes.md) for configuration and behavior.
 | `Super+Q` | Close the focused window |
 | `Super+Left-drag` | Move a window |
 | `Super+Right-drag` | Resize a window |
-| `Super+N` | Collapse the focused window into a node, or restore it |
 | `Super+P` | Pin or unpin the focused window |
 | `Super+F` | Toggle fullscreen |
-| `Super+Arrow` | Focus the nearest window or node in that direction |
+| `Super+Arrow` | Focus the nearest window in that direction |
 | `Alt+Tab` | Cycle recent windows |
 | `Super+O` | Zoom out to see everything, or zoom back in |
 | `Super+1` … `Super+0` | Show workspace 1 to 10 on this monitor |
@@ -263,7 +252,7 @@ halleyctl portal status
 - [Older configuration and action spellings](docs/older-spellings.md)
 - [Compositor API](docs/api.md)
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
-- [Nodes, decay, landmarks, and physics](docs/nodes.md)
+- [Controlling windows with `halleyctl node`](docs/window-control.md)
 - [Bearings](docs/bearings.md)
 - [Zoom to fit](docs/zoom-fit.md)
 - [Alt+Tab](docs/alt-tab.md)

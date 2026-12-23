@@ -7,7 +7,7 @@ Commands:
   basics         Show Halley's one-time basics card again
   capture        Capture a screen, window, or region
   dpms           Control tty output power state
-  node           List, inspect, focus, move, collapse, restore, toggle, or close nodes
+  node           List, inspect, focus, move, or close nodes
   bearings       Show, hide, toggle, or inspect Bearings (offscreen spatial retrieval)
   trail          Navigate or inspect this monitor's recent-work focus history
   workspace      List or switch workspaces, or move a window to one
@@ -78,22 +78,19 @@ Usage:
   halleyctl node focus [SELECTOR] [-o OUTPUT]
   halleyctl node move left|right|up|down [SELECTOR] [-o OUTPUT] [--distance UNITS]
   halleyctl node move to X Y [SELECTOR] [-o OUTPUT]
-  halleyctl node collapse [SELECTOR] [-o OUTPUT]
-  halleyctl node restore [SELECTOR] [-o OUTPUT]
-  halleyctl node toggle [SELECTOR] [-o OUTPUT]
   halleyctl node close [SELECTOR] [-o OUTPUT]
 
 Selectors:
   focused, latest, ID, id:ID, title:TEXT, app:APP_ID
 
 Movement:
-  Without --distance: legacy 80-Field-unit nearest-free placement.
-  With --distance: move up to UNITS along the axis, stopping at obstacles.
+  Without --distance: move 80 Field units.
+  With --distance: move UNITS along the axis.
   UNITS must be a whole number in 1..=2147483647; --distance=UNITS also works.
   Field units are logical coordinates at native zoom, not physical pixels.
-  to X Y: exact Field placement; rejects positions blocked by landmarks.
-  X/Y are the client top-left, or a collapsed marker's center. Negative values work.
-  Expanded windows may overlap each other; pinned objects cannot move.
+  to X Y: exact Field placement.
+  X/Y are the client top-left. Negative values work.
+  Windows may overlap each other; pinned windows cannot move.
   Window movement uses animations.window-move; no animation flag is needed.
   Fullscreen, maximized, or currently grabbed windows cannot move.
 

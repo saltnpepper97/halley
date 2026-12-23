@@ -105,7 +105,7 @@ fn left_and_above_outputs_fit_the_real_x_root_and_keep_the_primary_monitor() {
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER"]
-fn live_origin_changes_preserve_collapsed_pinned_maximize_and_fullscreen_restores() {
+fn live_origin_changes_preserve_unpinned_pinned_maximize_and_fullscreen_restores() {
     let mut fixture = Fixture::with_output_layout("0,0,1280,0");
     let input = Input::new(&fixture);
     let (mut qa, mut a) = native_window_named(
@@ -123,16 +123,11 @@ fn live_origin_changes_preserve_collapsed_pinned_maximize_and_fullscreen_restore
     a.resize_for_configures = true;
     b.resize_for_configures = true;
     let aid = fixture.node("Origin A").id;
-    let bid = fixture.node("Origin B").id;
     let before = geometry(&input, aid);
     let response = input.layout([0, 0, -1024, 0]);
     assert!(response["layout_error"].is_null(), "{response}");
     assert_eq!(geometry(&input, aid), shifted(before, 1024, 0));
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(bid)),
-        output: None,
-    }));
-    let collapsed = fixture.node("Origin B");
+    let unpinned = fixture.node("Origin B");
     request_native_focus(&mut fixture, aid);
     tap(&input, 63);
     assert!(fixture.node("Origin A").pinned);
@@ -144,12 +139,8 @@ fn live_origin_changes_preserve_collapsed_pinned_maximize_and_fullscreen_restore
     let moved = fixture.node("Origin B");
     assert_eq!(
         (moved.pos_x, moved.pos_y),
-        (collapsed.pos_x - 1024.0, collapsed.pos_y)
+        (unpinned.pos_x - 1024.0, unpinned.pos_y)
     );
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(bid)),
-        output: None,
-    }));
     request_native_focus(&mut fixture, aid);
     for (code, flag) in [(62, "maximized"), (68, "fullscreen")] {
         let saved = geometry(&input, aid);

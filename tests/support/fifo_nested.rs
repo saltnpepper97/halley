@@ -84,23 +84,17 @@ fn fifo_nested_successive_commits_progress_on_distinct_refresh_opportunities() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn fifo_nested_collapsed_window_keeps_making_progress() {
+fn fifo_nested_hidden_window_keeps_making_progress() {
     let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
     let node = fixture.node("surviving native window");
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(node.id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(node.id, 2);
     let fifo = bind(&queue, &state);
     enqueue(&queue, &state, &fifo, 3);
-    // Collapsed windows have no ordinary output callbacks. Restore after
+    // Hidden windows have no ordinary output callbacks. Bring it back after
     // the fallback has advanced the queued commits, then collect callbacks.
     thread::sleep(Duration::from_millis(4200));
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(node.id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(node.id, 1);
     finish(&mut queue, &mut state, 3);
 }
 

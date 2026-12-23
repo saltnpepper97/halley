@@ -142,15 +142,15 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                     origin.y.checked_add(y)?,
                 )))
             });
-            if destination.is_some_and(|destination| {
-                place_node(session, id, (0, 0), false, Some(destination))
-            }) {
+            if destination
+                .is_some_and(|destination| place_node(session, id, Destination::At(destination)))
+            {
                 halley_ipc::Response::Ack
             } else {
                 halley_ipc::Response::ApiError(halley_ipc::ServerError::new(
                     halley_ipc::ServerErrorKind::InvalidRequest,
                     format!(
-                        "cannot place node {id}: position is blocked, out of range, or the node cannot move"
+                        "cannot place node {id}: position is out of range, or the node cannot move"
                     ),
                 ))
             }
@@ -166,46 +166,6 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                 halley_ipc::Response::Error(format!("node {id} disappeared"))
             }
         }
-        halley_ipc::NodeRequest::Collapse { selector, output } => {
-            change_node_state(session, selector.as_ref(), output.as_deref(), Some(true))
-        }
-        halley_ipc::NodeRequest::Restore { selector, output } => {
-            change_node_state(session, selector.as_ref(), output.as_deref(), Some(false))
-        }
-        halley_ipc::NodeRequest::Toggle { selector, output } => {
-            change_node_state(session, selector.as_ref(), output.as_deref(), None)
-        }
-    }
-}
-
-fn change_node_state<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    selector: Option<&halley_ipc::NodeSelector>,
-    output: Option<&str>,
-    collapsed: Option<bool>,
-) -> halley_ipc::Response {
-    let id = match resolve(session, selector, output) {
-        Ok(id) => id,
-        Err(error) => return halley_ipc::Response::Error(error),
-    };
-    let Some(current) = session.nodes.record(id).map(|record| record.collapsed) else {
-        return halley_ipc::Response::Error(format!("node {id} disappeared"));
-    };
-    let desired = collapsed.unwrap_or(!current);
-    if desired == current {
-        return halley_ipc::Response::Ack;
-    }
-    let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-    let changed = if desired {
-        collapse(session, id, serial)
-    } else {
-        restore(session, id, serial)
-    };
-    if changed {
-        halley_ipc::Response::Ack
-    } else {
-        let action = if desired { "collapse" } else { "restore" };
-        halley_ipc::Response::Error(format!("failed to {action} node {id}"))
     }
 }
 
@@ -362,8 +322,7 @@ pub(crate) fn resize_selected_direction<D: crate::session::SessionDriver>(
     let Some(record) = session.nodes.record(id).cloned() else {
         return false;
     };
-    if record.collapsed
-        || crate::session::node_user_pinned(session, id)
+    if crate::session::node_user_pinned(session, id)
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
     {
@@ -417,15 +376,20 @@ fn move_node<D: crate::session::SessionDriver>(
         halley_ipc::NodeMoveDirection::Up => (0, -step),
         halley_ipc::NodeMoveDirection::Down => (0, step),
     };
-    place_node(session, id, delta, distance.is_some(), None)
+    place_node(session, id, Destination::Offset(delta))
+}
+
+enum Destination {
+    /// Relative to where the window is.
+    Offset((i32, i32)),
+    /// Top-left corner of the client area.
+    At(Point<i32, Logical>),
 }
 
 fn place_node<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     id: NodeId,
-    (dx, dy): (i32, i32),
-    explicit_distance: bool,
-    exact: Option<Point<i32, Logical>>,
+    destination: Destination,
 ) -> bool {
     let Some(record) = session.nodes.record(id).cloned() else {
         return false;
@@ -438,150 +402,66 @@ fn place_node<D: crate::session::SessionDriver>(
     {
         return false;
     }
-    if let Some(desired) = exact {
-        let scale = session
-            .cameras
-            .get(&record.output)
-            .map(crate::presentation::camera::scale)
-            .unwrap_or(1.0);
-        if !session.nodes.exact_position_is_free(
-            id,
-            desired,
-            scale,
-            super::PlacementContext {
-                decorations: &session.settings.decorations,
-                font: &session.settings.font,
-                fullscreen: &session.fullscreen,
-                maximize: &session.maximize,
-            },
-        ) {
-            return false;
-        }
+    let Some(current) = session.wayland.space.element_geometry(&record.window) else {
+        return false;
+    };
+    let next: Point<i32, Logical> = match destination {
+        Destination::Offset((dx, dy)) => (
+            current.loc.x.saturating_add(dx),
+            current.loc.y.saturating_add(dy),
+        )
+            .into(),
+        Destination::At(point) => point,
+    };
+    if !frame_fits_coordinates(session, &record.window, Rectangle::new(next, current.size)) {
+        return false;
     }
-    if record.collapsed {
-        let Some(current) = session.nodes.field.node(id).map(|node| node.pos) else {
-            return false;
-        };
-        let desired = exact.map_or(
-            Vec2 {
-                x: current.x + dx as f32,
-                y: current.y + dy as f32,
-            },
-            |point| Vec2 {
-                x: point.x as f32,
-                y: point.y as f32,
-            },
+    if next != current.loc {
+        session.window_animations.move_window(
+            record.surface.clone(),
+            crate::frame_clock::monotonic_now(),
+            current,
+            Rectangle::new(next, current.size),
         );
-        let scale = session
-            .cameras
-            .get(&record.output)
-            .map(crate::presentation::camera::scale)
-            .unwrap_or(1.0);
-        let chrome = super::PlacementContext {
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
-            fullscreen: &session.fullscreen,
-            maximize: &session.maximize,
-        };
-        let destination = if exact.is_some() {
-            desired
-        } else if explicit_distance {
-            session
-                .nodes
-                .directional_landmark_position(id, current, (dx, dy), scale, chrome)
-        } else {
-            session
-                .nodes
-                .nearest_free_position(id, desired, scale, chrome)
-        };
-        if exact.is_some() && destination != desired {
-            return false;
-        }
-        let now = crate::frame_clock::monotonic_now();
-        let visible = session.nodes.landmark_position(id, current, now);
-        if let Some(node) = session.nodes.field.node_mut(id) {
-            node.pos = destination;
-        }
-        // A discrete move is an explicit placement, not a reversible zoom offset.
-        session.nodes.commit_zoom_home(id);
-        session
-            .nodes
-            .start_landmark_slide(id, visible, destination, now);
-    } else {
-        let Some(location) = session.wayland.space.element_location(&record.window) else {
-            return false;
-        };
-        let desired = exact.unwrap_or_else(|| {
-            Point::from((location.x.saturating_add(dx), location.y.saturating_add(dy)))
-        });
-        if desired.x.checked_add(record.geometry.size.w).is_none()
-            || desired.y.checked_add(record.geometry.size.h).is_none()
-        {
-            return false;
-        }
-        let scale = session
-            .cameras
-            .get(&record.output)
-            .map(crate::presentation::camera::scale)
-            .unwrap_or(1.0);
-        let chrome = super::PlacementContext {
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
-            fullscreen: &session.fullscreen,
-            maximize: &session.maximize,
-        };
-        let next = if exact.is_some() {
-            desired
-        } else if explicit_distance {
-            session
-                .nodes
-                .directional_active_rect(
-                    id,
-                    Rectangle::new(location, record.geometry.size),
-                    (dx, dy),
-                    scale,
-                    chrome,
-                )
-                .loc
-        } else {
-            session
-                .nodes
-                .nearest_free_active_rect(
-                    id,
-                    Rectangle::new(desired, record.geometry.size),
-                    &record.output,
-                    scale,
-                    chrome,
-                )
-                .loc
-        };
-        if exact.is_some() && next != desired {
-            return false;
-        }
-        if next != location {
-            let current = session
-                .wayland
-                .space
-                .element_geometry(&record.window)
-                .unwrap_or(record.geometry);
-            session.window_animations.move_window(
-                record.surface.clone(),
-                crate::frame_clock::monotonic_now(),
-                current,
-                Rectangle::new(next, current.size),
-            );
-        }
-        session.wayland.space.relocate_element(&record.window, next);
-        if crate::xwayland::is_x11(&record.window) {
-            crate::xwayland::configure_window(
-                session,
-                &record.window,
-                Rectangle::new(next, record.geometry.size),
-            );
-        }
+    }
+    session.wayland.space.relocate_element(&record.window, next);
+    if crate::xwayland::is_x11(&record.window) {
+        crate::xwayland::configure_window(
+            session,
+            &record.window,
+            Rectangle::new(next, current.size),
+        );
     }
     session.request_redraw();
     true
+}
+
+/// Whether a window and its frame stay inside the coordinates the compositor
+/// can represent.
+fn frame_fits_coordinates<D: crate::session::SessionDriver>(
+    session: &crate::session::Session<D>,
+    window: &smithay::desktop::Window,
+    client: Rectangle<i32, Logical>,
+) -> bool {
+    let (left, right, top, bottom) = crate::titlebar::frame_extents(
+        window,
+        &session.settings.decorations,
+        &session.settings.font,
+    );
+    client.loc.x.checked_sub(left).is_some()
+        && client.loc.y.checked_sub(top).is_some()
+        && client
+            .loc
+            .x
+            .checked_add(client.size.w)
+            .and_then(|x| x.checked_add(right))
+            .is_some()
+        && client
+            .loc
+            .y
+            .checked_add(client.size.h)
+            .and_then(|y| y.checked_add(bottom))
+            .is_some()
 }
 
 pub(crate) fn node_info<D: crate::session::SessionDriver>(
@@ -604,11 +484,6 @@ pub(crate) fn node_info<D: crate::session::SessionDriver>(
         output: Some(record.output.clone()),
         workspace: session.workspaces.of(record).get(),
         kind: halley_ipc::NodeKind::Surface,
-        state: if record.collapsed {
-            halley_ipc::NodeState::Node
-        } else {
-            halley_ipc::NodeState::Active
-        },
         visible: record.shown(),
         focused: session.nodes.focused() == Some(id),
         latest,

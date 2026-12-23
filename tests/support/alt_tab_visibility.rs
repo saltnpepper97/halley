@@ -25,11 +25,6 @@ fn native_alt_tab_preserves_visible_presentations_and_reveals_offscreen_targets(
     for visibility in ["visible", "partial", "outside"] {
         scenario(false, true, "client", visibility);
     }
-    for owner in ["client", "maximize"] {
-        for visibility in ["collapsed-visible", "collapsed-partial"] {
-            scenario(false, false, owner, visibility);
-        }
-    }
 }
 
 #[test]
@@ -105,14 +100,6 @@ fn scenario_with_animations(x11: bool, game: bool, owner: &str, visibility: &str
         [u32::MAX, 0, 0, u32::MAX],
     );
     let target = fixture.node("Visibility target");
-    let collapsed = visibility.starts_with("collapsed-");
-    let visibility = visibility.strip_prefix("collapsed-").unwrap_or(visibility);
-    if collapsed {
-        fixture.ack(Request::Node(NodeRequest::Collapse {
-            selector: Some(NodeSelector::Id(target.id)),
-            output: None,
-        }));
-    }
     assert_eq!(source.output, target.output);
     request_native_focus(&mut fixture, source.id);
     if let Some((connection, source)) = &xsource {
@@ -209,14 +196,8 @@ fn scenario_with_animations(x11: bool, game: bool, owner: &str, visibility: &str
         _ => unreachable!(),
     };
     fixture.ack(Request::Node(NodeRequest::MoveTo {
-        x: x + if collapsed { target_width / 2 } else { 0 },
-        y: viewport[1]
-            + 120
-            + if collapsed {
-                target.height as i32 / 2
-            } else {
-                0
-            },
+        x,
+        y: viewport[1] + 120,
         selector: Some(NodeSelector::Id(target.id)),
         output: None,
     }));
@@ -259,12 +240,10 @@ fn scenario_with_animations(x11: bool, game: bool, owner: &str, visibility: &str
                 current["view"], before["view"],
                 "visible target moved the camera"
             );
-            if !collapsed {
-                assert_eq!(
-                    selected["rect"], target_before["rect"],
-                    "visible target was centered"
-                );
-            }
+            assert_eq!(
+                selected["rect"], target_before["rect"],
+                "visible target was centered"
+            );
         }
         Some(())
     });

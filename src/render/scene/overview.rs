@@ -1,49 +1,4 @@
-use super::nodes::ease_in_out_cubic;
 use super::*;
-
-use crate::render::draw::DrawContext;
-
-/// The desktop an overview scene shows, read-only. Copying it is cheap.
-#[derive(Clone, Copy)]
-pub(super) struct OverviewDesktop<'a> {
-    pub cameras: &'a crate::presentation::camera::OutputCameras,
-    pub nodes: &'a crate::nodes::NodesState,
-    pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
-    pub decorations: &'a halley_config::Decorations,
-    pub font: &'a halley_config::Font,
-}
-
-impl<'a> OverviewDesktop<'a> {
-    pub(super) fn from_request(request: &RenderRequest<'a>) -> Self {
-        Self {
-            cameras: request.desktop.cameras,
-            nodes: request.desktop.nodes,
-            fullscreen: request.desktop.fullscreen,
-            decorations: request.visuals.decorations,
-            font: request.visuals.font,
-        }
-    }
-}
-
-/// The renderers and caches an overview scene draws window cards with.
-pub(super) struct OverviewRenderers<'a> {
-    pub node: &'a mut crate::render::node::NodeRenderer,
-    pub titlebar: &'a mut crate::render::titlebar::TitlebarRenderer,
-    pub decoration: &'a mut crate::render::window_decoration::WindowDecorationRenderer,
-    pub text: &'a mut crate::render::text::UiTextRenderer,
-    pub previews: &'a mut crate::render::overlays::preview::OverlayPreviewCache,
-}
-
-/// One hover-preview frame: where it draws, what
-/// it shows, and what it draws with.
-pub(super) struct OverviewScene<'a> {
-    pub renderer: &'a mut GlesRenderer,
-    pub output: &'a Output,
-    pub output_geometry: Rectangle<i32, Logical>,
-    pub desktop: OverviewDesktop<'a>,
-    pub draw: OverviewRenderers<'a>,
-    pub now: std::time::Duration,
-}
 
 pub(super) fn preview_content_radius(overlay_radius: f32) -> f32 {
     overlay_radius.max(0.0)
@@ -201,47 +156,6 @@ pub(super) struct FocusCycleRenderContext<'a> {
     pub now: std::time::Duration,
 }
 
-/// The NODE marker on a collapsed window's tile, shared by overview tiles and Alt+Tab
-/// so the two views cannot drift apart: accent text on a pill in the overlay
-/// fill, both from the resolved overlay theme, inset in the tile's top-left
-/// corner. The top-right corner belongs to Alt+Tab's monitor name and, on the
-/// Field, to the pin badge.
-fn push_node_badge(
-    ctx: &mut DrawContext<'_>,
-    elements: &mut Vec<SceneElement>,
-    body: Rectangle<i32, Physical>,
-    overlay_visuals: crate::render::overlays::shell::OverlayVisuals,
-    alpha: f32,
-) -> Result<(), Box<dyn Error>> {
-    const LABEL: &str = "NODE";
-    let Some(size) = ctx
-        .text
-        .measure(ctx.renderer, LABEL, overlay_visuals.border.bytes())?
-    else {
-        return Ok(());
-    };
-    let badge = Rectangle::<i32, Physical>::new(
-        (body.loc.x + 8, body.loc.y + 8).into(),
-        (size.w + 14, size.h + 8).into(),
-    );
-    if let Some(text) = ctx.text.element(
-        ctx.renderer,
-        (badge.loc.x + 7, badge.loc.y + 4).into(),
-        LABEL,
-        overlay_visuals.border.bytes(),
-        alpha,
-    )? {
-        elements.push(SceneElement::UiText(text.element));
-    }
-    elements.push(SceneElement::NodeLabel(ctx.label_card(
-        badge,
-        overlay_visuals,
-        overlay_visuals.fill,
-        0.94 * alpha,
-    )?));
-    Ok(())
-}
-
 pub(super) fn focus_cycle_elements(
     renderer: &mut GlesRenderer,
     output_geometry: Rectangle<i32, Logical>,
@@ -371,20 +285,6 @@ pub(super) fn focus_cycle_elements(
             ));
         }
 
-        if record.collapsed {
-            push_node_badge(
-                &mut crate::render::draw::DrawContext {
-                    renderer,
-                    node: node_renderer,
-                    text: ui_text,
-                },
-                &mut elements,
-                body,
-                overlay_visuals,
-                alpha,
-            )?;
-        }
-
         // Old Halley put the title and app icon in a caption band over the
         // bottom of the thumbnail instead of growing a giant footer.
         let title = truncate_chars(
@@ -453,23 +353,22 @@ pub(super) fn focus_cycle_elements(
             .window
             .wl_surface()
             .is_some_and(|surface| context.maximize.contains(surface.as_ref()));
-        let direct = !record.collapsed
-            && push_live_preview(
-                &mut elements,
-                renderer,
-                &record.window,
-                body,
-                alpha,
-                overlay_visuals.radius,
-                context.decorations,
-                context.font,
-                chrome_visible,
-                maximized,
-                titlebar_renderer,
-                window_decoration_renderer,
-                node_renderer,
-                ui_text,
-            )?;
+        let direct = push_live_preview(
+            &mut elements,
+            renderer,
+            &record.window,
+            body,
+            alpha,
+            overlay_visuals.radius,
+            context.decorations,
+            context.font,
+            chrome_visible,
+            maximized,
+            titlebar_renderer,
+            window_decoration_renderer,
+            node_renderer,
+            ui_text,
+        )?;
         if !direct {
             match overlay_previews.element_with_texture(
                 renderer,
@@ -478,7 +377,6 @@ pub(super) fn focus_cycle_elements(
                     window: &record.window,
                     destination: body,
                     alpha,
-                    allow_refresh: !record.collapsed,
                     live: false,
                     decorations: context.decorations,
                     font: context.font,
@@ -545,168 +443,6 @@ pub(super) fn focus_cycle_elements(
         Rectangle::from_size(screen),
         backdrop_color,
     )));
-    Ok(elements)
-}
-
-pub(super) fn hover_preview_elements(
-    scene: OverviewScene<'_>,
-    overlay_config: &halley_config::Overlays,
-) -> Result<Vec<SceneElement>, Box<dyn Error>> {
-    let OverviewScene {
-        renderer,
-        output,
-        output_geometry,
-        now,
-        desktop,
-        draw,
-    } = scene;
-    let OverviewDesktop {
-        cameras,
-        nodes,
-        fullscreen,
-        decorations,
-        font,
-        ..
-    } = desktop;
-    let OverviewRenderers {
-        node: node_renderer,
-        titlebar: titlebar_renderer,
-        decoration: window_decoration_renderer,
-        text: ui_text,
-        previews: overlay_previews,
-        ..
-    } = draw;
-    let Some((id, raw_mix)) = nodes.preview_hover_mix(&output.name(), now) else {
-        return Ok(Vec::new());
-    };
-    let Some(record) = nodes
-        .record(id)
-        .filter(|record| record.collapsed && record.shown() && record.output == output.name())
-    else {
-        return Ok(Vec::new());
-    };
-    let Some(node) = nodes.field().node(id) else {
-        return Ok(Vec::new());
-    };
-    let Some(camera) = cameras.get(&output.name()) else {
-        return Ok(Vec::new());
-    };
-
-    let preview_mix = ease_in_out_cubic(raw_mix.clamp(0.0, 1.0));
-    let alpha = (preview_mix * preview_mix).clamp(0.0, 1.0);
-    if alpha <= 0.01 {
-        return Ok(Vec::new());
-    }
-
-    let screen = output_geometry.size.to_physical(1);
-    let preview_size_base = ((screen.w.min(screen.h) as f32) * 0.30)
-        .round()
-        .clamp(220.0, 360.0) as i32;
-    let chrome_visible = preview_chrome_visible(&record.window, fullscreen);
-    let source = preview_outer_size(
-        &record.window,
-        record.geometry.size,
-        decorations,
-        font,
-        chrome_visible,
-    )
-    .to_physical(1);
-    let source_side = source.w.max(source.h).max(1);
-    let base_side = (source_side + 24).clamp(120, preview_size_base);
-    let preview_size = ((base_side as f32) * (0.94 + 0.06 * preview_mix))
-        .round()
-        .max(120.0) as i32;
-
-    let landmark = nodes.landmark_position(id, node.pos, now);
-    let center =
-        crate::nodes::screen_from_world(landmark, camera, output_geometry) - output_geometry.loc;
-    let card = Rectangle::<i32, Physical>::new(
-        (
-            (center.x - preview_size / 2).clamp(10, (screen.w - preview_size - 10).max(10)),
-            (center.y - preview_size / 2).clamp(10, (screen.h - preview_size - 10).max(10)),
-        )
-            .into(),
-        (preview_size, preview_size).into(),
-    );
-    let pad = ((preview_size as f32) * 0.045).round() as i32;
-    let label_h = 30.min((preview_size / 5).max(22));
-    let body_bounds = Rectangle::<i32, Physical>::new(
-        (card.loc.x + pad, card.loc.y + pad).into(),
-        (
-            (card.size.w - pad * 2).max(1),
-            (card.size.h - pad * 2 - label_h).max(1),
-        )
-            .into(),
-    );
-    let body = aspect_fit_rect(body_bounds, source.w, source.h);
-    let visuals = crate::render::overlays::shell::resolve_visuals(overlay_config);
-    let mut elements = Vec::new();
-
-    let title = truncate_chars(&record.title, 24);
-    if !title.is_empty()
-        && let Some(text_size) = ui_text.measure(renderer, &title, visuals.text.bytes())?
-        && let Some(text) = ui_text.element(
-            renderer,
-            (
-                card.loc.x + (card.size.w - text_size.w).max(0) / 2,
-                card.loc.y + card.size.h - pad - label_h + (label_h - text_size.h).max(0) / 2,
-            )
-                .into(),
-            &title,
-            visuals.text.bytes(),
-            0.94 * alpha,
-        )?
-    {
-        elements.push(SceneElement::UiText(text.element));
-    }
-
-    match overlay_previews.element_with_texture(
-        renderer,
-        crate::render::overlays::preview::OverlayPreviewRequest {
-            id,
-            window: &record.window,
-            destination: body,
-            alpha,
-            allow_refresh: false,
-            live: false,
-            decorations,
-            font,
-            chrome_visible,
-            maximized: false,
-        },
-        crate::render::overlays::preview::OverlayPreviewRenderers {
-            titlebar: titlebar_renderer,
-            decoration: window_decoration_renderer,
-            node: node_renderer,
-            text: ui_text,
-        },
-    ) {
-        Ok((preview, texture)) => push_preview_texture(
-            &mut elements,
-            renderer,
-            window_decoration_renderer,
-            preview,
-            texture,
-            body,
-            visuals.radius,
-        ),
-        Err(_) => elements.push(SceneElement::Border(crate::render::solid_color_element(
-            node_renderer.active_slot_id(crate::render::node::NodeSlot::HoverPreviewFallback),
-            body,
-            smithay::backend::renderer::Color32F::new(0.02, 0.03, 0.05, 0.76 * alpha),
-        ))),
-    }
-
-    elements.push(SceneElement::NodeLabel(
-        crate::render::overlays::shell::card_element(
-            renderer,
-            node_renderer,
-            card,
-            visuals,
-            visuals.fill,
-            0.86 * alpha,
-        )?,
-    ));
     Ok(elements)
 }
 

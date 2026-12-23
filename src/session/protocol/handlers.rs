@@ -333,48 +333,20 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             }
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped) => {
                 let first_map = self.nodes.id_for_surface(&mapped).is_none();
-                self.nodes.register_mapped(
-                    &self.wayland.space,
-                    &mapped,
-                    self.start_time.elapsed().as_millis() as u64,
-                );
+                self.nodes.register_mapped(&self.wayland.space, &mapped);
                 let id = self.nodes.id_for_surface(&mapped);
                 let hidden = id.is_some_and(|id| {
                     super::workspaces::settle_new_window(self, id, destination, first_map)
                 });
-                if let Some(id) = id.filter(|_| !hidden) {
-                    if destination.is_some() {
-                        super::focus_opened_window(self, id, opening_focus, &rule);
-                    }
-                    crate::nodes::displace_landmarks_for_new_window(self, id);
+                if let Some(id) = id.filter(|_| !hidden)
+                    && destination.is_some()
+                {
+                    super::focus_opened_window(self, id, opening_focus, &rule);
                 }
                 if first_map {
                     super::apply_initial_window_presentation(self, &mapped, &rule);
                 }
-                let remains_collapsed = self
-                    .nodes
-                    .id_for_surface(&mapped)
-                    .and_then(|id| self.nodes.record(id))
-                    .is_some_and(|record| record.collapsed);
-                let remapped_window = remains_collapsed
-                    .then(|| {
-                        self.wayland
-                            .space
-                            .elements()
-                            .find(|window| {
-                                window
-                                    .wl_surface()
-                                    .is_some_and(|surface| surface.as_ref() == &mapped)
-                            })
-                            .cloned()
-                    })
-                    .flatten();
-                if let Some(window) = remapped_window {
-                    self.wayland.space.unmap_elem(&window);
-                    self.wayland.offstage.insert(mapped.clone(), window);
-                    self.wayland.focused_window = None;
-                    super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
-                } else if hidden {
+                if hidden {
                     super::closing::mapped(self, &mapped);
                     self.opening_origins.forget(&mapped);
                 } else {
@@ -402,7 +374,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                     .nodes
                     .id_for_surface(&unmapped)
                     .and_then(|id| self.nodes.record(id))
-                    .filter(|record| record.parked.is_some() && !record.collapsed)
+                    .filter(|record| record.parked.is_some())
                 {
                     self.wayland
                         .unmapped_locations
@@ -546,7 +518,6 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             &mut self.interactions.resize_anchor,
             &mut self.wayland.space,
         );
-        crate::nodes::reconcile_landmarks(self, None);
         super::pointer::reconcile_state(self);
         super::pointer::refresh_desktop_client_focus(
             self,
@@ -746,11 +717,6 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         if defer_client_fullscreen(self, &surface, true) {
             return;
         }
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface())
-            && self.nodes.record(id).is_some_and(|record| record.collapsed)
-        {
-            crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
-        }
         super::cancel_grab_for_surface(self, surface.wl_surface());
         let now = crate::frame_clock::monotonic_now();
         let capture_outgoing = self
@@ -943,11 +909,6 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
             surface.send_configure();
             return;
         }
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface())
-            && self.nodes.record(id).is_some_and(|record| record.collapsed)
-        {
-            crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
-        }
         if self
             .fullscreen
             .suppresses_client_maximize(surface.wl_surface())
@@ -972,12 +933,9 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface()) {
-            let _ = crate::nodes::collapse(self, id, SERIAL_COUNTER.next_serial());
-        }
-        // xdg-shell has no minimized state to configure. Sending the current
-        // configure still acknowledges the client's state-changing request,
-        // including the intentional no-op when the window is already a node.
+        // Halley has no minimized state and does not advertise the capability.
+        // xdg-shell lets the compositor ignore the request, but a client that
+        // waits for an answer still gets the configure it expects.
         surface.send_configure();
     }
 
@@ -1084,11 +1042,6 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
             return;
         }
         if activation_token_is_fresh(token_data.timestamp, Instant::now()) {
-            if let Some(id) = self.nodes.id_for_surface(&root)
-                && self.nodes.record(id).is_some_and(|record| record.collapsed)
-            {
-                crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
-            }
             let mapped = self
                 .wayland
                 .space

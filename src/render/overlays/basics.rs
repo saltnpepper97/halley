@@ -63,8 +63,8 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
             "Move a window",
         ),
         (
-            or_none(key(halley_config::Action::ToggleState)),
-            "Collapse or restore a window",
+            or_none(key(halley_config::Action::CloseFocusedWindow)),
+            "Close a window",
         ),
         (
             or_none(key(halley_config::Action::ZoomFit)),
@@ -249,11 +249,11 @@ mod tests {
         };
         assert_eq!(
             chords(BackendKind::Tty),
-            ["Super+D", "Super+Left-drag", "Super+N", "Super+O"]
+            ["Super+D", "Super+Left-drag", "Super+Q", "Super+O"]
         );
         assert_eq!(
             chords(BackendKind::Winit),
-            ["Alt+D", "Alt+Left-drag", "Alt+N", "Alt+O"]
+            ["Alt+D", "Alt+Left-drag", "Alt+Q", "Alt+O"]
         );
     }
 
@@ -261,12 +261,12 @@ mod tests {
     fn a_rebound_action_renames_its_row() {
         let mut keybinds = Keybinds::default();
         for bind in &mut keybinds.binds {
-            if bind.action == Action::ToggleState {
+            if bind.action == Action::CloseFocusedWindow {
                 bind.key = "c".into();
             }
         }
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[2], ("Super+C".into(), "Collapse or restore a window"));
+        assert_eq!(rows[2], ("Super+C".into(), "Close a window"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::field::{Field, NodeId, NodeState, Vec2};
+use crate::field::{Field, NodeId, Vec2};
 use crate::world::PortalDir;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,7 +61,7 @@ impl Focus {
         }
     }
 
-    /// If the focused node becomes hidden (collapse/hide/detach), clear focus.
+    /// If the focused node becomes hidden (hide/detach), clear focus.
     pub fn on_hidden(&mut self, field: &Field, id: NodeId) {
         if self.focused == Some(id) && !field.is_visible(id) {
             self.focused = None;
@@ -75,13 +75,9 @@ impl Default for Focus {
     }
 }
 
-/// True if `id` is eligible to receive focus via cycling (alt-tab-style):
-/// visible and in a representation state that's actually a real window
-/// (`Active` or the decayed `Node` dot).
+/// True if `id` is eligible to receive focus via cycling (alt-tab-style).
 pub fn is_focus_cycle_candidate(field: &Field, id: NodeId) -> bool {
-    field.node(id).is_some_and(|node| {
-        field.is_visible(id) && matches!(node.state, NodeState::Active | NodeState::Node)
-    })
+    field.is_visible(id)
 }
 
 /// Build an ordered list of focus-cycle candidates: most-recently-focused
@@ -92,8 +88,7 @@ pub fn is_focus_cycle_candidate(field: &Field, id: NodeId) -> bool {
 /// Ported from `cycle::build_candidates`. `last_focus_ms` is passed in
 /// explicitly rather than read off `Field` because it isn't a `Field`/
 /// `Node` concept - it's `wl`'s own `FocusState::last_surface_focus_ms`
-/// timestamp map (distinct from `Node::last_touch_ms`, which tracks decay
-/// aging, not focus history - don't conflate the two).
+/// timestamp map.
 pub fn focus_cycle_candidates(
     field: &Field,
     last_focus_ms: &HashMap<NodeId, u64>,
@@ -135,14 +130,12 @@ pub fn focus_cycle_candidates_where(
 }
 
 /// World-space (field) rectangle for a visible directional-focus target.
-/// Uses the node's current representation footprint so expanded windows
-/// and collapsed nodes both participate with their visible size.
 pub fn node_field_rect(field: &Field, id: NodeId) -> Option<Rect> {
     let node = field.node(id)?;
     if !field.is_visible(id) {
         return None;
     }
-    let size = node.footprint;
+    let size = node.intrinsic_size;
     let w = size.x.max(1.0);
     let h = size.y.max(1.0);
     Some(Rect {
@@ -322,11 +315,9 @@ mod tests {
     }
 
     #[test]
-    fn node_field_rect_uses_visible_window_and_node_footprints() {
+    fn node_field_rect_covers_visible_windows_only() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-        let dot = field.spawn_surface("B", Vec2 { x: 100.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-        field.set_state(dot, NodeState::Node);
         let hidden =
             field.spawn_surface("D", Vec2 { x: 300.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         field.set_hidden(hidden, true);
@@ -337,9 +328,6 @@ mod tests {
         assert_eq!(rect.w, 100.0);
         assert_eq!(rect.h, 50.0);
 
-        let dot_rect = node_field_rect(&field, dot).unwrap();
-        assert!(dot_rect.w < rect.w);
-        assert!(dot_rect.h < rect.h);
         assert!(node_field_rect(&field, hidden).is_none());
     }
 

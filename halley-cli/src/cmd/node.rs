@@ -15,18 +15,6 @@ pub enum NodeCommand {
         selector: Option<NodeSelector>,
         output: Option<String>,
     },
-    Collapse {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    Restore {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    Toggle {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
     Close {
         selector: Option<NodeSelector>,
         output: Option<String>,
@@ -64,7 +52,7 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
                 output: NodeOutput::List { json },
             })
         }
-        "info" | "focus" | "collapse" | "restore" | "toggle" | "close" => {
+        "info" | "focus" | "close" => {
             let (selector, output, json) = parse_flags(&args[1..], true)?;
             if json && command != "info" {
                 return Err("--json is supported only by node list and node info".to_string());
@@ -72,9 +60,6 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
             let request = match command {
                 "info" => NodeCommand::Info { selector, output },
                 "focus" => NodeCommand::Focus { selector, output },
-                "collapse" => NodeCommand::Collapse { selector, output },
-                "restore" => NodeCommand::Restore { selector, output },
-                "toggle" => NodeCommand::Toggle { selector, output },
                 "close" => NodeCommand::Close { selector, output },
                 _ => unreachable!(),
             };

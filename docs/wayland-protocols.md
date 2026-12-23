@@ -16,7 +16,7 @@ was composed, at its page-flip event. Unchanged native scenes and nested EGL
 submissions use a timer for one output refresh interval; nested timing is an
 estimate because the host compositor owns physical presentation. A shared
 one-second fallback releases barriers that have waited at least one second,
-including collapsed, occluded, unmapped, locked-out, powered-off and removed
+including hidden-workspace, occluded, unmapped, locked-out, powered-off and removed
 output cases. Normal event-loop operation therefore bounds these waits below
 two seconds. Clients still need frame callbacks or timestamps to throttle
 hidden rendering. Destroyed surfaces and disconnected clients are pruned.
@@ -34,7 +34,7 @@ cargo test -p halley --test xwayland_disconnect fifo_nested --locked -- --ignore
 
 The second command needs a running Wayland desktop and XWayland. It creates
 an isolated nested compositor and checks separate refresh opportunities,
-collapse/restore and session lock without changing the host session. Socket
+hidden workspaces and session lock without changing the host session. Socket
 tests cover independent acquire blockers, synchronized subsurfaces, stale
 frame snapshots across output handoff and the no-output fallback. Physical
 TTY presentation, mixed-refresh monitors, DPMS and hotplug still require
@@ -81,7 +81,7 @@ cargo test -p halley --test xwayland_disconnect timing_nested --locked -- --igno
 Socket tests check exact eligibility, past and maximum timestamps, commit order,
 FIFO/acquire interactions, destruction, and synchronized child transactions.
 The nested tests exercise real event-loop deadlines, output redraw, independent
-clients, a collapsed-surface unmap, and lock. Physical TTY presentation,
+clients, a hidden-workspace unmap, and lock. Physical TTY presentation,
 mixed-refresh transfer, DPMS, and hotplug remain manual hardware checks.
 
 Halley advertises `wp_pointer_warp_v1` version 1 (`pointer-warp-v1`) on native
@@ -114,7 +114,7 @@ hint. Activating a parent with a mapped, eligible modal descendant focuses
 and raises that dialog; nested dialogs use the frontmost eligible descendant.
 Late modal hints and parent changes also reconcile the currently focused
 family. Unrelated windows and layer-shell interfaces retain their focus.
-Collapsed, unmapped, destroyed, and inactive-workspace dialogs do not redirect
+Unmapped, destroyed, and inactive-workspace dialogs do not redirect
 focus. Non-modal dialogs retain the ordinary parent stacking and focus policy.
 
 Destroying a dialog object or removing its modal hint removes the focus
@@ -246,7 +246,7 @@ per surface from the DRM render-element state. The nested winit backend
 completes feedback after host submission with monotonic time, fixed-refresh
 metadata, and the `vsync` flag. Feedback is taken only for surface elements
 actually included in the submitted frame, so compositor textures and hidden
-or collapsed windows do not receive false presentation events.
+windows do not receive false presentation events.
 
 ## Explicit synchronization
 
@@ -422,27 +422,29 @@ transferred scene texture.
 
 Halley advertises `ext_foreign_toplevel_list_v1` version 1 and
 `zwlr_foreign_toplevel_manager_v1` version 3 for window lists, taskbars and docks.
-Both enumerate native Wayland and managed XWayland windows, including collapsed
-nodes. Popups, layer surfaces and X11
+Both enumerate native Wayland and managed XWayland windows on
+every workspace. Popups, layer surfaces and X11
 override-redirect menus are excluded. Titles and app IDs follow client metadata;
 X11 app IDs use the window class. The ext list uses Smithay's stable identifiers.
 
-The wlr protocol publishes activated, minimized (collapsed), maximized and
+The wlr protocol publishes activated, maximized and
 fullscreen states, owning-output associations, and transient parents. Every
 manager binding gets its own handles. Output associations refer to the owning
-monitor even while its window is collapsed. Later
+monitor even while its window is on a hidden workspace. Later
 `wl_output` bindings receive the association too. Window unmaps and destruction
 close the handles; remapping creates fresh handles and an ext identifier.
 Destroyed handles are never recreated during the same mapping.
 
-Taskbars can activate, close, minimize/restore, maximize/unmaximize and
+Taskbars can activate, close, maximize/unmaximize and
 fullscreen/unfullscreen windows through Halley's existing window actions.
-Activation selects the window's monitor and restores collapsed nodes. Requests
+Activation selects the window's monitor and workspace. Requests
 are ignored while the session is locked or an interactive compositor grab is
 active. Activation must name Halley's seat. Fullscreen keeps the window on its
 current output (the requested output is an optional hint). Taskbar rectangles
-are validated but do not replace Halley's spatial node collapse destination.
-Minimizing a fullscreen window follows the existing policy and may be declined.
+are validated but unused.
+Halley has no minimized state: it never reports one, ignores minimize requests
+from taskbars and applications, and leaves the minimize capability out of
+`xdg_toplevel` so clients can hide that button.
 
 `tests/foreign_toplevel_protocol.rs` checks lifecycle, properties, versions,
 multiple bindings and clients, output and parent updates, and request dispatch

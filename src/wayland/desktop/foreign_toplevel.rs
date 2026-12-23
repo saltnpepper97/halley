@@ -27,7 +27,6 @@ pub struct Snapshot {
     pub title: String,
     pub app_id: String,
     pub activated: bool,
-    pub minimized: bool,
     pub maximized: bool,
     pub fullscreen: bool,
     pub outputs: Vec<Output>,
@@ -37,7 +36,6 @@ pub struct Snapshot {
 pub enum Action {
     Activate(WlSeat),
     Close,
-    Minimize(bool),
     Maximize(bool),
     Fullscreen(bool, Option<WlOutput>),
 }
@@ -289,7 +287,6 @@ fn update_binding(entries: &BTreeMap<u64, Entry>, binding: &mut Binding) {
 fn state_bytes(snapshot: &Snapshot, version: u32) -> Vec<u8> {
     [
         (snapshot.maximized, handle::State::Maximized),
-        (snapshot.minimized, handle::State::Minimized),
         (snapshot.activated, handle::State::Activated),
         (
             snapshot.fullscreen && version >= 2,
@@ -382,16 +379,15 @@ impl<D: Handler> Dispatch<Handle, HandleData, D> for State {
             handle::Request::Close => Action::Close,
             handle::Request::SetMaximized => Action::Maximize(true),
             handle::Request::UnsetMaximized => Action::Maximize(false),
-            handle::Request::SetMinimized => Action::Minimize(true),
-            handle::Request::UnsetMinimized => Action::Minimize(false),
+            // Halley has no minimized state.
+            handle::Request::SetMinimized | handle::Request::UnsetMinimized => return,
             handle::Request::SetFullscreen { output } => Action::Fullscreen(true, output),
             handle::Request::UnsetFullscreen => Action::Fullscreen(false, None),
             handle::Request::SetRectangle { width, height, .. } => {
                 if width < 0 || height < 0 {
                     handle.post_error(handle::Error::InvalidRectangle, "negative rectangle size");
                 }
-                // Optional animation hint: Halley's collapse destination is the
-                // node position, rather than the taskbar's rectangle.
+                // Optional minimize animation hint; Halley never minimizes.
                 return;
             }
             _ => return,

@@ -157,11 +157,6 @@ fn node(v: NodeInfo) -> wire::NodeInfo {
         kind: match v.kind {
             crate::NodeKind::Surface => wire::NodeKind::Surface,
         },
-        state: match v.state {
-            crate::NodeState::Active => wire::NodeState::Active,
-            crate::NodeState::Drifting => wire::NodeState::Drifting,
-            crate::NodeState::Node => wire::NodeState::Node,
-        },
         visible: v.visible,
         focused: v.focused,
         latest: v.latest,
@@ -375,7 +370,6 @@ mod tests {
             output: Some("DP-1".into()),
             workspace: 3,
             kind: crate::NodeKind::Surface,
-            state: crate::NodeState::Node,
             visible: true,
             focused: false,
             latest: true,

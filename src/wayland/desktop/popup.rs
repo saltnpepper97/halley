@@ -21,8 +21,6 @@ pub struct UnconstrainContext<'a> {
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
-    pub decorations: &'a halley_config::Decorations,
-    pub font: &'a halley_config::Font,
     pub now: std::time::Duration,
 }
 
@@ -130,8 +128,6 @@ fn unconstrain(wayland: &WaylandState, context: UnconstrainContext<'_>, popup: &
             context.window_animations,
             context.fullscreen,
             context.maximize,
-            context.decorations,
-            context.font,
             window,
             output,
             context.now,

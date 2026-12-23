@@ -325,8 +325,8 @@
 "toggle_maximize" => Ok(ToggleFieldMaximize)
 "toggle-pin" => Ok(ToggleFocusedPin)
 "toggle_pin" => Ok(ToggleFocusedPin)
-"toggle-state" => Ok(ToggleState)
-"toggle_state" => Ok(ToggleState)
+"toggle-state" => Retired
+"toggle_state" => Retired
 "trail-next" => Ok(Trail(Next))
 "trail_next" => Ok(Trail(Next))
 "trail-prev" => Ok(Trail(Previous))

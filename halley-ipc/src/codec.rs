@@ -361,15 +361,11 @@ mod tests {
                     stride: 1920 * 4,
                 },
             }),
-            Request::Node(crate::NodeRequest::Collapse {
+            Request::Node(crate::NodeRequest::Close {
                 selector: Some(crate::NodeSelector::Id(42)),
                 output: Some("DP-1".to_string()),
             }),
-            Request::Node(crate::NodeRequest::Restore {
-                selector: Some(crate::NodeSelector::Latest),
-                output: None,
-            }),
-            Request::Node(crate::NodeRequest::Toggle {
+            Request::Node(crate::NodeRequest::Focus {
                 selector: Some(crate::NodeSelector::App("firefox".to_string())),
                 output: None,
             }),
@@ -460,7 +456,7 @@ mod tests {
                 output: None,
             })
             .unwrap(),
-            [8, 1, 10, 0, 0]
+            [5, 1, 10, 0, 0]
         );
         let request = Request::Node(crate::NodeRequest::MoveTo {
             x: -300,

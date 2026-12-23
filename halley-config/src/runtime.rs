@@ -5,14 +5,14 @@ use std::path::Path;
 use rune_cfg::RuneConfig;
 
 use crate::{
-    Animations, Autostart, Background, BackgroundParseError, Bearings, Cursor, Debug, Decay,
-    Decorations, Effects, EffectsParseError, Field, FieldParseError, Font, Input, InputParseError,
-    Keybinds, LaunchConfigError, LayerRule, NodeParseError, Nodes, OutputConfig, OverlayParseError,
-    Overlays, Physics, Screenshot, Trail, WindowRule, WindowRuleParseError, Workspaces,
-    parse_animations, parse_autostart, parse_background, parse_bearings, parse_cursor, parse_debug,
-    parse_decay, parse_decorations, parse_effects, parse_env, parse_field_checked, parse_font,
-    parse_input, parse_keybinds, parse_nodes_checked, parse_overlays_checked, parse_physics,
-    parse_rules, parse_screenshot, parse_trail, parse_view_checked, parse_workspaces,
+    Animations, Autostart, Background, BackgroundParseError, Bearings, Cursor, Debug, Decorations,
+    Effects, EffectsParseError, Field, FieldParseError, Font, Input, InputParseError, Keybinds,
+    LaunchConfigError, LayerRule, OutputConfig, OverlayParseError, Overlays, Screenshot, Trail,
+    WindowRule, WindowRuleParseError, Workspaces, parse_animations, parse_autostart,
+    parse_background, parse_bearings, parse_cursor, parse_debug, parse_decorations, parse_effects,
+    parse_env, parse_field_checked, parse_font, parse_input, parse_keybinds,
+    parse_overlays_checked, parse_rules, parse_screenshot, parse_trail, parse_view_checked,
+    parse_workspaces,
 };
 use crate::{ViewConfig, ViewParseError};
 
@@ -37,9 +37,6 @@ pub struct RuntimeConfig {
     pub bearings: Bearings,
     pub trail: Trail,
     pub font: Font,
-    pub physics: Physics,
-    pub decay: Decay,
-    pub nodes: Nodes,
     pub overlays: Overlays,
     pub effects: Effects,
     pub debug: Debug,
@@ -53,7 +50,6 @@ pub enum RuntimeConfigError {
     Launch(LaunchConfigError),
     Input(InputParseError),
     View(ViewParseError),
-    Node(NodeParseError),
     Overlay(OverlayParseError),
     Effects(EffectsParseError),
     Field(FieldParseError),
@@ -69,7 +65,6 @@ impl fmt::Display for RuntimeConfigError {
             Self::Launch(err) => write!(f, "{err}"),
             Self::Input(err) => write!(f, "{err}"),
             Self::View(err) => write!(f, "{err}"),
-            Self::Node(err) => write!(f, "{err}"),
             Self::Overlay(err) => write!(f, "{err}"),
             Self::Effects(err) => write!(f, "{err}"),
             Self::Field(err) => write!(f, "{err}"),
@@ -108,12 +103,6 @@ impl From<InputParseError> for RuntimeConfigError {
 impl From<ViewParseError> for RuntimeConfigError {
     fn from(value: ViewParseError) -> Self {
         Self::View(value)
-    }
-}
-
-impl From<NodeParseError> for RuntimeConfigError {
-    fn from(value: NodeParseError) -> Self {
-        Self::Node(value)
     }
 }
 
@@ -167,9 +156,6 @@ pub fn parse_runtime_config(config: &RuneConfig) -> Result<RuntimeConfig, Runtim
         bearings: parse_bearings(config),
         trail: parse_trail(config),
         font: parse_font(config),
-        physics: parse_physics(config),
-        decay: parse_decay(config),
-        nodes: parse_nodes_checked(config)?,
         overlays: parse_overlays_checked(config)?,
         effects: parse_effects(config)?,
         debug: parse_debug(config),
@@ -295,7 +281,6 @@ end
         .expect("valid Rune config");
 
         let runtime = parse_runtime_config(&config).unwrap();
-        assert_eq!(runtime.physics, crate::Physics::default());
         assert_eq!(runtime.trail, crate::Trail::default());
         assert_eq!(runtime.background, crate::Background::default());
         assert_eq!(runtime.screenshot, crate::Screenshot::default());

@@ -121,30 +121,8 @@ fn field_node_is_eligible_on_output<D: SessionDriver>(
     directional_field_node_is_eligible(output_name, session.nodes.field().is_visible(id), record)
 }
 
-fn focus_directional_field_target<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output_name: &str,
-) -> bool {
-    let collapsed = session
-        .nodes
-        .record(id)
-        .is_some_and(|record| record.collapsed);
-    if !collapsed {
-        return crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), true);
-    }
-    debug_assert_eq!(
-        session
-            .nodes
-            .record(id)
-            .map(|record| record.output.as_str()),
-        Some(output_name)
-    );
-    crate::nodes::reveal_collapsed_node(session, id, SERIAL_COUNTER.next_serial(), true)
-}
-
-/// Selects a directional neighbour in the output's Field. Expanded windows and
-/// collapsed nodes participate using their visible footprints.
+/// Selects a directional neighbour in the output's Field. Windows
+/// participate using their visible bounds.
 pub(super) fn focus_directional_field<D: SessionDriver>(
     session: &mut Session<D>,
     output_name: &str,
@@ -196,12 +174,13 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
         })
         .map(|(_, _, id)| id);
 
-    target.is_some_and(|id| focus_directional_field_target(session, id, output_name))
+    target.is_some_and(|id| {
+        crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), true)
+    })
 }
 
 /// Focuses the output's most recent Field window and pans that output's camera
-/// to its stored center. It never changes window geometry or restores a
-/// collapsed node, and camera ownership makes this a no-op in
+/// to its stored center. It never changes window geometry, and camera ownership makes this a no-op in
 /// fullscreen and maximized presentations.
 pub(super) fn center_last_focused<D: SessionDriver>(
     session: &mut Session<D>,
@@ -238,15 +217,7 @@ pub(super) fn center_last_focused<D: SessionDriver>(
     camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
     camera.target_center = target;
 
-    if record.collapsed {
-        crate::window::clear_focus(&mut session.wayland);
-        session
-            .nodes
-            .focus(Some(id), session.start_time.elapsed().as_millis() as u64);
-        super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
-    } else {
-        super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
-    }
+    super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
     session.request_redraw();
     true
 }

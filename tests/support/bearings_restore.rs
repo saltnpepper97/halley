@@ -1,4 +1,4 @@
-//! Click a collapsed node's Bearings chip through the real pointer handler.
+//! Click an offscreen window's Bearings chip through the real pointer handler.
 use super::fullscreen_multi_output::Input;
 use super::*;
 use serde_json::Value;
@@ -29,16 +29,14 @@ fn on_screen(state: &Value, id: u64) -> bool {
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER"]
-fn bearings_click_restores_an_offscreen_node_into_view() {
-    let mut fixture = Fixture::with_two_outputs(
-        "animations:\n enabled false\nend\nnode:\n click-collapsed-pan \"never\"\nend\n",
-    );
+fn bearings_click_reveals_an_offscreen_window() {
+    let mut fixture = Fixture::with_two_outputs("animations:\n enabled false\nend\n");
     let input = Input::new(&fixture);
-    let title = "Bearings restore";
+    let title = "Bearings reveal";
     let (mut queue, mut client) = native_window_named(
         &fixture,
         title,
-        "halley.test.bearings-restore",
+        "halley.test.bearings-reveal",
         [0, u32::MAX, 0, u32::MAX],
     );
     let id = fixture.node(title).id;
@@ -55,13 +53,8 @@ fn bearings_click_restores_an_offscreen_node_into_view() {
         let window = window(&state, id);
         (window["camera_settled"] == true && !on_screen(&state, id)).then_some(())
     });
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(id)),
-        output: None,
-    }));
-    assert_eq!(fixture.node(title).state, halley_ipc::NodeState::Node);
     fixture.ack(Request::Bearings(halley_ipc::BearingsRequest::Show));
-    let chip = wait_for("Bearings chip for the collapsed node", || {
+    let chip = wait_for("Bearings chip for the offscreen window", || {
         queue.roundtrip(&mut client).unwrap();
         input.state()["bearings"]
             .as_array()
@@ -78,12 +71,10 @@ fn bearings_click_restores_an_offscreen_node_into_view() {
     );
     input.button(272, true);
     input.button(272, false);
-    wait_for("restored window revealed by one click", || {
+    wait_for("window revealed by one click", || {
         queue.roundtrip(&mut client).unwrap();
         let state = input.state();
         (window(&state, id)["camera_settled"] == true && on_screen(&state, id)).then_some(())
     });
-    let node = fixture.node(title);
-    assert_ne!(node.state, halley_ipc::NodeState::Node);
-    assert!(node.focused);
+    assert!(fixture.node(title).focused);
 }

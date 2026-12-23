@@ -39,7 +39,6 @@ x11rb::atom_manager! {
         _NET_WM_STATE,
         _NET_WM_STATE_MAXIMIZED_VERT,
         _NET_WM_STATE_MAXIMIZED_HORZ,
-        _NET_WM_STATE_HIDDEN,
         _NET_WM_STATE_FULLSCREEN,
         _NET_WM_STATE_DEMANDS_ATTENTION,
         _NET_WM_STATE_FOCUSED,
@@ -49,7 +48,6 @@ x11rb::atom_manager! {
         _NET_FRAME_EXTENTS,
         _NET_WM_ACTION_MOVE,
         _NET_WM_ACTION_RESIZE,
-        _NET_WM_ACTION_MINIMIZE,
         _NET_WM_ACTION_MAXIMIZE_HORZ,
         _NET_WM_ACTION_MAXIMIZE_VERT,
         _NET_WM_ACTION_FULLSCREEN,
@@ -59,14 +57,12 @@ x11rb::atom_manager! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IcccmState {
     Normal = 1,
-    Iconic = 3,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct AllowedActions {
     pub move_: bool,
     pub resize: bool,
-    pub minimize: bool,
     pub maximize: bool,
     pub fullscreen: bool,
 }
@@ -76,7 +72,6 @@ impl Default for AllowedActions {
         Self {
             move_: true,
             resize: true,
-            minimize: true,
             maximize: true,
             fullscreen: true,
         }
@@ -252,18 +247,6 @@ impl X11Control {
         Ok(())
     }
 
-    /// Route a client map through the XWM when iconification retired its frame.
-    pub fn request_client_map(&self, window: Window) -> Result<(), Box<dyn Error>> {
-        self.connection.map_window(window)?.check()?;
-        Ok(())
-    }
-
-    /// Hide the XWM frame as well as the compositor presentation.
-    pub fn hide_frame(&self, frame: Window) -> Result<(), Box<dyn Error>> {
-        self.connection.unmap_window(frame)?.check()?;
-        Ok(())
-    }
-
     pub fn set_wm_state(&self, window: Window, state: IcccmState) -> Result<(), Box<dyn Error>> {
         self.connection
             .change_property32(
@@ -412,9 +395,6 @@ impl X11Control {
         }
         if actions.resize {
             atoms.push(self.atoms._NET_WM_ACTION_RESIZE);
-        }
-        if actions.minimize {
-            atoms.push(self.atoms._NET_WM_ACTION_MINIMIZE);
         }
         if actions.maximize {
             atoms.extend([
@@ -612,7 +592,6 @@ fn publish_ewmh(
         atoms._NET_WM_STATE,
         atoms._NET_WM_STATE_MAXIMIZED_VERT,
         atoms._NET_WM_STATE_MAXIMIZED_HORZ,
-        atoms._NET_WM_STATE_HIDDEN,
         atoms._NET_WM_STATE_FULLSCREEN,
         atoms._NET_WM_STATE_DEMANDS_ATTENTION,
         atoms._NET_WM_STATE_FOCUSED,
@@ -622,7 +601,6 @@ fn publish_ewmh(
         atoms._NET_FRAME_EXTENTS,
         atoms._NET_WM_ACTION_MOVE,
         atoms._NET_WM_ACTION_RESIZE,
-        atoms._NET_WM_ACTION_MINIMIZE,
         atoms._NET_WM_ACTION_MAXIMIZE_HORZ,
         atoms._NET_WM_ACTION_MAXIMIZE_VERT,
         atoms._NET_WM_ACTION_FULLSCREEN,

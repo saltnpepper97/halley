@@ -11,7 +11,7 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Size};
 
 use super::node::{LabelRenderElement, NodeRenderer};
-use super::overlays::shell::{OverlayRgb, OverlayVisuals, card_element, label_card_element};
+use super::overlays::shell::{OverlayRgb, OverlayVisuals, card_element};
 use super::scene::SceneElement;
 use super::text::UiTextRenderer;
 
@@ -61,16 +61,5 @@ impl DrawContext<'_> {
         alpha: f32,
     ) -> Result<LabelRenderElement, Box<dyn Error>> {
         card_element(self.renderer, self.node, destination, visuals, fill, alpha)
-    }
-
-    /// A borderless caption or badge card; see [`label_card_element`].
-    pub fn label_card(
-        &mut self,
-        destination: Rectangle<i32, Physical>,
-        visuals: OverlayVisuals,
-        fill: OverlayRgb,
-        alpha: f32,
-    ) -> Result<LabelRenderElement, Box<dyn Error>> {
-        label_card_element(self.renderer, self.node, destination, visuals, fill, alpha)
     }
 }

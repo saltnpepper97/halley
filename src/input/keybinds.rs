@@ -396,7 +396,6 @@ mod tests {
 
         for (action, key) in [
             (Action::OpenTerminal, "t"),
-            (Action::ToggleState, "n"),
             (Action::Spawn("halley-lift".to_string()), "d"),
         ] {
             let bind = native.iter().find(|bind| bind.action == action).unwrap();

@@ -6,6 +6,7 @@ pub mod bootstrap;
 pub mod chord;
 mod color;
 pub mod cursor;
+pub mod debug;
 pub mod decorations;
 pub mod diagnostic;
 pub mod effects;
@@ -14,11 +15,9 @@ pub mod font;
 pub mod input;
 pub mod keybinds;
 pub mod launch;
-pub mod nodes;
 pub mod output;
 pub mod overlays;
 pub mod parse;
-pub mod physics;
 pub mod rules;
 pub mod runtime;
 pub mod screenshot;
@@ -30,7 +29,7 @@ pub mod zoom;
 
 pub use animations::{
     AnimationCurve, AnimationMotion, Animations, EasingMotion, FullscreenAnimation,
-    MaximizeAnimation, NodeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
+    MaximizeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
     WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
     WorkspaceAnimation, load_animations, parse_animations,
 };
@@ -44,6 +43,7 @@ pub use bootstrap::{
 };
 pub use chord::parse_chord;
 pub use cursor::{Cursor, parse_cursor};
+pub use debug::{Debug, parse_debug};
 pub use decorations::{
     BorderColor, Decorations, TitlebarButtonPosition, TitlebarContentPosition, Titlebars,
     load_decorations, parse_decorations,
@@ -69,11 +69,6 @@ pub use keybinds::{
     Modifiers, MonitorTarget, TrailDirection,
 };
 pub use launch::{Autostart, LaunchConfigError, parse_autostart, parse_env};
-pub use nodes::{
-    Debug, Decay, LandmarkPlacement, NodeBackgroundColor, NodeDisplayPolicy, NodeParseError,
-    NodeShape, Nodes, RestoreCentering, parse_debug, parse_decay, parse_landmark_placement,
-    parse_nodes, parse_nodes_checked,
-};
 pub use output::{OutputConfig, Vrr};
 pub use overlays::{
     DEFAULT_ERROR_DURATION_MS, DEFAULT_SUCCESS_DURATION_MS,
@@ -82,7 +77,6 @@ pub use overlays::{
     SystemColorScheme, ZoomIndicator, parse_overlays_checked,
 };
 pub use parse::{ParseError, parse_keybinds};
-pub use physics::{Physics, parse_physics};
 pub use rules::{
     LayerRule, LayerShellLayer, RulePattern, Rules, WindowRule, WindowRuleParseError,
     WindowRulePattern, WindowSpawnPlacement, parse_rules, parse_window_rules,

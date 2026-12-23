@@ -103,19 +103,11 @@ pub(crate) fn transfer_window<D: crate::session::SessionDriver>(
         .output_geometry(&target)
         .ok_or("destination geometry unavailable")?;
     let center = transfer_center(center, (geometry.loc.x, geometry.loc.y));
-    super::session_ops::set_collapsed_output(session, id, &target);
-    super::session_physics::apply_dynamics_positions(
-        session,
-        [(id, center)].into_iter().collect(),
-        Some(id),
-    );
+    super::session_ops::set_output(session, id, &target);
+    super::session_ops::move_window_center(session, id, center);
     crate::wayland::focus::select_output(&mut session.wayland, &target);
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-    if record.collapsed {
-        crate::nodes::reveal_collapsed_node(session, id, serial, true);
-    } else {
-        crate::nodes::focus_or_reveal_node(session, id, serial, true);
-    }
+    crate::nodes::focus_or_reveal_node(session, id, serial, true);
     crate::session::pointer::warp_after_transfer(
         session,
         (

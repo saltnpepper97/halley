@@ -718,7 +718,6 @@ fn window_selection_candidates<D: SessionDriver>(
         .records()
         .filter(|record| {
             record.shown()
-                && !record.collapsed
                 && (!sharing
                     || !session
                         .window_rules
@@ -745,8 +744,6 @@ fn window_selection_candidates<D: SessionDriver>(
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,
-                &session.settings.decorations,
-                &session.settings.font,
                 &record.window,
                 output,
                 now,
@@ -1061,27 +1058,6 @@ fn desktop_bounds(space: &Space<Window>) -> Option<Rectangle<i32, Logical>> {
 
 fn begin_modal_capture<D: SessionDriver>(session: &mut Session<D>) {
     session.shell.overlays.clear_screenshot();
-    let moving_node = match session.interactions.grab() {
-        crate::input::grab::Grab::MoveNode { id, .. } => Some(*id),
-        _ => None,
-    };
-    let moving_window = match session.interactions.grab() {
-        crate::input::grab::Grab::MoveWindow { id, .. } => *id,
-        _ => None,
-    };
-    if (moving_node.is_some() || moving_window.is_some()) && session.nodes.physics_enabled() {
-        let _ = crate::nodes::tick_physics(session, crate::frame_clock::monotonic_now());
-    }
-    if let Some(id) = moving_node {
-        session.nodes.clear_direct_motion(id);
-    }
-    if let Some(id) = moving_window
-        && session.nodes.physics_enabled()
-    {
-        session
-            .nodes
-            .lock_released_window(id, crate::frame_clock::monotonic_now());
-    }
     crate::session::cancel_compositor_grab(session);
     crate::session::note_pointer_activity(session);
     let keyboard = session.keyboard_handle();

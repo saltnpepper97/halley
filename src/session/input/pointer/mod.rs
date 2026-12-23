@@ -108,18 +108,15 @@ fn grabbed_surface_offset(
     root: &WlSurface,
     surface: &WlSurface,
     popup_origin: Point<i32, Logical>,
-) -> Option<(Point<i32, Logical>, bool)> {
+) -> Option<Point<i32, Logical>> {
     use smithay::desktop::PopupManager;
     if let Some(offset) = crate::presentation::window::subsurface_offset_from_root(surface, root) {
-        return Some((offset, false));
+        return Some(offset);
     }
     PopupManager::popups_for_surface(root).find_map(|(popup, location)| {
         let offset =
             crate::presentation::window::subsurface_offset_from_root(surface, popup.wl_surface())?;
-        Some((
-            popup_origin + location - popup.geometry().loc + offset,
-            true,
-        ))
+        Some(popup_origin + location - popup.geometry().loc + offset)
     })
 }
 
@@ -143,8 +140,7 @@ fn route_grabbed_client<D: SessionDriver>(
         let Some(root) = window.wl_surface() else {
             continue;
         };
-        let Some((offset, popup)) = grabbed_surface_offset(&root, &surface, window.geometry().loc)
-        else {
+        let Some(offset) = grabbed_surface_offset(&root, &surface, window.geometry().loc) else {
             continue;
         };
         let output = session.wayland.space.outputs().find(|output| {
@@ -156,8 +152,6 @@ fn route_grabbed_client<D: SessionDriver>(
             &session.window_animations,
             &session.fullscreen,
             &session.maximize,
-            &session.settings.decorations,
-            &session.settings.font,
             window,
             output,
             now,
@@ -172,7 +166,6 @@ fn route_grabbed_client<D: SessionDriver>(
             focus: Some((surface, grab_origin)),
             target: PointerTarget::Window(window.clone()),
             visual_geometry: Some(presentation.visual_geometry()),
-            is_desktop_popup: popup || crate::xwayland::is_override_redirect(window),
         });
     }
     for output in session.wayland.space.outputs() {
@@ -181,8 +174,7 @@ fn route_grabbed_client<D: SessionDriver>(
         };
         let map = layer_map_for_output(output);
         for layer in map.layers() {
-            let Some((offset, _)) =
-                grabbed_surface_offset(layer.wl_surface(), &surface, (0, 0).into())
+            let Some(offset) = grabbed_surface_offset(layer.wl_surface(), &surface, (0, 0).into())
             else {
                 continue;
             };
@@ -193,7 +185,6 @@ fn route_grabbed_client<D: SessionDriver>(
                 focus: Some((surface, grab_origin)),
                 target: PointerTarget::Layer(layer.clone()),
                 visual_geometry: None,
-                is_desktop_popup: false,
             });
         }
     }
@@ -208,29 +199,6 @@ pub(super) fn route_client<D: SessionDriver>(
         session.pointer.position(),
         crate::frame_clock::monotonic_now(),
     )
-}
-
-/// Landmarks stay in Field space beneath temporary window presentations. Use
-/// the current rendered rectangle so exposed markers remain usable during a
-/// transition and around a maximized window's margins.
-pub(super) fn presentation_covers_field_point<D: SessionDriver>(
-    session: &Session<D>,
-    output: &smithay::output::Output,
-    position: Point<f64, Logical>,
-    now: std::time::Duration,
-) -> bool {
-    crate::presentation::window::WindowVisualContext {
-        space: &session.wayland.space,
-        cameras: &session.cameras,
-        output,
-        window_animations: &session.window_animations,
-        fullscreen: &session.fullscreen,
-        maximize: &session.maximize,
-        decorations: &session.settings.decorations,
-        font: &session.settings.font,
-        now,
-    }
-    .covers_field_point(session.driver.primary_output(), position)
 }
 
 fn route_client_at<D: SessionDriver>(
@@ -261,30 +229,7 @@ fn route_client_at<D: SessionDriver>(
         route.focus = None;
         route.target = crate::input::pointer::PointerTarget::Background;
         route.visual_geometry = None;
-        route.is_desktop_popup = false;
         return Some(route);
-    }
-    let output_geometry = session.wayland.space.output_geometry(&route.output)?;
-    let camera = session.cameras.get(&route.output.name())?;
-    if !route.is_desktop_popup
-        && !presentation_covers_field_point(session, &route.output, Point::from(position), now)
-        && session
-            .nodes
-            .hit_test(
-                &route.output,
-                output_geometry,
-                camera,
-                Point::from(position),
-            )
-            .is_some()
-    {
-        let world =
-            crate::input::grab::screen_to_world_on_output(position, camera, output_geometry);
-        route.location = Point::from((world.x as f64, world.y as f64));
-        route.focus = None;
-        route.target = crate::input::pointer::PointerTarget::Background;
-        route.visual_geometry = None;
-        route.is_desktop_popup = false;
     }
     Some(route)
 }

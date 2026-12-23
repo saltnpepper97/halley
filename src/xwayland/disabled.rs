@@ -45,8 +45,6 @@ impl<D: SessionDriver> State<D> {
         false
     }
 
-    pub(crate) fn cancel_close_request(&mut self, _window: &Window) {}
-
     pub fn display_name(&self) -> Option<OsString> {
         None
     }
@@ -78,12 +76,6 @@ impl<D: SessionDriver> State<D> {
     pub fn sync_stacking_order(&mut self, _space: &Space<Window>) {}
 
     pub fn configure_key_repeat(&self, _delay: i32, _rate: i32) {}
-
-    pub fn set_window_iconic(&mut self, _window: &Window) {}
-
-    pub fn set_window_normal(&mut self, _window: &Window) {}
-
-    pub(crate) fn note_close_requested(&mut self, _window: &Window) {}
 }
 
 pub fn start<D>(
@@ -213,8 +205,6 @@ pub fn is_transient(_window: &Window) -> bool {
 pub fn metadata(_window: &Window) -> Option<(String, String)> {
     None
 }
-
-pub fn set_hidden(_window: &Window, _hidden: bool) {}
 
 pub fn set_maximized(_window: &Window, _maximized: bool) {}
 

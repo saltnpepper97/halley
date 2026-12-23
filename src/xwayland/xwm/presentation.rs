@@ -423,8 +423,6 @@ pub(super) fn opening_presentation_bounds<D: SessionDriver>(
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
-        &session.settings.decorations,
-        &session.settings.font,
         window,
         &output,
         now,
@@ -709,8 +707,6 @@ fn presentation_for_window<D: SessionDriver>(
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
-        &session.settings.decorations,
-        &session.settings.font,
         window,
         &output,
         now,
@@ -776,7 +772,6 @@ fn presentation_geometry_is_moving<D: SessionDriver>(
     camera_moving
         || opening
         || grabbed
-        || session.nodes.has_physics_on_output(&output.name(), now)
         || session.fullscreen.is_animating_on_output(output, now)
         || session.maximize.is_animating(now)
 }

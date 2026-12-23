@@ -188,16 +188,27 @@ fn timing_nested_earlier_deadline_replaces_a_distant_alarm_and_disconnect_cleans
     assert!(fixture.process.try_wait().unwrap().is_none());
 }
 
+fn windows_on_workspace(fixture: &mut Fixture, number: u8) -> usize {
+    let Response::Workspaces(all) =
+        fixture.request(Request::Workspace(halley_ipc::WorkspaceRequest::List {
+            output: None,
+        }))
+    else {
+        panic!("expected workspaces");
+    };
+    all.iter()
+        .filter(|workspace| workspace.number == number)
+        .map(|workspace| workspace.windows)
+        .sum()
+}
+
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn timing_nested_collapsed_surface_unmaps_at_deadline_without_output_callbacks() {
+fn timing_nested_hidden_surface_unmaps_at_deadline_without_output_callbacks() {
     let mut fixture = fixture();
     let (mut queue, mut state) = native_window(&fixture);
     let node = fixture.node("surviving native window");
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(node.id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(node.id, 2);
     let timer = bind(&queue, &state);
     let deadline = now() + Duration::from_millis(200);
     timestamp(&timer, deadline);
@@ -205,21 +216,11 @@ fn timing_nested_collapsed_surface_unmaps_at_deadline_without_output_callbacks()
     state.surface.as_ref().unwrap().commit();
     queue.roundtrip(&mut state).unwrap();
     while now() + Duration::from_millis(40) < deadline {
-        assert!(
-            fixture
-                .nodes()
-                .iter()
-                .any(|current| current.id == node.id && current.visible)
-        );
+        assert_eq!(windows_on_workspace(&mut fixture, 2), 1);
         thread::sleep(Duration::from_millis(10));
     }
-    wait_for("timed unmap of a collapsed surface", || {
-        fixture
-            .nodes()
-            .iter()
-            .find(|current| current.id == node.id)
-            .is_none_or(|current| !current.visible)
-            .then_some(())
+    wait_for("timed unmap of a hidden surface", || {
+        (windows_on_workspace(&mut fixture, 2) == 0).then_some(())
     });
     assert!(now() >= deadline);
     assert!(now() < deadline + Duration::from_secs(2));

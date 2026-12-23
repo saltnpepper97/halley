@@ -49,7 +49,7 @@ The version-2 semantic API includes:
 | --- | --- |
 | Server | handshake, version and capability discovery, quit request |
 | Outputs | list output modes, logical placement, and display scale; set DPMS state |
-| Nodes | list, inspect, focus, move (default, explicit distance, or exact position), close, collapse, restore, and toggle |
+| Nodes | list, inspect, focus, move (default, explicit distance, or exact position), and close |
 | Workspaces | list each output's workspaces, show one, move a window to one |
 | Bearings | query visibility; show, hide, or toggle |
 | Capture | interactive menu/selection; immediate output, node-ID, or rectangle screenshots |
@@ -63,9 +63,9 @@ for application persistence, logging, and JSON output.
 
 ## Movement distances
 
-`Client::move_node` retains the original 80-Field-unit nearest-free placement.
-`Client::move_node_by` requests up to a positive whole-number distance along one
-axis, stopping at the first landmark obstruction. It requires the optional
+`Client::move_node` moves a window by 80 Field units.
+`Client::move_node_by` moves it a positive whole-number distance along one
+axis. It requires the optional
 `node-move-distance-v1` capability and returns `Unsupported` before sending a new
 request when the running compositor lacks it. Invalid distances return
 `InvalidRequest`; the accepted range is `1..=i32::MAX`.
@@ -79,24 +79,23 @@ fn nudge(client: &Client) -> halley_api::Result<()> {
 ```
 
 Field units match logical coordinates at native camera zoom. Output scaling and
-camera zoom affect screen distance, not the requested Field distance. Explicit
-movement does not jump sideways or tunnel through obstructions; expanded windows
-may overlap each other. A blocked move succeeds without displacement; pinned
-objects reject movement. Existing selectors and output filters apply unchanged.
+camera zoom affect screen distance, not the requested Field distance. Windows
+may overlap, so nothing on the Field blocks a move. Existing selectors and output filters apply unchanged.
 `Client::move_node_to(x, y, selector, output)` requests exact placement of the
-client top-left (or collapsed marker center) relative to the selected window's
-monitor Field origin. Signed coordinates allow negative positions. Blocked or
-unrepresentable targets fail without relocating the node. It checks the optional
+client top-left relative to the selected window's
+monitor Field origin. Signed coordinates allow negative positions. Unrepresentable
+targets fail without moving the window. It checks the optional
 `node-move-to-v1` capability before sending a request, returning `Unsupported`
 when absent. The existing selector/default/output-filter rules still apply.
 
-Ordinary expanded-window movement follows `animations.window-move`; the API
+Window movement follows `animations.window-move`; the API
 acknowledges the committed destination, while the compositor presents the motion.
 Repeated movement retargets from the visible position. Pinned, detached,
-fullscreen, maximized, or grabbed windows reject movement. Collapsed markers retain node animation behavior.
+fullscreen, maximized, or grabbed windows, and windows on a hidden workspace, reject movement.
 
-Public API version 2 and private IPC version 29 removed clusters and added
-workspaces. Everything else keeps its meaning and its existing encoding. Rebuild companion tools with the compositor.
+Public API version 2 and private IPC version 29 removed clusters and
+collapsed nodes and added workspaces. The private encoding changed too, so
+rebuild companion tools with the compositor.
 
 ## Workspaces
 
