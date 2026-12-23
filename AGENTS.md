@@ -1,14 +1,14 @@
 # Halley: notes for agents
 
-Keep `CLAUDE.md` and `AGENTS.md` identical. When you change one, copy it over
-the other in the same commit.
+These are the notes for every agent. `CLAUDE.md` only points here, so make
+changes in this file.
 
 This file holds settled design and how we work, not progress notes.
 
 ## Settled design
 
 Do not change any of these on your own. If a task seems to need one changed,
-stop and tell the user. Once they agree, update this file and `AGENTS.md`.
+stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters and Arrange
 are gone; workspaces, a new decay and docks are still to come. As each change
