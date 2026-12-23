@@ -51,11 +51,19 @@ Apogee. A config that still has it loads normally; the section can be deleted.
 
 ## Removed settings
 
-These are no longer read, because [automatic decay](nodes.md#automatic-decay)
-now applies only to windows entirely off screen. A config that still has them
-loads normally; they can be deleted.
+These are no longer read. A config that still has them loads normally; they can
+be deleted.
 
-- `decay.inside-delay-seconds`: windows you can see never decay.
+- `decay.inside-delay-seconds`: [automatic decay](nodes.md#automatic-decay)
+  applies only to windows entirely off screen.
 - `decay-zone:` (or `focus-ring:`) inside a `view.output` entry, and
   `debug.show-decay-zone` (or `debug.show-focus-ring`): the screen edge is the
   only boundary.
+- `animations.arrange:`, because Arrange is gone.
+
+## Removed actions
+
+A key or gesture bound to one of these does nothing, as if it were not bound.
+The name is never run as a shell command.
+
+- `arrange-visible`, `undo-arrange`: Arrange is gone.

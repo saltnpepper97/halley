@@ -253,15 +253,6 @@ impl RectTransition {
         }
     }
 
-    /// Fraction of the distance every axis has actually travelled, following
-    /// the configured curve rather than wall-clock time.
-    fn completion_at(self, now: Duration) -> f64 {
-        [self.x, self.y, self.width, self.height]
-            .into_iter()
-            .map(|timeline| timeline.completion_at(now))
-            .fold(1.0, f64::min)
-    }
-
     fn is_finished_at(self, now: Duration) -> bool {
         self.x.is_finished_at(now)
             && self.y.is_finished_at(now)
@@ -327,53 +318,9 @@ impl WindowOpenVisual {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct ArrangeTimeline {
-    geometry: RectTransition,
-}
-
-impl ArrangeTimeline {
-    fn between(
-        motion: AnimationMotion,
-        now: Duration,
-        start: Rectangle<i32, Physical>,
-        target: Rectangle<i32, Physical>,
-        velocity: VisualRect,
-    ) -> Self {
-        Self {
-            geometry: RectTransition::between(
-                motion,
-                now,
-                VisualRect::from(start),
-                VisualRect::from(target),
-                velocity,
-            ),
-        }
-    }
-
-    fn rect_at(self, now: Duration) -> Rectangle<i32, Physical> {
-        self.geometry.rect_at(now).round()
-    }
-
-    fn velocity_at(self, now: Duration) -> VisualRect {
-        self.geometry.velocity_at(now)
-    }
-
-    /// Eased so texture blends advance with the visible motion; a linear
-    /// clock changed the content before the frame had visibly moved.
-    fn completion_at(self, now: Duration) -> f64 {
-        self.geometry.completion_at(now)
-    }
-
-    fn is_finished_at(self, now: Duration) -> bool {
-        self.geometry.is_finished_at(now)
-    }
-}
-
 pub struct WindowAnimations {
     config: Animations,
     opening: HashMap<WlSurface, WindowOpenTimeline>,
-    arranging: HashMap<WlSurface, ArrangeTimeline>,
     moving: HashMap<WlSurface, movement::MoveTimeline>,
 }
 
@@ -382,7 +329,6 @@ impl WindowAnimations {
         Self {
             config,
             opening: HashMap::new(),
-            arranging: HashMap::new(),
             moving: HashMap::new(),
         }
     }
@@ -458,69 +404,6 @@ impl WindowAnimations {
         true
     }
 
-    /// Starts or reverses one compositor-owned Field arrangement.
-    ///
-    /// An in-flight transition contributes its current velocity so rapid
-    /// toggle reversals remain continuous instead of restarting from rest.
-    pub fn arrange(
-        &mut self,
-        surface: WlSurface,
-        now: Duration,
-        current_bounds: Rectangle<i32, Physical>,
-        target_bounds: Rectangle<i32, Physical>,
-    ) -> bool {
-        self.moving.remove(&surface);
-        let config = self.config.arrange;
-        if !self.config.enabled || !config.enabled || current_bounds == target_bounds {
-            self.arranging.remove(&surface);
-            return false;
-        }
-        let velocity = self
-            .arranging
-            .get(&surface)
-            .filter(|timeline| !timeline.is_finished_at(now))
-            .map_or(
-                VisualRect {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 0.0,
-                    height: 0.0,
-                },
-                |timeline| timeline.velocity_at(now),
-            );
-        self.arranging.insert(
-            surface,
-            ArrangeTimeline::between(config.motion, now, current_bounds, target_bounds, velocity),
-        );
-        true
-    }
-
-    pub fn arrange_visual(
-        &self,
-        surface: &WlSurface,
-        now: Duration,
-    ) -> Option<Rectangle<i32, Physical>> {
-        self.arranging
-            .get(surface)
-            .map(|timeline| timeline.rect_at(now))
-    }
-
-    pub fn arrange_completion(&self, surface: &WlSurface, now: Duration) -> Option<f64> {
-        self.arranging
-            .get(surface)
-            .map(|timeline| timeline.completion_at(now))
-    }
-
-    pub fn is_arranging(&self, surface: &WlSurface, now: Duration) -> bool {
-        self.arranging
-            .get(surface)
-            .is_some_and(|timeline| !timeline.is_finished_at(now))
-    }
-
-    pub fn has_arrange_timeline(&self, surface: &WlSurface) -> bool {
-        self.arranging.contains_key(surface)
-    }
-
     /// Updates policy for future windows without disturbing animations
     /// already in flight.
     pub fn reload(&mut self, config: Animations) {
@@ -545,30 +428,23 @@ impl WindowAnimations {
     }
 
     pub fn is_animating(&self, surface: &WlSurface, now: Duration) -> bool {
-        self.is_opening(surface, now)
-            || self.is_arranging(surface, now)
-            || self.is_moving(surface, now)
+        self.is_opening(surface, now) || self.is_moving(surface, now)
     }
 
     pub fn remove(&mut self, surface: &WlSurface) {
         self.moving.remove(surface);
         self.opening.remove(surface);
-        self.arranging.remove(surface);
     }
 
-    /// Retires finished timelines and reports whether an arrangement was
-    /// removed. Arrangement snapshots are rendered through the endpoint frame;
-    /// callers need this signal to schedule one more frame from the live client
-    /// geometry after that presentation state is dropped.
+    /// Retires finished timelines and reports whether a movement was removed.
+    /// Callers need this signal to schedule one more frame from the live
+    /// client geometry after that presentation state is dropped.
     pub fn cleanup(&mut self, now: Duration) -> bool {
         self.opening
             .retain(|_, timeline| !timeline.is_finished_at(now));
         let moving_before = self.moving.len();
         self.moving.retain(|_, timeline| !timeline.finished(now));
-        let arranging_before = self.arranging.len();
-        self.arranging
-            .retain(|_, timeline| !timeline.is_finished_at(now));
-        self.arranging.len() != arranging_before || self.moving.len() != moving_before
+        self.moving.len() != moving_before
     }
 }
 
@@ -909,63 +785,6 @@ mod tests {
         animation.retarget(now, windowed, fullscreen);
 
         assert_eq!(animation.visual_at(now, fullscreen).alpha(), alpha);
-    }
-
-    #[test]
-    fn arrange_timeline_interpolates_position_and_size() {
-        let motion = AnimationMotion::Easing(EasingMotion {
-            duration_ms: 300,
-            curve: AnimationCurve::Linear,
-        });
-        let start = Rectangle::new((100, 50).into(), (800, 600).into());
-        let target = Rectangle::new((0, 0).into(), (1200, 900).into());
-        let zero = VisualRect {
-            x: 0.0,
-            y: 0.0,
-            width: 0.0,
-            height: 0.0,
-        };
-        let timeline = ArrangeTimeline::between(motion, Duration::ZERO, start, target, zero);
-
-        assert_eq!(timeline.rect_at(Duration::ZERO), start);
-        assert_eq!(
-            timeline.rect_at(Duration::from_millis(150)),
-            Rectangle::new((50, 25).into(), (1000, 750).into())
-        );
-        assert_eq!(timeline.rect_at(Duration::from_millis(300)), target);
-        assert!(timeline.is_finished_at(Duration::from_millis(300)));
-    }
-
-    #[test]
-    fn arrange_reversal_starts_at_the_live_intermediate_rect() {
-        let motion = AnimationMotion::Easing(EasingMotion {
-            duration_ms: 300,
-            curve: AnimationCurve::EaseInOutCubic,
-        });
-        let start = Rectangle::new((100, 50).into(), (800, 600).into());
-        let target = Rectangle::new((0, 0).into(), (1200, 900).into());
-        let zero = VisualRect {
-            x: 0.0,
-            y: 0.0,
-            width: 0.0,
-            height: 0.0,
-        };
-        let forward = ArrangeTimeline::between(motion, Duration::ZERO, start, target, zero);
-        let reversed_at = Duration::from_millis(120);
-        let current = forward.rect_at(reversed_at);
-        let reversed = ArrangeTimeline::between(
-            motion,
-            reversed_at,
-            current,
-            start,
-            forward.velocity_at(reversed_at),
-        );
-
-        assert_eq!(reversed.rect_at(reversed_at), current);
-        assert_eq!(
-            reversed.rect_at(reversed_at + Duration::from_millis(300)),
-            start
-        );
     }
 
     #[test]

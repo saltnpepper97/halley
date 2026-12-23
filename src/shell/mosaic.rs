@@ -22,7 +22,7 @@ pub(crate) struct Rect {
     pub h: f32,
 }
 
-/// The Halley mosaic packer, used by Arrange and Cluster Composer. Items retain
+/// The Halley mosaic packer, used by Cluster Composer. Items retain
 /// field-space reading order while larger/aspect-heavy windows are placed
 /// first into a MaxRects atlas, allowing small tiles to fill cuts without
 /// overlapping.

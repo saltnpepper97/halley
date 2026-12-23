@@ -576,13 +576,10 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             .is_animating(surface.as_ref(), target_presentation_time)
                     })
                 });
-                let arrange_animating = app.wayland.space.elements().any(|window| {
+                let movement_animating = app.wayland.space.elements().any(|window| {
                     window.wl_surface().is_some_and(|surface| {
                         app.window_animations
-                            .is_arranging(surface.as_ref(), target_presentation_time)
-                            || app
-                                .window_animations
-                                .is_moving(surface.as_ref(), target_presentation_time)
+                            .is_moving(surface.as_ref(), target_presentation_time)
                     })
                 });
                 let presentation_workspace = crate::presentation::active_workspace_on_output(
@@ -642,7 +639,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                         .clusters
                         .labels_animating_on_output(&output.name(), app.nodes.config().show_labels);
                 let pointer_time = app.start_time.elapsed().as_millis() as u32;
-                if fullscreen_animating || maximize_animating || arrange_animating {
+                if fullscreen_animating || maximize_animating || movement_animating {
                     super::pointer::update_client_state(app, pointer_time);
                 } else if cluster_animating {
                     super::pointer::refresh_client_focus(app, pointer_time);
@@ -811,7 +808,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             app.render
                                 .fullscreen_textures
                                 .awaiting_target(surface.as_ref())
-                                || app.render.arrange_textures.uses_snapshot(surface.as_ref())
                         });
                         let require_visible =
                             crate::wayland::frame_callbacks::requires_render_visibility(
@@ -866,12 +862,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 }
                 crate::xwayland::sync_stacking_order(app);
                 wayland::layer_shell::cleanup(&mut app.wayland);
-                let arrange_cleanup = app.window_animations.cleanup(target_presentation_time);
-                app.render
-                    .arrange_textures
-                    .retain_surfaces(|surface| app.window_animations.has_arrange_timeline(surface));
-                if arrange_cleanup {
-                    // This frame was composed with the arrangement endpoint.
+                let movement_cleanup = app.window_animations.cleanup(target_presentation_time);
+                if movement_cleanup {
+                    // This frame was composed with the movement endpoint.
                     // The client may still have its pre-configure size, which
                     // that endpoint scales into the target rectangle. Render
                     // once more after retiring the timeline so stale geometry
@@ -920,7 +913,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || app.render.node_renderer.has_pending_icons()
                     || app.settings.debug.overlay_fps && !app.session_lock.active()
                     || fullscreen_cleanup
-                    || arrange_cleanup
+                    || movement_cleanup
                     || app.fullscreen.has_external_commit_wait()
                 {
                     app.request_redraw();

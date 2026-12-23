@@ -43,7 +43,6 @@ uniform vec2 halley_previous_step;
 uniform vec2 halley_next_step;
 uniform float halley_previous_opaque;
 uniform float halley_next_opaque;
-uniform float halley_arrange;
 uniform vec2 halley_rect_size;
 uniform vec2 halley_corner_radii;
 
@@ -118,17 +117,9 @@ void main() {
     float mask = rounded_alpha(current_coords * size, size, halley_corner_radii);
     previous *= mask;
     next *= mask;
-    vec4 color;
-    if (halley_arrange > 0.5) {
-        // Reflowed text has different line breaks at each endpoint. Keep
-        // the double image brief, around the fastest part of the motion.
-        color = mix(previous, next, smoothstep(0.4, 0.6, halley_progress));
-    } else {
-        // Fullscreen/maximize pass a linear weight that follows the motion,
-        // shared with the live presentation path so both draw the same fade.
-        color = mix(previous, next, halley_progress);
-    }
-    color *= alpha;
+    // Fullscreen/maximize pass a linear weight that follows the motion,
+    // shared with the live presentation path so both draw the same fade.
+    vec4 color = mix(previous, next, halley_progress) * alpha;
 
 #if defined(DEBUG_FLAGS)
     if (tint == 1.0)
@@ -154,7 +145,6 @@ pub struct ResizeRenderElement {
     mapping: ResizeMapping,
     previous_opaque: f32,
     next_opaque: f32,
-    arrange: f32,
     previous_step: (f32, f32),
     next_step: (f32, f32),
     size: (f32, f32),
@@ -188,65 +178,6 @@ impl ResizeRenderer {
         generation: CommitCounter,
     ) -> Result<ResizeRenderElement, GlesError> {
         let mapping = resize_mapping(previous, &next, destination);
-        self.element_with_mapping(
-            renderer,
-            id,
-            previous,
-            next,
-            destination,
-            progress,
-            alpha,
-            radii,
-            generation,
-            mapping,
-            false,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn arrange_element(
-        &mut self,
-        renderer: &mut GlesRenderer,
-        id: Id,
-        previous: &ResizeWindowTexture,
-        next: ResizeWindowTexture,
-        destination: Rectangle<i32, Physical>,
-        progress: f32,
-        alpha: f32,
-        radii: super::window_decoration::CornerRadii,
-        generation: CommitCounter,
-    ) -> Result<ResizeRenderElement, GlesError> {
-        let mapping = arrange_resize_mapping(previous, &next, destination);
-        self.element_with_mapping(
-            renderer,
-            id,
-            previous,
-            next,
-            destination,
-            progress,
-            alpha,
-            radii,
-            generation,
-            mapping,
-            true,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn element_with_mapping(
-        &mut self,
-        renderer: &mut GlesRenderer,
-        id: Id,
-        previous: &ResizeWindowTexture,
-        next: ResizeWindowTexture,
-        destination: Rectangle<i32, Physical>,
-        progress: f32,
-        alpha: f32,
-        radii: super::window_decoration::CornerRadii,
-        generation: CommitCounter,
-        mapping: ResizeMapping,
-        arrange: bool,
-    ) -> Result<ResizeRenderElement, GlesError> {
         let context = renderer.context_id();
         let program = match self.program.as_ref() {
             Some((program_context, program)) if program_context == &context => program.clone(),
@@ -266,7 +197,6 @@ impl ResizeRenderer {
                         UniformName::new("halley_next_step", UniformType::_2f),
                         UniformName::new("halley_previous_opaque", UniformType::_1f),
                         UniformName::new("halley_next_opaque", UniformType::_1f),
-                        UniformName::new("halley_arrange", UniformType::_1f),
                         UniformName::new("halley_rect_size", UniformType::_2f),
                         UniformName::new("halley_corner_radii", UniformType::_2f),
                     ],
@@ -312,7 +242,6 @@ impl ResizeRenderer {
             mapping,
             previous_opaque: if previous.client_opaque { 1.0 } else { 0.0 },
             next_opaque: if next.client_opaque { 1.0 } else { 0.0 },
-            arrange: if arrange { 1.0 } else { 0.0 },
             previous_step,
             next_step,
             size: (destination.size.w as f32, destination.size.h as f32),
@@ -387,44 +316,6 @@ fn resize_mapping(
         next.window_size,
         destination,
     )
-}
-
-fn arrange_resize_mapping(
-    previous: &ResizeWindowTexture,
-    next: &ResizeWindowTexture,
-    destination: Rectangle<i32, Physical>,
-) -> ResizeMapping {
-    arrange_resize_mapping_from_metadata(
-        previous.surface_geometry,
-        previous.window_size,
-        next.surface_geometry,
-        next.window_size,
-        destination,
-    )
-}
-
-fn arrange_resize_mapping_from_metadata(
-    previous_surface: Rectangle<i32, Physical>,
-    previous_window: smithay::utils::Size<i32, Physical>,
-    next_surface: Rectangle<i32, Physical>,
-    next_window: smithay::utils::Size<i32, Physical>,
-    destination: Rectangle<i32, Physical>,
-) -> ResizeMapping {
-    // Each client fills the animated rectangle. Native-size cropping and
-    // edge extension repeat toolbar/scrollbar pixels through uncovered bands.
-    // Keep CSD margins outside this rectangle and apply one shared mask.
-    let (previous_scale, previous_offset) =
-        texture_coordinate_mapping(previous_surface, previous_window);
-    let (next_scale, next_offset) = texture_coordinate_mapping(next_surface, next_window);
-    ResizeMapping {
-        draw_area: destination,
-        input_scale: (1.0, 1.0),
-        input_offset: (0.0, 0.0),
-        previous_scale,
-        previous_offset,
-        next_scale,
-        next_offset,
-    }
 }
 
 fn resize_mapping_from_metadata(
@@ -621,7 +512,6 @@ impl RenderElement<GlesRenderer> for ResizeRenderElement {
                 Uniform::new("halley_next_step", self.next_step),
                 Uniform::new("halley_previous_opaque", self.previous_opaque),
                 Uniform::new("halley_next_opaque", self.next_opaque),
-                Uniform::new("halley_arrange", self.arrange),
                 Uniform::new("halley_rect_size", self.size),
                 Uniform::new("halley_corner_radii", (self.radii.top, self.radii.bottom)),
             ],
@@ -642,9 +532,7 @@ impl RenderElement<GlesRenderer> for ResizeRenderElement {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        arrange_resize_mapping_from_metadata, resize_commit, resize_mapping_from_metadata,
-    };
+    use super::{resize_commit, resize_mapping_from_metadata};
     use smithay::backend::renderer::utils::CommitCounter;
     use smithay::utils::{Physical, Rectangle};
 
@@ -741,7 +629,7 @@ mod tests {
             .unwrap();
         let blend_pixels = render(&mut renderer, blend);
         let reference = resize
-            .arrange_element(
+            .element(
                 &mut renderer,
                 Id::new(),
                 &next,
@@ -805,93 +693,6 @@ mod tests {
                 assert_eq!(pixel[3], 255);
             }
         }
-
-        // Detail must span the whole animated client rather than repeat the
-        // smaller endpoint's last row/column. Check both resize directions
-        // and verify that only the middle of the gesture blends layouts.
-        let gradient = |renderer: &mut GlesRenderer, size: (i32, i32), blue: bool| {
-            let mut pixels = Vec::new();
-            for y in 0..size.1 {
-                for x in 0..size.0 {
-                    let horizontal = ((x as f32 + 0.5) * 255.0 / size.0 as f32) as u8;
-                    let vertical = ((y as f32 + 0.5) * 255.0 / size.1 as f32) as u8;
-                    let pixel = if blue {
-                        [0, vertical, horizontal, 255]
-                    } else {
-                        [horizontal, vertical, 0, 255]
-                    };
-                    pixels.extend_from_slice(&pixel);
-                }
-            }
-            ResizeWindowTexture {
-                texture: renderer
-                    .import_memory(&pixels, Fourcc::Abgr8888, size.into(), false)
-                    .unwrap(),
-                context: renderer.context_id(),
-                surface_geometry: Rectangle::from_size(size.into()),
-                window_size: size.into(),
-                client_opaque: true,
-                surface_layers: Vec::new(),
-            }
-        };
-        let wide = gradient(&mut renderer, (160, 120), false);
-        let small = gradient(&mut renderer, (80, 60), true);
-        for (outgoing, incoming, reversed) in [(&wide, &small, false), (&small, &wide, true)] {
-            for (progress, weight) in [(0.35, 0.0), (0.5, 0.5), (0.65, 1.0)] {
-                let element = resize
-                    .arrange_element(
-                        &mut renderer,
-                        Id::new(),
-                        outgoing,
-                        incoming.clone(),
-                        Rectangle::from_size((120, 90).into()),
-                        progress,
-                        1.0,
-                        crate::render::window_decoration::CornerRadii::default(),
-                        CommitCounter::default(),
-                    )
-                    .unwrap();
-                let pixels = render(&mut renderer, element);
-                let blue_weight = if reversed { 1.0 - weight } else { weight };
-                for y in [12, 45, 77] {
-                    for x in [12, 60, 107] {
-                        let horizontal = (x as f32 + 0.5) * 255.0 / 120.0;
-                        let expected = [
-                            horizontal * (1.0 - blue_weight),
-                            (y as f32 + 0.5) * 255.0 / 90.0,
-                            horizontal * blue_weight,
-                            255.0,
-                        ];
-                        let pixel = &pixels[(y * 120 + x) * 4..][..4];
-                        for (actual, expected) in pixel.iter().zip(expected) {
-                            assert!(
-                                (*actual as f32 - expected).abs() < 4.0,
-                                "arrange detail at ({x}, {y}), progress={progress}: {pixel:?}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn arrangement_fits_both_clients_and_excludes_their_csd_margins() {
-        let destination = Rectangle::new((10, 20).into(), (1000, 750).into());
-        let mapping = arrange_resize_mapping_from_metadata(
-            Rectangle::new((-20, -10).into(), (840, 620).into()),
-            (800, 600).into(),
-            Rectangle::new((0, 0).into(), (1200, 900).into()),
-            (1200, 900).into(),
-            destination,
-        );
-        assert_eq!(mapping.draw_area, destination);
-        assert_eq!(mapping.input_scale, (1.0, 1.0));
-        assert_eq!(mapping.input_offset, (0.0, 0.0));
-        assert_eq!(mapping.previous_scale, (800.0 / 840.0, 600.0 / 620.0));
-        assert_eq!(mapping.previous_offset, (20.0 / 840.0, 10.0 / 620.0));
-        assert_eq!(mapping.next_scale, (1.0, 1.0));
-        assert_eq!(mapping.next_offset, (0.0, 0.0));
     }
 
     #[test]

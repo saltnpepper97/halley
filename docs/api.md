@@ -93,8 +93,7 @@ when absent. The existing selector/default/output-filter rules still apply.
 Ordinary expanded-window movement follows `animations.window-move`; the API
 acknowledges the committed destination, while the compositor presents the motion.
 Repeated movement retargets from the visible position. Pinned, detached,
-fullscreen, maximized, clustered, grabbed, or actively arranging windows reject
-movement. Collapsed markers retain node animation behavior.
+fullscreen, maximized, clustered, or grabbed windows reject movement. Collapsed markers retain node animation behavior.
 
 The additive extensions keep public API version 1. Private IPC version 27 appends
 the exact-position request after version 26's distance request, preserving their

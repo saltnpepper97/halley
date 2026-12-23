@@ -189,7 +189,6 @@ pub(super) fn append(
         primary_output,
         context,
         LiveWindowRenderers {
-            arrange_textures: request.resources.arrange_textures,
             fullscreen_textures: request.resources.fullscreen_textures,
             backdrop_blur: request.resources.backdrop_blur_renderer,
             shadow: request.resources.shadow_renderer,

@@ -127,14 +127,14 @@ remain configured but have no visible effect while `background false`.
 ## Basics card
 
 Each Halley package version's first native session shows a **Halley
-basics** card: the Field-first mental model plus the five essential operations
-(Lift, moving a window, arrange, collapse/restore, and zoom to fit). Clusters stay
+basics** card: the Field-first mental model plus the essential operations
+(Lift, moving a window, collapse/restore, and zoom to fit). Clusters stay
 out of first-run training in 0.8.0: the card names no cluster action, core, or
 layout, so a cluster is only ever introduced deliberately.
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,
-`Mod+Left-drag`, `Mod+A`, `Mod+N` and `Mod+O`, with `Mod` spelled as the
+`Mod+Left-drag`, `Mod+N` and `Mod+O`, with `Mod` spelled as the
 effective key: `Super` on a native session, `Alt` while nested under `--winit`.
 A rebinding renames its row, and an unbound action reads **No shortcut**. When
 no binding launches `halley-lift`, the first row names the terminal binding

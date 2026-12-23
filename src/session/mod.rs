@@ -9,8 +9,6 @@ use crate::wayland;
 
 // Source folders group related session work. Explicit paths keep the existing
 // session module boundaries and visibility while making those groups browsable.
-#[path = "workspace/arrange.rs"]
-mod arrange;
 #[path = "startup/autostart.rs"]
 mod autostart;
 #[path = "onboarding/basics.rs"]

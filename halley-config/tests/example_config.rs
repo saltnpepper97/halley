@@ -26,16 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 66);
-
-    let arrange = keybinds
-        .binds
-        .iter()
-        .find(|bind| bind.action == Action::ArrangeVisible)
-        .expect("arrange-visible bind present");
-    assert_eq!(arrange.key, "a");
-    assert!(arrange.modifiers.super_key);
-    assert!(!arrange.modifiers.shift);
+    assert_eq!(keybinds.binds.len(), 65);
 
     let drag_pan = keybinds
         .binds
@@ -404,10 +395,6 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
             280
         );
         assert_eq!(runtime.animations.node.duration_ms, 280);
-        assert_eq!(
-            config.get::<u64>("animations.arrange.duration-ms").unwrap(),
-            360
-        );
         assert!(
             config
                 .get::<bool>("animations.window-move.enabled")
@@ -522,7 +509,7 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 58);
+    assert_eq!(keybinds.binds.len(), 57);
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
         Action::MoveNode(_) | Action::MoveNodeBy { .. } | Action::TransferWindow(_)

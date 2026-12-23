@@ -376,19 +376,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                     },
                 );
                 let camera_scale = crate::presentation::camera::scale(camera).max(0.05);
-                if (output_changed
-                    || session
-                        .wayland
-                        .space
-                        .element_location(&window)
-                        .is_some_and(|location| location != desired_location))
-                    && let Some(surface) = window.wl_surface()
-                {
-                    session
-                        .interactions
-                        .field_arrange
-                        .invalidate_surface(surface.as_ref());
-                }
                 let now = crate::frame_clock::monotonic_now();
                 if let Some(placement) = edge_placement
                     && let crate::input::grab::Grab::MoveWindow {

@@ -184,13 +184,6 @@ animations:
     curve "ease-in-out-cubic"
   end
 
-  arrange:
-    enabled true
-    motion "easing"
-    duration-ms 360
-    curve "ease-in-out-cubic"
-  end
-
   node:
     enabled true
     duration-ms 280 # Node marker appearance.

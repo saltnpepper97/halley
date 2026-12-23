@@ -341,16 +341,6 @@ pub(crate) fn dispatch<D: SessionDriver>(
                 crate::nodes::resize_selected_direction(session, direction, Some(&output));
             }
         }
-        super::dispatch::SessionControl::ArrangeVisible => {
-            if let Some(output) = action_output {
-                super::super::arrange::arrange_visible(session, &output);
-            }
-        }
-        super::dispatch::SessionControl::UndoArrange => {
-            if let Some(output) = action_output {
-                super::super::arrange::undo_last(session, &output);
-            }
-        }
         super::dispatch::SessionControl::CenterLastFocused => {
             if let Some(output) = action_output {
                 super::super::navigation::center_last_focused(session, &output);

@@ -1,7 +1,7 @@
 //! The one-time Halley basics card.
 //!
 //! A single compositor-owned overlay card: the Field/cluster mental model plus
-//! the five essential chords. It deliberately keeps the same card styling,
+//! the essential chords. It deliberately keeps the same card styling,
 //! typography, and input conventions as the rest of `shell::overlay` instead of
 //! introducing a separate UI system, and it dims nothing - it is meant to be
 //! read once and dismissed, not to take the desktop away.
@@ -38,7 +38,7 @@ const TERMINAL: &str = "Open a terminal";
 /// One card row: the chord the session actually listens for, and what it does.
 pub(crate) type BasicsRow = (String, &'static str);
 
-/// The five essentials, in the order the card teaches them, each labelled with
+/// The essentials, in the order the card teaches them, each labelled with
 /// the chord the user really has bound in the Field. A rebinding renames the
 /// row; a missing binding says so instead of naming a key that does nothing.
 pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
@@ -61,10 +61,6 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
                 *action == halley_config::Action::PointerMoveWindow
             })),
             "Move a window",
-        ),
-        (
-            or_none(key(halley_config::Action::ArrangeVisible)),
-            "Arrange visible windows, or put them back",
         ),
         (
             or_none(key(halley_config::Action::ToggleState)),
@@ -253,17 +249,11 @@ mod tests {
         };
         assert_eq!(
             chords(BackendKind::Tty),
-            [
-                "Super+D",
-                "Super+Left-drag",
-                "Super+A",
-                "Super+N",
-                "Super+O"
-            ]
+            ["Super+D", "Super+Left-drag", "Super+N", "Super+O"]
         );
         assert_eq!(
             chords(BackendKind::Winit),
-            ["Alt+D", "Alt+Left-drag", "Alt+A", "Alt+N", "Alt+O"]
+            ["Alt+D", "Alt+Left-drag", "Alt+N", "Alt+O"]
         );
     }
 
@@ -276,7 +266,7 @@ mod tests {
             }
         }
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[3], ("Super+C".into(), "Collapse or restore a window"));
+        assert_eq!(rows[2], ("Super+C".into(), "Collapse or restore a window"));
     }
 
     #[test]
@@ -284,7 +274,7 @@ mod tests {
         let mut keybinds = Keybinds::default();
         keybinds.binds.retain(|bind| bind.action != Action::ZoomFit);
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[4], (NO_SHORTCUT.into(), "Zoom out to see everything"));
+        assert_eq!(rows[3], (NO_SHORTCUT.into(), "Zoom out to see everything"));
     }
 
     #[test]

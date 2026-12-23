@@ -315,24 +315,6 @@ impl Default for WindowMoveAnimation {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ArrangeAnimation {
-    pub enabled: bool,
-    pub motion: AnimationMotion,
-}
-
-impl Default for ArrangeAnimation {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            motion: AnimationMotion::Easing(EasingMotion {
-                duration_ms: 360,
-                curve: AnimationCurve::EaseInOutCubic,
-            }),
-        }
-    }
-}
-
 impl Default for NodeAnimation {
     fn default() -> Self {
         Self {
@@ -360,7 +342,6 @@ pub struct Animations {
     pub window_move: WindowMoveAnimation,
     pub fullscreen: FullscreenAnimation,
     pub maximize: MaximizeAnimation,
-    pub arrange: ArrangeAnimation,
     pub smooth_resize: SmoothResizeAnimation,
     pub node: NodeAnimation,
     pub cluster: ClusterAnimation,
@@ -375,7 +356,6 @@ impl Default for Animations {
             window_move: WindowMoveAnimation::default(),
             fullscreen: FullscreenAnimation::default(),
             maximize: MaximizeAnimation::default(),
-            arrange: ArrangeAnimation::default(),
             smooth_resize: SmoothResizeAnimation::default(),
             node: NodeAnimation::default(),
             cluster: ClusterAnimation::default(),
@@ -485,26 +465,6 @@ pub fn parse_animations(config: &RuneConfig) -> Animations {
                     defaults.window_move.enabled,
                 ),
                 motion: AnimationMotion::parse(config, "animations.window-move", configured_easing),
-            }
-        },
-        arrange: {
-            let default_easing = match defaults.arrange.motion {
-                AnimationMotion::Easing(easing) => easing,
-                AnimationMotion::Spring(_) => unreachable!("arrange defaults use easing motion"),
-            };
-            let configured_easing = AnimationMotion::Easing(EasingMotion {
-                duration_ms: config
-                    .get_or("animations.arrange.duration-ms", default_easing.duration_ms),
-                curve: config
-                    .get_optional::<String>("animations.arrange.curve")
-                    .ok()
-                    .flatten()
-                    .and_then(|curve| AnimationCurve::parse(&curve))
-                    .unwrap_or(default_easing.curve),
-            });
-            ArrangeAnimation {
-                enabled: config.get_or("animations.arrange.enabled", defaults.arrange.enabled),
-                motion: AnimationMotion::parse(config, "animations.arrange", configured_easing),
             }
         },
         smooth_resize: SmoothResizeAnimation {

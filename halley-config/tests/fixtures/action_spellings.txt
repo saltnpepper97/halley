@@ -1,6 +1,6 @@
 "apogee" => Ok(ZoomFit)
-"arrange-visible" => Ok(ArrangeVisible)
-"arrange_visible" => Ok(ArrangeVisible)
+"arrange-visible" => Retired
+"arrange_visible" => Retired
 "bearings-show" => Ok(BearingsShow)
 "bearings_show" => Ok(BearingsShow)
 "bearings-toggle" => Ok(BearingsToggle)
@@ -333,8 +333,8 @@
 "trail_prev" => Ok(Trail(Previous))
 "trail-previous" => Ok(Trail(Previous))
 "trail_previous" => Ok(Trail(Previous))
-"undo-arrange" => Ok(UndoArrange)
-"undo_arrange" => Ok(UndoArrange)
+"undo-arrange" => Retired
+"undo_arrange" => Retired
 "window-transfer" => Ok(Spawn("window-transfer"))
 "window_transfer" => Ok(Spawn("window_transfer"))
 "window-transfer down" => Ok(TransferWindow(Down))

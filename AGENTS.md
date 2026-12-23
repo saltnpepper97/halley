@@ -11,7 +11,7 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file and `AGENTS.md`.
 
 Halley's design is being reworked (from November 2026): decay first, then
-clusters, Arrange and docks. As each change lands, update this section in the
+clusters and docks. As each change lands, update this section in the
 same branch so it always describes Halley as it is.
 
 ### Window behavior

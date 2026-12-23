@@ -35,9 +35,6 @@ impl<D: SessionDriver> Session<D> {
         self.nodes.translate_output(output, delta, &cores);
         self.maximize.translate_output(output, delta);
         self.fullscreen.translate_output(output, delta);
-        self.interactions
-            .field_arrange
-            .translate_output(output, delta);
         self.shell.cluster_composer.translate_output(output, delta);
         self.interactions
             .translate_output_grab(output, delta, &self.nodes);

@@ -28,7 +28,6 @@ pub(super) struct LiveWindowScene {
 }
 
 pub(super) struct LiveWindowRenderers<'a> {
-    pub arrange_textures: &'a mut crate::render::arrange_texture::ArrangeTextureTransitions,
     pub fullscreen_textures:
         &'a mut crate::render::fullscreen_texture::FullscreenTextureTransitions,
     pub backdrop_blur: &'a mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
@@ -44,7 +43,6 @@ pub(super) struct LiveWindowRenderers<'a> {
 impl LiveWindowRenderers<'_> {
     pub(super) fn reborrow(&mut self) -> LiveWindowRenderers<'_> {
         LiveWindowRenderers {
-            arrange_textures: &mut *self.arrange_textures,
             fullscreen_textures: &mut *self.fullscreen_textures,
             backdrop_blur: &mut *self.backdrop_blur,
             shadow: &mut *self.shadow,
@@ -146,7 +144,6 @@ pub(super) fn live_window_elements(
     renderers: LiveWindowRenderers<'_>,
 ) -> Result<LiveWindowScene, Box<dyn Error>> {
     let LiveWindowRenderers {
-        arrange_textures,
         fullscreen_textures,
         backdrop_blur: backdrop_blur_renderer,
         shadow: shadow_renderer,
@@ -257,14 +254,8 @@ pub(super) fn live_window_elements(
                 .node(id)
                 .is_some_and(|node| node.pinned)
     });
-    let arrange_animating = context
-        .window_animations
-        .is_arranging(window_surface.as_ref(), context.target_presentation_time);
-    let presentation_scale_y = decoration_presentation_scale(
-        arrange_animating,
-        visual.presentation_rect.size.h,
-        visual.animated_rect.size.h,
-    );
+    let presentation_scale_y =
+        decoration_presentation_scale(visual.presentation_rect.size.h, visual.animated_rect.size.h);
     let decoration_scale = visual.zoom_scale * presentation_scale_y.max(0.0);
     let titlebar_metrics = crate::titlebar::rendered_metrics(
         &context.decorations.titlebars,
@@ -403,41 +394,7 @@ pub(super) fn live_window_elements(
     } else {
         crate::render::window_decoration::CornerRadii::default()
     };
-    let arrange_blend = if arrange_animating {
-        let completion = context
-            .window_animations
-            .arrange_completion(window_surface.as_ref(), context.target_presentation_time)
-            .unwrap_or(0.0);
-        match arrange_textures.blend_element(
-            renderer,
-            window_surface.as_ref(),
-            visual.animated_rect,
-            completion,
-            content_alpha,
-            client_radii,
-        ) {
-            Ok(blend) => blend,
-            Err(err) => {
-                eventline::warn!("field arrange: failed to render texture blend: {err}");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let arrange_fallback = if arrange_animating && arrange_blend.is_none() {
-        arrange_textures.fallback_element(
-            window_surface.as_ref(),
-            visual.animated_rect,
-            content_alpha,
-        )
-    } else {
-        None
-    };
-    let texture_blend = if arrange_blend.is_none()
-        && arrange_fallback.is_none()
-        && let Some(completion) = texture_transition_completion
-    {
+    let texture_blend = if let Some(completion) = texture_transition_completion {
         let hold_x11_fullscreen_exit = should_hold_x11_fullscreen_exit(
             crate::xwayland::is_x11(window),
             visual.fullscreen.is_some(),
@@ -465,25 +422,7 @@ pub(super) fn live_window_elements(
     } else {
         None
     };
-    if let Some(blend) = arrange_blend {
-        elements.push(SceneElement::WindowResize(blend));
-    } else if let Some((base, texture)) = arrange_fallback {
-        if rounded_available {
-            let element = window_decoration_renderer
-                .texture_element_with_radii(
-                    renderer,
-                    base,
-                    texture,
-                    visual.animated_rect,
-                    client_radii,
-                    (1.0, 1.0, 1.0, 1.0),
-                )
-                .expect("rounded resources were checked above");
-            elements.push(SceneElement::RoundedTexture(element));
-        } else {
-            elements.push(SceneElement::Closing(base));
-        }
-    } else if let Some(TransitionFrame::Snapshot(blend)) = texture_blend {
+    if let Some(TransitionFrame::Snapshot(blend)) = texture_blend {
         elements.push(SceneElement::WindowResize(blend));
     } else {
         // Elements are front-to-back: the fading outgoing snapshot is pushed
@@ -822,7 +761,6 @@ pub(super) fn live_window_elements(
         && window_shaders.open_available()
         && visual.fullscreen.is_none()
         && visual.maximize.is_none()
-        && !arrange_animating
         && let Some(shader) = window_shaders.open_scene_element(
             renderer,
             crate::render::window_decoration::surface_slot_for_instance(
@@ -1066,18 +1004,8 @@ pub(crate) fn append_titlebar_elements(
     Ok(())
 }
 
-fn decoration_presentation_scale(
-    arranging: bool,
-    presentation_height: i32,
-    animated_height: i32,
-) -> f32 {
-    if arranging {
-        // Arrangement holds a pre-configure client snapshot. Chrome is still
-        // compositor-rendered, so keep it at the Field display scale instead
-        // of deriving its height from a native client size that can change
-        // midway through the timeline.
-        1.0
-    } else if presentation_height > 0 {
+fn decoration_presentation_scale(presentation_height: i32, animated_height: i32) -> f32 {
+    if presentation_height > 0 {
         animated_height as f32 / presentation_height as f32
     } else {
         1.0
@@ -1188,10 +1116,9 @@ mod tests {
     }
 
     #[test]
-    fn arrangement_keeps_chrome_scale_stable_across_client_resize_commits() {
-        assert_eq!(decoration_presentation_scale(true, 600, 900), 1.0);
-        assert_eq!(decoration_presentation_scale(true, 1200, 900), 1.0);
-        assert_eq!(decoration_presentation_scale(false, 600, 900), 1.5);
+    fn chrome_scale_follows_the_animated_height() {
+        assert_eq!(decoration_presentation_scale(600, 900), 1.5);
+        assert_eq!(decoration_presentation_scale(0, 900), 1.0);
     }
 
     #[test]

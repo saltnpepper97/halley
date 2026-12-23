@@ -198,9 +198,25 @@ fn movement_action(s: &str) -> Option<Result<Action, String>> {
     })
 }
 
+/// Actions of features Halley no longer has. A binding to one still loads and
+/// does nothing; without this list it would run as a shell command.
+const RETIRED_ACTIONS: &[&str] = &["arrange-visible", "undo-arrange"];
+
+fn is_retired(action: &str) -> bool {
+    RETIRED_ACTIONS.contains(&dash_first_word(action).trim())
+}
+
 /// Parse a keybind action. Anything that is not a built-in action, in its
-/// current or an older spelling, is a shell command.
-pub(crate) fn parse_action_checked(s: &str) -> Result<Action, String> {
+/// current or an older spelling, is a shell command. `None` is an action
+/// Halley no longer has: its binding is dropped, leaving the key unbound.
+pub(crate) fn parse_action_checked(s: &str) -> Result<Option<Action>, String> {
+    if is_retired(s) {
+        return Ok(None);
+    }
+    parse_live_action(s).map(Some)
+}
+
+fn parse_live_action(s: &str) -> Result<Action, String> {
     let parsed = parse_spelling(s);
     if matches!(parsed, Ok(Action::Spawn(_))) {
         // `toggle_state` reads as `toggle-state`, but a command that merely
@@ -219,7 +235,7 @@ pub(crate) fn parse_action_checked(s: &str) -> Result<Action, String> {
 
 #[cfg(test)]
 pub(crate) fn parse_action(s: &str) -> Action {
-    parse_action_checked(s).unwrap_or_else(|_| Action::Spawn(s.to_string()))
+    parse_live_action(s).unwrap_or_else(|_| Action::Spawn(s.to_string()))
 }
 
 fn parse_spelling(s: &str) -> Result<Action, String> {
@@ -298,8 +314,6 @@ fn parse_current(s: &str) -> Action {
         "cluster-mode" => Action::ClusterMode,
         "cluster-layout-cycle" => Action::ClusterLayoutCycle,
         "cluster-toggle-float" => Action::ClusterToggleFloat,
-        "arrange-visible" => Action::ArrangeVisible,
-        "undo-arrange" => Action::UndoArrange,
         "move-window" => Action::PointerMoveWindow,
         "resize-window" => Action::PointerResizeWindow,
         "pan-field" => Action::PointerPanField,
@@ -381,6 +395,9 @@ pub fn parse_keybinds(config: &RuneConfig) -> Result<Keybinds, ParseError> {
         let (modifiers, key) = parse_chord(&resolved_chord)
             .ok_or_else(|| ParseError::InvalidChord(chord_key.clone()))?;
         let (action, repeat_override, scope_override) = parse_binding(chord_key, value)?;
+        let Some(action) = action else {
+            continue;
+        };
         if repeat_override == Some(true) && is_pointer_trigger(&key) {
             return Err(ParseError::InvalidBinding {
                 chord: chord_key.clone(),
@@ -413,7 +430,7 @@ fn binding_string<'a>(field: &str, value: &'a Value) -> Result<&'a str, ParseErr
 fn parse_binding(
     chord: &str,
     value: &Value,
-) -> Result<(Action, Option<bool>, Option<BindingScope>), ParseError> {
+) -> Result<(Option<Action>, Option<bool>, Option<BindingScope>), ParseError> {
     if let Value::String(action) = value {
         return Ok((binding_action(chord, action)?, None, None));
     }
@@ -494,7 +511,7 @@ fn parse_binding(
     Ok((binding_action(chord, action)?, repeat, scope))
 }
 
-fn binding_action(chord: &str, action: &str) -> Result<Action, ParseError> {
+fn binding_action(chord: &str, action: &str) -> Result<Option<Action>, ParseError> {
     parse_action_checked(action).map_err(|message| ParseError::InvalidBinding {
         chord: chord.to_string(),
         message,
@@ -600,7 +617,7 @@ end
         assert!(!kb.binds[0].repeat);
         assert_eq!(
             parse_action_checked("move files"),
-            Ok(Action::Spawn("move files".into()))
+            Ok(Some(Action::Spawn("move files".into())))
         );
     }
 
@@ -694,6 +711,24 @@ end
         );
     }
 
+    /// Configs written for earlier releases keep loading, and a key bound to
+    /// a removed action never runs that action's name as a command.
+    #[test]
+    fn retired_actions_leave_their_keys_unbound() {
+        let kb = parse(
+            r#"
+keybinds:
+  mod "super"
+  "$var.mod+a" "arrange-visible"
+  "$var.mod+shift+a" "undo_arrange" with repeat false
+  "$var.mod+t" "default-terminal"
+end
+"#,
+        );
+        assert_eq!(kb.binds.len(), 1);
+        assert_eq!(kb.binds[0].action, Action::OpenTerminal);
+    }
+
     #[test]
     fn non_builtin_action_is_a_command_line() {
         let kb = parse(
@@ -732,11 +767,12 @@ mod spelling_tests {
         for line in fixture.lines() {
             let (input, expected) = line.split_once(" => ").expect("input => result");
             let input = unquote(input);
-            assert_eq!(
-                format!("{:?}", parse_action_checked(&input)),
-                expected,
-                "{input:?}"
-            );
+            let meaning = match parse_action_checked(&input) {
+                Ok(None) => "Retired".to_string(),
+                Ok(Some(action)) => format!("{:?}", Ok::<_, String>(action)),
+                Err(error) => format!("{:?}", Err::<Action, _>(error)),
+            };
+            assert_eq!(meaning, expected, "{input:?}");
             checked += 1;
         }
         assert!(checked > 300, "only {checked} spellings checked");
@@ -813,11 +849,11 @@ mod spelling_tests {
     fn snake_case_commands_stay_commands() {
         assert_eq!(
             parse_action_checked("my_script --flag"),
-            Ok(Action::Spawn("my_script --flag".into()))
+            Ok(Some(Action::Spawn("my_script --flag".into())))
         );
         assert_eq!(
             parse_action_checked("toggle_state"),
-            Ok(Action::ToggleState)
+            Ok(Some(Action::ToggleState))
         );
     }
 }

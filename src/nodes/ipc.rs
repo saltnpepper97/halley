@@ -384,10 +384,6 @@ pub(crate) fn resize_selected_direction<D: crate::session::SessionDriver>(
     let Some(current) = session.wayland.space.element_geometry(&record.window) else {
         return false;
     };
-    session
-        .interactions
-        .field_arrange
-        .invalidate_surface(&record.surface);
     if let Some(toplevel) = record.window.toplevel() {
         toplevel.with_pending_state(|pending| pending.size = Some(size));
         toplevel.send_pending_configure();
@@ -437,9 +433,6 @@ fn place_node<D: crate::session::SessionDriver>(
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
         || crate::input::grab::belongs_to_surface(session.interactions.grab(), &record.surface)
-        || session
-            .window_animations
-            .is_arranging(&record.surface, crate::frame_clock::monotonic_now())
     {
         return false;
     }
@@ -588,12 +581,6 @@ fn place_node<D: crate::session::SessionDriver>(
         };
         if exact.is_some() && next != desired {
             return false;
-        }
-        if next != location {
-            session
-                .interactions
-                .field_arrange
-                .invalidate_surface(&record.surface);
         }
         if next != location {
             let current = session

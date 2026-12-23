@@ -171,7 +171,7 @@ impl Fixture {
         };
         let bindings = if output_layout.is_some() {
             format!(
-                "{bindings}  \"F11\" \"arrange-visible\"\n  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n"
+                "{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n"
             )
         } else {
             bindings.to_string()

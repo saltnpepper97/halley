@@ -747,14 +747,6 @@ fn apply_active_resize<D: SessionDriver>(session: &mut Session<D>) -> bool {
             .prepare_surface_target(member, current, global);
         Some(global)
     });
-    if size != state.start_rect.size
-        && let Some(surface) = state.window.wl_surface()
-    {
-        session
-            .interactions
-            .field_arrange
-            .invalidate_surface(surface.as_ref());
-    }
     if let Some(toplevel) = state.window.toplevel() {
         let size = floating_target.map_or(size, |target| target.size);
         toplevel.with_pending_state(|pending| pending.size = Some(size));

@@ -416,9 +416,7 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
     .map(|world| output_local_or_field_rect(None, world, camera_center, output_size, view.scale))
     .unwrap_or(presentation_rect);
     let opening_rect = opening_visual.transform_rect(movement_rect, movement_rect);
-    let mut animated_rect = window_animations
-        .arrange_visual(window_surface.as_ref(), now)
-        .unwrap_or(opening_rect);
+    let mut animated_rect = opening_rect;
     let mut opening_alpha = opening_visual.alpha() * cluster_alpha;
     let mut opening_progress = opening_visual.progress() as f32;
     let mut opening_clamped_progress = opening_visual.clamped_progress() as f32;
@@ -603,20 +601,13 @@ impl WindowPresentation {
         let visual_geometry = global_geometry(visual.animated_rect);
         let hit_geometry = global_geometry(hit_rect);
 
-        let decoration_scale = visual.zoom_scale
-            * if window_animations.is_arranging(&root, now) && visual.presentation_rect.size.h > 0 {
-                visual.animated_rect.size.h as f32 / visual.presentation_rect.size.h as f32
-            } else {
-                1.0
-            };
-
         Some(Self {
             root,
             source_geometry,
             root_origin,
             visual_geometry,
             hit_geometry,
-            decoration_scale,
+            decoration_scale: visual.zoom_scale,
             cluster_depth: visual.cluster_depth,
         })
     }

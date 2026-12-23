@@ -113,7 +113,7 @@ of being drawn as a separate rectangle. Closing shaders omit the ordinary
 geometry-based shadow, which cannot follow fragmented or dissolved pixels.
 
 The shader interface is not a compatibility guarantee. Opening windows that
-are also fullscreen, maximized, or arranging keep the live tree. Closing
+are also fullscreen or maximized keep the live tree. Closing
 windows that collapse into a node keep the CPU collapse.
 
 In-flight open and close animations keep the shader path chosen when they

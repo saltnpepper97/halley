@@ -664,7 +664,7 @@ end
 # window-close animations keep the parameters with which they started.
 animations:
   # Master switch for window-open, window-close, window-move, fullscreen,
-  # maximize, arrange, smooth resize, node, and cluster animations.
+  # maximize, smooth resize, node, and cluster animations.
   enabled true
 
   # CLI and keyboard Field movement. Pointer dragging remains direct.
@@ -780,20 +780,6 @@ animations:
     # stiffness 800.0
   end
 
-  arrange:
-    # Smoothly gathers visible Field windows into a mosaic and returns them
-    # when the arrange-visible action is pressed again.
-    enabled true
-    motion "easing"
-    duration-ms 360
-    curve "ease-in-out-cubic"
-
-    # Spring alternative:
-    # motion "spring"
-    # damping-ratio 1.0
-    # stiffness 800.0
-  end
-
   node:
     enabled true
     duration-ms 280 # Node marker appearance.
@@ -837,9 +823,8 @@ keybinds:
   # "left-super", "right-alt", or "left-ctrl".
   mod "super"
 
-  # The normal Field loop: launch freely, position and overlap naturally, tidy
-  # the visible Field with Mod+A when it gets messy, collapse finished work with
-  # Mod+N, retrieve it spatially, and add clusters later only when deliberately
+  # The normal Field loop: launch freely, position and overlap naturally,
+  # collapse finished work with Mod+N, retrieve it spatially, and add clusters later only when deliberately
   # configured.
   #
   # Built-in compositor actions.
@@ -934,11 +919,6 @@ keybinds:
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
-
-  # Reversible cleanup, not a layout mode: gather ordinary windows visible on
-  # this Field output into a balanced mosaic. Press it again to restore their
-  # exact saved geometry.
-  "$var.mod+a" "arrange-visible"
 
   # Re-read this file immediately. Valid saves are still watched automatically.
   "$var.mod+shift+r" "reload"

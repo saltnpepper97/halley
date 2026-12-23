@@ -1116,7 +1116,6 @@ fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
                     app.render
                         .fullscreen_textures
                         .awaiting_target(surface.as_ref())
-                        || app.render.arrange_textures.uses_snapshot(surface.as_ref())
                 });
                 let require_visible = crate::wayland::frame_callbacks::requires_render_visibility(
                     window_member,
@@ -1402,14 +1401,11 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                     .is_animating(surface.as_ref(), target_presentation_time)
             })
     });
-    let arrange_animating = app.wayland.space.elements().any(|window| {
+    let movement_animating = app.wayland.space.elements().any(|window| {
         wayland::window_is_on_output(window, output, primary)
             && window.wl_surface().is_some_and(|surface| {
                 app.window_animations
-                    .is_arranging(surface.as_ref(), target_presentation_time)
-                    || app
-                        .window_animations
-                        .is_moving(surface.as_ref(), target_presentation_time)
+                    .is_moving(surface.as_ref(), target_presentation_time)
             })
     });
     let presentation_workspace = crate::presentation::active_workspace_on_output(
@@ -1523,7 +1519,10 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     );
     if pointer_is_on_output {
         let time = app.start_time.elapsed().as_millis() as u32;
-        if cluster_camera_changed || fullscreen_animating || maximize_animating || arrange_animating
+        if cluster_camera_changed
+            || fullscreen_animating
+            || maximize_animating
+            || movement_animating
         {
             super::pointer::update_client_state(app, time);
         } else if cluster_animating {
@@ -1607,14 +1606,11 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || app.fullscreen.has_external_commit_wait();
     if app.window_animations.cleanup(target_presentation_time) {
         // The frame just composed can still scale a lagging pre-configure
-        // client buffer into the arrangement endpoint. Owe one live-geometry
+        // client buffer into the movement endpoint. Owe one live-geometry
         // frame after retiring that endpoint so it cannot stay latched.
         frame_demand.keep_redrawing = true;
         super::pointer::update_client_state(app, app.start_time.elapsed().as_millis() as u32);
     }
-    app.render
-        .arrange_textures
-        .retain_surfaces(|surface| app.window_animations.has_arrange_timeline(surface));
     app.render
         .window_close_animations
         .cleanup(target_presentation_time);

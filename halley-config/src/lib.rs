@@ -29,11 +29,11 @@ pub mod view;
 pub mod zoom;
 
 pub use animations::{
-    AnimationCurve, AnimationMotion, Animations, ArrangeAnimation, ClusterAnimation,
-    ClusterStackingAnimation, ClusterTilingAnimation, EasingMotion, FullscreenAnimation,
-    MaximizeAnimation, NodeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
-    WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
-    load_animations, parse_animations,
+    AnimationCurve, AnimationMotion, Animations, ClusterAnimation, ClusterStackingAnimation,
+    ClusterTilingAnimation, EasingMotion, FullscreenAnimation, MaximizeAnimation, NodeAnimation,
+    SmoothResizeAnimation, SpringMotion, WindowCloseAnimation, WindowCloseAnimationType,
+    WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType, load_animations,
+    parse_animations,
 };
 pub use background::{
     Background, BackgroundColor, BackgroundFit, BackgroundMode, BackgroundParseError,

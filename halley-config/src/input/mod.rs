@@ -284,16 +284,9 @@ fn parse_gestures(fields: &[ObjectItem]) -> Result<GestureSettings, InputParseEr
         pan_decay_rate: pan_decay_rate as f32,
         flick_min_px_per_s: flick_min_px_per_s as f32,
         swipe_threshold_px: swipe_threshold_px as f32,
-        swipe_bindings: if swipe_bindings.is_empty() {
-            defaults.swipe_bindings
-        } else {
-            swipe_bindings
-        },
-        zoom_fit_swipe_bindings: if zoom_fit_swipe_bindings.is_empty() {
-            defaults.zoom_fit_swipe_bindings
-        } else {
-            zoom_fit_swipe_bindings
-        },
+        swipe_bindings: swipe_bindings.unwrap_or(defaults.swipe_bindings),
+        zoom_fit_swipe_bindings: zoom_fit_swipe_bindings
+            .unwrap_or(defaults.zoom_fit_swipe_bindings),
         hold_bindings,
     })
 }
@@ -376,33 +369,43 @@ fn validate_gesture_fields(fields: &[ObjectItem], path: &str) -> Result<(), Inpu
     Ok(())
 }
 
-fn parse_gesture_action(value: &Value, path: &str) -> Result<GestureAction, InputParseError> {
+/// `None` is an action Halley no longer has; the gesture is left unbound.
+fn parse_gesture_action(
+    value: &Value,
+    path: &str,
+) -> Result<Option<GestureAction>, InputParseError> {
     let Value::String(value) = value else {
         return Err(InputParseError(format!("{path} must be a string")));
     };
     match value.as_str() {
         // `apogee-*` and `overview-*` are older spellings.
-        "zoom-fit-open" | "apogee-open" | "overview-open" => Ok(GestureAction::ZoomFitOpen),
-        "zoom-fit-close" | "apogee-close" | "overview-close" => Ok(GestureAction::ZoomFitClose),
+        "zoom-fit-open" | "apogee-open" | "overview-open" => Ok(Some(GestureAction::ZoomFitOpen)),
+        "zoom-fit-close" | "apogee-close" | "overview-close" => {
+            Ok(Some(GestureAction::ZoomFitClose))
+        }
         _ => match crate::parse::parse_action_checked(value)
             .map_err(|error| InputParseError(format!("{path}: {error}")))?
         {
-            crate::Action::Spawn(_)
-            | crate::Action::PointerMoveWindow
-            | crate::Action::PointerResizeWindow
-            | crate::Action::PointerPanField
-            | crate::Action::PointerPanFieldAlways
-            | crate::Action::PointerDragPan => Err(InputParseError(format!(
+            None => Ok(None),
+            Some(
+                crate::Action::Spawn(_)
+                | crate::Action::PointerMoveWindow
+                | crate::Action::PointerResizeWindow
+                | crate::Action::PointerPanField
+                | crate::Action::PointerPanFieldAlways
+                | crate::Action::PointerDragPan,
+            ) => Err(InputParseError(format!(
                 "{path}: unsupported gesture action {value:?}"
             ))),
-            action => Ok(GestureAction::Compositor(action)),
+            Some(action) => Ok(Some(GestureAction::Compositor(action))),
         },
     }
 }
 
+/// Swipes are `None` when the config binds none, so the defaults apply.
 type ParsedGestureBindings = (
-    Vec<GestureBinding>,
-    Vec<GestureBinding>,
+    Option<Vec<GestureBinding>>,
+    Option<Vec<GestureBinding>>,
     Vec<GestureHoldBinding>,
 );
 
@@ -410,8 +413,8 @@ fn parse_gesture_bindings(
     fields: &[ObjectItem],
     path: &str,
 ) -> Result<ParsedGestureBindings, InputParseError> {
-    let mut swipe = Vec::new();
-    let mut zoom_fit_swipe = Vec::new();
+    let mut swipe = None;
+    let mut zoom_fit_swipe = None;
     let mut hold = Vec::new();
     for item in fields {
         let ObjectItem::Assign(key, value) = item else {
@@ -427,19 +430,21 @@ fn parse_gesture_bindings(
                 direction,
                 fingers,
             } => {
-                let binding = GestureBinding {
-                    direction,
-                    fingers,
-                    action,
-                };
-                if zoom_fit {
-                    zoom_fit_swipe.push(binding);
+                let bindings = if zoom_fit {
+                    &mut zoom_fit_swipe
                 } else {
-                    swipe.push(binding);
-                }
+                    &mut swipe
+                };
+                bindings
+                    .get_or_insert_with(Vec::new)
+                    .extend(action.map(|action| GestureBinding {
+                        direction,
+                        fingers,
+                        action,
+                    }));
             }
             GestureBindingKey::Hold { fingers } => {
-                hold.push(GestureHoldBinding { fingers, action });
+                hold.extend(action.map(|action| GestureHoldBinding { fingers, action }));
             }
         }
     }

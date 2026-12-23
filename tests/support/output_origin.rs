@@ -105,7 +105,7 @@ fn left_and_above_outputs_fit_the_real_x_root_and_keep_the_primary_monitor() {
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER"]
-fn live_origin_changes_preserve_arrange_collapsed_pinned_maximize_and_fullscreen_restores() {
+fn live_origin_changes_preserve_collapsed_pinned_maximize_and_fullscreen_restores() {
     let mut fixture = Fixture::with_output_layout("0,0,1280,0");
     let input = Input::new(&fixture);
     let (mut qa, mut a) = native_window_named(
@@ -114,7 +114,7 @@ fn live_origin_changes_preserve_arrange_collapsed_pinned_maximize_and_fullscreen
         "halley.test.origin-a",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let (mut qb, mut b) = native_window_named(
+    let (_qb, mut b) = native_window_named(
         &fixture,
         "Origin B",
         "halley.test.origin-b",
@@ -124,23 +124,10 @@ fn live_origin_changes_preserve_arrange_collapsed_pinned_maximize_and_fullscreen
     b.resize_for_configures = true;
     let aid = fixture.node("Origin A").id;
     let bid = fixture.node("Origin B").id;
-    let original = geometry(&input, aid);
-    tap(&input, 87);
-    wait_for("Arrange clients accept their sizes", || {
-        qa.roundtrip(&mut a).unwrap();
-        qb.roundtrip(&mut b).unwrap();
-        (geometry(&input, aid) != original).then_some(())
-    });
     let before = geometry(&input, aid);
     let response = input.layout([0, 0, -1024, 0]);
     assert!(response["layout_error"].is_null(), "{response}");
     assert_eq!(geometry(&input, aid), shifted(before, 1024, 0));
-    tap(&input, 87);
-    wait_for("Arrange restore follows its translated monitor", || {
-        qa.roundtrip(&mut a).unwrap();
-        qb.roundtrip(&mut b).unwrap();
-        (geometry(&input, aid) == shifted(original, 1024, 0)).then_some(())
-    });
     fixture.ack(Request::Node(NodeRequest::Collapse {
         selector: Some(NodeSelector::Id(bid)),
         output: None,
