@@ -739,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn cluster_and_field_destinations_use_the_same_local_mapping() {
+    fn moved_destinations_use_the_same_local_mapping() {
         let surface = Rectangle::new((-20, -20).into(), (1036, 704).into());
         let field = resize_mapping_from_metadata(
             surface,
@@ -748,7 +748,7 @@ mod tests {
             (996, 664).into(),
             Rectangle::new((100, 200).into(), (996, 664).into()),
         );
-        let cluster = resize_mapping_from_metadata(
+        let moved = resize_mapping_from_metadata(
             surface,
             (996, 664).into(),
             surface,
@@ -756,10 +756,10 @@ mod tests {
             Rectangle::new((500, 50).into(), (996, 664).into()),
         );
 
-        assert_eq!(field.input_scale, cluster.input_scale);
-        assert_eq!(field.input_offset, cluster.input_offset);
-        assert_eq!(field.previous_scale, cluster.previous_scale);
-        assert_eq!(field.previous_offset, cluster.previous_offset);
+        assert_eq!(field.input_scale, moved.input_scale);
+        assert_eq!(field.input_offset, moved.input_offset);
+        assert_eq!(field.previous_scale, moved.previous_scale);
+        assert_eq!(field.previous_offset, moved.previous_offset);
     }
 
     #[test]
@@ -799,7 +799,7 @@ mod tests {
     }
 
     #[test]
-    fn zoomed_field_samples_native_cluster_space_then_scales_to_the_screen() {
+    fn zoomed_field_samples_native_client_space_then_scales_to_the_screen() {
         let previous_surface = Rectangle::new((0, 0).into(), (1000, 600).into());
         let next_surface = Rectangle::new((0, 0).into(), (2000, 1200).into());
         let zoomed = Rectangle::new((80, 40).into(), (350, 210).into());

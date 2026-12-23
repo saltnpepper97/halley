@@ -5,7 +5,7 @@
 //! transaction reducer that the compositor runs - over a real Wayland socket,
 //! with no DRM, EGL, renderer, or `Session`.
 //!
-//! Only the two session-level duties are stubbed: the cluster model (a small
+//! Only the two session-level duties are stubbed: the workspace model (a small
 //! table of workspaces per output) and the application of a reduced
 //! `TransactionPlan`.
 
@@ -56,15 +56,13 @@ use wayland_protocols::ext::workspace::v1::client::{
     ext_workspace_manager_v1 as cmanager,
 };
 
-use halley_core::cluster::ClusterId;
-
-use crate::ext_workspace::{GroupData, TransactionPlan, WorkspaceData};
+use crate::ext_workspace::{GroupData, TransactionPlan, WorkspaceData, WorkspaceId};
 
 // ---------------------------------------------------------------------------
-// Stub cluster model
+// Stub workspace model
 // ---------------------------------------------------------------------------
 
-/// One published cluster. Halley's `ClusterSystem` supplies these; here they are
+/// One published workspace. The session supplies these; here they are
 /// plain table rows so a test can mutate the model and observe what the protocol
 /// does with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,18 +80,18 @@ struct Model {
 }
 
 impl Model {
-    fn owner_of(&self, cluster: u64) -> Option<String> {
+    fn owner_of(&self, id: u64) -> Option<String> {
         self.workspaces
             .iter()
-            .find(|workspace| workspace.id == cluster)
+            .find(|workspace| workspace.id == id)
             .map(|workspace| workspace.output.clone())
     }
 
-    fn active_on(&self, output: &str) -> Option<ClusterId> {
+    fn active_on(&self, output: &str) -> Option<WorkspaceId> {
         self.workspaces
             .iter()
             .find(|workspace| workspace.output == output && workspace.active)
-            .map(|workspace| ClusterId::new(workspace.id))
+            .map(|workspace| WorkspaceId::new(workspace.id))
     }
 
     /// The session policy's job: apply the reduced final selection per output.
@@ -124,7 +122,7 @@ impl Model {
                             .filter(|workspace| workspace.output == name)
                             .enumerate()
                             .map(|(index, workspace)| ext_workspace::WorkspaceSnapshot {
-                                id: ClusterId::new(workspace.id),
+                                id: WorkspaceId::new(workspace.id),
                                 name: workspace.name.clone(),
                                 order: u8::try_from(index + 1).expect("slot fits in u8"),
                                 active: workspace.active,
@@ -258,7 +256,7 @@ impl Dispatch<ExtWorkspaceManagerV1, (), Server> for Server {
             &mut state.protocol,
             binding,
             request,
-            |cluster| state.model.owner_of(cluster.as_u64()),
+            |workspace| state.model.owner_of(workspace.as_u64()),
             |output| state.model.active_on(output),
         );
         let Some(plan) = plan else {
@@ -319,7 +317,7 @@ impl Dispatch<ExtWorkspaceHandleV1, WorkspaceData> for Server {
             &mut state.protocol,
             data.binding,
             handle,
-            data.cluster,
+            data.id,
             request,
         );
     }
@@ -467,7 +465,7 @@ impl Fixture {
                             let _ = reply.send(QueryReply { active, plans });
                         }
                     }
-                    // Mirrors Halley's event-loop boundary: publish cluster
+                    // Mirrors Halley's event-loop boundary: publish workspace
                     // changes before clients are flushed.
                     server.sync(&handle);
                     display.flush_clients().unwrap();
@@ -829,7 +827,7 @@ fn activation_changes_nothing_before_commit() {
     assert_eq!(reply.plans.len(), 1);
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-1".to_string(), Some(ClusterId::new(1)))]
+        vec![("DP-1".to_string(), Some(WorkspaceId::new(1)))]
     );
 }
 
@@ -845,7 +843,7 @@ fn a_transaction_reduces_to_its_final_selection() {
     assert_eq!(reply.plans.len(), 1, "one commit is one transaction");
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-1".to_string(), Some(ClusterId::new(2)))],
+        vec![("DP-1".to_string(), Some(WorkspaceId::new(2)))],
         "only the final request for the output is applied"
     );
     assert_eq!(
@@ -920,7 +918,7 @@ fn external_model_changes_reach_a_connected_client() {
         f.events()
     );
 
-    // Renaming, moving, and adding clusters are reported, without any protocol
+    // Renaming, moving, and adding workspaces are reported, without any protocol
     // request having been made.
     f.set_workspaces(&[
         (1, "DP-1", Some("web-renamed")),
@@ -938,7 +936,7 @@ fn external_model_changes_reach_a_connected_client() {
     assert_eq!(
         f.state.descriptions("workspace=").len(),
         1,
-        "only the new cluster gets a new handle: {:?}",
+        "only the new workspace gets a new handle: {:?}",
         f.events()
     );
     assert!(
@@ -984,7 +982,7 @@ fn external_model_changes_reach_a_connected_client() {
     assert_eq!(
         f.state.descriptions("group_workspace_enter=").len(),
         3,
-        "two migrated clusters and one new cluster enter"
+        "two migrated workspaces and one new workspace enter"
     );
 }
 
@@ -1038,7 +1036,7 @@ fn an_unmapped_output_retires_the_group_then_its_workspaces() {
     );
     assert_eq!(f.state.descriptions("group_removed").len(), 1);
 
-    // The cluster records are untouched: only the advertisement went away, and
+    // The workspace records are untouched: only the advertisement went away, and
     // reconnecting re-advertises the same named workspace with a fresh handle.
     f.clear();
     f.command(Control::RemapOutput("DP-2".to_string()));
@@ -1132,7 +1130,7 @@ fn replacing_an_output_incarnation_retires_old_handles_before_readvertising() {
     assert_eq!(reply.plans.len(), 1);
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-2".to_string(), Some(ClusterId::new(3)))]
+        vec![("DP-2".to_string(), Some(WorkspaceId::new(3)))]
     );
 }
 
@@ -1145,7 +1143,7 @@ fn a_destroyed_workspace_handle_is_not_re_advertised() {
     f.command(Control::Sync);
     f.clear();
 
-    // The model still has the cluster, but the client dropped its handle, so no
+    // The model still has the workspace, but the client dropped its handle, so no
     // replacement object may be created for it.
     f.command(Control::Sync);
     assert!(
@@ -1206,7 +1204,7 @@ fn a_declined_switch_is_reported_but_not_applied() {
     assert_eq!(reply.plans.len(), 1, "the transaction is still reduced");
     assert_eq!(
         reply.plans[0].selections,
-        vec![("DP-1".to_string(), Some(ClusterId::new(1)))]
+        vec![("DP-1".to_string(), Some(WorkspaceId::new(1)))]
     );
     assert_eq!(
         reply.active,
@@ -1234,7 +1232,7 @@ fn stop_finishes_the_manager_and_leaves_halley_untouched() {
         "stop is answered with finished: {:?}",
         f.events()
     );
-    // The cluster model is unchanged, and the retired binding stops receiving
+    // The workspace model is unchanged, and the retired binding stops receiving
     // updates.
     f.clear();
     f.command(Control::Sync);
@@ -1292,7 +1290,7 @@ fn two_bindings_from_one_client_are_independent() {
 fn initial_bind_advertises_every_group_workspace_and_capability() {
     let f = Fixture::new();
     assert_eq!(f.state.groups.len(), 2, "one group per mapped output");
-    assert_eq!(f.state.workspaces.len(), 3, "one handle per cluster");
+    assert_eq!(f.state.workspaces.len(), 3, "one handle per workspace");
 
     // Every group announces its capabilities before anything else it sends.
     for group in &f.state.groups {

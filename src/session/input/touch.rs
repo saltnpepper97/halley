@@ -357,8 +357,6 @@ where
             let Some(presentation) = crate::presentation::window::WindowPresentation::for_surface(
                 &session.wayland.space,
                 &session.cameras,
-                Some(&session.clusters),
-                Some(&session.nodes),
                 session.driver.primary_output(),
                 &session.window_animations,
                 &session.fullscreen,
@@ -481,8 +479,6 @@ fn route<D: SessionDriver>(
         crate::input::pointer::PointerRoutingContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: &session.clusters,
-            nodes: &session.nodes,
             window_animations: &session.window_animations,
             primary: session.driver.primary_output(),
             fullscreen: &session.fullscreen,

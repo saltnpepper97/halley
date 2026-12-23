@@ -1,6 +1,6 @@
 use super::*;
 
-// Wheel bindings and cluster scrolling get first refusal before client delivery.
+// Wheel bindings get first refusal before client delivery.
 pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     session: &mut Session<D>,
     event: &InputEvent<B>,
@@ -18,7 +18,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         let bindings_enabled = bindings_enabled(session);
         let modifiers = session.keyboard_handle().modifier_state();
         let sides = session.keyboard.side_modifiers;
-        let binding_context = binding_context_for_output(session, output_name.as_deref());
+        let binding_context = binding_context_for_output(output_name.as_deref());
         let result = process_wheel_bindings(
             axis_event,
             &mut session.interactions.wheel_accumulator,
@@ -33,7 +33,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                 )
             },
         );
-        let bound_action = !result.actions.is_empty();
         for (direction, action) in result.actions {
             eventline::debug!("keybinds: wheel {direction:?} + {modifiers:?} -> {action:?}");
             actions::dispatch(
@@ -44,18 +43,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                 None,
                 actions::DispatchOrigin::Other,
             );
-        }
-
-        if !bound_action
-            && scroll_cluster_overflow_at_pointer(
-                session,
-                axis_event,
-                crate::frame_clock::monotonic_now(),
-            )
-        {
-            session.request_redraw();
-            super::super::pointer::finish_frame(session, &pointer_handle);
-            return;
         }
 
         if result.forward_horizontal || result.forward_vertical {

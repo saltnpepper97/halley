@@ -1,7 +1,4 @@
-use crate::{
-    ClusterDraftId, ClusterDraftState, ClusterSummary, Error, ErrorKind, NodeId, NodeInfo,
-    OutputInfo, Result, Snapshot,
-};
+use crate::{Error, ErrorKind, NodeId, NodeInfo, OutputInfo, Result, Snapshot};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -9,7 +6,6 @@ pub enum EventTopic {
     Outputs,
     Nodes,
     NodeGeometry,
-    Clusters,
     Config,
 }
 
@@ -47,27 +43,9 @@ pub enum Event {
         sequence: u64,
         id: NodeId,
     },
-    ClusterAdded {
-        sequence: u64,
-        cluster: ClusterSummary,
-    },
-    ClusterChanged {
-        sequence: u64,
-        cluster: ClusterSummary,
-    },
-    ClusterRemoved {
-        sequence: u64,
-        id: crate::ClusterId,
-    },
     ConfigReloaded {
         sequence: u64,
         accepted: bool,
-    },
-    ClusterDraftChanged {
-        sequence: u64,
-        id: ClusterDraftId,
-        state: ClusterDraftState,
-        message: Option<String>,
     },
 }
 
@@ -81,11 +59,7 @@ impl Event {
             | Self::NodeChanged { sequence, .. }
             | Self::NodeGeometryChanged { sequence, .. }
             | Self::NodeRemoved { sequence, .. }
-            | Self::ClusterAdded { sequence, .. }
-            | Self::ClusterChanged { sequence, .. }
-            | Self::ClusterRemoved { sequence, .. }
-            | Self::ConfigReloaded { sequence, .. }
-            | Self::ClusterDraftChanged { sequence, .. } => *sequence,
+            | Self::ConfigReloaded { sequence, .. } => *sequence,
         }
     }
 }
@@ -175,38 +149,8 @@ fn convert_event(v: halley_ipc::ApiEvent) -> Event {
             sequence,
             id: NodeId::new(id),
         },
-        halley_ipc::ApiEvent::ClusterAdded { sequence, cluster } => Event::ClusterAdded {
-            sequence,
-            cluster: cluster.into(),
-        },
-        halley_ipc::ApiEvent::ClusterChanged { sequence, cluster } => Event::ClusterChanged {
-            sequence,
-            cluster: cluster.into(),
-        },
-        halley_ipc::ApiEvent::ClusterRemoved { sequence, id } => Event::ClusterRemoved {
-            sequence,
-            id: crate::ClusterId::new(id),
-        },
         halley_ipc::ApiEvent::ConfigReloaded { sequence, accepted } => {
             Event::ConfigReloaded { sequence, accepted }
         }
-        halley_ipc::ApiEvent::ClusterDraftChanged {
-            sequence,
-            id,
-            state,
-            message,
-        } => Event::ClusterDraftChanged {
-            sequence,
-            id: ClusterDraftId::new(id),
-            state: match state {
-                halley_ipc::ClusterDraftState::Started => ClusterDraftState::Started,
-                halley_ipc::ClusterDraftState::AwaitingName => ClusterDraftState::AwaitingName,
-                halley_ipc::ClusterDraftState::Launching => ClusterDraftState::Launching,
-                halley_ipc::ClusterDraftState::Completed => ClusterDraftState::Completed,
-                halley_ipc::ClusterDraftState::Cancelled => ClusterDraftState::Cancelled,
-                halley_ipc::ClusterDraftState::Failed => ClusterDraftState::Failed,
-            },
-            message,
-        },
     }
 }

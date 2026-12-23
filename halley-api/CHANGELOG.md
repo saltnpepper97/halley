@@ -5,6 +5,12 @@ Historical entries are backfilled from the package manifest and source history.
 
 ## [Unreleased]
 
+### Removed
+- Clusters, which Halley no longer has: the cluster, stack and tile methods on
+  `Client`, the cluster types and events, `EventTopic::Clusters`,
+  `Snapshot::clusters`, and `NodeKind::Core`/`NodeState::Core`. The semantic
+  API version is now 2, so an older client is told the versions differ.
+
 ## [0.6.0] - 2026-11-09
 
 ### Added

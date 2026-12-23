@@ -293,7 +293,7 @@ impl SceneResources {
         .unwrap();
         if let Some(hover_mix) = label_mix {
             elements.extend(
-                nodes::landmark_label_elements_avoiding(
+                nodes::landmark_label_elements(
                     renderer,
                     &mut self.nodes,
                     &mut self.text,
@@ -301,14 +301,13 @@ impl SceneResources {
                         center: (220, 220),
                         marker_side: 64,
                         output_size: SIZE,
-                        text: "Work cluster",
+                        text: "Work terminal",
                         shape: halley_config::NodeShape::Squircle,
                         fill: (0.15, 0.18, 0.22),
                         ring: (0.6, 0.3, 0.1),
                         hover_mix,
                         alpha: 0.9,
                     },
-                    &[],
                 )
                 .unwrap(),
             );
@@ -392,7 +391,7 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
     let reference_output = output("reference");
     let mut comparisons = 0;
     for buffers in 1..=3 {
-        for case in ["notification", "zoom", "cluster-label"] {
+        for case in ["notification", "zoom", "node-label"] {
             let config = halley_config::Overlays {
                 zoom_indicator: halley_config::ZoomIndicator {
                     hold_duration_ms: 120,
@@ -412,10 +411,7 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                     Duration::ZERO,
                 );
             }
-            let clusters = crate::clusters::ClusterSystem::new(
-                halley_config::Clusters::default(),
-                halley_config::ClusterAnimation::default(),
-            );
+            let nodes = crate::nodes::NodesState::new(&halley_config::RuntimeConfig::default());
             let mut actual_resources = SceneResources::new();
             let mut reference_resources = SceneResources::new();
             let mut targets: Vec<GlesTexture> = (0..buffers)
@@ -434,13 +430,12 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
             let mut saw_settled = false;
             let mut saw_visible = false;
             // Include enough settled frames to drain damage history for all buffer ages.
-            let ticks = if case == "cluster-label" { 160 } else { 42 };
+            let ticks = if case == "node-label" { 160 } else { 42 };
             for tick in 0..ticks {
                 let now = Duration::from_millis(tick as u64 * 15);
                 overlays.wakeup(now);
-                let label_mix = (case == "cluster-label").then(|| {
-                    clusters.label_hover_mix(halley_core::cluster::ClusterId::new(1), tick < 90)
-                });
+                let label_mix = (case == "node-label")
+                    .then(|| nodes.label_hover_mix(halley_core::field::NodeId::new(1), tick < 90));
                 let label_animating =
                     label_mix.is_some_and(|mix| mix != if tick < 90 { 1.0 } else { 0.0 });
                 let local_animating =

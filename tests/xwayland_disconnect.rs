@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use halley_ipc::{ClusterRequest, ClusterTarget, NodeRequest, NodeSelector, Request, Response};
+use halley_ipc::{NodeRequest, NodeSelector, Request, Response};
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
     wl_subcompositor, wl_subsurface, wl_surface,
@@ -38,20 +38,14 @@ use x11rb::wrapper::ConnectionExt as _;
 
 #[path = "support/accessible_capture.rs"]
 mod accessible_capture;
-#[path = "support/alt_tab_clusters.rs"]
-mod alt_tab_clusters;
 #[path = "support/alt_tab_visibility.rs"]
 mod alt_tab_visibility;
 #[path = "support/bearings_restore.rs"]
 mod bearings_restore;
-#[path = "support/cluster_creation_field.rs"]
-mod cluster_creation_field;
 #[path = "support/collapsed_node_close.rs"]
 mod collapsed_node_close;
 #[path = "support/decay_notice_restore.rs"]
 mod decay_notice_restore;
-#[path = "support/empty_cluster.rs"]
-mod empty_cluster;
 #[path = "support/fifo_nested.rs"]
 mod fifo_nested;
 #[path = "support/fullscreen_multi_output.rs"]
@@ -109,29 +103,28 @@ fn wait_for<T>(description: &str, mut probe: impl FnMut() -> Option<T>) -> T {
 }
 
 impl Fixture {
-    fn new(layout: &str) -> Self {
-        Self::with_config(layout, "")
+    fn new() -> Self {
+        Self::with_config("")
     }
 
-    fn with_config(layout: &str, extra: &str) -> Self {
-        Self::with_capture_config(layout, extra, false)
+    fn with_config(extra: &str) -> Self {
+        Self::with_capture_config(extra, false)
     }
 
-    fn with_capture_config(layout: &str, extra: &str, capture: bool) -> Self {
-        Self::with_backend(layout, extra, capture, false)
+    fn with_capture_config(extra: &str, capture: bool) -> Self {
+        Self::with_backend(extra, capture, false)
     }
 
     fn with_two_outputs(extra: &str) -> Self {
-        Self::with_backend("stacking", extra, true, true)
+        Self::with_backend(extra, true, true)
     }
 
-    fn with_backend(layout: &str, extra: &str, capture: bool, two_outputs: bool) -> Self {
-        Self::with_layout_backend(layout, extra, capture, two_outputs, None)
+    fn with_backend(extra: &str, capture: bool, two_outputs: bool) -> Self {
+        Self::with_layout_backend(extra, capture, two_outputs, None)
     }
 
     fn with_output_layout(positions: &str) -> Self {
         Self::with_layout_backend(
-            "stacking",
             "animations:\n enabled false\nend\n",
             true,
             true,
@@ -140,7 +133,6 @@ impl Fixture {
     }
 
     fn with_layout_backend(
-        layout: &str,
         extra: &str,
         capture: bool,
         two_outputs: bool,
@@ -165,7 +157,7 @@ impl Fixture {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let config = path.join("halley.rune");
         let bindings = if two_outputs {
-            "  \"alt+tab\" \"cycle-focus\"\n  \"F6\" \"cluster-mode\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n"
+            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n"
         } else {
             ""
         };
@@ -176,9 +168,14 @@ impl Fixture {
         } else {
             bindings.to_string()
         };
-        fs::write(&config, format!(
-            "autostart:\n  cluster:\n    name \"Disconnect regression\"\n    layout \"{layout}\"\n    members []\n  end\nend\nkeybinds:\n{bindings}end\n{extra}\nscreenshot:\n  directory \"{}\"\nend\n", path.join("screenshots").display()
-        )).unwrap();
+        fs::write(
+            &config,
+            format!(
+                "keybinds:\n{bindings}end\n{extra}\nscreenshot:\n  directory \"{}\"\nend\n",
+                path.join("screenshots").display()
+            ),
+        )
+        .unwrap();
         let log = File::create(path.join("console.log")).unwrap();
         let binary = if two_outputs {
             std::env::var_os("HALLEY_TEST_WINIT_SERVER").expect(
@@ -762,7 +759,7 @@ fn observe_keyboard(
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
         "focus parent",
@@ -837,7 +834,7 @@ fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
     use x11rb::protocol::xproto::PropMode;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
     let parent = x11_window(&x11, "X focus parent");
     let parent_id = fixture.node("X focus parent").id;
@@ -903,7 +900,7 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
         } else {
             ""
         };
-        let mut fixture = Fixture::with_config("tiling", extra);
+        let mut fixture = Fixture::with_config(extra);
         let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
         let ancestor = x11_window(&x11, "guard ancestor");
         let ancestor_id = fixture.node("guard ancestor").id;
@@ -1017,94 +1014,49 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_windows() {
-    for layout in ["stacking", "tiling"] {
-        let mut fixture = Fixture::new(layout);
-        let _native = native_window(&fixture);
-        let native_id = fixture.node("surviving native window").id;
-        let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
-        x11_window(&x11, "collapsed X11 window");
-        let collapsed = fixture.node("collapsed X11 window").id;
-        fixture.ack(Request::Node(NodeRequest::Collapse {
-            selector: Some(NodeSelector::Id(collapsed)),
-            output: None,
-        }));
-        let cluster = wait_for("startup cluster", || {
-            match fixture.request(Request::Cluster(ClusterRequest::List { output: None })) {
-                Response::ClusterList(list) => list
-                    .outputs
-                    .into_iter()
-                    .flat_map(|output| output.clusters)
-                    .next(),
-                _ => None,
-            }
-        });
-        fixture.ack(Request::Cluster(ClusterRequest::Open {
-            target: ClusterTarget::Id(cluster.id),
-            output: None,
-        }));
-        x11_window(&x11, "cluster X11 one");
-        fixture.node("cluster X11 one");
-        x11_window(&x11, "cluster X11 two");
-        fixture.node("cluster X11 two");
-        wait_for("two cluster members", || {
-            match fixture.request(Request::Cluster(ClusterRequest::Inspect {
-                target: ClusterTarget::Id(cluster.id),
-                output: None,
-            })) {
-                Response::ClusterInfo(info) if info.members.len() == 2 => Some(()),
-                _ => None,
-            }
-        });
-        assert!(fixture.nodes().iter().any(|node| node.id == collapsed));
-        assert_eq!(
-            unsafe { libc::kill(fixture.xwayland as i32, libc::SIGKILL) },
-            0
-        );
-        wait_for("all X11 node records removed", || {
-            let nodes = fixture.nodes();
-            (!nodes.iter().any(|node| node.title.contains("X11"))).then_some(())
-        });
-        let native = fixture
+fn disconnect_removes_live_and_collapsed_x11_windows_preserving_native_windows() {
+    let mut fixture = Fixture::new();
+    let _native = native_window(&fixture);
+    let native_id = fixture.node("surviving native window").id;
+    let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
+    x11_window(&x11, "collapsed X11 window");
+    let collapsed = fixture.node("collapsed X11 window").id;
+    fixture.ack(Request::Node(NodeRequest::Collapse {
+        selector: Some(NodeSelector::Id(collapsed)),
+        output: None,
+    }));
+    x11_window(&x11, "live X11 one");
+    fixture.node("live X11 one");
+    x11_window(&x11, "live X11 two");
+    fixture.node("live X11 two");
+    assert!(fixture.nodes().iter().any(|node| node.id == collapsed));
+    assert_eq!(
+        unsafe { libc::kill(fixture.xwayland as i32, libc::SIGKILL) },
+        0
+    );
+    wait_for("all X11 node records removed", || {
+        let nodes = fixture.nodes();
+        (!nodes.iter().any(|node| node.title.contains("X11"))).then_some(())
+    });
+    fixture.ack(Request::Node(NodeRequest::Focus {
+        selector: Some(NodeSelector::Id(native_id)),
+        output: None,
+    }));
+    wait_for("native client focus after disconnect", || {
+        fixture
             .nodes()
             .into_iter()
-            .find(|node| node.id == native_id)
-            .unwrap();
-        assert!(
-            !native.focused,
-            "hidden Field window must not take cluster focus"
-        );
-        match fixture.request(Request::Cluster(ClusterRequest::Inspect {
-            target: ClusterTarget::Id(cluster.id),
-            output: None,
-        })) {
-            Response::ClusterInfo(info) => {
-                assert!(info.members.is_empty());
-                assert!(info.summary.active);
-            }
-            response => panic!("cluster lost: {response:?}"),
-        }
-        fixture.ack(Request::Node(NodeRequest::Focus {
-            selector: Some(NodeSelector::Id(native_id)),
-            output: None,
-        }));
-        wait_for("native client focus after disconnect", || {
-            fixture
-                .nodes()
-                .into_iter()
-                .find(|node| node.id == native_id && node.focused)
-        });
-        assert!(fixture.process.try_wait().unwrap().is_none());
-        let log = fs::read_to_string(fixture.path.join("console.log")).unwrap();
-        assert!(log.contains("window manager disconnected"));
-        assert!(!log.contains("panicked"), "{log}");
-        let after_disconnect = log.split_once("window manager disconnected").unwrap().1;
-        assert!(
-            !after_disconnect.contains("failed to configure window geometry"),
-            "dead X11 windows must not keep generating configure requests: {log}"
-        );
-        eprintln!("{layout}: collapsed and cluster X11 cleanup, native survival and focus passed");
-    }
+            .find(|node| node.id == native_id && node.focused)
+    });
+    assert!(fixture.process.try_wait().unwrap().is_none());
+    let log = fs::read_to_string(fixture.path.join("console.log")).unwrap();
+    assert!(log.contains("window manager disconnected"));
+    assert!(!log.contains("panicked"), "{log}");
+    let after_disconnect = log.split_once("window manager disconnected").unwrap().1;
+    assert!(
+        !after_disconnect.contains("failed to configure window geometry"),
+        "dead X11 windows must not keep generating configure requests: {log}"
+    );
 }
 
 #[test]
@@ -1112,7 +1064,7 @@ fn disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_window
 fn display_scale_reload_updates_live_clients_and_native_resolution_capture() {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::FileExt;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
     fixture.node("surviving native window");
     for scale in [1.5, 2.0, 1.0] {
@@ -1195,7 +1147,7 @@ fn display_scale_reload_updates_live_clients_and_native_resolution_capture() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn parent_dialog_stacking_survives_focus_and_late_x11_parent_changes() {
     use x11rb::protocol::xproto::PropMode;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
     let parent = x11_window(&x11, "stacking parent");
     let parent_id = fixture.node("stacking parent").id;
@@ -1306,7 +1258,7 @@ fn parent_dialog_stacking_survives_focus_and_late_x11_parent_changes() {
 fn imported_portal_dialog_stays_visible_above_a_raised_browser() {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::FileExt;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut browser_queue, mut browser) = native_window_named(
         &fixture,
         "portal browser",
@@ -1499,7 +1451,7 @@ fn request_native_focus(fixture: &mut Fixture, id: u64) {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
         "modal parent",
@@ -1585,7 +1537,7 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
-    let mut fixture = Fixture::new("stacking");
+    let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
         "nested modal parent",
@@ -1648,7 +1600,6 @@ fn backdrop_blur_methods_reload_over_real_translucent_kitty() {
     }
 
     let mut fixture = Fixture::with_config(
-        "tiling",
         r#"
 rules:
   window-rule:
@@ -1920,7 +1871,6 @@ fn x11_pointer_confinement_finishes_fullscreen_and_preserves_live_frames() {
         ChangeWindowAttributesAux, ClientMessageEvent, EventMask, GrabMode, GrabStatus,
     };
     let mut fixture = Fixture::with_config(
-        "stacking",
         r#"
 animations:
   window-open:
@@ -2041,7 +1991,7 @@ fn startup_maximize_uses_a_windowed_fallback_and_preserves_initial_size_rules() 
         let extra = rule.map_or_else(String::new, |(width, height)| {
             format!("rules:\n  window-rule:\n    app-id \"halley.startup-size\"\n    width {width}\n    height {height}\n  end\nend\n")
         });
-        let mut fixture = Fixture::with_config("stacking", &extra);
+        let mut fixture = Fixture::with_config(&extra);
         let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
             panic!("missing outputs");
         };
@@ -2065,7 +2015,7 @@ fn startup_maximize_uses_a_windowed_fallback_and_preserves_initial_size_rules() 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; checks native fullscreen decoration hints"]
 fn compositor_fullscreen_preserves_square_client_corners_across_nested_fullscreen() {
-    let mut fixture = Fixture::with_config("stacking", "animations:\n  enabled false\nend\n");
+    let mut fixture = Fixture::with_config("animations:\n  enabled false\nend\n");
     let (mut queue, mut state) = native_window_named(
         &fixture,
         "fullscreen client corners",
@@ -2132,7 +2082,6 @@ fn compositor_fullscreen_preserves_square_client_corners_across_nested_fullscree
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn compositor_fullscreen_exit_releases_an_idle_client_that_keeps_its_buffer_size() {
     let mut fixture = Fixture::with_config(
-        "stacking",
         r#"
 animations:
   window-open:
@@ -2222,7 +2171,6 @@ fn shared_bounds_visual_preview() {
         }
     }
     let mut fixture = Fixture::with_config(
-        "stacking",
         r#"
 animations:
   window-open:
@@ -2319,7 +2267,6 @@ end
 #[ignore = "requires a Wayland desktop and XWayland; captures live fullscreen surface-tree changes"]
 fn fullscreen_capture_reuse_preserves_root_child_and_removal_updates() {
     let mut fixture = Fixture::with_config(
-        "tiling",
         r#"
 decorations:
   border:
@@ -2447,7 +2394,6 @@ fn fullscreen_blends_an_accepted_argb_buffer_without_opaque_regions() {
     use std::io::Write;
     use std::os::fd::AsFd;
     let mut fixture = Fixture::with_config(
-        "tiling",
         r#"
 animations:
   window-open:
@@ -2526,7 +2472,6 @@ fn fullscreen_exit_chrome_regression(pan_during_exit: bool) {
     // Keep in sync with `duration-ms` below; slow enough to sample mid-exit.
     let duration_ms = 4000;
     let mut fixture = Fixture::with_config(
-        "tiling",
         r##"
 decorations:
   border:
@@ -2700,10 +2645,8 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
     use halley_ipc::{
         CaptureRect, CaptureRequest, LocalCaptureMode, LocalCaptureRequest, ServerErrorKind,
     };
-    let mut fixture = Fixture::with_config(
-        "tiling",
-        "view:\n  output:\n    name \"winit\"\n    scale 1.5\n  end\nend\n",
-    );
+    let mut fixture =
+        Fixture::with_config("view:\n  output:\n    name \"winit\"\n    scale 1.5\n  end\nend\n");
     let (mut red_queue, mut red_state) = native_window(&fixture);
     let red_id = fixture.node("surviving native window").id;
     let (mut blue_queue, mut blue_state) = native_window_named(
@@ -2891,7 +2834,7 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn portal_monitor_capture_redacts_protected_window() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window_named(
         &fixture,
         "privacy test",
@@ -2940,7 +2883,7 @@ fn portal_monitor_capture_redacts_protected_window() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn shared_window_indicator_follows_connection_lifetimes() {
     use halley_ipc::CaptureRequest;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
     fixture.node("surviving native window");
     queue.roundtrip(&mut state).unwrap();
@@ -2997,7 +2940,7 @@ fn shared_window_indicator_follows_connection_lifetimes() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn portal_monitor_capture_redacts_layer_surface() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_connection(&fixture);
     let handle = queue.handle();
     let registry = state.registry.as_ref().unwrap().clone();
@@ -3057,7 +3000,7 @@ fn active_window_stream_turns_black_when_rule_is_enabled() {
     use std::os::unix::fs::FileExt;
     let decorations =
         "decorations:\n  border:\n    size 0\n  end\n  titlebars:\n    enabled false\n  end\nend\n";
-    let mut fixture = Fixture::with_config("tiling", decorations);
+    let mut fixture = Fixture::with_config(decorations);
     let (mut queue, mut state) = native_window_named(
         &fixture,
         "privacy window",

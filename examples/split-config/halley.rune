@@ -21,12 +21,6 @@ autostart:
   # once "waybar"
   # once "mako"
   # on-reload "notify-send 'Halley configuration reloaded'"
-
-  # Startup clusters are optional, and a fresh config declares none: windows you
-  # open begin on the empty Field. Add a `cluster` block here when you want an
-  # output to start with a named core. See docs/clusters.md for the complete
-  # syntax and launch attribution; the complete reference in
-  # examples/halley.reference.rune shows a commented declaration you can copy.
 end
 
 keybinds:
@@ -46,9 +40,7 @@ keybinds:
   "$var.mod+o" "zoom-fit"
   "$var.mod+space" "center-last-focused"
 
-  # Contextual navigation follows the active context: the Field arrows move
-  # among Field windows and nodes, a tiling cluster uses the nearest tile, and
-  # a stacking cluster cycles cards.
+  # Focus the nearest window in that direction.
   "$var.mod+left" "focus-left"
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
@@ -73,11 +65,7 @@ keybinds:
   "$var.mod+shift+down" "monitor-focus down"
   # Exact connector names are accepted too: "monitor-focus DP-1".
 
-  # The same chord can have different actions in non-overlapping contexts.
-  "$var.mod+ctrl+left" "cluster-tile-swap-left" with scope "tile"
-  "$var.mod+ctrl+right" "cluster-tile-swap-right" with scope "tile"
-  "$var.mod+ctrl+up" "cluster-tile-swap-up" with scope "tile"
-  "$var.mod+ctrl+down" "cluster-tile-swap-down" with scope "tile"
+  # Resize the focused window on the Field.
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
@@ -111,7 +99,6 @@ rules:
     # width 720
     # height 520
     spawn-placement "center"
-    cluster-participation "float"
   end
 
   # Per-window backdrop blur override (requires effects.blur.enabled).

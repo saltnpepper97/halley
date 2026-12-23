@@ -31,8 +31,7 @@ Use `motion "spring"` with `damping-ratio` and `stiffness` for a spring response
 just like fullscreen below. Disabling `animations.enabled`, disabling
 `window-move.enabled`, or choosing an easing duration of zero makes new moves
 immediate. Reloaded settings apply to subsequent moves. Collapsed node markers
-retain their existing node slide; fullscreen, maximize and cluster
-transitions keep their own animation settings.
+retain their existing node slide; fullscreen and maximize transitions keep their own animation settings.
 
 Interactive pointer resize has its own `animations.smooth-resize` block. It is
 enabled by default with a 90 ms response duration: lower values track the

@@ -172,8 +172,7 @@ impl FieldMaximizeManager {
                 // Field maximize parks the field camera while the client grows.
                 // Keep the output-local endpoint captured on entry so the
                 // window does not get projected through that moving camera on
-                // the way back. Cluster exits provide a newer explicit tile
-                // endpoint and replace it here.
+                // the way back.
                 if presentation_output.is_some() {
                     entry.presentation_output = presentation_output;
                 }
@@ -381,9 +380,9 @@ impl FieldMaximizeManager {
     /// `contains` follows the logical maximized edge, which drops as soon as
     /// unmaximize is requested. Native clients often ack that configure before
     /// attaching the restored buffer, and Space still reports the maximized
-    /// rectangle in that window. Cluster floating sync and workspace layout
-    /// must keep treating the presentation as owned until `handle_commit`
-    /// settles, matching `FullscreenManager::is_fullscreen_or_pending`.
+    /// rectangle in that window. Callers must keep treating the
+    /// presentation as owned until `handle_commit` settles, matching
+    /// `FullscreenManager::is_fullscreen_or_pending`.
     pub fn is_maximized_or_pending(&self, surface: &WlSurface) -> bool {
         self.entries.values().any(|entry| {
             &entry.surface == surface && owns_client_geometry(entry.desired, entry.active)
@@ -878,8 +877,8 @@ mod tests {
     fn fullscreen_exit_does_not_adopt_fullscreen_size_at_maximized_location() {
         let maximized = Rectangle::new((20, 70).into(), (2520, 1350).into());
         let fullscreen = Rectangle::new((0, 0).into(), (2560, 1440).into());
-        // A lone tile may equal maximize, but smaller tiles in multi-window
-        // clusters have the same fault. Neither is the actual outgoing frame.
+        // The restored rectangle may equal maximize or be smaller. Neither is
+        // the actual outgoing frame.
         for tile in [
             maximized,
             Rectangle::new((1040, 70).into(), (1500, 1350).into()),

@@ -234,23 +234,6 @@ pub(super) fn record_maximize_handoff(
     entry.restore_kind = FullscreenRestoreKind::WindowedFromMaximize;
 }
 
-pub(super) fn record_cluster_restore(
-    entry: &mut FullscreenWindow,
-    restore: WindowedPlacement,
-    presentation_output: Option<Rectangle<i32, Physical>>,
-) {
-    // A maximize handoff already owns the original normal placement and its
-    // pre-maximize camera projection. Cluster updates cannot replace either.
-    if entry.restore_kind == FullscreenRestoreKind::WindowedFromMaximize {
-        return;
-    }
-    entry.presentation_windowed = Some(restore.geometry);
-    entry.restore = Some(restore);
-    entry.presentation_output = presentation_output;
-    entry.restore_presentation_output = presentation_output;
-    entry.preserve_stack = true;
-}
-
 pub(super) fn retains_maximized_protocol(entry: &FullscreenWindow) -> bool {
     entry.desired
         && entry.restore_kind == FullscreenRestoreKind::WindowedFromMaximize

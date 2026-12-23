@@ -135,10 +135,7 @@ delegate_noop!(NativeState: ignore lock_manager::ExtSessionLockManagerV1);
 delegate_noop!(NativeState: ignore session_lock::ExtSessionLockV1);
 
 fn fixture() -> Fixture {
-    Fixture::with_config(
-        "stacking",
-        "animations:\n  window-open:\n    enabled false\n  end\nend\n",
-    )
+    Fixture::with_config("animations:\n  window-open:\n    enabled false\n  end\nend\n")
 }
 
 pub(super) fn bind(
@@ -548,7 +545,6 @@ fn collapse_and_session_lock_reject_old_surface_requests() {
 #[ignore = "requires a Wayland desktop and XWayland; checks pointer coordinates during actual window motion"]
 fn window_movement_keeps_stationary_pointer_coordinates_on_the_visible_client() {
     let mut fixture = Fixture::with_config(
-        "stacking",
         "animations:\n window-open:\n enabled false\n end\n window-move:\n motion \"easing\"\n duration-ms 800\n curve \"linear\"\n end\nend\n",
     );
     let (mut queue, mut state) = native_window(&fixture);

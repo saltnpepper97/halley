@@ -4,7 +4,7 @@ Bearings is the offscreen layer of Halley's retrieval. Directional `Mod+Arrow`
 focus moves one step at a time, `Alt+Tab` recalls recent work, Bearings retrieves
 the spatial work that left this monitor's viewport, `Mod+O` zooms out to show
 everything at once, and Halley Lift searches directly by application,
-node, cluster, or action. All five stay available; only the question they answer
+node, or action. All five stay available; only the question they answer
 differs.
 
 Bearings makes every offscreen node reachable without turning navigation into
@@ -53,10 +53,9 @@ end
 `show-icons` reserves a 16-pixel application-icon slot for nodes with an app
 ID. Icon lookup is asynchronous; the slot remains blank until the real icon is
 ready and never flashes a temporary letter. `show-pinned` keeps pinned field
-nodes and pinned collapsed-cluster cores at full overlay opacity instead of
+nodes at full overlay opacity instead of
 applying distance fade. Their chips reserve space for and display the same
-original-Halley pin badge used on the field. Cluster members are never
-pinnable. `fade-distance` is clamped from 120 through 100000 field pixels.
+original-Halley pin badge used on the field. `fade-distance` is clamped from 120 through 100000 field pixels.
 Unpinned chips dim to 34% opacity at that distance, then disappear at 1.5 times
 that distance (1800 field pixels with the default). Crowded groups include all
 their eligible members in the count and use the nearest member's distance for

@@ -1,6 +1,6 @@
 //! Session timers and fallback frame delivery.
 
-use super::{Session, SessionDriver, empty_cluster, input};
+use super::{Session, SessionDriver, input};
 use crate::wayland;
 use calloop::LoopHandle;
 use calloop::timer::{TimeoutAction, Timer};
@@ -30,17 +30,9 @@ pub(super) fn install_overlay_timer<D: SessionDriver>(
             Timer::from_duration(Duration::from_millis(8)),
             |_, _, session| {
                 let now = crate::frame_clock::monotonic_now();
-                let empty_cluster_changed = empty_cluster::sync(session, now);
-                let overlays_changed = session.shell.overlays.wakeup(now) | empty_cluster_changed;
-                let bloom_changed = session.clusters.bloom_wakeup(now);
-                if bloom_changed {
-                    for core in session.clusters.bloom_pinned_core_nodes() {
-                        session.nodes.clear_direct_motion(core);
-                    }
-                }
-                let interactions_changed = input::wakeup_cluster_interactions(session, now);
+                let overlays_changed = session.shell.overlays.wakeup(now);
                 let resize_changed = input::wakeup_smooth_resize(session, now);
-                if overlays_changed || bloom_changed || interactions_changed || resize_changed {
+                if overlays_changed || resize_changed {
                     session.request_redraw();
                 }
                 TimeoutAction::ToDuration(Duration::from_millis(8))
@@ -119,7 +111,6 @@ pub(crate) fn schedule_fifo_barriers<D: SessionDriver>(
 fn send_fallback_frame_callbacks<D: SessionDriver>(session: &mut Session<D>) {
     let outputs = session.wayland.space.outputs().cloned().collect::<Vec<_>>();
     let elapsed = session.start_time.elapsed();
-    let callback_now = crate::frame_clock::monotonic_now();
     for output in outputs {
         let sequence = session.driver.frame_callback_sequence(&output);
         if session.session_lock.active() {
@@ -130,31 +121,14 @@ fn send_fallback_frame_callbacks<D: SessionDriver>(session: &mut Session<D>) {
                 sequence,
             );
         } else {
-            let cluster_exclusive_member =
-                crate::wayland::frame_callbacks::cluster_exclusive_callback_member(
-                    &session.wayland.space,
-                    &session.clusters,
-                    &session.nodes,
-                    &session.fullscreen,
-                    &session.maximize,
-                    &output,
-                    callback_now,
-                );
             for window in session.wayland.space.elements() {
-                let window_member = window
-                    .wl_surface()
-                    .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()));
                 let compositor_snapshot = window.wl_surface().is_some_and(|surface| {
                     session
                         .render
                         .fullscreen_textures
                         .awaiting_target(surface.as_ref())
                 });
-                let require_visible = crate::wayland::frame_callbacks::requires_render_visibility(
-                    window_member,
-                    cluster_exclusive_member,
-                    compositor_snapshot,
-                );
+                let require_visible = !compositor_snapshot;
                 window.send_frame(
                     &output,
                     elapsed,

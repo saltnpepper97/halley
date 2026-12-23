@@ -84,11 +84,7 @@ impl<D: SessionDriver> Session<D> {
         let Some(record) = self.nodes.record(id) else {
             return;
         };
-        if !record.attached
-            || !self.nodes.field().is_visible(id)
-            || self.clusters.is_member(id)
-            || self.clusters.active_on(&record.output).is_some()
-        {
+        if !record.attached || !self.nodes.field().is_visible(id) {
             return;
         }
         let output = record.output.clone();
@@ -120,10 +116,7 @@ fn resolve_output<D: SessionDriver>(
 
 fn eligible<D: SessionDriver>(session: &Session<D>, output: &str, id: NodeId) -> bool {
     session.nodes.record(id).is_some_and(|record| {
-        record.attached
-            && record.output == output
-            && session.nodes.field().is_visible(id)
-            && !session.clusters.is_member(id)
+        record.attached && record.output == output && session.nodes.field().is_visible(id)
     })
 }
 
@@ -155,11 +148,6 @@ pub(crate) fn navigate<D: SessionDriver>(
     requested_output: Option<&str>,
 ) -> Result<(), String> {
     let output = resolve_output(session, requested_output)?;
-    if session.clusters.active_on(&output).is_some() {
-        return Err(format!(
-            "trail navigation is unavailable while a cluster is active on output {output}"
-        ));
-    }
     let id = next_target(session, &output, direction).ok_or_else(|| match direction {
         halley_config::TrailDirection::Previous => {
             format!("no previous trail entry on output {output}")
@@ -248,11 +236,6 @@ fn goto<D: SessionDriver>(
         Ok(output) => output,
         Err(error) => return halley_ipc::Response::Error(error),
     };
-    if session.clusters.active_on(&output).is_some() {
-        return halley_ipc::Response::Error(format!(
-            "trail navigation is unavailable while a cluster is active on output {output}"
-        ));
-    }
     let id = match target {
         halley_ipc::TrailTarget::Index(index) => session.trail.seek_index(&output, index),
         halley_ipc::TrailTarget::Selector(selector) => {

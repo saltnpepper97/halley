@@ -101,9 +101,6 @@ pub(super) fn forget_window<D: SessionDriver>(
             format_args!("active_before_unmap={close_active}"),
         );
         crate::session::finish_window_unmap(session, preparation);
-        if let Some(id) = session.nodes.id_for_surface(&wl_surface) {
-            crate::session::forget_destroyed_cluster_member(session, id);
-        }
         if let Some(record) = session.nodes.remove_surface(&wl_surface) {
             session.forget_trail_node(record.id);
             session.render.overlay_previews.remove(record.id);

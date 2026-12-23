@@ -1,13 +1,12 @@
 # Field behavior and maximize
 
 The Field is where the normal Halley workflow happens: launch freely, position
-windows so they overlap naturally, collapse finished work intentionally with `Mod+N` into clickable
-nodes, and retrieve it spatially — one step with directional focus, recently with
-`Alt+Tab`, offscreen with Bearings, all at once with zoom to fit, and by name
-with Halley Lift. Clusters are the optional later step rather than the starting
-point. [Keybind triggers and actions](keybinds.md) owns the action reference and
-the README opens with the same loop; this document owns the shared spatial
-policy.
+windows so they overlap naturally, collapse finished work intentionally with
+`Mod+N` into clickable nodes, and retrieve it spatially — one step with
+directional focus, recently with `Alt+Tab`, offscreen with Bearings, all at once
+with zoom to fit, and by name with Halley Lift. [Keybind triggers and
+actions](keybinds.md) owns the action reference and the README opens with the
+same loop; this document owns the shared spatial policy.
 
 The `field:` section owns the shared spatial policy for window clearance,
 camera zoom, close succession, and Halley's field-maximized state:
@@ -41,8 +40,8 @@ clearance reserved between collapsed landmarks and active windows. Active
 windows can still overlap each other.
 
 Fullscreen and maximized windows are temporary presentations outside the Field
-collision policy. Entering either leaves nearby collapsed nodes and cluster
-cores in place, including while the client is completing a presentation handoff.
+collision policy. Entering either leaves nearby collapsed nodes in
+place, including while the client is completing a presentation handoff.
 Landmarks render underneath the presenting window and do not intercept input
 where it covers them; they retain their saved Field stack depth after exit.
 This applies to client-requested fullscreen (such as browser video), compositor
@@ -60,16 +59,13 @@ close continue to work. Maximize and fullscreen are temporary presentations;
 leaving either returns the window to the same pinned field placement. Pin state
 is runtime-only and is reported by `halleyctl node list` and `node info`.
 
-Cluster members cannot be pinned. A collapsed cluster's core is the one
-cluster object that can be pinned, anchoring that collapsed cluster in place.
-
 The badge uses the original Halley pin artwork. `corner` accepts `top-left`
 or `top-right`; `colour` and `background-colour` accept `auto`, `light`,
 `dark`, or a hex colour; and `size` is clamped from 0.5 through 3.0. A
 server-decorated window moves the badge into its titlebar opposite the window
 controls, reserving that space from the title and app icon. Fullscreen hides
 the window badge with the rest of the compositor chrome. The same artwork also
-appears on collapsed landmarks and cluster cores and pinned Bearings chips.
+appears on collapsed nodes and pinned Bearings chips.
 
 Camera zoom is always smooth and never magnifies beyond native scale 1.0.
 `min` is clamped from 0.05 through 1.0, `step` from 1.001 through 8.0, and
@@ -114,13 +110,6 @@ Alt+Tab preserves maximize when its selected target already fits onscreen and
 exits it only for a reveal that needs panning; see the canonical
 [Alt+Tab visibility policy](alt-tab.md#alttab-visibility-and-presentation-policy).
 
-An active cluster workspace is the exception to the normal visible-stack rule:
-maximizing a cluster member gives that member an exclusive presentation above
-the desktop while the rest of the cluster and field are covered. Exiting
-maximize smoothly returns it to the cluster's current tile without changing its
-persistent stack slot. Cluster fullscreen uses the same exclusive/restore
-behavior while retaining fullscreen's panel policy.
-
 The transition crossfades the outgoing and incoming window textures, using
 the same configurable spring/easing controls as fullscreen. Its default keeps
 the original ease-in-out cubic feel:
@@ -141,23 +130,17 @@ See [Animations](animations.md) for every curve and motion knob.
 
 ## Focus after close
 
-When `close-restore-focus` is true, closing a window in an active cluster first
-selects a successor in that cluster's layout order. In a tiling cluster, the
-member that fills the closed tile is preferred, so closing the master focuses
-the newly promoted master. In a stacking cluster, the first surviving card is
-preferred. If the cluster becomes empty, it retains workspace focus instead
-of handing input to a hidden Field window. Outside an active cluster, closing
-a dialog first returns keyboard focus to its nearest surviving, focusable
-parent in an active workspace. This includes native, portal, and X11 dialogs;
-collapsed or unavailable parents are skipped. If no eligible parent survives,
-Halley selects the most recently focused surviving window on the same output,
-then falls back to the global MRU window. Closing a background window leaves
-the current focus alone. An active successor is focused normally. A collapsed
-successor remains collapsed and becomes Halley's logical
-node focus by default.
-Set `close-restore-nodes` to true to restore and focus that node in the same
-close action. When `close-restore-focus` is false, closing the focused window
-clears focus instead of selecting a successor, regardless of `close-restore-nodes`.
+When `close-restore-focus` is true, closing a dialog first returns keyboard
+focus to its nearest surviving, focusable parent. This includes native, portal,
+and X11 dialogs; collapsed or unavailable parents are skipped. If no eligible
+parent survives, Halley selects the most recently focused surviving window on
+the same output, then falls back to the global MRU window. Closing a background
+window leaves the current focus alone. An active successor is focused normally.
+A collapsed successor remains collapsed and becomes Halley's logical node focus
+by default. Set `close-restore-nodes` to true to restore and focus that node in
+the same close action. When `close-restore-focus` is false, closing the focused
+window clears focus instead of selecting a successor, regardless of
+`close-restore-nodes`.
 
 `close-restore-pan` controls the camera when an active successor is focused or
 a collapsed successor is restored:

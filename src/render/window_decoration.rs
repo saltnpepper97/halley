@@ -33,8 +33,6 @@ mod pixel_tests;
 pub mod slot {
     pub const BORDER: usize = 1;
     pub const BODY_BORDER: usize = 2;
-    pub const JOIN_TINT: usize = 3;
-    pub const JOIN_TINT_FALLBACK: usize = 4;
     pub const TITLEBAR_BACKGROUND: usize = 5;
     pub const TITLEBAR_BACKGROUND_FALLBACK: usize = 6;
     pub const WINDOW_OPEN: usize = 7;

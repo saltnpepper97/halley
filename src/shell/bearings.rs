@@ -15,18 +15,9 @@ struct OutputAnimation {
     last_tick: Duration,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum BearingTarget {
-    Node(NodeId),
-    ClusterCore {
-        cluster: halley_core::cluster::ClusterId,
-        core: NodeId,
-    },
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct BearingHitbox {
-    pub target: BearingTarget,
+    pub target: NodeId,
     pub rect: Rectangle<i32, Logical>,
 }
 
@@ -140,7 +131,7 @@ impl BearingsState {
             .unwrap_or_default()
     }
 
-    pub fn hit_test(&self, output: &str, local: Point<f64, Logical>) -> Option<BearingTarget> {
+    pub fn hit_test(&self, output: &str, local: Point<f64, Logical>) -> Option<NodeId> {
         (self.mix(output) > 0.05)
             .then(|| self.hitboxes.borrow().get(output).cloned())
             .flatten()?

@@ -741,8 +741,6 @@ fn window_selection_candidates<D: SessionDriver>(
             let presentation = crate::presentation::window::WindowPresentation::for_window(
                 &session.wayland.space,
                 &session.cameras,
-                Some(&session.clusters),
-                Some(&session.nodes),
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,

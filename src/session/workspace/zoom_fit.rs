@@ -165,9 +165,6 @@ pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
     let mut changed = false;
     for output in outputs {
         let name = output.name();
-        if session.clusters.active_on(&name).is_some() {
-            continue;
-        }
         let Some(geometry) = session.wayland.space.output_geometry(&output) else {
             continue;
         };
@@ -233,12 +230,12 @@ pub(crate) fn leave<D: SessionDriver>(session: &mut Session<D>) -> bool {
 }
 
 /// Everything zoom to fit shows on one output: its Field windows and its
-/// collapsed nodes. Cluster members live in their cluster and are left out.
+/// collapsed nodes.
 fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Option<Bounds> {
     session
         .nodes
         .records()
-        .filter(|record| record.output == output && !session.clusters.is_member(record.id))
+        .filter(|record| record.output == output)
         .filter_map(|record| {
             if record.collapsed {
                 // A node is drawn at a fixed screen size, so its room is

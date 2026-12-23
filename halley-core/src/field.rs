@@ -71,14 +71,11 @@ impl Visibility {
     /// Hidden because user/system explicitly hid it.
     pub const HIDDEN_EXPLICIT: Self = Self(1 << 0);
 
-    /// Hidden because its cluster is collapsed.
-    pub const HIDDEN_BY_CLUSTER: Self = Self(1 << 1);
-
     /// Node exists in storage, but is currently detached from the experience layer.
-    pub const DETACHED: Self = Self(1 << 2);
+    pub const DETACHED: Self = Self(1 << 1);
 
     pub fn is_hidden(self) -> bool {
-        (self.0 & (Self::HIDDEN_EXPLICIT.0 | Self::HIDDEN_BY_CLUSTER.0 | Self::DETACHED.0)) != 0
+        (self.0 & (Self::HIDDEN_EXPLICIT.0 | Self::DETACHED.0)) != 0
     }
 
     pub fn has(self, flag: Self) -> bool {
@@ -99,19 +96,11 @@ impl Visibility {
 }
 
 /// Representation state.
-///
-/// `Core` (the collapsed-cluster handle representation) is currently dead:
-/// nothing constructs it, since `Field` no longer owns cluster placeholders
-/// at all (see the `Field` doc comment) — the cluster module tracks its own
-/// synthetic core entry externally rather than storing it as a `Node` here.
-/// Left in place rather than removed pre-emptively; revisit once step 1f/1h
-/// land and it's clear whether anything still needs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NodeState {
     Active,
     Drifting,
     Node, // dot with label
-    Core,
 }
 
 /// A Node is the universal "thing" that exists in the Field.
@@ -138,11 +127,10 @@ pub struct Node {
 
     /// Explicit "treat this node as a fixed obstacle other nodes must avoid"
     /// marker, read by the overlap-avoidance engine. This used to be inferred
-    /// from `NodeState` (`NodeState::Node | Core` implied landmark) — that
+    /// from `NodeState` (`NodeState::Node` implied landmark) — that
     /// conflated representation state with placement-engine semantics, so
-    /// it's now its own field, set independently by whichever policy (decay
-    /// going Cold, a collapsed cluster core, ...) decides a node should
-    /// behave this way. Nothing sets it yet; wiring it up is later work
+    /// it's now its own field, set independently by whichever policy (such as
+    /// decay going Cold) decides a node should behave this way. Nothing sets it yet; wiring it up is later work
     /// (steps 1f/1h), this step only introduces the representation.
     pub is_landmark: bool,
 
@@ -157,20 +145,14 @@ impl Node {
     /// The footprint a node occupies when shrunk to its "dot with label"
     /// representation (`NodeState::Node`). Named explicitly rather than
     /// left as a magic constant inline in `set_state`, so anything that
-    /// needs to know a node's collapsed size (e.g. the cluster module
-    /// laying out collapsed members) can ask for it directly instead of
-    /// duplicating the number.
+    /// needs to know a node's collapsed size can ask for it directly instead
+    /// of duplicating the number.
     pub fn collapsed_footprint(&self) -> Vec2 {
         Vec2 { x: 24.0, y: 24.0 }
     }
 }
 
 /// The infinite 2D space containing all Nodes.
-///
-/// `Field` is deliberately cluster-blind: it knows nothing about
-/// `ClusterId`/`Cluster` membership. Cluster bookkeeping lives one level up,
-/// on `World` (see `world.rs`), since a cluster needs to be able to move
-/// between `Field`s and a single `Field` can't own something that outlives it.
 pub struct Field {
     next_node: u64,
     nodes: HashMap<NodeId, Node>,
@@ -345,7 +327,7 @@ impl Field {
         self.node(id).is_some_and(|n| !n.visibility.is_hidden())
     }
 
-    /// Explicit hide/show (does not touch cluster-hidden).
+    /// Explicit hide/show (does not touch detachment).
     pub fn set_hidden(&mut self, id: NodeId, on: bool) -> bool {
         let Some(n) = self.node_mut(id) else {
             return false;
@@ -371,40 +353,28 @@ impl Field {
         n.last_touch_ms = now_ms;
         n.decay = DecayLevel::Hot;
 
-        // Core is a handle; it doesn't switch representation via touch.
-        if n.state != NodeState::Core {
-            n.state = NodeState::Active;
-            n.footprint = n.resize_footprint.unwrap_or(n.intrinsic_size);
-        }
+        n.state = NodeState::Active;
+        n.footprint = n.resize_footprint.unwrap_or(n.intrinsic_size);
 
         true
     }
 
     /// Apply a decay level to a node by mapping it to representation state.
     pub fn set_decay_level(&mut self, id: NodeId, level: DecayLevel) -> bool {
-        let Some(n) = self.node(id) else {
+        let Some(n) = self.node_mut(id) else {
             return false;
         };
-
-        // Core is a handle; it doesn't decay away.
-        if n.state == NodeState::Core {
-            return true;
-        }
-
-        let state = match level {
-            DecayLevel::Hot => NodeState::Active,
-            DecayLevel::Cold => NodeState::Node,
-        };
-
-        if let Some(nm) = self.node_mut(id) {
-            nm.decay = level;
-        }
-        self.set_state(id, state)
+        n.decay = level;
+        self.set_state(
+            id,
+            match level {
+                DecayLevel::Hot => NodeState::Active,
+                DecayLevel::Cold => NodeState::Node,
+            },
+        )
     }
 
     pub fn set_state(&mut self, id: NodeId, state: NodeState) -> bool {
-        const CORE: Vec2 = Vec2 { x: 48.0, y: 48.0 };
-
         let Some(n) = self.node_mut(id) else {
             return false;
         };
@@ -414,7 +384,6 @@ impl Field {
             NodeState::Active => n.resize_footprint.unwrap_or(n.intrinsic_size),
             NodeState::Drifting => n.footprint,
             NodeState::Node => n.collapsed_footprint(),
-            NodeState::Core => CORE,
         };
 
         true
@@ -444,18 +413,15 @@ impl Field {
         true
     }
 
-    /// Canonical visuals feed: for full behavior (including cluster-core
-    /// badge counts), call `build_visuals()` directly with a
-    /// `ClusterRegistry` - these convenience wrappers only have `&Field`, so
-    /// they can't provide one and always omit the badge count.
+    /// Canonical visuals feed with default parameters.
     pub fn visuals_visible(&self) -> Vec<NodeVisual> {
         let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 0.0, y: 0.0 });
-        build_visuals(self, &vp, VisualParams::default(), None)
+        build_visuals(self, &vp, VisualParams::default())
     }
 
     pub fn visuals_in_view(&self, view: Rect) -> Vec<NodeVisual> {
         let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 0.0, y: 0.0 });
-        build_visuals_in_view(self, &vp, view, VisualParams::default(), None)
+        build_visuals_in_view(self, &vp, view, VisualParams::default())
     }
 
     pub fn insert_existing(&mut self, node: Node) {
@@ -474,11 +440,6 @@ impl Default for Field {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Cluster-related tests (collapse/expand/create/active-workspace/etc.)
-    // were removed here in step 1a, since `Field` no longer knows about
-    // clusters at all. They come back, redesigned against the new
-    // `World`-owned cluster registry, in step 1h.
 
     #[test]
     fn landmark_marker_is_independent_of_state_and_defaults_off() {

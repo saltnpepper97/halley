@@ -193,14 +193,13 @@ fn window_destination(
 }
 
 impl NodesState {
-    fn movement_landmarks(&self, id: NodeId, output: &str, cores: &[Vec2]) -> Vec<Vec2> {
+    fn movement_landmarks(&self, id: NodeId, output: &str) -> Vec<Vec2> {
         self.records
             .values()
             .filter(|record| {
                 record.id != id && record.collapsed && record.attached && record.output == output
             })
             .filter_map(|record| self.field.node(record.id).map(|node| node.pos))
-            .chain(cores.iter().copied())
             .collect()
     }
 
@@ -210,14 +209,13 @@ impl NodesState {
         current: Vec2,
         delta: (i32, i32),
         scale: f32,
-        cores: &[Vec2],
         chrome: PlacementContext<'_>,
     ) -> Vec2 {
         let Some(record) = self.record(id) else {
             return current;
         };
         let scale = scale.max(0.05);
-        let nodes = self.movement_landmarks(id, &record.output, cores);
+        let nodes = self.movement_landmarks(id, &record.output);
         let windows = self
             .records
             .values()
@@ -253,13 +251,12 @@ impl NodesState {
         current: Rectangle<i32, Logical>,
         delta: (i32, i32),
         scale: f32,
-        cores: &[Vec2],
         chrome: PlacementContext<'_>,
     ) -> Rectangle<i32, Logical> {
         let Some(record) = self.record(id) else {
             return current;
         };
-        let nodes = self.movement_landmarks(id, &record.output, cores);
+        let nodes = self.movement_landmarks(id, &record.output);
         let outer = crate::titlebar::outer_rect_for_client(
             &record.window,
             current,
@@ -284,7 +281,6 @@ impl NodesState {
         id: NodeId,
         desired: Point<i32, Logical>,
         scale: f32,
-        cores: &[Vec2],
         chrome: PlacementContext<'_>,
     ) -> bool {
         let Some(record) = self.record(id) else {
@@ -292,7 +288,7 @@ impl NodesState {
         };
         let scale = scale.max(0.05);
         let clearance = (NODE_DIAMETER_PX * 0.5 + self.landmarks.gap_px) / scale;
-        let nodes = self.movement_landmarks(id, &record.output, cores);
+        let nodes = self.movement_landmarks(id, &record.output);
         if record.collapsed {
             let point = Vec2 {
                 x: desired.x as f32,

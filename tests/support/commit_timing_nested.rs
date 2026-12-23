@@ -39,10 +39,7 @@ impl Dispatch<wl_callback::WlCallback, Mark> for NativeState {
 }
 
 fn fixture() -> Fixture {
-    Fixture::with_config(
-        "stacking",
-        "animations:\n  window-open:\n    enabled false\n  end\nend\n",
-    )
+    Fixture::with_config("animations:\n  window-open:\n    enabled false\n  end\nend\n")
 }
 fn bind(queue: &EventQueue<NativeState>, state: &NativeState) -> timer::WpCommitTimerV1 {
     let manager: manager::WpCommitTimingManagerV1 = state.registry.as_ref().unwrap().bind(

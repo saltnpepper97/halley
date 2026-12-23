@@ -12,8 +12,6 @@ mod autostart_log;
 mod backend;
 #[path = "../../src/capture/mod.rs"]
 mod capture;
-#[path = "../../src/clusters/mod.rs"]
-mod clusters;
 #[path = "../../src/config.rs"]
 mod config;
 #[path = "../../src/cursor/mod.rs"]

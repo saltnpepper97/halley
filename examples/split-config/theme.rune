@@ -189,21 +189,6 @@ animations:
     duration-ms 280 # Node marker appearance.
     collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
   end
-
-  cluster:
-    enabled true
-    tiling:
-      open-duration-ms 300
-      close-duration-ms 420
-      reflow-duration-ms 240
-      stagger-ms 55
-    end
-    stacking:
-      open-duration-ms 240
-      close-duration-ms 360
-      cycle-duration-ms 220
-    end
-  end
 end
 
 # Offscreen window markers.

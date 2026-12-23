@@ -17,7 +17,7 @@ struct Entry {
     maximized: bool,
 }
 
-/// GPU-local overview previews shared by Cluster Composer and the focus cycle.
+/// GPU-local overview previews for the focus cycle.
 ///
 /// Captures render directly into GLES textures, so DMA-BUF-backed client
 /// buffers remain on the GPU. Commits only mark an entry dirty; the texture is

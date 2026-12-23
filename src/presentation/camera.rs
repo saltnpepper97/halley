@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use halley_core::camera::Camera;
 use halley_core::field::Vec2;
@@ -80,7 +80,6 @@ pub struct OutputCameras {
     cameras: HashMap<String, Camera>,
     fullscreen: HashMap<String, FullscreenCameraRestore>,
     field_maximize: HashMap<String, FieldMaximizeCameraRestore>,
-    cluster_locked: HashSet<String>,
     pending_field_center: HashMap<String, Vec2>,
 }
 
@@ -89,7 +88,6 @@ impl OutputCameras {
         self.pending_field_center.remove(&output_name);
         self.fullscreen.remove(&output_name);
         self.field_maximize.remove(&output_name);
-        self.cluster_locked.remove(&output_name);
         self.cameras
             .insert(output_name, camera_at_rest(output_size));
     }
@@ -139,7 +137,6 @@ impl OutputCameras {
         self.cameras.remove(output_name);
         self.fullscreen.remove(output_name);
         self.field_maximize.remove(output_name);
-        self.cluster_locked.remove(output_name);
     }
 
     pub fn get(&self, output_name: &str) -> Option<&Camera> {
@@ -153,12 +150,10 @@ impl OutputCameras {
         self.cameras.get_mut(output_name)
     }
 
-    /// Whether fullscreen, Field maximize, or an open cluster workspace
-    /// currently owns this output's camera and therefore rejects mutation.
+    /// Whether fullscreen or Field maximize currently owns this output's
+    /// camera and therefore rejects mutation.
     fn is_locked(&self, output_name: &str) -> bool {
-        self.fullscreen.contains_key(output_name)
-            || self.field_maximize.contains_key(output_name)
-            || self.cluster_locked.contains(output_name)
+        self.fullscreen.contains_key(output_name) || self.field_maximize.contains_key(output_name)
     }
 
     /// Whether a pointer drag could move this output's camera right now.
@@ -170,7 +165,6 @@ impl OutputCameras {
         self.cameras.contains_key(output_name)
             && allows_pan(self.fullscreen.get(output_name))
             && !self.field_maximize.contains_key(output_name)
-            && !self.cluster_locked.contains(output_name)
     }
 
     /// Panning may accompany fullscreen exit; other camera mutations stay locked.
@@ -203,9 +197,7 @@ impl OutputCameras {
     }
 
     /// Queue an exact Field center without disturbing fullscreen or maximize
-    /// camera ownership. A closing cluster still parks the Field camera, but
-    /// navigation may prepare its destination underneath that transition so
-    /// it begins easing as soon as the Field becomes visible again.
+    /// camera ownership.
     pub fn center_field_on(&mut self, output_name: &str, center: Vec2) -> bool {
         if !allows_pan(self.fullscreen.get(output_name))
             || self.field_maximize.contains_key(output_name)
@@ -268,14 +260,11 @@ impl OutputCameras {
             cameras,
             fullscreen,
             field_maximize,
-            cluster_locked,
             pending_field_center: _,
         } = self;
         cameras.iter_mut().filter_map(move |(name, camera)| {
-            (allows_pan(fullscreen.get(name))
-                && !field_maximize.contains_key(name)
-                && !cluster_locked.contains(name))
-            .then_some((camera, fullscreen.contains_key(name)))
+            (allows_pan(fullscreen.get(name)) && !field_maximize.contains_key(name))
+                .then_some((camera, fullscreen.contains_key(name)))
         })
     }
 
@@ -284,22 +273,6 @@ impl OutputCameras {
             center: Point::from((camera.center.x, camera.center.y)),
             scale: scale(camera),
         })
-    }
-
-    /// Parks the Field camera while a cluster workspace is presented.
-    ///
-    /// This does not clamp or rewrite zoom to 1.0. The live Field scale is
-    /// left untouched so the cluster core stays put; tiles are output-local
-    /// native pixels and never go through `view.scale`. That is why cluster
-    /// fullscreen/maximize textures stay 1:1 while Field has to scale a
-    /// native clip-reveal onto a zoomed screen dest.
-    pub fn set_cluster_active(&mut self, output_name: &str, active: bool) -> bool {
-        if active {
-            self.cluster_locked.insert(output_name.to_string());
-        } else {
-            self.cluster_locked.remove(output_name);
-        }
-        false
     }
 
     /// Applies or releases fullscreen ownership of one output camera.
@@ -703,30 +676,6 @@ mod tests {
     }
 
     #[test]
-    fn active_cluster_parks_the_field_camera_without_moving_it() {
-        let mut cameras = OutputCameras::default();
-        cameras.insert("DP-1".into(), Size::from((2560, 1440)));
-        let camera = cameras.get_mut("DP-1").unwrap();
-        camera.center = Vec2 { x: 900.0, y: 500.0 };
-        camera.view_size = Vec2 {
-            x: 5120.0,
-            y: 2880.0,
-        };
-        camera.target_center = camera.center;
-        camera.target_view_size = camera.view_size;
-        let field_camera = *camera;
-
-        assert!(!cameras.set_cluster_active("DP-1", true));
-        assert_eq!(cameras.get("DP-1"), Some(&field_camera));
-        assert!(cameras.get_mut("DP-1").is_none());
-        assert!(!cameras.set_cluster_active("DP-1", true));
-
-        assert!(!cameras.set_cluster_active("DP-1", false));
-        assert!(cameras.get_mut("DP-1").is_some());
-        assert_eq!(cameras.get("DP-1"), Some(&field_camera));
-    }
-
-    #[test]
     fn output_local_camera_center_rebases_into_global_space() {
         let secondary = Rectangle::<i32, Logical>::new((2560, 0).into(), (1920, 1200).into());
 
@@ -1031,10 +980,6 @@ mod tests {
         );
         cameras.apply_fullscreen("DP-1", frame(0.6, false, true));
         assert_eq!(cameras.fullscreen_pan_translation("DP-1"), (-100, 0).into());
-        cameras.set_cluster_active("DP-1", true);
-        assert!(!cameras.is_pannable("DP-1"));
-        cameras.set_cluster_active("DP-1", false);
-        assert!(cameras.is_pannable("DP-1"));
         cameras.apply_fullscreen("DP-1", frame(0.0, false, true));
         cameras.apply_fullscreen("DP-1", None);
         assert_eq!(
@@ -1076,12 +1021,6 @@ mod tests {
         cameras.apply_fullscreen("DP-1", None);
         assert!(cameras.is_pannable("DP-1"));
 
-        // An open cluster workspace parks the Field camera.
-        cameras.set_cluster_active("DP-1", true);
-        assert!(!cameras.is_pannable("DP-1"));
-        cameras.set_cluster_active("DP-1", false);
-        assert!(cameras.is_pannable("DP-1"));
-
         // Field maximize keeps ownership of the camera while it is active.
         cameras.apply_field_maximize("DP-1", Some(1.0));
         assert!(!cameras.is_pannable("DP-1"));
@@ -1095,33 +1034,13 @@ mod tests {
         cameras.insert("DP-1".into(), Size::from((1920, 1080)));
 
         for locked in [false, true] {
-            cameras.set_cluster_active("DP-1", locked);
+            cameras.apply_field_maximize("DP-1", locked.then_some(1.0));
             assert_eq!(
                 cameras.is_pannable("DP-1"),
                 cameras.get_mut("DP-1").is_some(),
                 "a grab that starts must be able to move the camera it captured"
             );
         }
-    }
-
-    #[test]
-    fn field_center_can_be_queued_while_a_cluster_parks_the_camera() {
-        let mut cameras = OutputCameras::default();
-        cameras.insert("DP-1".into(), Size::from((1920, 1080)));
-        let live_center = cameras.get("DP-1").unwrap().center;
-        let target = Vec2 {
-            x: live_center.x + 640.0,
-            y: live_center.y - 240.0,
-        };
-
-        cameras.set_cluster_active("DP-1", true);
-        assert!(cameras.get_mut("DP-1").is_none());
-        assert!(cameras.center_field_on("DP-1", target));
-        assert_eq!(cameras.get("DP-1").unwrap().center, live_center);
-        assert_eq!(cameras.get("DP-1").unwrap().target_center, target);
-
-        cameras.set_cluster_active("DP-1", false);
-        assert!(cameras.get_mut("DP-1").is_some());
     }
 
     #[test]

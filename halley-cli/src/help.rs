@@ -8,13 +8,10 @@ Commands:
   capture        Capture a screen, window, or region
   dpms           Control tty output power state
   node           List, inspect, focus, move, collapse, restore, toggle, or close nodes
-  cluster        List, inspect, switch, or change optional cluster workspaces
   bearings       Show, hide, toggle, or inspect Bearings (offscreen spatial retrieval)
   trail          Navigate or inspect this monitor's recent-work focus history
   pan            Pan the selected Field: left|right|up|down
   monitor        Focus a monitor or transfer the selected Field window
-  stack          Cycle an active stacking cluster
-  tile           Focus or swap cluster tiles
   portal         Inspect the desktop portal backend
   config         Edit or verify the selected configuration
   quit           Open Halley's exit confirmation
@@ -24,21 +21,11 @@ Retrieval in the compositor:
   Alt+Tab        recent-work navigation
   Bearings       retrieval for offscreen spatial work
   Mod+O          zoom out to see everything
-  Lift           direct search by application, node, cluster, or action
+  Lift           direct search by application, node, or action
 
 Options:
   -h, --help     Print this message
   -V, --version  Print the halleyctl version
-";
-
-pub const CLUSTER_HELP: &str = "\
-Usage:
-  halleyctl cluster list [-o OUTPUT] [--json]
-  halleyctl cluster info [current|ID|id:ID] [-o OUTPUT] [--json]
-  halleyctl cluster layout-cycle [-o OUTPUT]
-  halleyctl cluster slot 1..10 [-o OUTPUT]
-
-Without -o, current and control commands use the selected monitor.
 ";
 
 pub const BASICS_HELP: &str = "\
@@ -107,7 +94,7 @@ Movement:
   X/Y are the client top-left, or a collapsed marker's center. Negative values work.
   Expanded windows may overlap each other; pinned objects cannot move.
   Window movement uses animations.window-move; no animation flag is needed.
-  Fullscreen, maximized, clustered, or currently grabbed windows cannot move.
+  Fullscreen, maximized, or currently grabbed windows cannot move.
 
 Markers:
   * focused node
@@ -148,18 +135,6 @@ pub const MONITOR_HELP: &str = "\
 Usage:
   halleyctl monitor focus left|right|up|down|OUTPUT
   halleyctl monitor transfer left|right|up|down
-";
-
-pub const STACK_HELP: &str = "\
-Usage:
-  halleyctl stack cycle forward [-o OUTPUT]
-  halleyctl stack cycle backward [-o OUTPUT]
-";
-
-pub const TILE_HELP: &str = "\
-Usage:
-  halleyctl tile focus left|right|up|down [-o OUTPUT]
-  halleyctl tile swap left|right|up|down [-o OUTPUT]
 ";
 
 pub const PORTAL_HELP: &str = "\

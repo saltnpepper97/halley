@@ -34,8 +34,6 @@ macro_rules! id_type {
 }
 
 id_type!(NodeId);
-id_type!(ClusterId);
-id_type!(ClusterDraftId);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerInfo {
@@ -87,12 +85,6 @@ pub enum Direction {
     Right,
     Up,
     Down,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StackCycleDirection {
-    Forward,
-    Backward,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,7 +165,6 @@ pub struct TrailInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeKind {
     Surface,
-    Core,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,7 +172,6 @@ pub enum NodeState {
     Active,
     Drifting,
     Node,
-    Core,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,66 +241,11 @@ fn default_output_scale() -> f64 {
     1.0
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterLayout {
-    Tiling,
-    Stacking,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterTarget {
-    Current,
-    Id(ClusterId),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterSummary {
-    pub id: ClusterId,
-    pub slot: Option<u8>,
-    pub name: String,
-    pub output: String,
-    pub layout: ClusterLayout,
-    pub member_count: usize,
-    pub active: bool,
-    pub focused: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ClusterInfo {
-    pub summary: ClusterSummary,
-    pub core_node_id: Option<NodeId>,
-    pub members: Vec<NodeInfo>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterDraftApp {
-    pub app_id: String,
-    pub command: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterDraft {
-    pub name_hint: Option<String>,
-    pub apps: Vec<ClusterDraftApp>,
-    pub running_nodes: Vec<NodeId>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterDraftState {
-    Started,
-    AwaitingName,
-    Launching,
-    Completed,
-    Cancelled,
-    Failed,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
     pub nodes: Vec<NodeInfo>,
-    pub clusters: Vec<ClusterSummary>,
     pub config_path: Option<PathBuf>,
 }
 
@@ -350,13 +285,11 @@ impl From<halley_ipc::NodeInfo> for NodeInfo {
             output: v.output,
             kind: match v.kind {
                 halley_ipc::NodeKind::Surface => NodeKind::Surface,
-                halley_ipc::NodeKind::Core => NodeKind::Core,
             },
             state: match v.state {
                 halley_ipc::NodeState::Active => NodeState::Active,
                 halley_ipc::NodeState::Drifting => NodeState::Drifting,
                 halley_ipc::NodeState::Node => NodeState::Node,
-                halley_ipc::NodeState::Core => NodeState::Core,
             },
             visible: v.visible,
             focused: v.focused,
@@ -404,41 +337,12 @@ impl From<halley_ipc::TrailListResponse> for TrailInfo {
     }
 }
 
-impl From<halley_ipc::ClusterSummary> for ClusterSummary {
-    fn from(v: halley_ipc::ClusterSummary) -> Self {
-        Self {
-            id: ClusterId(v.id),
-            slot: v.slot,
-            name: v.name,
-            output: v.output,
-            layout: match v.layout {
-                halley_ipc::ClusterLayoutKind::Tiling => ClusterLayout::Tiling,
-                halley_ipc::ClusterLayoutKind::Stacking => ClusterLayout::Stacking,
-            },
-            member_count: v.member_count,
-            active: v.active,
-            focused: v.focused,
-        }
-    }
-}
-
-impl From<halley_ipc::ClusterInfo> for ClusterInfo {
-    fn from(v: halley_ipc::ClusterInfo) -> Self {
-        Self {
-            summary: v.summary.into(),
-            core_node_id: v.core_node_id.map(NodeId),
-            members: v.members.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
 impl From<halley_ipc::StateSnapshot> for Snapshot {
     fn from(v: halley_ipc::StateSnapshot) -> Self {
         Self {
             sequence: v.sequence,
             outputs: v.outputs.into_iter().map(Into::into).collect(),
             nodes: v.nodes.into_iter().map(Into::into).collect(),
-            clusters: v.clusters.into_iter().map(Into::into).collect(),
             config_path: v.config_path.map(PathBuf::from),
         }
     }

@@ -112,9 +112,6 @@ daily workflow is one loop:
    its clickable node — the marker that keeps the window's place on the Field —
    and restores it again.
 4. **Retrieve it spatially.** See [Retrieval](#retrieval) below.
-5. **Optional: name a group of windows as a cluster.** `Super+Shift+C` picks
-   windows for a cluster, which opens into its own tiling or stacking
-   workspace. See [Clusters](#clusters).
 
 ### Retrieval
 
@@ -128,9 +125,9 @@ Finding a window again comes down to four questions:
 - **What's out there?** `Super+O` zooms out until you can see every window and
   node on every monitor; click one to zoom back in on it. For this monitor alone, hold `Super+Z` (or toggle it with
   `Super+Shift+Z`) to show Bearings: chips at the screen edges pointing to
-  offscreen nodes and clusters.
+  offscreen nodes.
 - **What's it called?** `Super+D` opens Lift to search applications, running
-  nodes, clusters, and compositor actions by name.
+  nodes, and compositor actions by name.
 
 ---
 
@@ -142,9 +139,8 @@ Finding a window again comes down to four questions:
 | **Node** | A window collapsed into a small marker that keeps its place on the Field. It is still running. |
 | **Decay** | An optional timer that collapses windows left off screen into nodes. |
 | **Pin** | Exempts a window from decay. You can still collapse and restore it yourself. |
-| **Cluster** | An optional named group of windows that opens into its own tiling or stacking workspace. |
 | **Trail** | Per-monitor focus history you can walk backward and forward. |
-| **Bearings** | Edge chips pointing to offscreen nodes and clusters on this monitor. |
+| **Bearings** | Edge chips pointing to offscreen nodes on this monitor. |
 | **Lift** | Halley's separately installed launcher and search. |
 
 ---
@@ -152,8 +148,8 @@ Finding a window again comes down to four questions:
 ## The Field
 
 Multi-monitor behavior is not an extension of one shared workspace. Every
-output owns its own camera, focus history, active cluster, fullscreen state,
-maximize state, and decay policy.
+output owns its own camera, focus history, fullscreen state, maximize
+state, and decay policy.
 
 - **Independent cameras** — pan and zoom one monitor without disturbing the
   others.
@@ -164,22 +160,9 @@ maximize state, and decay policy.
 - **Move or carry** — Mod+drag crosses monitor boundaries, while
   Mod+Shift+drag dwells at an edge to carry the window through its current
   output's Field.
-- **Directional focus** — the same action vocabulary adapts to the Field,
-  tiling clusters, and stacking clusters.
+- **Directional focus** — step to the nearest window or node in any direction.
 
 See [nodes and decay](docs/nodes.md) for configuration and behavior.
-
----
-
-## Clusters
-
-Clusters are optional named contexts assembled from windows on the Field or
-declared at startup. Each cluster opens into a monitor-local workspace with a
-tiling or stacking layout, leaving the Field behind it intact.
-
-Use `Super+Shift+C` to pick windows for a new cluster right on the Field, then `Super+1` through `Super+0` to open a monitor's cluster slots.
-See [clusters](docs/clusters.md) for creation, layouts, and startup
-configuration.
 
 ---
 

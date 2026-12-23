@@ -237,18 +237,6 @@ pub fn elements(
             &mut elements,
         )?;
     }
-    if let Some(confirmation) = snapshot.confirmation {
-        confirmation_elements(
-            ctx,
-            screen,
-            1.0,
-            &confirmation.title,
-            Some(&confirmation.message),
-            confirmation.confirm_label,
-            visuals,
-            &mut elements,
-        )?;
-    }
     if let Some(notification) = snapshot.notification {
         notification_elements(
             ctx,
@@ -258,43 +246,6 @@ pub fn elements(
             visuals,
             &mut elements,
         )?;
-    }
-    if let Some(empty) = snapshot.empty_cluster {
-        let title = format!("{} is empty", empty.name.trim());
-        let (title, _) = fit_middle(
-            ctx,
-            &title,
-            visuals.text.bytes(),
-            (screen.size.w - 84).max(80),
-        )?;
-        let (shortcut, _) = fit_middle(
-            ctx,
-            &empty.shortcut,
-            visuals.text.bytes(),
-            (screen.size.w - 260).max(80),
-        )?;
-        let actions = if empty.armed {
-            vec![
-                (shortcut.as_str(), "press again to delete"),
-                ("Esc", "cancel"),
-            ]
-        } else {
-            vec![(shortcut.as_str(), "press to delete cluster")]
-        };
-        shortcut_card_elements(
-            ctx,
-            screen,
-            1.0,
-            &title,
-            None,
-            &actions,
-            false,
-            visuals,
-            &mut elements,
-        )?;
-    }
-    if let Some(indicator) = snapshot.cluster_indicator {
-        cluster_indicator_elements(ctx, screen, indicator, visuals, &mut elements)?;
     }
     if config.zoom_indicator.enabled
         && let Some(zoom_indicator) = snapshot.zoom_indicator
@@ -518,48 +469,6 @@ fn notification_elements(
         visuals,
         visuals.fill,
         0.97 * notification.mix,
-    )?));
-    Ok(())
-}
-
-fn cluster_indicator_elements(
-    ctx: &mut DrawContext<'_>,
-    screen: Rectangle<i32, Physical>,
-    indicator: crate::shell::overlay::ClusterIndicatorSnapshot,
-    visuals: OverlayVisuals,
-    elements: &mut Vec<SceneElement>,
-) -> Result<(), Box<dyn Error>> {
-    let max_text_width = ((screen.size.w as f32 * 0.70).round() as i32 - 40).max(80);
-    let (label, text_size) =
-        fit_middle(ctx, &indicator.label, visuals.text.bytes(), max_text_width)?;
-    let card_size =
-        smithay::utils::Size::<i32, Physical>::from((text_size.w + 40, text_size.h + 24));
-    let card = Rectangle::<i32, Physical>::new(
-        (
-            (screen.size.w - card_size.w) / 2,
-            (screen.size.h - card_size.h) / 2,
-        )
-            .into(),
-        card_size,
-    );
-    if let Some(text) = ctx.text.element(
-        ctx.renderer,
-        (
-            card.loc.x + 20,
-            card.loc.y + (card.size.h - text_size.h) / 2,
-        )
-            .into(),
-        &label,
-        visuals.text.bytes(),
-        visuals.text.a * indicator.mix,
-    )? {
-        elements.push(SceneElement::UiText(text.element));
-    }
-    elements.push(SceneElement::NodeLabel(ctx.card(
-        card,
-        visuals,
-        visuals.fill,
-        0.97 * indicator.mix,
     )?));
     Ok(())
 }

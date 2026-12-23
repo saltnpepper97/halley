@@ -1,4 +1,3 @@
-use crate::cluster::ClusterRegistry;
 use crate::field::{Field, NodeId, NodeState, Rect, Vec2};
 use crate::viewport::Viewport;
 
@@ -22,10 +21,6 @@ pub struct NodeVisual {
     // Label rendering (hover above node; becomes more prominent when zoomed out)
     pub label: String,
     pub label_scale: f32,
-
-    // Cluster marker/badge support
-    pub is_cluster_core: bool,
-    pub cluster_member_count: Option<usize>,
 
     // Z ordering hint (higher draws on top)
     pub z: i32,
@@ -59,12 +54,7 @@ impl Default for VisualParams {
     }
 }
 
-fn make_visual(
-    field: &Field,
-    id: NodeId,
-    params: VisualParams,
-    registry: Option<&ClusterRegistry>,
-) -> NodeVisual {
+fn make_visual(field: &Field, id: NodeId, params: VisualParams) -> NodeVisual {
     let n = field
         .node(id)
         .expect("make_visual called with missing node");
@@ -76,41 +66,17 @@ fn make_visual(
     // If zoom=0.5 => scale=2
     let label_scale = (1.0 / zoom).clamp(params.min_label_scale, params.max_label_scale);
 
-    let is_cluster_core = n.state == NodeState::Core;
-
-    // Badge count used to come from a direct `field.cluster_id_for_core_public()`
-    // + `field.cluster()` lookup, back when Field owned cluster state. Field
-    // is permanently cluster-blind now - the registry lives on World, one per
-    // space (see cluster.rs/world.rs) - so callers that have it pass it in
-    // here; callers that don't (e.g. Field's own `visuals_visible()`
-    // convenience methods, which only have `&Field`) get `None` and the
-    // badge count is simply omitted.
-    let cluster_member_count = if is_cluster_core {
-        registry.and_then(|r| {
-            r.cluster_id_for_core(id)
-                .and_then(|cid| r.cluster(cid))
-                .map(|c| c.members().len())
-        })
-    } else {
-        None
-    };
-
     // Z ordering:
     // - focused highest
-    // - cores above normal nodes
     // - active above node
     let mut z = 0;
     if params.focused == Some(id) {
         z += 10_000;
     }
-    if is_cluster_core {
-        z += 1_000;
-    }
     z += match n.state {
         NodeState::Active => 300,
         NodeState::Drifting => 150,
         NodeState::Node => 100,
-        NodeState::Core => 400,
     };
 
     // Alpha hint (optional): make “Node” representation a bit lighter.
@@ -131,9 +97,6 @@ fn make_visual(
         label: n.label.clone(),
         label_scale,
 
-        is_cluster_core,
-        cluster_member_count,
-
         z,
         alpha,
     }
@@ -142,22 +105,14 @@ fn make_visual(
 /// Build a render-friendly list of visuals from the current Field + Viewport.
 /// - Skips nodes that are not experience-visible.
 /// - Emits label scaling that grows as you zoom out.
-/// - Marks Core nodes as cluster cores (badge count needs `registry` - pass
-///   `None` if the caller doesn't have one, e.g. `Field`'s own convenience
-///   wrappers below).
-pub fn build_visuals(
-    field: &Field,
-    _vp: &Viewport,
-    params: VisualParams,
-    registry: Option<&ClusterRegistry>,
-) -> Vec<NodeVisual> {
+pub fn build_visuals(field: &Field, _vp: &Viewport, params: VisualParams) -> Vec<NodeVisual> {
     let mut out = Vec::new();
 
     for &id in field.nodes().keys() {
         if !field.is_visible(id) {
             continue;
         }
-        out.push(make_visual(field, id, params, registry));
+        out.push(make_visual(field, id, params));
     }
 
     // Stable draw order: sort by z then id
@@ -174,7 +129,6 @@ pub fn build_visuals_in_view(
     _vp: &Viewport,
     view: Rect,
     params: VisualParams,
-    registry: Option<&ClusterRegistry>,
 ) -> Vec<NodeVisual> {
     let mut out = Vec::new();
 
@@ -183,7 +137,7 @@ pub fn build_visuals_in_view(
             continue;
         }
         if field.bounds(id).is_some_and(|b| b.intersects(view)) {
-            out.push(make_visual(field, id, params, registry));
+            out.push(make_visual(field, id, params));
         }
     }
 
@@ -208,7 +162,7 @@ mod tests {
         assert!(f.set_hidden(b, true));
 
         let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
-        let visuals = build_visuals(&f, &vp, VisualParams::default(), None);
+        let visuals = build_visuals(&f, &vp, VisualParams::default());
 
         assert_eq!(visuals.len(), 1);
         assert_eq!(visuals[0].id, a);
@@ -229,7 +183,6 @@ mod tests {
                 zoom: 1.0,
                 ..Default::default()
             },
-            None,
         );
         let v2 = build_visuals(
             &f,
@@ -238,7 +191,6 @@ mod tests {
                 zoom: 0.5,
                 ..Default::default()
             },
-            None,
         );
 
         assert!(v2[0].label_scale > v1[0].label_scale);
@@ -261,7 +213,6 @@ mod tests {
                 focused: Some(b),
                 ..Default::default()
             },
-            None,
         );
 
         let za = visuals.iter().find(|v| v.id == a).unwrap().z;
@@ -282,33 +233,8 @@ mod tests {
             max: Vec2 { x: 20.0, y: 20.0 },
         };
 
-        let visuals = build_visuals_in_view(&f, &vp, view, VisualParams::default(), None);
+        let visuals = build_visuals_in_view(&f, &vp, view, VisualParams::default());
         assert_eq!(visuals.len(), 1);
         assert_eq!(visuals[0].id, a);
-    }
-
-    #[test]
-    fn cluster_core_badge_uses_registry_when_provided() {
-        let mut f = Field::new();
-        let mut r = crate::cluster::ClusterRegistry::new();
-        let a = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let b = f.spawn_surface("B", Vec2 { x: 10.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        let cid = r.create_cluster(&mut f, vec![a, b]).unwrap();
-        let core = r.collapse_cluster(&mut f, cid).unwrap();
-
-        let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
-
-        // Without a registry, badge count is omitted.
-        let no_registry = build_visuals(&f, &vp, VisualParams::default(), None);
-        let core_visual = no_registry.iter().find(|v| v.id == core).unwrap();
-        assert!(core_visual.is_cluster_core);
-        assert_eq!(core_visual.cluster_member_count, None);
-
-        // With a registry, badge count reflects real membership.
-        let with_registry = build_visuals(&f, &vp, VisualParams::default(), Some(&r));
-        let core_visual = with_registry.iter().find(|v| v.id == core).unwrap();
-        assert!(core_visual.is_cluster_core);
-        assert_eq!(core_visual.cluster_member_count, Some(2));
     }
 }

@@ -43,21 +43,20 @@ connection so a blocking event reader never blocks commands.
 
 ## Supported operations
 
-The version-1 semantic API includes:
+The version-2 semantic API includes:
 
 | Area | Operations |
 | --- | --- |
 | Server | handshake, version and capability discovery, quit request |
 | Outputs | list output modes, logical placement, and display scale; set DPMS state |
 | Nodes | list, inspect, focus, move (default, explicit distance, or exact position), close, collapse, restore, and toggle |
-| Clusters | list, inspect, open, activate a slot, cycle layout, finalize a draft |
 | Bearings | query visibility; show, hide, or toggle |
 | Capture | interactive menu/selection; immediate output, node-ID, or rectangle screenshots |
 | Configuration | discover the selected path and request a live reload |
-| Events | output, node, node-geometry, cluster, draft, and config changes |
+| Events | output, node, node-geometry, and config changes |
 
-Selectors and IDs are semantic types such as `NodeId`, `NodeSelector`,
-`ClusterId`, and `ClusterTarget`; callers do not construct wire requests.
+Selectors and IDs are semantic types such as `NodeId` and `NodeSelector`;
+callers do not construct wire requests.
 Public state and event values implement Serde serialization and deserialization
 for application persistence, logging, and JSON output.
 
@@ -93,11 +92,10 @@ when absent. The existing selector/default/output-filter rules still apply.
 Ordinary expanded-window movement follows `animations.window-move`; the API
 acknowledges the committed destination, while the compositor presents the motion.
 Repeated movement retargets from the visible position. Pinned, detached,
-fullscreen, maximized, clustered, or grabbed windows reject movement. Collapsed markers retain node animation behavior.
+fullscreen, maximized, or grabbed windows reject movement. Collapsed markers retain node animation behavior.
 
-The additive extensions keep public API version 1. Private IPC version 27 appends
-the exact-position request after version 26's distance request, preserving their
-existing encodings. Rebuild companion tools with the compositor.
+Public API version 2 and private IPC version 29 removed clusters. Everything
+else keeps its meaning and its existing encoding. Rebuild companion tools with the compositor.
 
 ## Screenshots and automation
 
@@ -209,15 +207,6 @@ stalled panel cannot consume unbounded compositor memory.
 `EventTopic::NodeGeometry` is separate from `EventTopic::Nodes` because motion
 can be high-volume. Subscribe only when live geometry is actually required.
 
-## Cluster drafts
-
-`Client::finalize_cluster_draft` is the integration point for launchers. A
-draft contains selected running `NodeId`s plus application IDs and commands.
-The compositor opens its naming UI, launches applications only after the user
-confirms, stages matching Wayland and XWayland windows without exposing partial
-state, and publishes draft lifecycle events. Unmatched applications time out
-after 30 seconds and the completed membership is committed atomically.
-
 ## Errors and compatibility
 
 All SDK operations return `halley_api::Result<T>`. Branch on `Error::kind()`;
@@ -232,7 +221,7 @@ compositor version. Changes to the private IPC codec do not by themselves
 change the API version.
 
 The workspace's `halleyctl` and the standalone [Halley Lift](https://github.com/saltnpepper97/halley-lift) are reference consumers: neither
-constructs low-level node or cluster wire messages.
+constructs low-level wire messages.
 
 ## Surface dismissal
 
@@ -267,7 +256,7 @@ Lift together with a compositor that removes its old application-specific rule.
 Enable `halley-api`'s `test-support` feature in dev-dependencies to use
 `test_support::request` and `test_support::reply` with Unix sockets. Fixtures
 exchange public SDK values, while the SDK owns private encoding and versioning.
-The helpers cover handshake, subscriptions, node/cluster queries, focus, basics,
+The helpers cover handshake, subscriptions, node queries, focus, basics,
 and config operations. Unsupported fixture operations return a typed error.
 Tests own their accept deadlines, socket timeouts, stalls, and disconnects.
 

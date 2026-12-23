@@ -59,7 +59,7 @@ pub fn will_unmap(wayland: &WaylandState, surface: &WlSurface) -> bool {
 
 /// A new toplevel role was created - stash it as unmapped, nothing shown
 /// yet. Deliberately just this: no spawn-rule resolution, no monitor/
-/// cluster placement, no reveal animation. Old halley fused exactly this
+/// workspace placement, no reveal animation. Old halley fused exactly this
 /// kind of window-manager policy into `XdgShellHandler::new_toplevel`
 /// itself; that policy, if and when it exists, belongs downstream of
 /// mapping, not inside protocol handling.

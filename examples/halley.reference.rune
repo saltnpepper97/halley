@@ -44,18 +44,6 @@ autostart:
   # once "mako"
 
   # on-reload "notify-send 'Halley configuration reloaded'"
-
-  # Fresh sessions start on an empty Field. No clusters are pre-created, so
-  # windows you open land directly on the Field instead of in a numbered
-  # workspace. Startup clusters are optional named contexts: declare one here
-  # when you want an output to begin with a named core. Empty `members []`
-  # launches no applications. See docs/clusters.md for the complete syntax,
-  # including optional `layout` and `output` selection and launch attribution.
-  #
-  # cluster:
-  #   name "Work"
-  #   members []
-  # end
 end
 
 # `view` groups settings by physical output. Repeat `output:` inside this one
@@ -115,7 +103,7 @@ input:
   focus-mode "click"
 
   # Whether clicking a window also brings it to the top. When false, the click
-  # still focuses and activates the window without changing stacking order.
+  # still focuses and activates the window without changing window order.
   raise-on-click true
 
   keyboard:
@@ -337,8 +325,8 @@ font:
   size 11
 end
 
-# Shared compositor-owned UI. This styles Alt+Tab, cluster creation, Bearings,
-# configuration notices, the zoom indicator, and the exit confirmation.
+# Shared compositor-owned UI. This styles Alt+Tab, Bearings, configuration
+# notices, the zoom indicator, and the exit confirmation.
 # Window decorations and node labels keep their own existing configuration.
 overlays:
   background-colour "auto"
@@ -384,8 +372,8 @@ end
 # than under `decorations:` (which is compositor chrome attached to surfaces).
 effects:
   blur:
-    # Allow compositor-owned overlays (Bearings, Alt-Tab, cluster creation,
-    # notifications, popups, and labels) to use blur.
+    # Allow compositor-owned overlays (Bearings, Alt-Tab, notifications,
+    # popups, and labels) to use blur.
     overlays true
 
     # Methods: "dual-kawase" (default), "gaussian", or "box".
@@ -478,7 +466,6 @@ rules:
   #   blur true
   #   game false  # Optional override; omit for automatic game detection.
   #   spawn-placement "cursor"
-  #   cluster-participation "float"
   # end
   #
   # layer-rule:
@@ -521,7 +508,7 @@ field:
   # The same value is the clearance between landmarks and active windows.
   gap 20.0
 
-  # Pinned windows, nodes, and cluster cores stay locked in place. A window
+  # Pinned windows and nodes stay locked in place. A window
   # with a server titlebar shows its badge opposite the control buttons;
   # fullscreen hides it with the rest of the compositor chrome. The same
   # badge is shown on the entity and on its offscreen Bearings chip.
@@ -532,11 +519,9 @@ field:
     size 1.0
   end
 
-  # After the focused window closes, prefer the active cluster's next layout
-  # member. In tiling, this keeps focus in the vacated slot (and on the newly
-  # promoted master); in stacking, it selects the first surviving card. Then
-  # fall back to same-output and global MRU order. Set this to false to clear
-  # focus instead; the two settings below then have no effect.
+  # After the focused window closes, focus the most recently used window on
+  # the same output, then on any output. Set this to false to clear focus
+  # instead; the two settings below then have no effect.
   close-restore-focus true
 
   # The selected successor may already be a collapsed node. False keeps it
@@ -603,58 +588,9 @@ debug:
   overlay-fps false
 end
 
-# Clusters group related windows behind one circular desktop icon. Press the
-# cluster-mode binding and the windows are laid out over the Field without
-# overlapping. Use arrows or the pointer to focus, Space or click to select,
-# Enter to name, and Escape to back out or cancel.
-clusters:
-  # New clusters open in "stacking" (overlapping cards) or "tiling" (one
-  # master window beside a vertical stack). Mod+L changes the active cluster.
-  default-layout "stacking"
-
-  # Bloom a collapsed cluster, then Mod-drag a normal window until it docks
-  # against the fixed core. Hold it there for this long; the core's own border
-  # thickens and a matching accent wash marks the dragged window when the join
-  # is armed. Releasing adds it; moving away or releasing early cancels.
-  join-dwell-ms 2000
-
-  # Older configs may still contain join-distance-px. It remains accepted for
-  # compatibility, but manual bloom joining now uses the actual window/core
-  # bounds plus field.gap instead of a center-distance threshold.
-
-  # Draw the restored old-Halley cluster glyph inside each circular core.
-  show-icons true
-
-  # Rest the pointer on a collapsed cluster core for 1.7 seconds to reveal
-  # its member windows as a circular bloom. Tokens begin above the core;
-  # choose "clockwise" or "counter-clockwise" for their ordering direction.
-  bloom-direction "clockwise"
-
-  tiling:
-    # false appends newly joined windows; true inserts them at the front.
-    new-on-top false
-
-    # Outer is the distance from the monitor work area. Inner is the gap
-    # between cluster windows. Both values are logical pixels.
-    gaps-inner 20.0
-    gaps-outer 20.0
-
-    # The master plus this many stack windows are visible. Extra windows stay
-    # in the overflow queue instead of being destroyed or removed.
-    max-stack 4
-    overflow-show-icons true
-  end
-
-  stacking:
-    # Maximum overlapping cards drawn at once. 0 means no limit.
-    max-visible 5
-  end
-end
-
 # Browser-like per-monitor window focus history. Navigating the trail restores
 # collapsed nodes and minimally reveals live windows without disturbing the
-# forward history. Cluster workspaces keep their own navigation and are not
-# recorded here.
+# forward history.
 trail:
   history-length 32
   wrap true
@@ -664,7 +600,7 @@ end
 # window-close animations keep the parameters with which they started.
 animations:
   # Master switch for window-open, window-close, window-move, fullscreen,
-  # maximize, smooth resize, node, and cluster animations.
+  # maximize, smooth resize, and node animations.
   enabled true
 
   # CLI and keyboard Field movement. Pointer dragging remains direct.
@@ -785,36 +721,12 @@ animations:
     duration-ms 280 # Node marker appearance.
     collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
   end
-
-  cluster:
-    # One switch for cluster workspace motion; it does not affect Field,
-    # fullscreen, maximize, node, or cursor behavior.
-    enabled true
-
-    tiling:
-      # Opening and closing control transitions between the circular core and
-      # the 1.0-scale workspace. Reflow covers tile order/size changes.
-      open-duration-ms 300
-      close-duration-ms 420
-      reflow-duration-ms 240
-
-      # Delay between consecutive tile starts. Set to 0 for simultaneous
-      # motion while keeping the same open/close durations.
-      stagger-ms 55
-    end
-
-    stacking:
-      open-duration-ms 240
-      close-duration-ms 360
-      cycle-duration-ms 220
-    end
-  end
 end
 
 # A keybind entry is `"chord" "action"`. Continuous built-in actions repeat
 # automatically. Override any keyboard bind on one line with
 # `"chord" "action" with repeat true|false`. A binding may also use
-# `with scope "global|field|cluster|tile|stack"`. Modifiers are matched
+# `with scope "global|field"`. Modifiers are matched
 # exactly: extra held modifiers prevent a chord from matching unless they are
 # written into that chord. Trigger names are case-insensitive.
 keybinds:
@@ -824,8 +736,7 @@ keybinds:
   mod "super"
 
   # The normal Field loop: launch freely, position and overlap naturally,
-  # collapse finished work with Mod+N, retrieve it spatially, and add clusters later only when deliberately
-  # configured.
+  # collapse finished work with Mod+N, and retrieve it spatially.
   #
   # Built-in compositor actions.
   # `quit` opens the compositor-owned confirmation; Enter leaves and Escape
@@ -849,36 +760,13 @@ keybinds:
   "$var.mod+h" "center-last-focused"
 
   # Jump to the adjacent monitor and focus its most recently focused window.
-  # This works from both the Field and an open cluster workspace.
   "$var.mod+shift+left" "monitor-focus left"
   "$var.mod+shift+right" "monitor-focus right"
   "$var.mod+shift+up" "monitor-focus up"
   "$var.mod+shift+down" "monitor-focus down"
   # Example exact connector target: "monitor-focus DP-1".
 
-  # Create a cluster, switch the active cluster's layout, or open a numbered
-  # cluster slot on the currently selected monitor. Clusters are opt-in: these
-  # slots do nothing until you declare or create a cluster. Press an open slot
-  # again to return to the Field. Slot 10 uses 0.
-  "$var.mod+shift+c" "cluster-mode"
-  "$var.mod+l" "cluster-layout-cycle"
-  # Float the focused member inside the active cluster. Its layout slot and
-  # last floating geometry are retained for the next toggle.
-  "$var.mod+v" "cluster-toggle-float"
-  "$var.mod+1" "cluster-slot-1"
-  "$var.mod+2" "cluster-slot-2"
-  "$var.mod+3" "cluster-slot-3"
-  "$var.mod+4" "cluster-slot-4"
-  "$var.mod+5" "cluster-slot-5"
-  "$var.mod+6" "cluster-slot-6"
-  "$var.mod+7" "cluster-slot-7"
-  "$var.mod+8" "cluster-slot-8"
-  "$var.mod+9" "cluster-slot-9"
-  "$var.mod+0" "cluster-slot-10"
-
-  # Contextual directional navigation. In the Field each arrow focuses the
-  # nearest window in that direction. Tiling clusters use the nearest tile;
-  # stacking clusters cycle with Left/Right and ignore Up/Down.
+  # Focus the nearest window in that direction.
   "$var.mod+left" "focus-left"
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
@@ -896,7 +784,7 @@ keybinds:
 
   # Move the focused or most-recent Field window/node by 80 Field units.
   # Optional distance: "node-move right 10" stops at obstacles along that axis.
-  # Alt keeps this distinct from directional focus and cluster tile swapping.
+  # Alt keeps this distinct from directional focus.
   "$var.mod+alt+left" "node-move left"
   "$var.mod+alt+right" "node-move right"
   "$var.mod+alt+up" "node-move up"
@@ -909,12 +797,7 @@ keybinds:
   "$var.mod+alt+shift+up" "window-transfer up"
   "$var.mod+alt+shift+down" "window-transfer down"
 
-  # The same Mod+Ctrl+Arrow chords resize in the Field and reorder tiles in a
-  # tiling cluster. Explicit non-overlapping scopes retain both bindings.
-  "$var.mod+ctrl+left" "cluster-tile-swap-left" with scope "tile"
-  "$var.mod+ctrl+right" "cluster-tile-swap-right" with scope "tile"
-  "$var.mod+ctrl+up" "cluster-tile-swap-up" with scope "tile"
-  "$var.mod+ctrl+down" "cluster-tile-swap-down" with scope "tile"
+  # Resize the focused window on the Field.
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
@@ -929,8 +812,8 @@ keybinds:
   "$var.mod+t" "default-terminal"
 
   # Open Halley Lift, the separately installed search and action launcher. Lift searches
-  # applications, running nodes, clusters, actions, and config files, and it
-  # can run terminal commands.
+  # applications, running nodes, actions, and config files, and it can run
+  # terminal commands.
   "$var.mod+d" "halley-lift"
 
   # Prefer a separate launcher instead? Fuzzel is an easy alternative:
@@ -963,8 +846,8 @@ keybinds:
   # `pan-field` starts only on empty Field. To pan the camera from anywhere,
   # including over applications, bind `pan-field-always` to a chord with a
   # modifier (on a bare button it would take that button's click everywhere).
-  # It is skipped over fullscreen windows and while fullscreen, maximize, or a
-  # cluster workspace owns the camera.
+  # It is skipped over fullscreen windows and while fullscreen or maximize
+  # owns the camera.
   #
   # "$var.mod+click-middle" "pan-field-always"
 

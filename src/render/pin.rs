@@ -19,9 +19,7 @@ const PIN_SVG: &[u8] = include_bytes!("../../assets/pin.svg");
 pub enum PinSlot {
     Window(u64),
     Node(u64),
-    Cluster(u64),
     BearingNode(u64),
-    BearingCluster(u64),
 }
 
 #[derive(Default)]

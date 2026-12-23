@@ -411,10 +411,9 @@ mod tests {
                 target: crate::CaptureRequest::Menu { output: None },
                 silent: false,
             },
-            Request::Control(crate::ControlRequest::TileSwap {
-                direction: crate::ControlDirection::Left,
-                output: None,
-            }),
+            Request::Control(crate::ControlRequest::WindowTransfer(
+                crate::ControlDirection::Left,
+            )),
         ] {
             let bytes = encode_request(&req).unwrap();
             let decoded = decode_request(&bytes).unwrap();
@@ -637,5 +636,17 @@ mod truncated_descriptor_tests {
         write_frame_with_fds(&client, b"test", &[fd.as_raw_fd(); 8]).unwrap();
         assert!(read_frame_with_fds(&server, 1).is_err());
         assert_eq!(count(), 1, "received descriptors leaked on truncation");
+    }
+
+    /// A client of another version must still be told that the versions differ.
+    #[test]
+    fn version_negotiation_keeps_its_wire_position() {
+        let hello = Request::Hello(crate::HelloRequest { api_version: 1 });
+        assert_eq!(encode_request(&hello).unwrap(), [16, 1]);
+        let error = crate::Response::ApiError(crate::ServerError::new(
+            crate::ServerErrorKind::VersionMismatch,
+            "",
+        ));
+        assert_eq!(encode_response(&error).unwrap(), [17, 4, 0]);
     }
 }

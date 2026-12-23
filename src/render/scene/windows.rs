@@ -1,8 +1,6 @@
 use super::*;
 use crate::render::fullscreen_texture::TransitionFrame;
 
-const JOIN_READY_TINT_ALPHA: f32 = 0.10;
-
 pub(super) struct StackGroup {
     pub(super) window: Option<smithay::desktop::Window>,
     pub(super) stack_index: usize,
@@ -21,9 +19,6 @@ pub(super) struct LiveWindowScene {
     /// the root preserves that plane while the root remains in its stack.
     pub(super) popup_elements: Vec<SceneElement>,
     pub(super) elements: Vec<SceneElement>,
-    pub(super) cluster_depth: Option<usize>,
-    pub(super) cluster_floating: bool,
-    pub(super) cluster_exclusive: bool,
     pub(super) above_field_landmarks: bool,
 }
 
@@ -62,7 +57,6 @@ pub(super) struct LiveWindowContext<'a> {
     pub(super) output: &'a Output,
     pub(super) output_geometry: Rectangle<i32, Logical>,
     pub(super) cameras: &'a crate::presentation::camera::OutputCameras,
-    pub(super) clusters: &'a crate::clusters::ClusterSystem,
     pub(super) nodes: &'a crate::nodes::NodesState,
     pub(super) target_presentation_time: std::time::Duration,
     pub(super) focused:
@@ -77,13 +71,8 @@ pub(super) struct LiveWindowContext<'a> {
     pub(super) fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub(super) maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
     pub(super) window_rules: &'a crate::window::rules::WindowRulesState,
-    pub(super) cluster_presentation_override: Option<crate::clusters::WindowPresentation>,
-    pub(super) instance_identity: Option<&'static str>,
     pub(super) titlebar_hovered: Option<&'a crate::titlebar::ButtonTarget>,
     pub(super) titlebar_pressed: Option<&'a crate::titlebar::ButtonTarget>,
-    /// Windows drawn elsewhere for now, such as cluster creation's laid-out
-    /// copies. Their live scene is skipped so a window is never shown twice.
-    pub(super) hidden: &'a [halley_core::field::NodeId],
 }
 
 /// Keep the accepted live endpoint in the offscreen blend until motion is
@@ -96,7 +85,7 @@ fn active_crossfade_completion(completion: Option<f64>) -> Option<f64> {
 }
 
 /// Window-rule opacity fades client pixels. Compositor chrome stays on the
-/// opening/cluster fade only, matching niri's split.
+/// opening fade only, matching niri's split.
 fn window_content_and_chrome_alpha(
     opening_alpha: f32,
     rule_opacity: f32,
@@ -159,9 +148,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: None,
-            cluster_floating: false,
-            cluster_exclusive: false,
             above_field_landmarks: false,
         });
     };
@@ -170,26 +156,13 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: None,
-            cluster_floating: false,
-            cluster_exclusive: false,
             above_field_landmarks: false,
         });
     };
-    let join_ready = context
-        .nodes
-        .id_for_surface(window_surface.as_ref())
-        .is_some_and(|member| {
-            context
-                .clusters
-                .join_ready_for(member, &context.output.name())
-        });
-    let Some(visual) = window_visual_state_with_cluster_presentation(
+    let Some(visual) = window_visual_state(
         crate::presentation::window::WindowVisualContext {
             space: context.space,
             cameras: context.cameras,
-            clusters: Some(context.clusters),
-            nodes: Some(context.nodes),
             output: context.output,
             window_animations: context.window_animations,
             fullscreen: context.fullscreen,
@@ -199,15 +172,11 @@ pub(super) fn live_window_elements(
             now: context.target_presentation_time,
         },
         window,
-        context.cluster_presentation_override,
     ) else {
         return Ok(LiveWindowScene {
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: None,
-            cluster_floating: false,
-            cluster_exclusive: false,
             above_field_landmarks: false,
         });
     };
@@ -216,9 +185,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: visual.cluster_depth,
-            cluster_floating: visual.cluster_floating,
-            cluster_exclusive: visual.cluster_exclusive,
             above_field_landmarks: visual.above_field_landmarks,
         });
     }
@@ -247,12 +213,11 @@ pub(super) fn live_window_elements(
     let server_titlebar = chrome_visible && chrome.has_server_titlebar();
     let node_id = context.nodes.id_for_surface(window_surface.as_ref());
     let user_pinned = node_id.is_some_and(|id| {
-        context.clusters.cluster_for_member(id).is_none()
-            & context
-                .nodes
-                .field()
-                .node(id)
-                .is_some_and(|node| node.pinned)
+        context
+            .nodes
+            .field()
+            .node(id)
+            .is_some_and(|node| node.pinned)
     });
     let presentation_scale_y =
         decoration_presentation_scale(visual.presentation_rect.size.h, visual.animated_rect.size.h);
@@ -287,45 +252,6 @@ pub(super) fn live_window_elements(
     // turning them into managed toplevels.
     let rounded = content_radius > 0.0;
     let rounded_available = rounded && window_decoration_renderer.available(renderer);
-    if join_ready {
-        let tint_alpha = content_alpha * JOIN_READY_TINT_ALPHA;
-        let focused = context.decorations.border_color_focused;
-        let tint_color =
-            smithay::backend::renderer::Color32F::new(focused.r, focused.g, focused.b, 1.0);
-        let radii = if rounded_available && server_titlebar {
-            crate::render::window_decoration::CornerRadii::bottom(content_radius)
-        } else if rounded_available {
-            crate::render::window_decoration::CornerRadii::all(content_radius)
-        } else {
-            crate::render::window_decoration::CornerRadii::default()
-        };
-        if let Some(tint) = window_decoration_renderer.tint_element_with_radii(
-            renderer,
-            crate::render::window_decoration::surface_slot_for_instance(
-                window_surface.as_ref(),
-                crate::render::window_decoration::slot::JOIN_TINT,
-                context.instance_identity,
-            ),
-            visual.animated_rect,
-            radii,
-            tint_color,
-            tint_alpha,
-        ) {
-            elements.push(SceneElement::RoundedTexture(tint));
-        } else {
-            elements.push(SceneElement::Border(SolidColorRenderElement::new(
-                crate::render::window_decoration::surface_slot_for_instance(
-                    window_surface.as_ref(),
-                    crate::render::window_decoration::slot::JOIN_TINT_FALLBACK,
-                    context.instance_identity,
-                ),
-                visual.animated_rect,
-                crate::render::window_decoration::solid_color_commit(tint_color * tint_alpha),
-                tint_color * tint_alpha,
-                Kind::Unspecified,
-            )));
-        }
-    }
     let surface_location = crate::render::window_surface_location(location, window.geometry());
     let (popup_surfaces, surface_elements) =
         crate::render::window_surface_elements(renderer, window, surface_location, content_alpha);
@@ -356,7 +282,7 @@ pub(super) fn live_window_elements(
         append_titlebar_elements(
             renderer,
             window,
-            context.instance_identity,
+            None,
             visual.animated_rect,
             titlebar_height,
             titlebar_metrics.glyph_size,
@@ -575,7 +501,7 @@ pub(super) fn live_window_elements(
             &context.output.name(),
             crate::render::effects::backdrop_blur::BlurIdentity::Window {
                 surface: Id::from_wayland_resource(window_surface.as_ref()),
-                instance: context.instance_identity.unwrap_or("canonical").to_string(),
+                instance: "canonical".to_string(),
             },
             context.output_geometry.size,
             patches,
@@ -601,7 +527,7 @@ pub(super) fn live_window_elements(
                     crate::render::window_decoration::surface_slot_for_instance(
                         window_surface.as_ref(),
                         crate::render::window_decoration::slot::BODY_BORDER,
-                        context.instance_identity,
+                        None,
                     ),
                     visual.animated_rect,
                     border_width,
@@ -615,7 +541,7 @@ pub(super) fn live_window_elements(
                     crate::render::window_decoration::surface_slot_for_instance(
                         window_surface.as_ref(),
                         crate::render::window_decoration::slot::BORDER,
-                        context.instance_identity,
+                        None,
                     ),
                     visual.animated_rect,
                     border_width,
@@ -633,7 +559,7 @@ pub(super) fn live_window_elements(
                         crate::render::window_decoration::surface_slot_for_instance(
                             window_surface.as_ref(),
                             crate::render::window_decoration::slot::BODY_BORDER_FALLBACK + index,
-                            context.instance_identity,
+                            None,
                         )
                     }),
                     visual.animated_rect,
@@ -648,7 +574,7 @@ pub(super) fn live_window_elements(
                         crate::render::window_decoration::surface_slot_for_instance(
                             window_surface.as_ref(),
                             crate::render::window_decoration::slot::BORDER_FALLBACK + index,
-                            context.instance_identity,
+                            None,
                         )
                     }),
                     visual.animated_rect,
@@ -707,7 +633,7 @@ pub(super) fn live_window_elements(
                 "{}:window:{:?}:{}",
                 context.output.name(),
                 window_surface.id(),
-                context.instance_identity.unwrap_or("canonical")
+                "canonical"
             ),
             caster,
             caster_radii,
@@ -766,7 +692,7 @@ pub(super) fn live_window_elements(
             crate::render::window_decoration::surface_slot_for_instance(
                 window_surface.as_ref(),
                 crate::render::window_decoration::slot::WINDOW_OPEN,
-                context.instance_identity,
+                None,
             ),
             &mut elements,
             visual.opening_progress(),
@@ -786,9 +712,6 @@ pub(super) fn live_window_elements(
         window: window.clone(),
         popup_elements,
         elements,
-        cluster_depth: visual.cluster_depth,
-        cluster_floating: visual.cluster_floating,
-        cluster_exclusive: visual.cluster_exclusive,
         above_field_landmarks: visual.above_field_landmarks,
     })
 }

@@ -14,7 +14,6 @@ pub mod rescale;
 pub mod resize;
 pub mod resources;
 pub mod scene;
-mod selection_check;
 pub mod text;
 pub mod titlebar;
 pub mod window_decoration;
@@ -197,7 +196,6 @@ pub struct DesktopContext<'a> {
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
     pub nodes: &'a crate::nodes::NodesState,
-    pub clusters: &'a crate::clusters::ClusterSystem,
     pub window_rules: &'a crate::window::rules::WindowRulesState,
     pub screencast: &'a crate::capture::screencast::ScreencastState,
     pub layer_rules: &'a [halley_config::LayerRule],
@@ -221,7 +219,6 @@ pub struct OverlayContext<'a> {
     pub capture_overlay: crate::capture::CaptureOverlay<'a>,
     pub bearings: &'a crate::shell::bearings::BearingsState,
     pub focus_cycle: &'a crate::shell::focus_cycle::FocusCycleState,
-    pub cluster_composer: &'a crate::shell::cluster_composer::ClusterComposerState,
     pub overlays: &'a crate::shell::overlay::OverlayManager,
     pub overlay_config: &'a halley_config::Overlays,
 }

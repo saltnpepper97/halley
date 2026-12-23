@@ -29,8 +29,6 @@ fn screen_position<D: SessionDriver>(
             let presentation = WindowPresentation::for_window(
                 &session.wayland.space,
                 &session.cameras,
-                Some(&session.clusters),
-                Some(&session.nodes),
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,
@@ -79,7 +77,6 @@ impl<D: SessionDriver> PointerWarpHandler for Session<D> {
             || (pointer.is_grabbed() && !super::client_click_grab_active(self))
             || self.capture.is_active()
             || self.shell.focus_cycle.is_open()
-            || self.shell.cluster_composer.is_active()
             || self.shell.overlays.confirmation_modal_active()
             || self.shell.overlays.basics_card_accepts_input()
         {

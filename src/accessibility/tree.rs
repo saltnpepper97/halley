@@ -155,55 +155,6 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             announcement: None,
         };
     }
-    if let Some(name) = session.shell.overlays.cluster_delete_name() {
-        return Snapshot {
-            role: Role::AlertDialog,
-            label: format!(
-                "Delete {}? Its windows will return to the Field. Applications will remain open. Press Enter to delete or Escape to cancel.",
-                name.trim()
-            ),
-            focused: true,
-            identity: 0,
-            announcement: None,
-        };
-    }
-    if let Some(creation) = session.clusters.creation() {
-        let focused = session.shell.cluster_composer.focused();
-        let label = if creation.naming {
-            format!(
-                "Cluster name: {}. Type a name, press Enter to confirm or Escape to go back.",
-                creation.name_buffer
-            )
-        } else if let Some(id) = focused {
-            let title = session
-                .nodes
-                .record(id)
-                .map(|record| record.title.as_str())
-                .filter(|title| !title.is_empty())
-                .unwrap_or("Untitled window");
-            format!(
-                "Cluster composer, {title}, {}. {} selected. Use arrows to choose, Space to toggle, Enter to continue, Escape to cancel.",
-                if creation.selected.contains(&id) {
-                    "selected"
-                } else {
-                    "not selected"
-                },
-                creation.selected.len()
-            )
-        } else {
-            format!(
-                "Cluster composer, {} selected. Use arrows to choose windows, Space to toggle, Enter to continue, Escape to cancel.",
-                creation.selected.len()
-            )
-        };
-        return Snapshot {
-            role: Role::Group,
-            label,
-            focused: true,
-            identity: focused.map_or(0, |id| id.as_u64()),
-            announcement: None,
-        };
-    }
     if session.capture.is_active() {
         use crate::capture::source_chooser::SourcePhase;
         let (phase, selected, source) = session.capture.source_accessibility();

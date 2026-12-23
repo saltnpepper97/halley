@@ -20,17 +20,12 @@ An older section name works for every key in the section it became.
 | `background:`, `gesso:` | `wallpaper:` |
 | `overlay:` | `overlays:` |
 | `zoom:` (top level) | `field:` → `zoom:` |
-| `tile:` | `clusters:` → `tiling:` |
-| `stacking:` | `clusters:` → `stacking:` |
 
 ## Renamed keys
 
 | Older key | Current key |
 |---|---|
-| `clusters.cluster-dwell-ms`, `clusters.dwell-ms` | `clusters.join-dwell-ms` |
 | `field.gap-px` | `field.gap` |
-| `clusters.distance-px` | `clusters.join-distance-px` |
-| `tile.queue-show-icons` | `clusters.tiling.overflow-show-icons` |
 | `field.pins.badge-corner` | `field.pins.corner` |
 | `field.pins.pin-colour` | `field.pins.colour` |
 | `field.pins.bg-colour` | `field.pins.background-colour` |
@@ -47,7 +42,9 @@ An older section name works for every key in the section it became.
 ## Removed sections
 
 `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
-Apogee. A config that still has it loads normally; the section can be deleted.
+Apogee. `clusters:`, `tile:` and `stacking:` are no longer read, because
+clusters are gone. A config that still has them loads normally; the sections
+can be deleted.
 
 ## Removed settings
 
@@ -60,6 +57,8 @@ be deleted.
   `debug.show-decay-zone` (or `debug.show-focus-ring`): the screen edge is the
   only boundary.
 - `animations.arrange:`, because Arrange is gone.
+- `animations.cluster:`, the `cluster:` entries inside `autostart:`, and
+  `cluster-participation` in a window rule, because clusters are gone.
 
 ## Removed actions
 
@@ -67,3 +66,7 @@ A key or gesture bound to one of these does nothing, as if it were not bound.
 The name is never run as a shell command.
 
 - `arrange-visible`, `undo-arrange`: Arrange is gone.
+- `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
+  `cluster-slot-N`, `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`
+  and their older spellings, and any binding with `scope "cluster"`, `"tile"`
+  or `"stack"`: clusters are gone.

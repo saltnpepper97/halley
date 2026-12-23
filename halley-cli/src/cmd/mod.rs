@@ -1,5 +1,4 @@
 mod capture;
-mod cluster;
 mod control;
 mod node;
 pub mod portal;
@@ -8,9 +7,8 @@ mod trail;
 use std::path::PathBuf;
 
 use halley_api::DpmsCommand;
-use halley_api::{CaptureTarget, Direction, MonitorTarget, StackCycleDirection};
+use halley_api::{CaptureTarget, MonitorTarget};
 
-pub use cluster::ClusterCommand;
 pub use node::NodeCommand;
 pub use portal::PortalCommand;
 pub use trail::TrailCommand;
@@ -42,11 +40,6 @@ pub enum Action {
         output: NodeOutput,
     },
     NodeHelp,
-    Cluster {
-        request: ClusterCommand,
-        output: ClusterOutput,
-    },
-    ClusterHelp,
     Bearings(BearingsAction),
     BearingsHelp,
     Trail {
@@ -59,17 +52,6 @@ pub enum Action {
     PanField(halley_api::Direction),
     PanHelp,
     MonitorHelp,
-    StackCycle {
-        direction: StackCycleDirection,
-        output: Option<String>,
-    },
-    StackHelp,
-    Tile {
-        direction: Direction,
-        output: Option<String>,
-        swap: bool,
-    },
-    TileHelp,
     Portal {
         command: PortalCommand,
         json: bool,
@@ -87,13 +69,6 @@ pub enum Action {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeOutput {
-    List { json: bool },
-    Info { json: bool },
-    Ack,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClusterOutput {
     List { json: bool },
     Info { json: bool },
     Ack,
@@ -119,13 +94,10 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("capture") => return capture::parse(&args[1..]),
         Some("dpms") => return parse_dpms(&args[1..]),
         Some("node") => return node::parse(&args[1..]),
-        Some("cluster") => return cluster::parse(&args[1..]),
         Some("bearings") => return parse_bearings(&args[1..]),
         Some("trail") => return trail::parse(&args[1..]),
         Some("pan") => return control::parse_pan(&args[1..]),
         Some("monitor") => return control::parse_monitor(&args[1..]),
-        Some("stack") => return control::parse_stack(&args[1..]),
-        Some("tile") => return control::parse_tile(&args[1..]),
         Some("portal") => return portal::parse(&args[1..]),
         Some("config") => return parse_config(&args[1..]),
         Some("basics") => {
@@ -149,29 +121,6 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         return Err(format!("unexpected argument {unexpected:?}"));
     }
     Ok(action)
-}
-
-fn parse_output_option(args: &[String], command: &str) -> Result<Option<String>, String> {
-    let mut output = None;
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "-o" | "--output" => {
-                index += 1;
-                let name = args
-                    .get(index)
-                    .ok_or_else(|| format!("{command} output option requires a connector name"))?;
-                if output.replace(name.clone()).is_some() {
-                    return Err(format!(
-                        "{command} output option was specified more than once"
-                    ));
-                }
-            }
-            other => return Err(format!("unexpected {command} argument {other:?}")),
-        }
-        index += 1;
-    }
-    Ok(output)
 }
 
 fn parse_dpms(args: &[String]) -> Result<Action, String> {

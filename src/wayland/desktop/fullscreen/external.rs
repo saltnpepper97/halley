@@ -51,7 +51,6 @@ impl FullscreenManager {
                 native: None,
                 native_pending: None,
                 restore_kind: FullscreenRestoreKind::Windowed,
-                preserve_stack: false,
                 presentation_paused: false,
                 navigation_released: false,
             });
@@ -195,7 +194,6 @@ impl FullscreenManager {
                 native: None,
                 native_pending: None,
                 restore_kind: FullscreenRestoreKind::Windowed,
-                preserve_stack: false,
                 presentation_paused: false,
                 navigation_released: false,
             });

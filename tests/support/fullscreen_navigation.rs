@@ -95,10 +95,8 @@ fn nearby_navigation_at_fractional_scale_has_no_cleanup_jump() {
 }
 
 fn nearby_navigation_motion(protocol: &str, direction: halley_ipc::NodeMoveDirection, scale: f32) {
-    let mut fixture = Fixture::with_config(
-        "stacking",
-        &format!(
-            r#"
+    let mut fixture = Fixture::with_config(&format!(
+        r#"
 view:
   output:
     name "winit"
@@ -116,8 +114,7 @@ animations:
   end
 end
 "#
-        ),
-    );
+    ));
     let _source = terminal(&fixture, "Fullscreen motion source", "#9c3769", protocol);
     let source = fixture.node("Fullscreen motion source");
     let _destination = terminal(
@@ -249,7 +246,7 @@ fn native_fullscreen_navigation_restores_apps_and_preserves_games() {
         let extra = format!(
             "animations:\n  enabled false\nend\nrules:\n  window-rule:\n    app-id \"{app_id}\"\n    {rule}\n  end\nend\n"
         );
-        let mut fixture = Fixture::with_config("stacking", &extra);
+        let mut fixture = Fixture::with_config(&extra);
         let (mut queue, mut state) = native_window_named(
             &fixture,
             "navigation source",
@@ -363,7 +360,7 @@ fn x11_fullscreen_navigation_distinguishes_ordinary_apps_from_games() {
         let extra = format!(
             "animations:\n  enabled false\nend\nrules:\n  window-rule:\n    app-id \"{class}\"\n    {rule}\n  end\nend\n"
         );
-        let mut fixture = Fixture::with_config("stacking", &extra);
+        let mut fixture = Fixture::with_config(&extra);
         let (x11, _) = x11rb::connect(Some(&fixture.display)).unwrap();
         let window = x11_window(&x11, "X11 navigation source");
         x11.change_property8(

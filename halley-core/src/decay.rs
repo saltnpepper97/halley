@@ -1,4 +1,4 @@
-use crate::field::{Field, NodeId, NodeState};
+use crate::field::{Field, NodeId};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,22 +190,11 @@ impl DecayPolicy {
 /// Advance representation decay for all nodes based on time since last touch.
 /// - `now_ms` is a monotonic ms counter controlled by the outer loop.
 /// - `focused` is pinned Hot.
-/// - Core nodes do not decay (they remain handles).
 pub fn tick_decay(field: &mut Field, now_ms: u64, policy: DecayPolicy, focused: Option<NodeId>) {
     let ids: Vec<NodeId> = field.nodes().keys().copied().collect();
 
     for id in ids {
         let Some(n) = field.node(id) else { continue };
-
-        if n.state == NodeState::Core {
-            continue;
-        }
-
-        // NOTE: this used to also skip cluster members here via
-        // `field.cluster_id_for_member_public()`. `Field` is permanently
-        // cluster-blind now, so that exclusion is the caller's job: filter
-        // `ids` before calling this, using `World`'s per-space
-        // `ClusterRegistry` (see `cluster.rs`/`world.rs`).
 
         if Some(id) == focused {
             let _ = field.set_decay_level(id, DecayLevel::Hot);
@@ -225,6 +214,7 @@ pub fn tick_decay(field: &mut Field, now_ms: u64, policy: DecayPolicy, focused: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::field::NodeState;
     use crate::field::Vec2;
 
     #[test]
@@ -259,13 +249,4 @@ mod tests {
         assert_eq!(f.node(a).unwrap().decay, DecayLevel::Hot);
         assert_eq!(f.node(a).unwrap().state, NodeState::Active);
     }
-
-    // `core_does_not_decay` and `clustered_members_do_not_decay` used to
-    // live here, exercising `Field`'s old built-in cluster awareness
-    // (`create_cluster`/`collapse_cluster`). That awareness is gone for
-    // good - `Field` no longer has any cluster concept at all - so those
-    // scenarios don't belong in this file anymore; equivalent coverage now
-    // lives in `cluster.rs`'s own tests (e.g. `collapse_cluster_creates_
-    // core_and_shrinks_members`), and cluster-membership exclusion from
-    // decay ticking is exercised wherever the caller does that filtering.
 }

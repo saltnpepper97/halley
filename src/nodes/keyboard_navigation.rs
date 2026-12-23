@@ -6,9 +6,6 @@ fn selected<D: crate::session::SessionDriver>(
     let output = crate::wayland::focus::selected_output(&session.wayland)
         .cloned()
         .ok_or("no selected monitor")?;
-    if session.clusters.active_on(&output.name()).is_some() {
-        return Err("this action requires the Field".into());
-    }
     Ok(output)
 }
 
@@ -79,7 +76,7 @@ pub(crate) fn transfer_window<D: crate::session::SessionDriver>(
         .record(id)
         .cloned()
         .ok_or("selected object is not a window")?;
-    if record.output != source.name() || session.clusters.cluster_for_member(id).is_some() {
+    if record.output != source.name() {
         return Err("selected window is not in this Field".into());
     }
     let surface = record
@@ -95,9 +92,6 @@ pub(crate) fn transfer_window<D: crate::session::SessionDriver>(
     }
     let target = crate::wayland::focus::adjacent_output(&session.wayland.space, &source, direction)
         .ok_or("no monitor in that direction")?;
-    if session.clusters.active_on(&target.name()).is_some() {
-        return Err("destination monitor must show the Field".into());
-    }
     let center = session
         .cameras
         .get_mut(&target.name())

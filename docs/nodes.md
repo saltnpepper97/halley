@@ -134,10 +134,10 @@ Text renderer, including configured font family/weight suffixes, measured
 centering, contrast-aware text, edge flipping, and the old hover
 slide/grow/fade. See [Fonts](fonts.md) for global typography behavior.
 
-Collapsed nodes and cluster cores own their colours independently of window
+Collapsed nodes own their colours independently of window
 decorations. `border-colour` controls the idle ring and icon (`#474d59` by
-default); `border-colour-highlighted` controls hover, logical focus, join-ready
-feedback, and the highlighted core icon (`#d65d26` by default). American
+default); `border-colour-highlighted` controls hover and logical focus
+(`#d65d26` by default). American
 `color` spellings are accepted. `background-colour` accepts `auto`, `system`,
 `light`, `dark`, or a hex RGB colour. `auto` is Halley's deterministic local
 palette. `system` explicitly follows the XDG Settings portal appearance
@@ -156,40 +156,6 @@ Leaving the marker, changing hover targets, pressing it, or beginning a node
 grab cancels the dwell and closes the hover UI. A grab keeps labels and
 previews suppressed until later pointer motion deliberately targets a node
 again.
-
-## Active cluster drop admission
-
-While a cluster workspace is open on an output, Mod+left-drag an ordinary Field
-window or a collapsed node into that output's work area and release it to add it
-to the open cluster. The drop may cross outputs. A collapsed node is restored
-before admission, then enters the cluster's current tiling or stacking layout
-using the same insertion and reflow behavior as an ordinary window.
-
-## Cluster bloom joining
-
-Rest the pointer on a collapsed cluster core to open its member bloom. While
-the bloom is open, its core is temporarily fixed in place. Mod+left-drag a
-normal Field window against the core: the window docks at the same non-overlap
-distance used by `field.gap` instead of pushing the core away.
-
-Hold the window there for `clusters.join-dwell-ms`. When the dwell completes,
-the core's original border changes to `border-colour-highlighted` and thickens
-to five
-pixels without changing its fill or icon. A light wash of that same colour
-marks the dragged window; releasing then adds the window to that cluster.
-Moving away, closing the bloom, changing outputs, cancelling the grab, or
-releasing before the affordance appears cancels the join. Closed and closing
-blooms never accept windows.
-
-Clicking or grabbing another window leaves the bloom open, matching old
-Halley. A plain click on the empty Field, clicking or dragging the bloomed core,
-activating a cluster, or an explicit keyboard action closes it. Typing into a
-different focused window after its drag has ended also closes the abandoned
-bloom without changing that window's focus.
-
-The legacy `clusters.join-distance-px` key remains parseable so existing
-configurations continue to load, but it no longer affects this interaction.
-Contact is determined from the actual window and core bounds plus `field.gap`.
 
 ## Landmark non-overlap
 
@@ -212,15 +178,14 @@ placement:
 end
 ```
 
-Collapse starts at the window center and slides to the nearest legal location.
-A new or restored active window keeps its placement and relocates blocking
-nodes. An interactively dragged window is authoritative and pushes unpinned
-nodes; `halleyctl node move` chooses a legal destination and animates expanded windows
-using `animations.window-move`.
-Marker collision is screen-constant across camera zoom. As zoom-out grows a
-marker's footprint in Field space, unpinned ordinary nodes and collapsed
-cluster cores reflow together around each other and stationary active windows.
-Transient labels and shadows never reserve space.
+Collapse starts at the window center and slides to the nearest legal location. A
+new or restored active window keeps its placement and relocates blocking nodes.
+An interactively dragged window is authoritative and pushes unpinned nodes;
+`halleyctl node move` chooses a legal destination and animates expanded windows
+using `animations.window-move`. Marker collision is screen-constant across
+camera zoom. As zoom-out grows a marker's footprint in Field space, unpinned
+nodes reflow together around each other and stationary active windows. Transient
+labels and shadows never reserve space.
 
 That zoom reflow is reversible. The first time a zoom step moves a landmark,
 Halley remembers the position it left behind as its pre-zoom home. Further
@@ -309,7 +274,7 @@ a nearby legal destination. With `--distance UNITS` (or `--distance=UNITS`), it
 moves up to that distance along the requested axis and stops at the first
 obstruction, without jumping sideways or through an obstruction. A blocked
 move is a successful no-op. Expanded windows may overlap other expanded windows;
-collapsed nodes and cluster cores retain their configured clearance. Pinned
+collapsed nodes retain their configured clearance. Pinned
 objects reject both forms of movement.
 
 ```sh
@@ -340,7 +305,7 @@ halleyctl node move to -300 200 app:firefox -o DP-1
 Exact placement requires `node-move-to-v1`. All expanded-window moves use
 `animations.window-move`; the CLI needs no smoothness flag. Repeated commands
 retarget from the visible position. Collapsed markers keep their existing slide.
-Pinned, detached, fullscreen, maximized, clustered or currently grabbed windows
+Pinned, detached, fullscreen, maximized or currently grabbed windows
 reject movement. Other windows keep their own animation settings.
 
 `collapse` and
@@ -354,8 +319,7 @@ The same movement is available directly from the compositor with
 directional obstacle handling as the CLI; omitting it preserves legacy movement.
 Bound keys (the reference config uses `Mod+Alt+Arrow`; the starter leaves
 them unbound) target the focused or most-recent node on the selected output and
-operate only in the Field; cluster workspaces retain their own focus and swap
-controls.
+operate only in the Field.
 
 `halleyctl` implements these controls through the versioned [`halley-api`
 contract](api.md). External tools can use the same typed node operations and
@@ -366,7 +330,7 @@ Offscreen active windows and collapsed nodes are also available through
 `halleyctl bearings show|hide|toggle|status` controls.
 
 Pinning is controlled by the default `Mod+P` binding and documented with its
-configuration and cluster-core boundary in [Field behavior](field.md#pinning).
+configuration in [Field behavior](field.md#pinning).
 
 ## Lifecycle boundaries
 

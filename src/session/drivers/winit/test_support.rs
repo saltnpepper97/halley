@@ -161,7 +161,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "fullscreen_snapshot": app.render.fullscreen_textures.awaiting_target(&record.surface),
                     "maximized": app.maximize.contains(&record.surface),
                     "animating": app.fullscreen.is_animating_on_output(output, now)
-                        || app.maximize.is_animating_on_output(output, crate::presentation::active_workspace_on_output(&app.clusters, &record.output, now), now),
+                        || app.maximize.is_animating_on_output(output, crate::presentation::PresentationWorkspace::Field, now),
                     "camera_settled": app.cameras.get(&record.output).is_some_and(|camera|
                         camera.center == camera.target_center && camera.view_size == camera.target_view_size),
                     "view": [view.center.x, view.center.y, view.scale],
@@ -182,16 +182,6 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 _ => None,
             };
             let reply = serde_json::json!({"layout_error": layout_error, "open": app.shell.focus_cycle.is_open(), "active": app.shell.focus_cycle.is_active(),
-                "empty_cluster": app.wayland.space.outputs().filter_map(|output| {
-                    let snapshot = app.shell.overlays.snapshot(&output.name(), now).empty_cluster?;
-                    Some(serde_json::json!({"output": output.name(), "shortcut": snapshot.shortcut, "armed": snapshot.armed}))
-                }).collect::<Vec<_>>(),
-                "composer": app.shell.cluster_composer.session().map(|composer| serde_json::json!({
-                    "interactive": app.shell.cluster_composer.accepts_input()
-                        && composer.progress(now) >= 1.0,
-                    "tiles": composer.tiles.iter().map(|tile| serde_json::json!({"id": tile.id.as_u64(),
-                        "rect": [tile.target.loc.x, tile.target.loc.y, tile.target.size.w, tile.target.size.h]})).collect::<Vec<_>>(),
-                })),
                 "notices": app.wayland.space.outputs().filter_map(|output| {
                     let origin = output.current_location();
                     let (target, rect) = app.shell.overlays.notice_card(&output.name())?;
@@ -200,11 +190,8 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 }).collect::<Vec<_>>(),
                 "bearings": app.wayland.space.outputs().map(|output| {
                     let origin = output.current_location();
-                    let chips = app.shell.bearings.hitboxes(&output.name()).into_iter().filter_map(|hitbox| match hitbox.target {
-                        crate::shell::bearings::BearingTarget::Node(id) => Some(serde_json::json!({"id": id.as_u64(),
-                            "rect": [origin.x + hitbox.rect.loc.x, origin.y + hitbox.rect.loc.y, hitbox.rect.size.w, hitbox.rect.size.h]})),
-                        crate::shell::bearings::BearingTarget::ClusterCore { .. } => None,
-                    }).collect::<Vec<_>>();
+                    let chips = app.shell.bearings.hitboxes(&output.name()).into_iter().map(|hitbox| serde_json::json!({"id": hitbox.target.as_u64(),
+                            "rect": [origin.x + hitbox.rect.loc.x, origin.y + hitbox.rect.loc.y, hitbox.rect.size.w, hitbox.rect.size.h]})).collect::<Vec<_>>();
                     serde_json::json!({"output": output.name(), "mix": app.shell.bearings.mix(&output.name()), "chips": chips})
                 }).collect::<Vec<_>>(),
                 "capture_active": app.capture.is_active(), "capture_source": app.capture.source_accessibility().2, "capture_region": capture_region,

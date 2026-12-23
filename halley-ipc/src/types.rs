@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 /// the end of `Request`/`Response` silently breaks wire-compatibility with
 /// a differently-versioned build - worth remembering as this grows, not
 /// solved here (this first pass has nothing to negotiate against yet).
-pub const HALLEY_IPC_VERSION: u32 = 28;
-pub const HALLEY_API_VERSION: u32 = 1;
+pub const HALLEY_IPC_VERSION: u32 = 29;
+pub const HALLEY_API_VERSION: u32 = 2;
 
 /// A request from `halleyctl`, the portal backend, or another local client.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -36,9 +36,12 @@ pub enum Request {
         command: DpmsCommand,
         output: Option<String>,
     },
-    Cluster(ClusterRequest),
+    BeginWindowCast {
+        window_id: u64,
+    },
     CaptureCapabilities,
-    /// Negotiate the external SDK contract before issuing API requests.
+    /// Negotiate the external SDK contract before issuing API requests. Its
+    /// position must never change, so a client of any version can be answered.
     Hello(HelloRequest),
     /// Turn this connection into a dedicated event stream.
     Subscribe(SubscribeRequest),
@@ -50,9 +53,6 @@ pub enum Request {
     CaptureWithOptions {
         target: CaptureRequest,
         silent: bool,
-    },
-    BeginWindowCast {
-        window_id: u64,
     },
 }
 
@@ -70,15 +70,15 @@ pub enum Response {
     NodeInfo(NodeInfo),
     BearingsStatus(BearingsStatusResponse),
     ConfigPath(Option<String>),
-    ClusterList(ClusterListResponse),
-    ClusterInfo(ClusterInfo),
+    TrailList(TrailListResponse),
+    /// Free position, kept so the ones below do not move.
+    Unused,
     CaptureCapabilities(CaptureCapabilities),
     Hello(ServerInfo),
     Subscribed(StateSnapshot),
     Event(ApiEvent),
+    /// Answers a mismatched `Hello`, so its position must never change either.
     ApiError(ServerError),
-    ClusterDraftStarted { id: u64 },
-    TrailList(TrailListResponse),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,7 +125,6 @@ pub enum EventTopic {
     Outputs,
     Nodes,
     NodeGeometry,
-    Clusters,
     Config,
 }
 
@@ -140,7 +139,6 @@ pub struct StateSnapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
     pub nodes: Vec<NodeInfo>,
-    pub clusters: Vec<ClusterSummary>,
     pub config_path: Option<String>,
 }
 
@@ -178,27 +176,9 @@ pub enum ApiEvent {
         sequence: u64,
         id: u64,
     },
-    ClusterAdded {
-        sequence: u64,
-        cluster: ClusterSummary,
-    },
-    ClusterChanged {
-        sequence: u64,
-        cluster: ClusterSummary,
-    },
-    ClusterRemoved {
-        sequence: u64,
-        id: u64,
-    },
     ConfigReloaded {
         sequence: u64,
         accepted: bool,
-    },
-    ClusterDraftChanged {
-        sequence: u64,
-        id: u64,
-        state: ClusterDraftState,
-        message: Option<String>,
     },
 }
 
@@ -212,11 +192,7 @@ impl ApiEvent {
             | Self::NodeChanged { sequence, .. }
             | Self::NodeGeometryChanged { sequence, .. }
             | Self::NodeRemoved { sequence, .. }
-            | Self::ClusterAdded { sequence, .. }
-            | Self::ClusterChanged { sequence, .. }
-            | Self::ClusterRemoved { sequence, .. }
-            | Self::ConfigReloaded { sequence, .. }
-            | Self::ClusterDraftChanged { sequence, .. } => *sequence,
+            | Self::ConfigReloaded { sequence, .. } => *sequence,
         }
     }
 }
@@ -231,107 +207,6 @@ pub struct DmabufFormat {
 pub struct CaptureCapabilities {
     pub main_device: Option<u64>,
     pub dmabuf_formats: Vec<DmabufFormat>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ClusterLayoutKind {
-    Tiling,
-    Stacking,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterTarget {
-    Current,
-    Id(u64),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterRequest {
-    List {
-        output: Option<String>,
-    },
-    Inspect {
-        target: ClusterTarget,
-        output: Option<String>,
-    },
-    LayoutCycle {
-        output: Option<String>,
-    },
-    Slot {
-        slot: u8,
-        output: Option<String>,
-    },
-    Open {
-        target: ClusterTarget,
-        output: Option<String>,
-    },
-    OpenFinalizeDraft {
-        draft: ClusterDraftRequest,
-        output: Option<String>,
-    },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterDraftSource {
-    /// Retired launcher-specific source. Preserve discriminant 0 for old clients.
-    #[deprecated(note = "legacy wire slot; SDK consumers use External")]
-    HalleyLift,
-    External,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterDraftState {
-    Started,
-    AwaitingName,
-    Launching,
-    Completed,
-    Cancelled,
-    Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterDraftAppLaunch {
-    pub app_id: String,
-    pub command: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterDraftRequest {
-    pub name_hint: Option<String>,
-    pub app_launches: Vec<ClusterDraftAppLaunch>,
-    pub running_node_ids: Vec<u64>,
-    pub source: ClusterDraftSource,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterSummary {
-    pub id: u64,
-    pub slot: Option<u8>,
-    pub name: String,
-    pub output: String,
-    pub layout: ClusterLayoutKind,
-    pub member_count: usize,
-    pub active: bool,
-    pub focused: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterOutputGroup {
-    pub output: String,
-    pub clusters: Vec<ClusterSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterListResponse {
-    pub outputs: Vec<ClusterOutputGroup>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ClusterInfo {
-    pub summary: ClusterSummary,
-    pub core_node_id: Option<u64>,
-    pub members: Vec<NodeInfo>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -426,7 +301,6 @@ pub enum NodeRequest {
 #[serde(rename_all = "kebab-case")]
 pub enum NodeKind {
     Surface,
-    Core,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -435,7 +309,6 @@ pub enum NodeState {
     Active,
     Drifting,
     Node,
-    Core,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -582,12 +455,6 @@ pub enum ControlDirection {
     Down,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StackCycleDirection {
-    Forward,
-    Backward,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MonitorFocusTarget {
     Direction(ControlDirection),
@@ -597,18 +464,6 @@ pub enum MonitorFocusTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ControlRequest {
     MonitorFocus(MonitorFocusTarget),
-    StackCycle {
-        direction: StackCycleDirection,
-        output: Option<String>,
-    },
-    TileFocus {
-        direction: ControlDirection,
-        output: Option<String>,
-    },
-    TileSwap {
-        direction: ControlDirection,
-        output: Option<String>,
-    },
     WindowTransfer(ControlDirection),
     PanField(ControlDirection),
     /// Show the one-time Halley basics card again. Manual reopening is always

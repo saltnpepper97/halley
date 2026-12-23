@@ -12,7 +12,6 @@ fn centers_undersized_client_in_output() {
 fn output_reassignment_moves_restore_geometry_and_retires_old_output_endpoints() {
     let mut entry = entry_on_disabled_output();
     entry.restore_kind = FullscreenRestoreKind::WindowedFromMaximize;
-    entry.preserve_stack = true;
     let owners = entry.native;
     let location = (-900, 120).into();
     reassign_fullscreen_entry(&mut entry, "fallback", (1280, 720).into(), location);
@@ -36,7 +35,6 @@ fn output_reassignment_moves_restore_geometry_and_retires_old_output_endpoints()
         entry.restore_kind,
         FullscreenRestoreKind::WindowedFromMaximize
     );
-    assert!(entry.preserve_stack);
     assert!(entry_occupies_output(&entry, "fallback"));
     assert!(!entry_occupies_output(&entry, "disabled"));
 }

@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::time::Duration;
 
 use smithay::utils::{Logical, Rectangle};
 
@@ -17,8 +16,6 @@ mod basics;
 mod buffer_release;
 #[path = "windows/closing.rs"]
 pub(crate) mod closing;
-#[path = "workspace/cluster_runtime.rs"]
-mod cluster_runtime;
 #[path = "protocol/commit_timing.rs"]
 mod commit_timing;
 #[path = "startup/config_source.rs"]
@@ -27,8 +24,6 @@ mod config_source;
 mod cursor;
 #[path = "onboarding/decay_notice.rs"]
 mod decay_notice;
-#[path = "workspace/empty_cluster.rs"]
-mod empty_cluster;
 #[path = "startup/environment.rs"]
 pub mod environment;
 #[path = "windows/focus.rs"]
@@ -70,8 +65,6 @@ mod render_completion;
 mod screenshot;
 #[path = "startup/spawn.rs"]
 mod spawn;
-#[path = "startup/startup_clusters.rs"]
-mod startup_clusters;
 #[path = "display/timing.rs"]
 mod timing;
 #[path = "input/touch.rs"]
@@ -98,7 +91,6 @@ mod interaction;
 mod settings;
 mod state;
 
-pub(crate) use cluster_runtime::*;
 pub(crate) use focus::{focus_window, focus_window_after_close};
 #[cfg(feature = "xwayland")]
 pub(crate) use grab::begin_pointer_resize;
@@ -106,7 +98,6 @@ pub(crate) use grab::{
     activate_client_pointer_move, begin_client_pointer_move, begin_pointer_edge_pan,
     begin_pointer_move, begin_titlebar_pointer_move, begin_window_resize, settle_window_movement,
 };
-pub(crate) use input::{cluster_owns_focus, show_cluster_indicator, sync_cluster_activation_focus};
 pub use interaction::InteractionState;
 pub(crate) use navigation::{activate_node, center_pointer_on_output};
 pub(crate) use node_controls::*;
@@ -124,8 +115,6 @@ macro_rules! popup_unconstrain_context {
     ($session:expr) => {
         $crate::wayland::popup::UnconstrainContext {
             cameras: &$session.cameras,
-            clusters: &$session.clusters,
-            nodes: &$session.nodes,
             window_animations: &$session.window_animations,
             fullscreen: &$session.fullscreen,
             maximize: &$session.maximize,
@@ -148,184 +137,17 @@ pub(crate) fn cancel_grab_for_surface<D: SessionDriver>(
     }
 }
 
-/// Cancels compositor-owned pointer state and its cluster-side presentation
-/// authority as one transaction. Modal overlays, session locking, and surface
-/// destruction all use this path so a held workspace window cannot remain
-/// floating or assigned to the wrong output.
+/// Cancels compositor-owned pointer state as one transaction. Modal overlays,
+/// session locking, and surface destruction all use this path.
 pub(crate) fn cancel_compositor_grab<D: SessionDriver>(session: &mut Session<D>) {
     session.interactions.steam_close_pressed = None;
-    let provisional_cluster = match session.interactions.grab() {
-        crate::input::grab::Grab::MoveWindow {
-            id: Some(id),
-            cluster_drag: Some(drag),
-            ..
-        } => Some((*id, drag.output.clone())),
-        _ => None,
-    };
     if matches!(
         session.interactions.grab(),
         crate::input::grab::Grab::ResizeWindow(_)
     ) {
         crate::input::grab::release_resize_anchor(&mut session.interactions.resize_anchor);
     }
-    session.clusters.cancel_join_candidate();
-    session.clusters.cancel_window_drag();
-    if let Some((id, output_name)) = provisional_cluster {
-        let output = session
-            .wayland
-            .space
-            .outputs()
-            .find(|output| output.name() == output_name)
-            .cloned();
-        if let Some(output) = output {
-            crate::nodes::set_collapsed_output(session, id, &output);
-            reconcile_cluster_surfaces(session, &output_name);
-            session.request_redraw();
-        }
-    }
     session.end_grab();
-}
-
-pub(crate) fn admit_cluster_draft_window<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-) -> bool {
-    let Some(app_id) = session
-        .nodes
-        .record(id)
-        .and_then(|record| record.app_id.clone())
-    else {
-        return false;
-    };
-    let Some(complete) = session.clusters.match_pending_draft(id, &app_id) else {
-        return false;
-    };
-    stage_draft_window(session, id);
-    if !complete {
-        return true;
-    }
-
-    let Some(output_name) = session.clusters.pending_draft_output().map(str::to_string) else {
-        return true;
-    };
-    let members = session.clusters.ready_draft_members().unwrap_or_default();
-    for member in members {
-        restore_draft_window(session, member, &output_name);
-    }
-    match session
-        .clusters
-        .finish_pending_draft(session.nodes.field_mut())
-    {
-        Ok((cluster, build)) => {
-            crate::nodes::resolve_new_cluster_core(session, cluster);
-            if let Some(core) = session.clusters.core_node(cluster)
-                && let Some(output) = session
-                    .wayland
-                    .space
-                    .outputs()
-                    .find(|output| output.name() == output_name)
-                    .cloned()
-                && let (Some(geometry), Some(view)) = (
-                    session.wayland.space.output_geometry(&output),
-                    session.cameras.view(&output_name),
-                )
-            {
-                let position = halley_core::field::Vec2 {
-                    x: geometry.loc.x as f32 + view.center.x,
-                    y: geometry.loc.y as f32 + view.center.y,
-                };
-                if let Some(node) = session.nodes.field_mut().node_mut(core) {
-                    node.pos = position;
-                }
-                session.clusters.set_core_position(cluster, position);
-            }
-            crate::ipc::publish_cluster_draft(
-                session,
-                build.id,
-                halley_ipc::ClusterDraftState::Completed,
-                None,
-            );
-        }
-        Err(message) => {
-            eventline::warn!("clusters: failed to complete draft: {message}");
-        }
-    }
-    session.request_redraw();
-    true
-}
-
-fn stage_draft_window<D: SessionDriver>(session: &mut Session<D>, id: halley_core::field::NodeId) {
-    let Some(record) = session.nodes.record(id).cloned() else {
-        return;
-    };
-    session.wayland.space.unmap_elem(&record.window);
-    if record.window.toplevel().is_some() {
-        session
-            .wayland
-            .collapsed
-            .insert(record.surface.clone(), record.window.clone());
-    } else {
-        crate::xwayland::set_hidden(&record.window, true);
-        session.xwayland.set_window_iconic(&record.window);
-    }
-    session
-        .nodes
-        .set_collapsed(id, true, session.start_time.elapsed().as_millis() as u64);
-    let _ = session.nodes.field_mut().set_detached(id, true);
-}
-
-fn restore_draft_window<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output_name: &str,
-) {
-    let Some(record) = session.nodes.record(id).cloned() else {
-        return;
-    };
-    if let Some(output) = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == output_name)
-        .cloned()
-    {
-        crate::wayland::set_window_output(&record.window, &output);
-    }
-    if let Some(window) = session.wayland.collapsed.remove(&record.surface) {
-        session
-            .wayland
-            .space
-            .map_element(window, record.geometry.loc, false);
-    } else {
-        crate::xwayland::set_hidden(&record.window, false);
-        session.xwayland.set_window_normal(&record.window);
-    }
-    if let Some(record) = session.nodes.record_mut(id) {
-        record.output = output_name.to_string();
-    }
-    session
-        .nodes
-        .set_collapsed(id, false, session.start_time.elapsed().as_millis() as u64);
-    let _ = session.nodes.field_mut().set_detached(id, false);
-}
-
-fn expire_cluster_draft<D: SessionDriver>(
-    session: &mut Session<D>,
-    now: std::time::Duration,
-) -> bool {
-    let Some(build) = session.clusters.take_timed_out_draft(now) else {
-        return false;
-    };
-    for id in build.staged.iter().copied() {
-        restore_draft_window(session, id, &build.output);
-    }
-    crate::ipc::publish_cluster_draft(
-        session,
-        build.id,
-        halley_ipc::ClusterDraftState::Failed,
-        Some("timed out waiting 30 seconds for launched windows".into()),
-    );
-    true
 }
 
 pub(crate) use lifecycle::{finish_window_unmap, prepare_window_unmap};
@@ -447,15 +269,12 @@ pub(crate) fn sync_keyboard_focus<D: SessionDriver>(
             .nodes
             .record(id)
             .is_some_and(|record| !record.collapsed)
-            && session.clusters.cluster_for_member(id).is_none()
     }) {
         session.nodes.focus(None, 0);
     }
     let focused = wayland::focus::current(
         &session.wayland,
         &session.fullscreen,
-        &session.clusters,
-        &session.nodes,
         crate::frame_clock::monotonic_now(),
     )
     .and_then(|focus| match focus {

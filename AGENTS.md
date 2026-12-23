@@ -10,9 +10,10 @@ This file holds settled design and how we work, not progress notes.
 Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file and `AGENTS.md`.
 
-Halley's design is being reworked (from November 2026): decay first, then
-clusters and docks. As each change lands, update this section in the
-same branch so it always describes Halley as it is.
+Halley's design is being reworked (from November 2026). Clusters and Arrange
+are gone; workspaces, a new decay and docks are still to come. As each change
+lands, update this section in the same branch so it always describes Halley as
+it is.
 
 ### Window behavior
 - **Fullscreen and window switching:** When switching away from a fullscreen
@@ -29,10 +30,6 @@ same branch so it always describes Halley as it is.
 - **Pinned nodes:** Pinning exempts a window from automatic decay. It must
   still be possible to manually convert it to a node and restore it from a
   node.
-- **Empty clusters:** An empty cluster must show its close hint regardless of
-  cursor position or monitor focus. The hint should explain that Super+Q,
-  followed by Super+Q again, deletes the cluster. Preserve the existing cluster
-  design and behavior unless the user requests a change.
 - **Closing collapsed windows:** A window collapsed into a node must remain
   closable with Mod+Q when its node is focused, including when hover focus
   selects it.

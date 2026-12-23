@@ -495,8 +495,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     };
     let mut applied_input = runtime_config.input.clone();
     applied_input.keyboard = applied_keyboard;
-    let startup_cluster_declarations = runtime_config.autostart.clusters.clone();
-    let startup_cluster_default_layout = runtime_config.clusters.default_layout;
     let mut launch_environment = super::environment::LaunchEnvironment::new(&runtime_config.env);
     launch_environment.set_cursor_theme(&runtime_config.cursor.theme);
     let launch_path = launch_environment.path();
@@ -548,10 +546,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             system_color_scheme,
         ),
         trail: crate::trail::TrailState::new(runtime_config.trail),
-        clusters: crate::clusters::ClusterSystem::new(
-            runtime_config.clusters,
-            runtime_config.animations.cluster,
-        ),
         api_subscriptions: crate::ipc::ApiSubscriptions::default(),
         window_rules: crate::window::rules::WindowRulesState::new(
             runtime_config.window_rules.clone(),
@@ -604,11 +598,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             f64::from(geometry.loc.y) + f64::from(geometry.size.h) * 0.5,
         ));
     }
-    app.initialize_startup_clusters(
-        &startup_cluster_declarations,
-        startup_cluster_default_layout,
-        true,
-    );
     app.initialize_config_notification();
     // The one-time basics card is offered only by a native session, and only
     // when Halley itself generated this configuration.
@@ -890,7 +879,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 redraw_queued_outputs(app, &loop_handle);
             }
             crate::ipc::publish_api_events(app);
-            // Every cluster mutation in this iteration is published here rather
+            // Every output change in this iteration is published here rather
             // than at each mutation site.
             super::workspace::sync_ext_workspace(app);
             super::foreign_toplevel::sync(app);
@@ -1072,19 +1061,6 @@ fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
             elapsed,
             frame_callback_sequence,
         );
-    } else if app
-        .shell
-        .cluster_composer
-        .target_output()
-        .is_some_and(|name| name == output.name())
-    {
-        crate::shell::cluster_composer::send_preview_frames(
-            &app.shell.cluster_composer,
-            &app.nodes,
-            output,
-            elapsed,
-            frame_callback_sequence,
-        );
     } else if app.shell.focus_cycle.is_active() {
         crate::shell::focus_cycle::send_preview_frames(
             &app.shell.focus_cycle,
@@ -1094,34 +1070,17 @@ fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
             frame_callback_sequence,
         );
     } else {
-        let cluster_exclusive_member =
-            crate::wayland::frame_callbacks::cluster_exclusive_callback_member(
-                &app.wayland.space,
-                &app.clusters,
-                &app.nodes,
-                &app.fullscreen,
-                &app.maximize,
-                output,
-                callback_now,
-            );
         app.wayland
             .space
             .elements()
             .filter(|window| wayland::window_is_on_output(window, output, primary))
             .for_each(|window| {
-                let window_member = window
-                    .wl_surface()
-                    .and_then(|surface| app.nodes.id_for_surface(surface.as_ref()));
                 let compositor_snapshot = window.wl_surface().is_some_and(|surface| {
                     app.render
                         .fullscreen_textures
                         .awaiting_target(surface.as_ref())
                 });
-                let require_visible = crate::wayland::frame_callbacks::requires_render_visibility(
-                    window_member,
-                    cluster_exclusive_member,
-                    compositor_snapshot,
-                );
+                let require_visible = !compositor_snapshot;
                 window.send_frame(
                     output,
                     elapsed,
@@ -1339,7 +1298,6 @@ fn redraw_queued_outputs(app: &mut TtyApp, loop_handle: &LoopHandle<'_, TtyApp>)
 
 fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_, TtyApp>) {
     let now = crate::frame_clock::monotonic_now();
-    super::reconcile_cluster_surfaces(app, &output.name());
     crate::window::enforce_dialog_stacking(&mut app.wayland);
     let (target_presentation_time, dt) = {
         let state = app
@@ -1359,8 +1317,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let view_before = pointer_is_on_output
         .then(|| app.cameras.view(&output.name()))
         .flatten();
-    let cluster_camera_changed =
-        super::sync_cluster_camera(app, &output.name(), target_presentation_time);
     let fullscreen_camera_changed = app.sync_fullscreen_camera(output, target_presentation_time);
     let zoom_tick =
         app.cameras
@@ -1379,12 +1335,10 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let camera_animating = zoom_tick.is_some_and(|(animating, _)| animating);
     let edge_pan_animating = super::input::grabbed_window_edge_pan_active_on(app, &output.name());
     if let Some((before, after)) = zoom_tick.and_then(|(_, scales)| scales) {
-        if app.clusters.active_on(&output.name()).is_none() {
-            if after < before {
-                crate::nodes::reconcile_landmarks_for_zoom(app, &output.name(), after);
-            } else {
-                crate::nodes::restore_landmarks_for_zoom(app, &output.name(), after);
-            }
+        if after < before {
+            crate::nodes::reconcile_landmarks_for_zoom(app, &output.name(), after);
+        } else {
+            crate::nodes::restore_landmarks_for_zoom(app, &output.name(), after);
         }
         app.shell.overlays.show_zoom_indicator(
             &output.name(),
@@ -1408,22 +1362,12 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                     .is_moving(surface.as_ref(), target_presentation_time)
             })
     });
-    let presentation_workspace = crate::presentation::active_workspace_on_output(
-        &app.clusters,
-        &output.name(),
-        target_presentation_time,
-    );
-    let fullscreen_animating = app.fullscreen.is_animating_on_output_matching(
-        output,
-        target_presentation_time,
-        |surface| {
-            crate::presentation::workspace_for_surface(&app.clusters, &app.nodes, surface)
-                == presentation_workspace
-        },
-    );
+    let fullscreen_animating = app
+        .fullscreen
+        .is_animating_on_output(output, target_presentation_time);
     let maximize_animating = app.maximize.is_animating_on_output(
         output,
-        presentation_workspace,
+        crate::presentation::PresentationWorkspace::Field,
         target_presentation_time,
     );
     let closing_animating = app
@@ -1436,39 +1380,14 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let bearings_animating = app.shell.bearings.tick(
         &output.name(),
         target_presentation_time,
-        !app.fullscreen
-            .presents_immersive_on_output_matching(output, |surface| {
-                crate::presentation::surface_workspace_is_active(
-                    &app.clusters,
-                    &app.nodes,
-                    surface,
-                    &output.name(),
-                    target_presentation_time,
-                )
-            }),
+        !app.fullscreen.presents_immersive_on_output(output),
     );
     let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
-    let composer_animating = app
-        .shell
-        .cluster_composer
-        .target_output()
-        .is_some_and(|name| name == output.name())
-        && crate::shell::cluster_composer::tick_session(app, target_presentation_time);
     let background_animating = app.background_animates_on_output(output, target_presentation_time);
     let overlay_animating = app
         .shell
         .overlays
         .animating_on_output(&output.name(), target_presentation_time);
-    let cluster_geometry_animating = app
-        .clusters
-        .is_animating_on_output(&output.name(), target_presentation_time)
-        || app
-            .clusters
-            .bloom_is_animating_on_output(&output.name(), target_presentation_time);
-    let cluster_labels_animating = app
-        .clusters
-        .labels_animating_on_output(&output.name(), app.nodes.config().show_labels);
-    let cluster_animating = cluster_geometry_animating || cluster_labels_animating;
     let show_cursor = super::pointer::cursor_visible(app);
     let cursor_override = super::pointer::cursor_override(app);
     crate::cursor::surface::refresh_outputs(
@@ -1503,15 +1422,10 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || window_animating
         || closing_animating
         || node_animating
-        || composer_animating
         || background_animating
-        || cluster_geometry_animating
         || fullscreen_animating
         || maximize_animating;
-    let local_animating = bearings_animating
-        || focus_cycle_animating
-        || overlay_animating
-        || cluster_labels_animating;
+    let local_animating = bearings_animating || focus_cycle_animating || overlay_animating;
     let mut frame_demand = FrameDemand::new(
         geometry_animating,
         local_animating,
@@ -1519,14 +1433,8 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     );
     if pointer_is_on_output {
         let time = app.start_time.elapsed().as_millis() as u32;
-        if cluster_camera_changed
-            || fullscreen_animating
-            || maximize_animating
-            || movement_animating
-        {
+        if fullscreen_animating || maximize_animating || movement_animating {
             super::pointer::update_client_state(app, time);
-        } else if cluster_animating {
-            super::pointer::refresh_client_focus(app, time);
         }
     }
     let view_after = pointer_is_on_output
@@ -1557,7 +1465,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 fullscreen: &app.fullscreen,
                 maximize: &app.maximize,
                 nodes: &app.nodes,
-                clusters: &app.clusters,
                 window_rules: &app.window_rules,
                 screencast: &app.capture.screencast,
                 layer_rules: &app.settings.layer_rules,
@@ -1576,7 +1483,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 capture_overlay: app.capture.overlay(),
                 bearings: &app.shell.bearings,
                 focus_cycle: &app.shell.focus_cycle,
-                cluster_composer: &app.shell.cluster_composer,
                 overlays: &app.shell.overlays,
                 overlay_config: &app.settings.overlays,
             },
@@ -1678,11 +1584,6 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
     if app.session_lock.active()
         || app.capture.is_active()
         || app.settings.debug.overlay_fps
-        || app
-            .shell
-            .cluster_composer
-            .target_output()
-            .is_some_and(|name| name == output.name())
         || app.shell.focus_cycle.session().is_some()
         || app.shell.bearings.mix(&output.name()) > 0.002
         || app
@@ -1693,11 +1594,8 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
     }
     let overlays = app.shell.overlays.snapshot(&output.name(), now);
     if overlays.exit_mix.is_some()
-        || overlays.confirmation.is_some()
         || overlays.notification.is_some()
         || overlays.zoom_indicator.is_some()
-        || overlays.cluster_indicator.is_some()
-        || overlays.empty_cluster.is_some()
     {
         return false;
     }
@@ -1709,15 +1607,7 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
         return false;
     }
     app.fullscreen
-        .stable_fullscreen_surface_on_output_matching(output, now, |surface| {
-            crate::presentation::surface_workspace_is_active(
-                &app.clusters,
-                &app.nodes,
-                surface,
-                &output.name(),
-                now,
-            )
-        })
+        .stable_fullscreen_surface_on_output(output, now)
         .is_some_and(|surface| {
             app.window_rules.opacity(surface) >= 0.999
                 && !app.capture.screencast.is_window_cast(surface)

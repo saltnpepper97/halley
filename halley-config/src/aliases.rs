@@ -16,20 +16,11 @@ pub(crate) const SECTION_RENAMES: &[(&str, &str)] = &[
     ("background.", "wallpaper."),
     ("gesso.", "wallpaper."),
     ("overlay.", "overlays."),
-    ("tile.", "clusters.tiling."),
-    ("stacking.", "clusters.stacking."),
 ];
 
 /// Individual keys that were renamed, as `(old, current)`. An old key inside a
-/// renamed section is written with its old section, e.g. `tile.queue-show-icons`.
+/// renamed section is written with its old section, e.g. `overlay.radius`.
 pub(crate) const KEY_RENAMES: &[(&str, &str)] = &[
-    ("clusters.cluster-dwell-ms", "clusters.join-dwell-ms"),
-    ("clusters.dwell-ms", "clusters.join-dwell-ms"),
-    ("clusters.distance-px", "clusters.join-distance-px"),
-    (
-        "tile.queue-show-icons",
-        "clusters.tiling.overflow-show-icons",
-    ),
     ("field.pins.badge-corner", "field.pins.corner"),
     ("field.pins.pin-colour", "field.pins.colour"),
     ("field.pins.bg-colour", "field.pins.background-colour"),
@@ -126,24 +117,6 @@ mod tests {
             "gesso.accent-color",
             "gesso.accent_color",
         ],
-        &["clusters.default-layout"],
-        &["clusters.bloom-direction"],
-        &[
-            "clusters.join-dwell-ms",
-            "clusters.cluster-dwell-ms",
-            "clusters.dwell-ms",
-        ],
-        &["clusters.join-distance-px", "clusters.distance-px"],
-        &["clusters.show-icons"],
-        &["clusters.tiling.new-on-top", "tile.new-on-top"],
-        &["clusters.tiling.gaps-inner", "tile.gaps-inner"],
-        &["clusters.tiling.gaps-outer", "tile.gaps-outer"],
-        &["clusters.tiling.max-stack", "tile.max-stack"],
-        &[
-            "clusters.tiling.overflow-show-icons",
-            "tile.queue-show-icons",
-        ],
-        &["clusters.stacking.max-visible", "stacking.max-visible"],
         &[
             "decorations.border.colour-focused",
             "decorations.border.color-focused",
@@ -318,14 +291,6 @@ end
 overlay:
   radius 7
 end
-clusters:
-  dwell-ms 900
-  distance-px 64
-end
-tile:
-  gaps-inner 13
-  queue-show-icons false
-end
 field:
   pins:
     badge_corner "top-left"
@@ -350,10 +315,6 @@ end
             }
         );
         assert_eq!(runtime.overlays.radius_px, 7);
-        assert_eq!(runtime.clusters.join_dwell_ms, 900);
-        assert_eq!(runtime.clusters.join_distance_px, 64.0);
-        assert_eq!(runtime.clusters.tiling.gaps_inner_px, 13.0);
-        assert!(!runtime.clusters.tiling.overflow_show_icons);
         assert_eq!(runtime.field.pins.corner, crate::PinBadgeCorner::TopLeft);
         let fixed = |r: f32, g: f32, b: f32| crate::OverlayColorMode::Fixed { r, g, b, a: 1.0 };
         assert_eq!(runtime.field.pins.color, fixed(0.0, 1.0, 0.0));
@@ -366,6 +327,55 @@ end
                 b: 3.0 / 255.0,
             }
         );
+    }
+
+    /// Settings of removed features are ignored, whatever they hold.
+    #[test]
+    fn configs_with_retired_sections_keep_loading() {
+        let config = rune_cfg::RuneConfig::from_str(
+            r##"
+keybinds:
+  mod "super"
+end
+autostart:
+  cluster:
+    name "Work"
+    members ["foot"]
+    layout "tiling"
+  end
+end
+clusters:
+  default-layout "tiling"
+  tiling:
+    gaps-inner 13
+  end
+end
+tile:
+  max-stack 2
+end
+stacking:
+  max-visible 3
+end
+animations:
+  arrange:
+    enabled false
+  end
+  cluster:
+    enabled false
+  end
+end
+rules:
+  window-rule:
+    app-id "mpv"
+    cluster-participation "float"
+  end
+end
+"##,
+        )
+        .unwrap();
+        let runtime = crate::parse_runtime_config(&config).unwrap();
+        assert_eq!(runtime.window_rules.len(), 1);
+        assert_eq!(runtime.animations, crate::Animations::default());
     }
 
     #[test]

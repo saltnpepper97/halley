@@ -97,7 +97,7 @@ Uniforms you may use:
 - `halley_geo_size` — same as `size_geo.xy`
 - `alpha` — final snapshot opacity. Opening snapshots already contain the
   separate client and decoration opacities, so this is 1 for opening. For
-  closing it carries client opacity (window-rule and cluster fade). Do not
+  closing it carries client opacity (the window-rule opacity). Do not
   apply it yourself; the epilogue multiplies it.
 
 Sample the snapshot like this:

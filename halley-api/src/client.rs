@@ -3,10 +3,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::{
-    BearingsCommand, CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, ClusterDraft,
-    ClusterInfo, ClusterSummary, ClusterTarget, Direction, DpmsCommand, Error, ErrorKind,
-    EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget, NodeInfo, NodeMoveDirection,
-    NodeSelector, OutputInfo, Result, ServerInfo, StackCycleDirection, Subscription,
+    BearingsCommand, CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction,
+    DpmsCommand, Error, ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget,
+    NodeInfo, NodeMoveDirection, NodeSelector, OutputInfo, Result, ServerInfo, Subscription,
     TrailDirection, TrailInfo, TrailTarget,
 };
 
@@ -277,83 +276,6 @@ impl Client {
         }))
     }
 
-    pub fn clusters(&self, output: Option<&str>) -> Result<Vec<ClusterSummary>> {
-        match self.request(halley_ipc::Request::Cluster(
-            halley_ipc::ClusterRequest::List {
-                output: output.map(str::to_owned),
-            },
-        ))? {
-            halley_ipc::Response::ClusterList(v) => Ok(v
-                .outputs
-                .into_iter()
-                .flat_map(|g| g.clusters)
-                .map(Into::into)
-                .collect()),
-            other => Err(unexpected("cluster list", other)),
-        }
-    }
-    pub fn cluster_info(&self, target: ClusterTarget, output: Option<&str>) -> Result<ClusterInfo> {
-        match self.request(halley_ipc::Request::Cluster(
-            halley_ipc::ClusterRequest::Inspect {
-                target: target_wire(target),
-                output: output.map(str::to_owned),
-            },
-        ))? {
-            halley_ipc::Response::ClusterInfo(v) => Ok(v.into()),
-            other => Err(unexpected("cluster info", other)),
-        }
-    }
-    pub fn open_cluster(&self, target: ClusterTarget, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Cluster(
-            halley_ipc::ClusterRequest::Open {
-                target: target_wire(target),
-                output: output.map(str::to_owned),
-            },
-        ))
-    }
-    pub fn activate_cluster_slot(&self, slot: u8, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Cluster(
-            halley_ipc::ClusterRequest::Slot {
-                slot,
-                output: output.map(str::to_owned),
-            },
-        ))
-    }
-    pub fn cycle_cluster_layout(&self, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Cluster(
-            halley_ipc::ClusterRequest::LayoutCycle {
-                output: output.map(str::to_owned),
-            },
-        ))
-    }
-    pub fn finalize_cluster_draft(
-        &self,
-        draft: ClusterDraft,
-        output: Option<&str>,
-    ) -> Result<crate::ClusterDraftId> {
-        match self.request(halley_ipc::Request::Cluster(
-            halley_ipc::ClusterRequest::OpenFinalizeDraft {
-                draft: halley_ipc::ClusterDraftRequest {
-                    name_hint: draft.name_hint,
-                    app_launches: draft
-                        .apps
-                        .into_iter()
-                        .map(|a| halley_ipc::ClusterDraftAppLaunch {
-                            app_id: a.app_id,
-                            command: a.command,
-                        })
-                        .collect(),
-                    running_node_ids: draft.running_nodes.into_iter().map(|id| id.get()).collect(),
-                    source: halley_ipc::ClusterDraftSource::External,
-                },
-                output: output.map(str::to_owned),
-            },
-        ))? {
-            halley_ipc::Response::ClusterDraftStarted { id } => Ok(crate::ClusterDraftId::new(id)),
-            other => Err(unexpected("cluster draft", other)),
-        }
-    }
-
     pub fn bearings_visible(&self) -> Result<bool> {
         match self.request(halley_ipc::Request::Bearings(
             halley_ipc::BearingsRequest::Status,
@@ -490,23 +412,6 @@ impl Client {
             halley_ipc::ControlRequest::MonitorFocus(target),
         ))
     }
-    pub fn cycle_stack(&self, direction: StackCycleDirection, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Control(
-            halley_ipc::ControlRequest::StackCycle {
-                direction: match direction {
-                    StackCycleDirection::Forward => halley_ipc::StackCycleDirection::Forward,
-                    StackCycleDirection::Backward => halley_ipc::StackCycleDirection::Backward,
-                },
-                output: output.map(str::to_owned),
-            },
-        ))
-    }
-    pub fn focus_tile(&self, direction: Direction, output: Option<&str>) -> Result<()> {
-        self.tile_control(direction, output, false)
-    }
-    pub fn swap_tile(&self, direction: Direction, output: Option<&str>) -> Result<()> {
-        self.tile_control(direction, output, true)
-    }
     pub fn request_quit(&self) -> Result<()> {
         self.ack(halley_ipc::Request::Quit)
     }
@@ -547,21 +452,6 @@ impl Client {
             halley_ipc::Response::NodeInfo(v) => Ok(v.into()),
             other => Err(unexpected("node", other)),
         }
-    }
-    fn tile_control(&self, direction: Direction, output: Option<&str>, swap: bool) -> Result<()> {
-        let direction = direction_wire(direction);
-        let request = if swap {
-            halley_ipc::ControlRequest::TileSwap {
-                direction,
-                output: output.map(str::to_owned),
-            }
-        } else {
-            halley_ipc::ControlRequest::TileFocus {
-                direction,
-                output: output.map(str::to_owned),
-            }
-        };
-        self.ack(halley_ipc::Request::Control(request))
     }
     fn ack(&self, request: halley_ipc::Request) -> Result<()> {
         match self.request(request)? {
@@ -619,18 +509,11 @@ fn direction_wire(direction: Direction) -> halley_ipc::ControlDirection {
         Direction::Down => halley_ipc::ControlDirection::Down,
     }
 }
-fn target_wire(v: ClusterTarget) -> halley_ipc::ClusterTarget {
-    match v {
-        ClusterTarget::Current => halley_ipc::ClusterTarget::Current,
-        ClusterTarget::Id(id) => halley_ipc::ClusterTarget::Id(id.get()),
-    }
-}
 fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
     match v {
         EventTopic::Outputs => halley_ipc::EventTopic::Outputs,
         EventTopic::Nodes => halley_ipc::EventTopic::Nodes,
         EventTopic::NodeGeometry => halley_ipc::EventTopic::NodeGeometry,
-        EventTopic::Clusters => halley_ipc::EventTopic::Clusters,
         EventTopic::Config => halley_ipc::EventTopic::Config,
     }
 }

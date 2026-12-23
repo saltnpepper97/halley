@@ -45,23 +45,3 @@ trail:
   history-length 32
   wrap true
 end
-
-# Optional cluster workspaces; this does not create any startup clusters.
-clusters:
-  default-layout "stacking"
-  join-dwell-ms 2000
-  show-icons true
-  bloom-direction "clockwise"
-
-  tiling:
-    new-on-top false
-    gaps-inner 20.0
-    gaps-outer 20.0
-    max-stack 4
-    overflow-show-icons true
-  end
-
-  stacking:
-    max-visible 5
-  end
-end

@@ -6,8 +6,8 @@ file that contains them, so keep these files together when copying the example.
 
 The example is intentionally smaller than `../halley.rune`: omitted settings
 keep Halley's built-in defaults. It separates visual styling, Field behavior,
-and input policy, including display scaling, overview dimming, cluster layout,
-and optional window shaders, while leaving inline sections such as `keybinds`, `autostart`,
+and input policy, including display scaling, overview dimming, and optional
+window shaders, while leaving inline sections such as `keybinds`, `autostart`,
 and `rules` in the root file.
 
 An unaliased `gather` deep-merges its sections with gathered values taking

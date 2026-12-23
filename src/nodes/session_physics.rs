@@ -39,19 +39,10 @@ fn reconcile_landmarks_inner<D: crate::session::SessionDriver>(
         // client repaint while zoomed out (panning moves the pointer over
         // windows) pushed nodes further away and erased their way home.
         let scale = 1.0;
-        let occupied_cores = session
-            .clusters
-            .collapsed_core_landmarks()
-            .into_iter()
-            .filter_map(|(_, _, core_output, position, _)| {
-                (core_output == output).then_some(position)
-            })
-            .collect::<Vec<_>>();
         let destination = session.nodes.nearest_free_position(
             id,
             current,
             scale,
-            &occupied_cores,
             PlacementContext {
                 decorations: &session.settings.decorations,
                 font: &session.settings.font,
@@ -88,7 +79,6 @@ fn dynamics_bodies_at_scale<D: crate::session::SessionDriver>(
     super::dynamics_inputs::collect_dynamics_bodies(
         super::dynamics_inputs::DynamicsBodyContext {
             nodes: &session.nodes,
-            clusters: &session.clusters,
             cameras: &session.cameras,
             placement: PlacementContext {
                 decorations: &session.settings.decorations,
@@ -115,9 +105,8 @@ fn landmark_moved(origin: Vec2, destination: Vec2) -> bool {
         || (destination.y - origin.y).abs() > dynamics::LANDMARK_POSITION_EPSILON
 }
 
-/// Applies one landmark destination to both cluster metadata and the Field
-/// scene, preserving the slide animation and retargeting it from the position
-/// actually on screen. Temporary zoom movement remembers the pre-zoom home on
+/// Applies one landmark destination to the Field scene, preserving the slide
+/// animation and retargeting it from the position actually on screen. Temporary zoom movement remembers the pre-zoom home on
 /// the first displacement; persistent movement discards it, so anything a
 /// physical or user-driven move touches is rebased together.
 fn apply_landmark_move<D: crate::session::SessionDriver>(
@@ -128,39 +117,6 @@ fn apply_landmark_move<D: crate::session::SessionDriver>(
     output: &str,
 ) -> bool {
     let now = crate::frame_clock::monotonic_now();
-    if let Some(cluster) = session.clusters.cluster_for_core(id) {
-        let Some((current, core_output)) = session
-            .clusters
-            .metadata(cluster)
-            .map(|metadata| (metadata.core_position, metadata.output.clone()))
-        else {
-            return false;
-        };
-        if !landmark_moved(destination, current) {
-            return false;
-        }
-        let from = session.nodes.landmark_position(id, current, now);
-        if !session
-            .clusters
-            .move_core(cluster, &core_output, destination)
-        {
-            return false;
-        }
-        if movement == LandmarkMovement::ZoomTemporary {
-            session.nodes.remember_zoom_home(id, current);
-        } else {
-            session.nodes.commit_zoom_home(id);
-        }
-        if let Some(node) = session.nodes.field.node_mut(id) {
-            node.pos = destination;
-        }
-        session.nodes.physics_velocity.remove(&id);
-        session
-            .nodes
-            .start_landmark_slide(id, from, destination, now);
-        return true;
-    }
-
     let Some((current, collapsed, attached, node_output)) =
         session.nodes.record(id).and_then(|record| {
             session.nodes.field.node(id).map(|node| {
@@ -199,8 +155,8 @@ fn apply_landmark_move<D: crate::session::SessionDriver>(
 
 /// Reconcile the fixed-pixel footprint of collapsed landmarks at a newly
 /// presented zoom scale. This is the zoom-out direction: active windows are
-/// stationary blockers, while ordinary nodes and collapsed cluster cores move
-/// together under the same collision policy. The first displacement of each
+/// stationary blockers, while nodes move together under the same collision
+/// policy. The first displacement of each
 /// landmark remembers its pre-zoom home so zooming back in can revert it.
 pub(crate) fn reconcile_landmarks_for_zoom<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
@@ -276,36 +232,6 @@ pub(crate) fn restore_landmarks_for_zoom<D: crate::session::SessionDriver>(
     changed
 }
 
-fn apply_cluster_core_dynamics_positions(
-    nodes: &mut NodesState,
-    clusters: &mut crate::clusters::ClusterSystem,
-    positions: &HashMap<NodeId, Vec2>,
-) -> HashSet<String> {
-    let core_changes = positions
-        .iter()
-        .filter_map(|(id, position)| {
-            let cluster = clusters.cluster_for_core(*id)?;
-            let metadata = clusters.metadata(cluster)?;
-            ((position.x - metadata.core_position.x).abs() > 0.001
-                || (position.y - metadata.core_position.y).abs() > 0.001)
-                .then(|| (cluster, *id, *position, metadata.output.clone()))
-        })
-        .collect::<Vec<_>>();
-    let mut outputs = HashSet::new();
-    for (cluster, core, position, output) in core_changes {
-        if clusters.move_core(cluster, &output, position) {
-            if let Some(node) = nodes.field.node_mut(core) {
-                node.pos = position;
-            }
-            // Physics and rigid moves are physical truth: whatever they move,
-            // including a collision-chain neighbour, is no longer a zoom offset.
-            nodes.commit_zoom_home(core);
-            outputs.insert(output);
-        }
-    }
-    outputs
-}
-
 pub(super) fn apply_dynamics_positions<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     positions: HashMap<NodeId, Vec2>,
@@ -330,11 +256,7 @@ pub(super) fn apply_dynamics_positions<D: crate::session::SessionDriver>(
             )
         })
         .collect::<Vec<_>>();
-    let mut outputs = apply_cluster_core_dynamics_positions(
-        &mut session.nodes,
-        &mut session.clusters,
-        &positions,
-    );
+    let mut outputs = HashSet::new();
     for (id, position, collapsed, output, window, size) in changes {
         outputs.insert(output);
         session.nodes.commit_zoom_home(id);
@@ -395,61 +317,6 @@ pub(crate) fn move_grabbed_body_rigid<D: crate::session::SessionDriver>(
     changed
 }
 
-pub(crate) fn move_cluster_core_rigid<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    cluster: halley_core::cluster::ClusterId,
-    desired: Vec2,
-) -> bool {
-    let Some(core) = session.clusters.core_node(cluster) else {
-        return false;
-    };
-    move_grabbed_body_rigid(session, core, desired)
-}
-
-pub(crate) fn resolve_new_cluster_core<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    cluster: halley_core::cluster::ClusterId,
-) -> bool {
-    let Some(core) = session.clusters.core_node(cluster) else {
-        return false;
-    };
-    // Members leave the free Field scene as the core takes over, so a home
-    // remembered for one of them can no longer be honoured.
-    for member in session.clusters.member_ids(cluster) {
-        session.nodes.commit_zoom_home(member);
-    }
-    let Some(origin) = session
-        .clusters
-        .metadata(cluster)
-        .map(|metadata| metadata.core_position)
-    else {
-        return false;
-    };
-    let bodies = dynamics_bodies(session);
-    if !bodies.iter().any(|body| body.id == core) {
-        return false;
-    }
-    let positions = dynamics::solve_new_landmark(bodies, core, origin);
-    let Some(destination) = positions.get(&core).copied() else {
-        return false;
-    };
-    if (destination.x - origin.x).abs() <= 0.001 && (destination.y - origin.y).abs() <= 0.001 {
-        return false;
-    }
-    let changed = !apply_dynamics_positions(session, positions, Some(core)).is_empty();
-    if !changed {
-        return false;
-    }
-    session.nodes.start_landmark_slide(
-        core,
-        origin,
-        destination,
-        crate::frame_clock::monotonic_now(),
-    );
-    session.request_redraw();
-    true
-}
-
 pub(crate) fn tick_physics<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     now: Duration,
@@ -463,11 +330,10 @@ pub(crate) fn tick_physics<D: crate::session::SessionDriver>(
     let authority = match session.interactions.grab() {
         crate::input::grab::Grab::MoveWindow {
             id: Some(id),
-            cluster_drag,
             last_world,
             velocity,
             ..
-        } if cluster_drag.is_none() => Some((*id, *last_world, *velocity)),
+        } => Some((*id, *last_world, *velocity)),
         crate::input::grab::Grab::MoveNode {
             id,
             last_world,
@@ -524,9 +390,6 @@ pub(crate) fn displace_landmarks_for_new_window<D: crate::session::SessionDriver
     session: &mut crate::session::Session<D>,
     id: NodeId,
 ) -> bool {
-    if session.clusters.is_member(id) {
-        return false;
-    }
     let Some(position) = session.nodes.field.node(id).map(|node| node.pos) else {
         return false;
     };
@@ -564,84 +427,4 @@ pub(crate) fn displace_landmarks_for_new_window<D: crate::session::SessionDriver
     }
     session.request_redraw();
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{apply_cluster_core_dynamics_positions, dynamics};
-    use halley_core::cluster::layout::ClusterWorkspaceLayoutKind;
-    use halley_core::field::Vec2;
-
-    #[test]
-    fn core_drag_commits_zoom_homes_for_core_and_physically_pushed_neighbour() {
-        let config = halley_config::RuntimeConfig::default();
-        let mut nodes = crate::nodes::NodesState::new(&config);
-        let mut clusters =
-            crate::clusters::ClusterSystem::new(config.clusters, config.animations.cluster);
-        let first_member = nodes.field.spawn_surface(
-            "first-member",
-            Vec2 { x: 0.0, y: 0.0 },
-            Vec2 { x: 200.0, y: 150.0 },
-        );
-        let neighbour_member = nodes.field.spawn_surface(
-            "neighbour-member",
-            Vec2 { x: 100.0, y: 0.0 },
-            Vec2 { x: 200.0, y: 150.0 },
-        );
-        let first = clusters
-            .create_collapsed_cluster(
-                &mut nodes.field,
-                "first".into(),
-                "DP-1".into(),
-                ClusterWorkspaceLayoutKind::Tiling,
-                vec![first_member],
-                Vec2 { x: 0.0, y: 0.0 },
-            )
-            .expect("first cluster");
-        let neighbour = clusters
-            .create_collapsed_cluster(
-                &mut nodes.field,
-                "neighbour".into(),
-                "DP-1".into(),
-                ClusterWorkspaceLayoutKind::Tiling,
-                vec![neighbour_member],
-                Vec2 { x: 100.0, y: 0.0 },
-            )
-            .expect("neighbour cluster");
-        let core = clusters.core_node(first).expect("first core");
-        let neighbour_core = clusters.core_node(neighbour).expect("neighbour core");
-        nodes.remember_zoom_home(core, Vec2 { x: -20.0, y: 0.0 });
-        nodes.remember_zoom_home(neighbour_core, Vec2 { x: 80.0, y: 0.0 });
-
-        let extent = crate::clusters::CORE_DIAMETER_PX * 0.5;
-        let bodies = [
-            (core, Vec2 { x: 0.0, y: 0.0 }),
-            (neighbour_core, Vec2 { x: 100.0, y: 0.0 }),
-        ]
-        .into_iter()
-        .map(|(id, pos)| dynamics::Body {
-            id,
-            kind: dynamics::BodyKind::Node,
-            pos,
-            extents: dynamics::CollisionExtents::symmetric(Vec2 {
-                x: extent,
-                y: extent,
-            }),
-            gap: 0.0,
-            pinned: false,
-            output: "DP-1".into(),
-        })
-        .collect();
-
-        // This matches the rigid core-drag seam: solve the swept collision chain,
-        // then apply every changed core through cluster metadata and NodesState.
-        let positions = dynamics::solve_static_swept(bodies, core, Vec2 { x: 100.0, y: 0.0 });
-        let outputs = apply_cluster_core_dynamics_positions(&mut nodes, &mut clusters, &positions);
-
-        assert_eq!(outputs, std::collections::HashSet::from(["DP-1".into()]));
-        assert!(clusters.metadata(first).unwrap().core_position.x > 0.0);
-        assert!(clusters.metadata(neighbour).unwrap().core_position.x > 100.0);
-        assert_eq!(nodes.zoom_home(core), None);
-        assert_eq!(nodes.zoom_home(neighbour_core), None);
-    }
 }

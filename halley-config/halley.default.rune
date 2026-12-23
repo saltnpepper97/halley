@@ -94,7 +94,7 @@ animations:
 end
 
 # Everything else keeps its default, documented at the link above:
-# wallpaper, effects (blur and shadows), overlays, field, node, clusters,
+# wallpaper, effects (blur and shadows), overlays, field, node,
 # bearings, trail, physics, placement, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
@@ -141,31 +141,11 @@ keybinds:
   "$var.mod+shift+up" "monitor-focus up"
   "$var.mod+shift+down" "monitor-focus down"
 
-  # Resize the focused window on the Field, or swap tiles inside a cluster.
-  "$var.mod+ctrl+left" "cluster-tile-swap-left" with scope "tile"
-  "$var.mod+ctrl+right" "cluster-tile-swap-right" with scope "tile"
-  "$var.mod+ctrl+up" "cluster-tile-swap-up" with scope "tile"
-  "$var.mod+ctrl+down" "cluster-tile-swap-down" with scope "tile"
+  # Resize the focused window on the Field.
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
-
-  # Clusters are optional named groups of windows. Make one, change its
-  # layout, float a member, or open one by slot (0 is slot 10).
-  "$var.mod+shift+c" "cluster-mode"
-  "$var.mod+l" "cluster-layout-cycle"
-  "$var.mod+v" "cluster-toggle-float"
-  "$var.mod+1" "cluster-slot-1"
-  "$var.mod+2" "cluster-slot-2"
-  "$var.mod+3" "cluster-slot-3"
-  "$var.mod+4" "cluster-slot-4"
-  "$var.mod+5" "cluster-slot-5"
-  "$var.mod+6" "cluster-slot-6"
-  "$var.mod+7" "cluster-slot-7"
-  "$var.mod+8" "cluster-slot-8"
-  "$var.mod+9" "cluster-slot-9"
-  "$var.mod+0" "cluster-slot-10"
 
   # Zoom the Field out, in, or back to normal.
   "$var.mod+minus" "zoom-out"

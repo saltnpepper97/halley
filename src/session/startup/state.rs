@@ -1,13 +1,10 @@
 //! State owned by session startup and process launching.
 
-use super::{
-    autostart::Autostart, environment::LaunchEnvironment, startup_clusters::StartupClusters,
-};
+use super::{autostart::Autostart, environment::LaunchEnvironment};
 
 pub(super) struct LaunchState {
     environment: LaunchEnvironment,
     autostart: Autostart,
-    pub(super) clusters: StartupClusters,
     publish_environment: bool,
 }
 
@@ -20,7 +17,6 @@ impl LaunchState {
         Self {
             environment,
             autostart,
-            clusters: StartupClusters::default(),
             publish_environment,
         }
     }

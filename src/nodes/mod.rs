@@ -26,23 +26,22 @@ pub(crate) use keyboard_navigation::{pan_field, transfer_window};
 pub use ipc::handle_request;
 pub(crate) use ipc::move_selected_direction;
 pub(crate) use ipc::resize_selected_direction;
+pub(crate) use session_ops::set_collapsed_output;
 #[cfg(test)]
-use session_ops::{centered_rect, landmark_reveal_delta, minimal_reveal_delta};
+use session_ops::{centered_rect, minimal_reveal_delta};
 pub use session_ops::{
     close, close_focused_on_output, collapse, focus_and_center_node, focus_cycle_node,
-    focus_or_reveal_node, pan_after_close_restore, restore, restore_for_close, reveal_cluster_core,
+    focus_or_reveal_node, pan_after_close_restore, restore, restore_for_close,
     reveal_collapsed_node, tick_decay, toggle_focused_on_output,
 };
-pub(crate) use session_ops::{restore_for_cluster_join, set_collapsed_output};
 pub use visibility::DecayView;
 
 #[cfg(test)]
 use session_physics::physics_frame_delta;
 pub use session_physics::reconcile_landmarks;
 pub(crate) use session_physics::{
-    displace_landmarks_for_new_window, move_cluster_core_rigid, move_grabbed_body_rigid,
-    reconcile_landmarks_for_zoom, resolve_new_cluster_core, restore_landmarks_for_zoom,
-    tick_physics,
+    displace_landmarks_for_new_window, move_grabbed_body_rigid, reconcile_landmarks_for_zoom,
+    restore_landmarks_for_zoom, tick_physics,
 };
 
 pub const NODE_DIAMETER_PX: f32 = 51.0;
@@ -93,13 +92,8 @@ fn logical_focus_after_collapse(
     }
 }
 
-fn participates_in_decay(
-    collapsed: bool,
-    attached: bool,
-    cluster_member: bool,
-    pinned: bool,
-) -> bool {
-    attached && !collapsed && !cluster_member && !pinned
+fn participates_in_decay(collapsed: bool, attached: bool, pinned: bool) -> bool {
+    attached && !collapsed && !pinned
 }
 
 #[derive(Clone, Copy)]
@@ -176,24 +170,17 @@ pub struct NodesState {
     release_locks: HashMap<NodeId, Duration>,
     /// Positions a landmark held before camera zoom displaced it. Zooming back
     /// in may return the landmark home; any physical or explicit move rebases
-    /// the position permanently. Runtime-only: never configured, sent over IPC,
-    /// or written into persisted cluster metadata.
+    /// the position permanently. Runtime-only: never configured or sent over IPC.
     zoom_homes: HashMap<NodeId, Vec2>,
 }
 
 impl NodesState {
-    pub(crate) fn translate_output(
-        &mut self,
-        output: &str,
-        delta: Point<i32, Logical>,
-        extra_nodes: &[NodeId],
-    ) {
+    pub(crate) fn translate_output(&mut self, output: &str, delta: Point<i32, Logical>) {
         let ids = self
             .records
             .values()
             .filter(|record| record.output == output)
             .map(|record| record.id)
-            .chain(extra_nodes.iter().copied())
             .collect::<HashSet<_>>();
         let shift = Vec2 {
             x: delta.x as f32,
@@ -303,8 +290,7 @@ impl NodesState {
         &self.field
     }
 
-    /// Rearrange nodes on the shared Field: clusters join, detach and
-    /// dissolve members here, and pin and detach flags live here too.
+    /// Change nodes on the shared Field, such as their pin and detach flags.
     pub fn field_mut(&mut self) -> &mut Field {
         &mut self.field
     }
@@ -508,10 +494,6 @@ impl NodesState {
             self.records
                 .get(id)
                 .is_some_and(|record| record.attached && self.field.is_visible(*id))
-                || self
-                    .field
-                    .node(*id)
-                    .is_some_and(|node| node.state == NodeState::Core)
         })
     }
 
@@ -549,10 +531,6 @@ impl NodesState {
             self.records
                 .get(id)
                 .is_some_and(|record| record.attached && self.field.is_visible(*id))
-                || self
-                    .field
-                    .node(*id)
-                    .is_some_and(|node| node.state == NodeState::Core)
         });
         if self.focused == next {
             return false;
@@ -607,7 +585,7 @@ impl NodesState {
     }
 
     /// Retires homes for landmarks that no longer exist in the Field, so a
-    /// removed node or dissolved cluster core cannot be restored later.
+    /// removed node cannot be restored later.
     pub fn retire_zoom_homes_without_field_node(&mut self) {
         self.zoom_homes
             .retain(|id, _| self.field.node(*id).is_some());
@@ -748,9 +726,8 @@ impl NodesState {
         let icon_transition = self
             .collapsed_on_output(output)
             .any(|record| now.saturating_sub(record.collapsed_at) < Duration::from_millis(1_220));
-        // Cluster cores share the landmark slide track even though they do not
-        // have a `NodeRecord`. A slide is short, so redrawing every output while
-        // any landmark is moving is both cheap and keeps core motion alive.
+        // A slide is short, so redrawing every output while any landmark is
+        // moving is cheap.
         let slide_transition = self.landmark_slides.borrow().values().any(|slide| {
             now.saturating_sub(slide.started) < Duration::from_millis(LANDMARK_SLIDE_MS)
         });
@@ -840,7 +817,6 @@ impl NodesState {
         &mut self,
         views: &HashMap<String, DecayView>,
         focused: Option<&WlSurface>,
-        excluded: impl Fn(NodeId) -> bool,
         protected: impl Fn(&WlSurface) -> bool,
         now_ms: u64,
     ) -> Vec<NodeId> {
@@ -855,12 +831,7 @@ impl NodesState {
         let mut ready = Vec::new();
         for record in records {
             let pinned = self.field.node(record.id).is_some_and(|node| node.pinned);
-            if !participates_in_decay(
-                record.collapsed,
-                record.attached,
-                excluded(record.id),
-                pinned,
-            ) {
+            if !participates_in_decay(record.collapsed, record.attached, pinned) {
                 self.decay.remove(record.id);
                 continue;
             }
@@ -909,7 +880,6 @@ impl NodesState {
         id: NodeId,
         desired: Vec2,
         scale: f32,
-        occupied_cores: &[Vec2],
         chrome: PlacementContext<'_>,
     ) -> Vec2 {
         let output = self
@@ -919,7 +889,7 @@ impl NodesState {
         let scale = scale.max(0.05);
         let node_spacing = (NODE_DIAMETER_PX + self.landmarks.gap_px) / scale;
         let window_clearance = (NODE_DIAMETER_PX * 0.5 + self.landmarks.gap_px) / scale;
-        let mut occupied_nodes = self
+        let occupied_nodes = self
             .records
             .values()
             .filter(|record| {
@@ -927,7 +897,6 @@ impl NodesState {
             })
             .filter_map(|record| self.field.node(record.id).map(|node| node.pos))
             .collect::<Vec<_>>();
-        occupied_nodes.extend_from_slice(occupied_cores);
         let occupied_windows = self
             .records
             .values()
@@ -962,11 +931,10 @@ impl NodesState {
         desired: Rectangle<i32, Logical>,
         output: &str,
         scale: f32,
-        occupied_cores: &[Vec2],
         chrome: PlacementContext<'_>,
     ) -> Rectangle<i32, Logical> {
         let clearance = (NODE_DIAMETER_PX * 0.5 + self.landmarks.gap_px) / scale.max(0.05);
-        let mut nodes = self
+        let nodes = self
             .records
             .values()
             .filter(|record| {
@@ -974,7 +942,6 @@ impl NodesState {
             })
             .filter_map(|record| self.field.node(record.id).map(|node| node.pos))
             .collect::<Vec<_>>();
-        nodes.extend_from_slice(occupied_cores);
         let Some(record) = self.record(id) else {
             return desired;
         };
@@ -1185,12 +1152,11 @@ fn vec_size(rect: Rectangle<i32, Logical>) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::{
-        HoverPreviewState, advance_hover_preview, centered_rect, landmark_reveal_delta,
-        logical_focus_after_collapse, minimal_reveal_delta, nearest_free_landmark,
-        nearest_free_window_rect, participates_in_decay, physics_frame_delta,
-        release_lock_deadline, release_lock_is_active,
+        HoverPreviewState, advance_hover_preview, centered_rect, logical_focus_after_collapse,
+        minimal_reveal_delta, nearest_free_landmark, nearest_free_window_rect,
+        participates_in_decay, physics_frame_delta, release_lock_deadline, release_lock_is_active,
     };
-    use halley_core::field::{NodeId, NodeState, Vec2};
+    use halley_core::field::{NodeId, Vec2};
     use smithay::utils::{Logical, Rectangle};
     use std::time::Duration;
 
@@ -1266,25 +1232,11 @@ mod tests {
     }
 
     #[test]
-    fn pinned_windows_and_cluster_members_never_participate_in_decay() {
-        assert!(participates_in_decay(false, true, false, false));
-        assert!(!participates_in_decay(false, true, false, true));
-        assert!(!participates_in_decay(false, true, true, false));
-        assert!(!participates_in_decay(true, true, false, false));
-        assert!(!participates_in_decay(false, false, false, false));
-    }
-
-    #[test]
-    fn logical_cluster_core_can_hold_focus_without_a_window_record() {
-        let mut nodes = super::NodesState::new(&halley_config::RuntimeConfig::default());
-        let core =
-            nodes
-                .field
-                .spawn_surface("core", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 48.0, y: 48.0 });
-        assert!(nodes.field.set_state(core, NodeState::Core));
-
-        assert!(nodes.focus(Some(core), 10));
-        assert_eq!(nodes.focused(), Some(core));
+    fn pinned_windows_never_participate_in_decay() {
+        assert!(participates_in_decay(false, true, false));
+        assert!(!participates_in_decay(false, true, true));
+        assert!(!participates_in_decay(true, true, false));
+        assert!(!participates_in_decay(false, false, false));
     }
 
     #[test]
@@ -1353,7 +1305,7 @@ mod tests {
     }
 
     #[test]
-    fn cluster_core_landmark_slide_keeps_frames_running_without_a_window_record() {
+    fn landmark_slide_keeps_frames_running() {
         let mut nodes = super::NodesState::new(&halley_config::RuntimeConfig::default());
         nodes.animations_enabled = true;
         nodes.animation.enabled = true;
@@ -1362,7 +1314,6 @@ mod tests {
             Vec2 { x: 200.0, y: 100.0 },
             Vec2 { x: 48.0, y: 48.0 },
         );
-        assert!(nodes.field.set_state(core, NodeState::Core));
         let started = Duration::from_secs(1);
         nodes.start_landmark_slide(
             core,
@@ -1400,23 +1351,6 @@ mod tests {
         assert_eq!(
             minimal_reveal_delta(viewport, restored, 24),
             Vec2 { x: 324.0, y: 0.0 }
-        );
-    }
-
-    #[test]
-    fn offscreen_cluster_core_gets_a_minimal_zoom_aware_reveal() {
-        let viewport = Rectangle::<i32, Logical>::new((0, 0).into(), (1_000, 700).into());
-        assert_eq!(
-            landmark_reveal_delta(
-                viewport,
-                Vec2 {
-                    x: 1_100.0,
-                    y: 350.0,
-                },
-                super::NODE_DIAMETER_PX,
-                0.5,
-            ),
-            Vec2 { x: 199.0, y: 0.0 }
         );
     }
 

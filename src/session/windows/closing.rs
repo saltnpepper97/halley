@@ -259,8 +259,6 @@ fn capture_window_inner<D: SessionDriver>(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: Some(&session.clusters),
-            nodes: Some(&session.nodes),
             output: &output,
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,

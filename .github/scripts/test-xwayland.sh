@@ -75,7 +75,7 @@ cases=(
     collapsed_node_close::close_key_sends_x11_delete_to_focused_collapsed_window
     collapsed_node_close::collapsed_x11_window_that_withdraws_on_close_leaves_the_field
     closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window
-    disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_windows
+    disconnect_removes_live_and_collapsed_x11_windows_preserving_native_windows
     parent_dialog_stacking_survives_focus_and_late_x11_parent_changes
     offscreen_pointer::offscreen_x11_capture_and_recenter_preserve_input_and_live_frames
     pointer_warp::touchpad_scroll_frames_include_only_scroll_events

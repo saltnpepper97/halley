@@ -3,12 +3,11 @@ use std::fmt::Write;
 use std::process::ExitCode;
 
 use halley_api::{
-    ClusterInfo, ClusterLayout, ClusterSummary, ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole,
-    NodeState, OutputInfo, TrailInfo,
+    ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole, NodeState, OutputInfo, TrailInfo,
 };
 use serde::Serialize;
 
-use crate::cmd::{ClusterOutput, NodeOutput, TrailOutput};
+use crate::cmd::{NodeOutput, TrailOutput};
 
 pub fn node_list(nodes: Vec<NodeInfo>, output: NodeOutput) -> ExitCode {
     let NodeOutput::List { json } = output else {
@@ -29,28 +28,6 @@ pub fn node_info(node: NodeInfo, output: NodeOutput) -> ExitCode {
         return print_json(&node, "node info");
     }
     print!("{}", format_node_info(&node));
-    ExitCode::SUCCESS
-}
-
-pub fn cluster_list(clusters: Vec<ClusterSummary>, output: ClusterOutput) -> ExitCode {
-    let ClusterOutput::List { json } = output else {
-        return invalid_output("cluster list");
-    };
-    if json {
-        return print_json(&group_clusters(&clusters), "cluster list");
-    }
-    print!("{}", format_cluster_list(&clusters));
-    ExitCode::SUCCESS
-}
-
-pub fn cluster_info(info: ClusterInfo, output: ClusterOutput) -> ExitCode {
-    let ClusterOutput::Info { json } = output else {
-        return invalid_output("cluster info");
-    };
-    if json {
-        return print_json(&info, "cluster info");
-    }
-    print!("{}", format_cluster_info(&info));
     ExitCode::SUCCESS
 }
 
@@ -114,23 +91,6 @@ fn group_nodes(nodes: &[NodeInfo]) -> Vec<NodeGroup<'_>> {
     groups
         .into_iter()
         .map(|(output, nodes)| NodeGroup { output, nodes })
-        .collect()
-}
-
-#[derive(Serialize)]
-struct ClusterGroup<'a> {
-    output: &'a str,
-    clusters: Vec<&'a ClusterSummary>,
-}
-
-fn group_clusters(clusters: &[ClusterSummary]) -> Vec<ClusterGroup<'_>> {
-    let mut groups: BTreeMap<&str, Vec<&ClusterSummary>> = BTreeMap::new();
-    for cluster in clusters {
-        groups.entry(&cluster.output).or_default().push(cluster);
-    }
-    groups
-        .into_iter()
-        .map(|(output, clusters)| ClusterGroup { output, clusters })
         .collect()
 }
 
@@ -201,75 +161,6 @@ fn format_node_info(node: &NodeInfo) -> String {
     formatted
 }
 
-fn format_cluster_list(clusters: &[ClusterSummary]) -> String {
-    if clusters.is_empty() {
-        return "No clusters.\n".to_string();
-    }
-    let mut formatted = String::new();
-    for group in group_clusters(clusters) {
-        writeln!(formatted, "{}", group.output).unwrap();
-        for cluster in group.clusters {
-            let marker = if cluster.active {
-                "*"
-            } else if cluster.focused {
-                "+"
-            } else {
-                "-"
-            };
-            let slot = cluster
-                .slot
-                .map(|slot| slot.to_string())
-                .unwrap_or_else(|| "?".into());
-            writeln!(
-                formatted,
-                "  {marker} slot {slot}: {}  {} [{}; {} window{}]",
-                cluster.id,
-                cluster.name,
-                cluster_layout(cluster.layout),
-                cluster.member_count,
-                if cluster.member_count == 1 { "" } else { "s" },
-            )
-            .unwrap();
-        }
-    }
-    formatted
-}
-
-fn format_cluster_info(info: &ClusterInfo) -> String {
-    let mut formatted = String::new();
-    writeln!(formatted, "{}  {}", info.summary.id, info.summary.name).unwrap();
-    writeln!(formatted, "  output: {}", info.summary.output).unwrap();
-    writeln!(
-        formatted,
-        "  slot: {}",
-        info.summary
-            .slot
-            .map(|slot| slot.to_string())
-            .unwrap_or_else(|| "(none)".into())
-    )
-    .unwrap();
-    writeln!(
-        formatted,
-        "  layout: {}",
-        cluster_layout(info.summary.layout)
-    )
-    .unwrap();
-    writeln!(formatted, "  active: {}", info.summary.active).unwrap();
-    writeln!(formatted, "  focused: {}", info.summary.focused).unwrap();
-    writeln!(formatted, "  members: {}", info.members.len()).unwrap();
-    for member in &info.members {
-        writeln!(formatted, "    - {}  {}", member.id, member.title).unwrap();
-    }
-    formatted
-}
-
-fn cluster_layout(layout: ClusterLayout) -> &'static str {
-    match layout {
-        ClusterLayout::Tiling => "tiling",
-        ClusterLayout::Stacking => "stacking",
-    }
-}
-
 fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
     let pad = " ".repeat(indent);
     if let Some(output) = &node.output {
@@ -321,7 +212,6 @@ fn node_state(state: NodeState) -> &'static str {
         NodeState::Active => "active",
         NodeState::Drifting => "drifting",
         NodeState::Node => "node",
-        NodeState::Core => "core",
     }
 }
 

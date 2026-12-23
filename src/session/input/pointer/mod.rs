@@ -153,8 +153,6 @@ fn route_grabbed_client<D: SessionDriver>(
         let presentation = crate::presentation::window::WindowPresentation::for_window(
             &session.wayland.space,
             &session.cameras,
-            Some(&session.clusters),
-            Some(&session.nodes),
             &session.window_animations,
             &session.fullscreen,
             &session.maximize,
@@ -224,8 +222,6 @@ pub(super) fn presentation_covers_field_point<D: SessionDriver>(
     crate::presentation::window::WindowVisualContext {
         space: &session.wayland.space,
         cameras: &session.cameras,
-        clusters: Some(&session.clusters),
-        nodes: Some(&session.nodes),
         output,
         window_animations: &session.window_animations,
         fullscreen: &session.fullscreen,
@@ -249,8 +245,6 @@ fn route_client_at<D: SessionDriver>(
         crate::input::pointer::PointerRoutingContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: &session.clusters,
-            nodes: &session.nodes,
             window_animations: &session.window_animations,
             primary: session.driver.primary_output(),
             fullscreen: &session.fullscreen,
@@ -272,18 +266,7 @@ fn route_client_at<D: SessionDriver>(
     }
     let output_geometry = session.wayland.space.output_geometry(&route.output)?;
     let camera = session.cameras.get(&route.output.name())?;
-    let cluster_exclusive = crate::presentation::window::cluster_exclusive_presentation(
-        &session.clusters,
-        &session.nodes,
-        &session.fullscreen,
-        &session.maximize,
-        &route.output,
-        output_geometry,
-        now,
-    )
-    .is_some_and(|presentation| presentation.progress > 0.0);
     if !route.is_desktop_popup
-        && !cluster_exclusive
         && !presentation_covers_field_point(session, &route.output, Point::from(position), now)
         && session
             .nodes
@@ -587,15 +570,7 @@ pub(crate) fn refresh_desktop_client_focus<D: SessionDriver>(session: &mut Sessi
         crate::input::pointer::PointerTarget::Layer(_)
         | crate::input::pointer::PointerTarget::Background => session
             .fullscreen
-            .has_fullscreen_activity_on_output_matching(&route.output, |surface| {
-                crate::presentation::surface_workspace_is_active(
-                    &session.clusters,
-                    &session.nodes,
-                    surface,
-                    &route.output.name(),
-                    crate::frame_clock::monotonic_now(),
-                )
-            }),
+            .has_fullscreen_activity_on_output(&route.output),
     };
     let blockers = DesktopRefreshBlockers {
         pointer_grabbed: pointer.is_grabbed(),
@@ -709,10 +684,7 @@ pub(super) fn constraint_suspended_for_grab<D: SessionDriver>(session: &Session<
 }
 
 pub(super) fn cursor_visible<D: SessionDriver>(session: &Session<D>) -> bool {
-    if interactive_overlay_forces_cursor(
-        session.capture.is_active(),
-        session.clusters.accepts_modal_input(),
-    ) {
+    if session.capture.is_active() {
         return true;
     }
     cursor_presentation_visible(
@@ -724,22 +696,10 @@ pub(super) fn cursor_visible<D: SessionDriver>(session: &Session<D>) -> bool {
 pub(super) fn cursor_override<D: SessionDriver>(
     session: &Session<D>,
 ) -> Option<smithay::input::pointer::CursorIcon> {
-    interactive_overlay_cursor_override(
-        session.capture.is_active(),
-        session.clusters.accepts_modal_input(),
-    )
-}
-
-fn interactive_overlay_cursor_override(
-    capture_active: bool,
-    cluster_creation_active: bool,
-) -> Option<smithay::input::pointer::CursorIcon> {
-    (capture_active || cluster_creation_active)
+    session
+        .capture
+        .is_active()
         .then_some(smithay::input::pointer::CursorIcon::Default)
-}
-
-fn interactive_overlay_forces_cursor(capture_active: bool, cluster_creation_active: bool) -> bool {
-    capture_active || cluster_creation_active
 }
 
 fn cursor_presentation_visible(policy_visible: bool, constraint_visible: bool) -> bool {
@@ -852,7 +812,6 @@ mod tests {
     use super::{
         AbsoluteMotionPolicy, DesktopRefreshBlockers, constraint_requires_stable_presentation,
         constraints, cursor_presentation_visible, desktop_refresh_allowed,
-        interactive_overlay_cursor_override, interactive_overlay_forces_cursor,
         should_emit_absolute_motion, should_refresh_constraint_focus,
         xwayland_relative_motion_allowed,
     };
@@ -904,22 +863,6 @@ mod tests {
         let current_origin = (700.0, -900.0).into();
         let event = super::click_grab_location(grab_origin, (600.0, 2100.0).into(), current_origin);
         assert_eq!(event - grab_origin, (-100.0, 3000.0).into());
-    }
-
-    #[test]
-    fn interactive_overlays_force_the_cursor_visible() {
-        assert!(interactive_overlay_forces_cursor(true, false));
-        assert!(interactive_overlay_forces_cursor(false, true));
-        assert!(!interactive_overlay_forces_cursor(false, false));
-    }
-
-    #[test]
-    fn interactive_text_overlay_replaces_a_hidden_client_cursor_image() {
-        assert_eq!(
-            interactive_overlay_cursor_override(false, true),
-            Some(smithay::input::pointer::CursorIcon::Default)
-        );
-        assert_eq!(interactive_overlay_cursor_override(false, false), None);
     }
 
     #[test]

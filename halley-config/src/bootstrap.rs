@@ -226,7 +226,6 @@ mod tests {
             animations,
             bearings,
             trail,
-            clusters,
             font,
             physics,
             decay,

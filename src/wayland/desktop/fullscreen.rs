@@ -80,7 +80,6 @@ struct FullscreenWindow {
     native: Option<NativeFullscreenState>,
     native_pending: Option<NativePending>,
     restore_kind: FullscreenRestoreKind,
-    preserve_stack: bool,
     /// Temporarily releases output-camera/top-layer ownership while retaining
     /// the client's fullscreen protocol and geometry. Navigation pauses resume
     /// through direct activation.
@@ -440,7 +439,6 @@ impl FullscreenManager {
         let visual_desired = entry.desired;
         let target_output = entry.target_output.clone();
         let restore = entry.restore.clone();
-        let preserve_stack = entry.preserve_stack;
         let retain_maximized = retains_maximized_protocol(entry);
         let committed = toplevel.with_committed_state(|state| {
             state.is_some_and(|state| {
@@ -511,12 +509,8 @@ impl FullscreenManager {
                 output_geometry.loc,
                 output_geometry.size,
             );
-            if preserve_stack {
-                wayland.space.relocate_element(&window, location);
-            } else {
-                wayland.space.map_element(window.clone(), location, true);
-                crate::window::enforce_dialog_stacking(wayland);
-            }
+            wayland.space.map_element(window.clone(), location, true);
+            crate::window::enforce_dialog_stacking(wayland);
         } else {
             let location = match restore.as_ref() {
                 Some(restore) if restore.output.as_deref() == Some(target_output.as_str()) => {
@@ -530,12 +524,8 @@ impl FullscreenManager {
                 ),
             };
             super::super::set_window_output(&window, &output);
-            if preserve_stack {
-                wayland.space.relocate_element(&window, location);
-            } else {
-                wayland.space.map_element(window.clone(), location, true);
-                crate::window::enforce_dialog_stacking(wayland);
-            }
+            wayland.space.map_element(window.clone(), location, true);
+            crate::window::enforce_dialog_stacking(wayland);
         }
 
         let entry = self.windows.get_mut(surface).expect("entry checked above");

@@ -52,13 +52,6 @@ pub enum WindowSpawnPlacement {
     App,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum WindowClusterParticipation {
-    #[default]
-    Layout,
-    Float,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowRule {
     pub compose: bool,
@@ -82,7 +75,6 @@ pub struct WindowRule {
     pub block_screenshot: Option<bool>,
     pub game: Option<bool>,
     pub spawn_placement: Option<WindowSpawnPlacement>,
-    pub cluster_participation: Option<WindowClusterParticipation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -328,6 +320,7 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
                 | "overlap_policy"
                 | "spawn-placement"
                 | "spawn_placement"
+                // Retired with clusters: accepted and ignored.
                 | "cluster-participation"
                 | "cluster_participation"
         ) {
@@ -397,8 +390,6 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             "open-maximized",
             "spawn-placement",
             "spawn_placement",
-            "cluster-participation",
-            "cluster_participation",
         ]
         .iter()
         .any(|name| field(fields, &[name]).is_some())
@@ -456,20 +447,6 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             }
         }),
     };
-    let cluster_participation =
-        match field(fields, &["cluster-participation", "cluster_participation"]) {
-            None => None,
-            Some(value) => Some(match string(value, "cluster-participation")?.as_str() {
-                "layout" => WindowClusterParticipation::Layout,
-                "float" => WindowClusterParticipation::Float,
-                other => {
-                    return Err(WindowRuleParseError(format!(
-                        "unknown cluster-participation {other:?}"
-                    )));
-                }
-            }),
-        };
-
     Ok(WindowRule {
         compose: false,
         match_all,
@@ -511,7 +488,6 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             .transpose()?,
         game,
         spawn_placement,
-        cluster_participation,
     })
 }
 
@@ -797,10 +773,6 @@ end
         assert!(!rules[0].matches(Some("Firefox"), Some("Picture-in-Picture")));
         assert_eq!(rules[0].initial_size, (Some(720), Some(520)));
         assert_eq!(rules[0].opacity, Some(0.86));
-        assert_eq!(
-            rules[0].cluster_participation,
-            Some(WindowClusterParticipation::Float)
-        );
     }
 
     #[test]

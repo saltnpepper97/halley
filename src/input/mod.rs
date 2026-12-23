@@ -64,37 +64,17 @@ impl SideModifiers {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BindingContext {
     pub field: bool,
-    pub cluster: bool,
-    pub tile: bool,
-    pub stack: bool,
 }
 
 impl BindingContext {
     pub const fn field() -> Self {
-        Self {
-            field: true,
-            cluster: false,
-            tile: false,
-            stack: false,
-        }
-    }
-
-    pub const fn cluster(tile: bool) -> Self {
-        Self {
-            field: false,
-            cluster: true,
-            tile,
-            stack: !tile,
-        }
+        Self { field: true }
     }
 
     pub(crate) fn allows(self, scope: BindingScope) -> bool {
         match scope {
             BindingScope::Global => true,
             BindingScope::Field => self.field,
-            BindingScope::Cluster => self.cluster,
-            BindingScope::Tile => self.tile,
-            BindingScope::Stack => self.stack,
         }
     }
 }
@@ -652,14 +632,11 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_chord_selects_the_active_scope() {
+    fn field_chord_needs_the_field_scope() {
         let mut field = bind(ResolvedTrigger::Keysym(Keysym::Left), Modifiers::default());
         field.scope = BindingScope::Field;
         field.action = Action::ResizeWindow(halley_config::Direction::Left);
-        let mut tile = field.clone();
-        tile.scope = BindingScope::Tile;
-        tile.action = Action::ClusterTileSwap(halley_config::Direction::Left);
-        let binds = [field, tile];
+        let binds = [field];
 
         assert_eq!(
             match_keyboard_bind(
@@ -677,18 +654,7 @@ mod tests {
                 &binds,
                 &ModifiersState::default(),
                 SideModifiers::default(),
-                BindingContext::cluster(true),
-                Some(Keysym::Left),
-                Keycode::new(113),
-            ),
-            Some(Action::ClusterTileSwap(halley_config::Direction::Left))
-        );
-        assert_eq!(
-            match_keyboard_bind(
-                &binds,
-                &ModifiersState::default(),
-                SideModifiers::default(),
-                BindingContext::cluster(false),
+                BindingContext::default(),
                 Some(Keysym::Left),
                 Keycode::new(113),
             ),
@@ -779,11 +745,11 @@ mod tests {
                 &binds,
                 &with_mod,
                 sides,
-                BindingContext::cluster(true),
+                BindingContext::default(),
                 BTN_MIDDLE
             ),
             None,
-            "the Field-scoped pan is inert while a cluster workspace owns the output"
+            "the Field-scoped pan is inert outside the Field"
         );
 
         // The session clears release suppression for pointer-grab actions so the

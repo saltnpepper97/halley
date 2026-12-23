@@ -5,7 +5,7 @@ Overlay sizes and offsets use logical pixels and follow the monitor's
 zero; bootstrap configs explicitly include `offset-x 0` and `offset-y 0`.
 
 The `overlays:` section is the shared style contract for compositor-owned UI:
-the Alt+Tab rail, the cluster creation bar and badges, Bearings chips, the screenshot picker,
+the Alt+Tab rail, Bearings chips, the screenshot picker,
 configuration notices, the zoom indicator, the exit confirmation, the one-time
 automatic-decay explanation, and the one-time basics card. It
 deliberately does not restyle client window decorations or node labels; those
@@ -64,8 +64,8 @@ back to `auto` when the portal reports no preference or is unavailable.
 pixels and is clamped from `0` to `64`; it is independent of
 `decorations.border.size`. `border-colour` is also independent of window
 styling and defaults to Halley's orange `#d65d26`.
-Alt+Tab title bands, monitor badges, `NODE` badges, and tiled-cluster
-overflow strips remain borderless regardless of this setting, matching old
+Alt+Tab title bands, monitor badges, and `NODE` badges remain
+borderless regardless of this setting, matching old
 Halley's label chrome.
 Window preview textures use `decorations.border.radius`; the one surrounding
 overlay border uses `overlays.radius`. Both settings use the same content-radius
@@ -128,9 +128,7 @@ remain configured but have no visible effect while `background false`.
 
 Each Halley package version's first native session shows a **Halley
 basics** card: the Field-first mental model plus the essential operations
-(Lift, moving a window, collapse/restore, and zoom to fit). Clusters stay
-out of first-run training in 0.8.0: the card names no cluster action, core, or
-layout, so a cluster is only ever introduced deliberately.
+(Lift, moving a window, collapse/restore, and zoom to fit).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,

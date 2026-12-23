@@ -370,9 +370,6 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     else {
         return;
     };
-    let startup_cluster = surface
-        .pid()
-        .and_then(|pid| session.startup_cluster_for_x11_pid(pid));
     let saved_maximize = maximize_restore(&surface);
     let initially_iconic = session.xwayland.managed_states.state(xid) == WindowState::Iconic;
     let mut opening_size = OpeningPlacement::preferred_size(initial_size, window.geometry().size);
@@ -524,19 +521,6 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         }
     }
 
-    if let Some(cluster) = startup_cluster
-        && let Some(output_name) = session
-            .clusters
-            .metadata(cluster)
-            .map(|metadata| metadata.output.clone())
-        && let Some(target_output) = output_named(&session.wayland, &output_name)
-    {
-        output = target_output;
-        if let Some(geometry) = session.wayland.space.output_geometry(&output) {
-            location = geometry.loc;
-        }
-    }
-
     let constrained_size = configure::constrain_surface_size(&surface, opening_size);
     if constrained_size != opening_size && saved_maximize.is_none() {
         location.x = location
@@ -570,10 +554,9 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         &surface,
         "admission-configure",
         format_args!(
-            "initial_size={initial_size:?} source={opening_geometry:?} x_root={opening_x_geometry:?} output={:?} saved_maximize={} presentation_configures={presentation_configures} rule_cluster={:?}",
+            "initial_size={initial_size:?} source={opening_geometry:?} x_root={opening_x_geometry:?} output={:?} saved_maximize={} presentation_configures={presentation_configures}",
             output.name(),
             saved_maximize.is_some(),
-            rule.cluster_participation,
         ),
     );
     // Fullscreen/maximize owns its initial configure. Sending the centered
@@ -603,55 +586,20 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
             session.start_time.elapsed().as_millis() as u64,
         );
         if let Some(id) = session.nodes.id_for_surface(wl_surface.as_ref()) {
-            let admitted_to_draft = crate::session::admit_cluster_draft_window(session, id);
-            let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-            let now = crate::frame_clock::monotonic_now();
-            let admitted_to_startup = !admitted_to_draft
-                && startup_cluster.is_some_and(|cluster| {
-                    session.clusters.admit_attributed_window(
-                        session.nodes.field_mut(),
-                        cluster,
-                        id,
-                        work_area,
-                        now,
-                    )
-                });
-            let admitted_to_active = !admitted_to_draft
-                && !admitted_to_startup
-                && session.clusters.admit_mapped_window(
-                    session.nodes.field_mut(),
-                    &output.name(),
-                    id,
-                    rule.cluster_participation,
-                    work_area,
-                    now,
-                );
-            if first_map
-                && !initially_iconic
-                && saved_maximize.is_none()
-                && !admitted_to_draft
-                && !admitted_to_startup
-            {
+            if first_map && !initially_iconic && saved_maximize.is_none() {
                 crate::session::apply_initial_window_presentation(
                     session,
                     wl_surface.as_ref(),
                     &rule,
                 );
             }
-            if admitted_to_startup || admitted_to_active {
-                session.request_redraw();
-            }
-            if !admitted_to_draft && !admitted_to_startup {
-                crate::nodes::displace_landmarks_for_new_window(session, id);
-            }
+            crate::nodes::displace_landmarks_for_new_window(session, id);
             crate::session::trace::x11_event(
                 session,
                 &surface,
                 "admitted",
                 format_args!(
-                    "node={id:?} cluster={:?} layout={:?} space_geometry={:?}",
-                    session.clusters.cluster_for_member(id),
-                    session.clusters.active_layout_for_member(id),
+                    "node={id:?} space_geometry={:?}",
                     session.wayland.space.element_geometry(&window),
                 ),
             );
@@ -667,21 +615,6 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 .map_or(initial_size, |restore| restore.geometry.size),
         ),
     );
-    let cluster_managed = window
-        .wl_surface()
-        .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-        .is_some_and(|id| session.clusters.cluster_for_member(id).is_some());
-    if cluster_managed {
-        let quiet_until = session
-            .xwayland
-            .arm_client_geometry_guard(xid, crate::frame_clock::monotonic_now());
-        if let Some(id) = window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-        {
-            session.clusters.defer_surface_layout_until(id, quiet_until);
-        }
-    }
     if saved_maximize.is_some() {
         if let Err(err) = surface.set_maximized(true) {
             eventline::warn!("xwayland: failed to retain remapped maximized state: {err}");

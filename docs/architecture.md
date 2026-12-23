@@ -21,8 +21,8 @@ state do not share implementation files.
 - `window` owns backend-neutral managed-window rules and initial routing.
   Wayland and XWayland supply identities and apply the resolved policy without
   maintaining separate rule engines.
-- `shell` owns renderer-independent overlay, bearings, focus-cycle, and cluster
-  creation state. Their GLES presentation lives below `render`.
+- `shell` owns renderer-independent overlay, bearings, and focus-cycle
+  state. Their GLES presentation lives below `render`.
 - `capture` owns screenshot selection, a separate portal source-chooser state
   machine, pixel capture, and screencast buffers. Screenshot and portal chrome
   have independent render modules and share only capture icon assets.
@@ -37,18 +37,15 @@ state do not share implementation files.
   button, wheel, keyboard, and configured action handling live in separate
   modules. Button ownership and suppressed releases stay with the interaction
   that claimed the press; client grabs retain their forwarding path.
-  Field and cluster hit testing lives in `session::input::hit_test`; cluster
-  activation, creation, and bloom coordination live in `cluster_interaction`.
-- `session::cluster_runtime` reconciles cluster state with live surfaces and
-  outputs. `session::window_presentation` coordinates fullscreen and maximize
+  Field hit testing lives in `session::input::hit_test`.
+- `session::window_presentation` coordinates fullscreen and maximize
   handoffs, while `session::node_controls` owns focused-node pin controls.
   The `session/` source tree groups startup, onboarding, input, workspace,
   windows, display, capture, protocol, drivers, and diagnostics by their work.
   Pointer-grab transactions, frame timing, and Wayland global initialization
   live in their corresponding input, display, and protocol groups. Configuration
   source state owns its path, startup diagnostic, and reload handle.
-- Cluster activation, window presentation, and workspace dragging are grouped
-  in their respective `clusters` modules. Capture request setup lives in
+- Capture request setup lives in
   `capture::requests`; the Wayland output-control protocols are grouped under
   the `wayland/output/protocols` directory. Wayland capture, data transfer,
   desktop, input, output, session, and surface implementations each have their

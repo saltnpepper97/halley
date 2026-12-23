@@ -26,7 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 65);
+    assert_eq!(keybinds.binds.len(), 48);
 
     let drag_pan = keybinds
         .binds
@@ -104,14 +104,6 @@ fn example_config_parses_end_to_end() {
     assert!(toggle_pin.modifiers.super_key);
     assert!(!toggle_pin.repeat);
 
-    let cluster_float = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::ClusterToggleFloat)
-        .expect("cluster-toggle-float bind present");
-    assert_eq!(cluster_float.key, "v");
-    assert!(cluster_float.modifiers.super_key);
-
     let bearings_show = keybinds
         .binds
         .iter()
@@ -145,15 +137,6 @@ fn example_config_parses_end_to_end() {
         .expect("center-last-focused bind present");
     assert_eq!(center.key, "h");
     assert!(center.modifiers.super_key);
-
-    let tile_swap_down = keybinds
-        .binds
-        .iter()
-        .find(|bind| bind.action == Action::ClusterTileSwap(Direction::Down))
-        .expect("cluster down-swap bind present");
-    assert_eq!(tile_swap_down.key, "down");
-    assert!(tile_swap_down.modifiers.super_key);
-    assert!(tile_swap_down.modifiers.ctrl);
 
     let monitor_right = keybinds
         .binds
@@ -328,8 +311,8 @@ fn split_example_config_parses_end_to_end() {
 }
 
 /// Milestone 1: a shipped example must teach the Field-first starting point.
-/// A fresh config declares no autostart commands and no startup clusters, so
-/// windows open directly onto the empty Field.
+/// A fresh config declares no autostart commands, so windows
+/// open directly onto the empty Field.
 fn assert_field_first_autostart(autostart: &halley_config::Autostart) {
     assert!(
         autostart.once.is_empty(),
@@ -339,15 +322,10 @@ fn assert_field_first_autostart(autostart: &halley_config::Autostart) {
         autostart.on_reload.is_empty(),
         "shipped examples must not run reload commands"
     );
-    assert!(
-        autostart.clusters.is_empty(),
-        "shipped examples must not pre-create cluster workspaces: {:?}",
-        autostart.clusters
-    );
 }
 
 #[test]
-fn example_config_starts_field_first_without_autostart_or_clusters() {
+fn example_config_starts_field_first_without_autostart() {
     let config = RuneConfig::from_file(REFERENCE_PATH).expect("example config parses");
     let runtime = halley_config::parse_runtime_config(&config).expect("runtime config parses");
 
@@ -509,7 +487,7 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 57);
+    assert_eq!(keybinds.binds.len(), 40);
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
         Action::MoveNode(_) | Action::MoveNodeBy { .. } | Action::TransferWindow(_)

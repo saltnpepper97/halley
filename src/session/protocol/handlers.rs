@@ -319,98 +319,21 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped)
                 if wayland::clipboard_helper::saved_focus(&mapped).is_some() =>
             {
-                // Clipboard serial helpers must never become cluster tiles,
-                // Field nodes, startup members, or animated opening windows.
+                // Clipboard serial helpers must never become Field nodes
+                // or animated opening windows.
                 self.opening_origins.forget(&mapped);
             }
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped) => {
-                let startup_cluster = self.startup_cluster_for_wayland_surface(&mapped);
-                let startup_target = startup_cluster.and_then(|cluster| {
-                    let output_name = self.clusters.metadata(cluster)?.output.clone();
-                    let output = self
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == output_name)?
-                        .clone();
-                    let window = self
-                        .wayland
-                        .space
-                        .elements()
-                        .find(|window| {
-                            window
-                                .wl_surface()
-                                .is_some_and(|surface| surface.as_ref() == &mapped)
-                        })?
-                        .clone();
-                    let location = self.wayland.space.output_geometry(&output)?.loc;
-                    Some((output, window, location))
-                });
-                if let Some((output, window, location)) = startup_target {
-                    crate::wayland::set_window_output(&window, &output);
-                    self.wayland.space.relocate_element(&window, location);
-                }
                 let first_map = self.nodes.id_for_surface(&mapped).is_none();
                 self.nodes.register_mapped(
                     &self.wayland.space,
                     &mapped,
                     self.start_time.elapsed().as_millis() as u64,
                 );
-                let admitted_to_draft = self
-                    .nodes
-                    .id_for_surface(&mapped)
-                    .is_some_and(|id| super::admit_cluster_draft_window(self, id));
-                let now = crate::frame_clock::monotonic_now();
-                let cluster_admission = self.nodes.id_for_surface(&mapped).and_then(|id| {
-                    let output = self.nodes.record(id)?.output.clone();
-                    let output_handle = self
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == output)
-                        .cloned()?;
-                    let work_area =
-                        smithay::desktop::layer_map_for_output(&output_handle).non_exclusive_zone();
-                    Some((id, output, work_area))
-                });
-                let admitted_to_startup = !admitted_to_draft
-                    && startup_cluster.is_some_and(|cluster| {
-                        cluster_admission
-                            .as_ref()
-                            .is_some_and(|(id, _, work_area)| {
-                                self.clusters.admit_attributed_window(
-                                    self.nodes.field_mut(),
-                                    cluster,
-                                    *id,
-                                    *work_area,
-                                    now,
-                                )
-                            })
-                    });
-                let admitted_to_active = !admitted_to_draft
-                    && !admitted_to_startup
-                    && cluster_admission
-                        .as_ref()
-                        .is_some_and(|(id, output, work_area)| {
-                            self.clusters.admit_mapped_window(
-                                self.nodes.field_mut(),
-                                output,
-                                *id,
-                                rule.cluster_participation,
-                                *work_area,
-                                now,
-                            )
-                        });
-                if admitted_to_startup || admitted_to_active {
-                    self.request_redraw();
-                }
-                if !admitted_to_draft
-                    && !admitted_to_startup
-                    && let Some(id) = self.nodes.id_for_surface(&mapped)
-                {
+                if let Some(id) = self.nodes.id_for_surface(&mapped) {
                     crate::nodes::displace_landmarks_for_new_window(self, id);
                 }
-                if first_map && !admitted_to_draft && !admitted_to_startup {
+                if first_map {
                     super::apply_initial_window_presentation(self, &mapped, &rule);
                 }
                 let remains_collapsed = self
@@ -431,23 +354,14 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                             .cloned()
                     })
                     .flatten();
-                if admitted_to_draft {
-                    self.opening_origins.forget(&mapped);
-                    self.window_animations.remove(&mapped);
-                    super::closing::mapped(self, &mapped);
-                } else if let Some(window) = remapped_window {
+                if let Some(window) = remapped_window {
                     self.wayland.space.unmap_elem(&window);
                     self.wayland.collapsed.insert(mapped.clone(), window);
                     self.wayland.focused_window = None;
                     super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
                 } else {
                     super::closing::mapped(self, &mapped);
-                    let stack_managed = self
-                        .nodes
-                        .id_for_surface(&mapped)
-                        .and_then(|id| self.clusters.active_layout_for_member(id))
-                        == Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking);
-                    if self.fullscreen.is_fullscreen_or_pending(&mapped) || stack_managed {
+                    if self.fullscreen.is_fullscreen_or_pending(&mapped) {
                         self.opening_origins.forget(&mapped);
                     } else if let Some(output) = super::opening::output_for_surface(self, &mapped) {
                         super::opening::start(
@@ -604,7 +518,6 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             &mut self.interactions.resize_anchor,
             &mut self.wayland.space,
         );
-        super::sync_cluster_floating_geometry(self, &root);
         crate::nodes::reconcile_landmarks(self, None);
         super::pointer::reconcile_state(self);
         super::pointer::refresh_desktop_client_focus(
@@ -754,9 +667,6 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         let preparation = super::prepare_window_unmap(self, surface.wl_surface());
         wayland::xdg_shell::toplevel_destroyed(&mut self.wayland, &surface);
         super::finish_window_unmap(self, preparation);
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface()) {
-            super::forget_destroyed_cluster_member(self, id);
-        }
         if let Some(record) = self.nodes.remove_surface(surface.wl_surface()) {
             self.forget_trail_node(record.id);
             self.render.overlay_previews.remove(record.id);
@@ -805,21 +715,15 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 );
             }
         }
-        let cluster_restore =
-            super::cluster_presentation_restore(self, surface.wl_surface(), now, true);
-        let field_output_rect = cluster_restore
-            .is_none()
-            .then(|| {
-                let window = window.as_ref()?;
-                let output_name = crate::wayland::window_output_name(window)?;
-                self.wayland
-                    .space
-                    .outputs()
-                    .find(|output| output.name() == output_name)
-                    .cloned()
-                    .and_then(|output| super::presented_window_rect(self, window, &output, now))
-            })
-            .flatten();
+        let field_output_rect = window.as_ref().and_then(|window| {
+            let output_name = crate::wayland::window_output_name(window)?;
+            self.wayland
+                .space
+                .outputs()
+                .find(|output| output.name() == output_name)
+                .cloned()
+                .and_then(|output| super::presented_window_rect(self, window, &output, now))
+        });
         let maximize_output = window.as_ref().and_then(crate::wayland::window_output_name);
         let fullscreen_output = output
             .as_ref()
@@ -842,14 +746,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
             self.fullscreen
                 .discard_snapshot_requests(surface.wl_surface());
         }
-        if let Some(restore) = cluster_restore {
-            self.fullscreen.override_restore_from_cluster(
-                surface.wl_surface(),
-                restore.geometry,
-                restore.output,
-                restore.presentation_output,
-            );
-        } else if let Some(rect) = field_output_rect {
+        if let Some(rect) = field_output_rect {
             self.fullscreen
                 .override_presentation_output(surface.wl_surface(), rect);
         }
@@ -896,19 +793,6 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                     "fullscreen: failed to capture client-requested outgoing window texture: {err}"
                 );
             }
-        }
-        if let Some(restore) = super::cluster_presentation_restore(
-            self,
-            surface.wl_surface(),
-            crate::frame_clock::monotonic_now(),
-            false,
-        ) {
-            self.fullscreen.override_restore_from_cluster(
-                surface.wl_surface(),
-                restore.geometry,
-                restore.output,
-                restore.presentation_output,
-            );
         }
         self.fullscreen.unrequest_client(&self.wayland, &surface);
         super::pointer::reconcile_state(self);
@@ -1114,20 +998,7 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
         surface: WlSurface,
     ) {
         let root = wayland::compositor::root_surface(&surface);
-        let startup_attributed = token_data
-            .user_data
-            .get::<super::startup_clusters::ActivationAttribution>()
-            .and_then(|attribution| {
-                let client_id = root.client().map(|client| client.id());
-                self.launch.clusters.remember_activation(
-                    root.clone(),
-                    client_id,
-                    &attribution.launch_id,
-                    crate::frame_clock::monotonic_now(),
-                )
-            })
-            .is_some();
-        if !startup_attributed && activation_token_is_fresh(token_data.timestamp, Instant::now()) {
+        if activation_token_is_fresh(token_data.timestamp, Instant::now()) {
             if let Some(id) = self.nodes.id_for_surface(&root)
                 && self.nodes.record(id).is_some_and(|record| record.collapsed)
             {
@@ -1326,21 +1197,14 @@ impl<D: SessionDriver> Dispatch<ExtWorkspaceManagerV1, (), Session<D>> for Sessi
         else {
             return;
         };
-        let plan = ext_workspace::manager_request(
+        // No workspace is advertised yet, so a transaction never selects one.
+        let _ = ext_workspace::manager_request(
             &mut session.wayland.ext_workspace_state,
             binding,
             request,
-            |id| {
-                session
-                    .clusters
-                    .metadata(id)
-                    .map(|metadata| metadata.output.clone())
-            },
-            |output| session.clusters.active_on(output),
+            |_| None,
+            |_| None,
         );
-        if let Some(plan) = plan {
-            super::workspace::apply_transaction(session, plan);
-        }
     }
 
     fn destroyed(
@@ -1405,7 +1269,7 @@ impl<D: SessionDriver> Dispatch<ExtWorkspaceHandleV1, WorkspaceData, Session<D>>
             &mut session.wayland.ext_workspace_state,
             data.binding,
             handle,
-            data.cluster,
+            data.id,
             request,
         );
     }

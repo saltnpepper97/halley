@@ -113,31 +113,6 @@ impl ZoomIndicator {
 }
 
 #[derive(Clone, Debug)]
-struct ClusterIndicator {
-    label: String,
-    shown_at: Duration,
-    expires_at: Duration,
-    expiry_notified: bool,
-}
-
-impl ClusterIndicator {
-    fn mix(&self, now: Duration) -> f32 {
-        if now >= self.expires_at {
-            return 1.0 - transition_progress(now.saturating_sub(self.expires_at));
-        }
-        transition_progress(now.saturating_sub(self.shown_at))
-    }
-
-    fn finished(&self, now: Duration) -> bool {
-        now >= self.expires_at + TRANSITION_DURATION
-    }
-
-    fn animating(&self, now: Duration) -> bool {
-        !self.finished(now) && (now < self.shown_at + TRANSITION_DURATION || now >= self.expires_at)
-    }
-}
-
-#[derive(Clone, Debug)]
 struct BasicsCard {
     output: String,
     rows: Vec<crate::render::overlays::basics::BasicsRow>,
@@ -159,22 +134,12 @@ impl BasicsCard {
     }
 }
 
-#[derive(Clone, Debug)]
-struct ClusterDeleteConfirmation {
-    cluster_id: halley_core::cluster::ClusterId,
-    output: String,
-    name: String,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct OverlayManager {
-    pub(crate) empty_cluster: super::empty_cluster::Prompt,
     exit: bool,
-    cluster_delete: Option<ClusterDeleteConfirmation>,
     basics: Option<BasicsCard>,
     notification: Option<Notification>,
     zoom_indicators: HashMap<String, ZoomIndicator>,
-    cluster_indicators: HashMap<String, ClusterIndicator>,
 }
 
 #[derive(Clone, Debug)]
@@ -194,19 +159,6 @@ pub struct ZoomIndicatorSnapshot {
 }
 
 #[derive(Clone, Debug)]
-pub struct ClusterIndicatorSnapshot {
-    pub label: String,
-    pub mix: f32,
-}
-
-#[derive(Clone, Debug)]
-pub struct ConfirmationSnapshot {
-    pub title: String,
-    pub message: String,
-    pub confirm_label: &'static str,
-}
-
-#[derive(Clone, Debug)]
 pub struct BasicsCardSnapshot {
     /// The card's rows, labelled from the bindings when the card opened, so it
     /// names the chords the session actually listens for.
@@ -217,32 +169,18 @@ pub struct BasicsCardSnapshot {
 #[derive(Clone, Debug, Default)]
 pub struct OverlaySnapshot {
     pub exit_mix: Option<f32>,
-    pub confirmation: Option<ConfirmationSnapshot>,
     pub basics: Option<BasicsCardSnapshot>,
     pub notification: Option<NotificationSnapshot>,
     pub zoom_indicator: Option<ZoomIndicatorSnapshot>,
-    pub cluster_indicator: Option<ClusterIndicatorSnapshot>,
-    pub empty_cluster: Option<super::empty_cluster::Snapshot>,
 }
 
 impl OverlayManager {
     pub fn confirmation_modal_active(&self) -> bool {
-        self.exit || self.cluster_delete.is_some()
+        self.exit
     }
 
     pub fn exit_modal_active(&self) -> bool {
         self.exit
-    }
-
-    pub fn cluster_delete_modal_active(&self) -> bool {
-        self.cluster_delete.is_some()
-    }
-
-    #[cfg(feature = "dbus")]
-    pub fn cluster_delete_name(&self) -> Option<&str> {
-        self.cluster_delete
-            .as_ref()
-            .map(|confirmation| confirmation.name.as_str())
     }
 
     #[cfg(feature = "dbus")]
@@ -263,33 +201,6 @@ impl OverlayManager {
 
     pub fn cancel_exit(&mut self, _now: Duration) -> bool {
         std::mem::take(&mut self.exit)
-    }
-
-    pub fn show_cluster_delete(
-        &mut self,
-        cluster_id: halley_core::cluster::ClusterId,
-        output: String,
-        name: String,
-    ) -> bool {
-        if self.confirmation_modal_active() {
-            return false;
-        }
-        self.cluster_delete = Some(ClusterDeleteConfirmation {
-            cluster_id,
-            output,
-            name,
-        });
-        true
-    }
-
-    pub fn cancel_cluster_delete(&mut self) -> bool {
-        self.cluster_delete.take().is_some()
-    }
-
-    pub fn take_cluster_delete(&mut self) -> Option<(halley_core::cluster::ClusterId, String)> {
-        self.cluster_delete
-            .take()
-            .map(|confirmation| (confirmation.cluster_id, confirmation.output))
     }
 
     /// Shows the one-time basics card on `output`. Returns whether it was newly
@@ -500,7 +411,7 @@ impl OverlayManager {
     }
 
     /// A short informational notice on the ordinary non-modal notification
-    /// surface, such as the hint for an empty cluster slot.
+    /// surface.
     pub fn show_notice(
         &mut self,
         output: String,
@@ -607,28 +518,6 @@ impl OverlayManager {
         true
     }
 
-    pub fn show_cluster_indicator(
-        &mut self,
-        output: &str,
-        name: &str,
-        layout: halley_core::cluster::layout::ClusterWorkspaceLayoutKind,
-        now: Duration,
-    ) {
-        let layout = match layout {
-            halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling => "Tiling",
-            halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking => "Stacking",
-        };
-        self.cluster_indicators.insert(
-            output.to_string(),
-            ClusterIndicator {
-                label: format!("{}  ·  {layout}", name.trim()),
-                shown_at: now,
-                expires_at: now + Duration::from_millis(900),
-                expiry_notified: false,
-            },
-        );
-    }
-
     pub fn reload_zoom_indicator(&mut self, config: &halley_config::ZoomIndicator) -> bool {
         if config.enabled || self.zoom_indicators.is_empty() {
             return false;
@@ -646,21 +535,11 @@ impl OverlayManager {
             self.basics = None;
         }
         self.zoom_indicators.remove(output);
-        self.cluster_indicators.remove(output);
     }
 
     pub fn snapshot(&self, output: &str, now: Duration) -> OverlaySnapshot {
         OverlaySnapshot {
-            empty_cluster: self.empty_cluster.snapshot(output),
             exit_mix: self.exit.then_some(1.0),
-            confirmation: self.cluster_delete.as_ref().and_then(|confirmation| {
-                (confirmation.output == output).then(|| ConfirmationSnapshot {
-                    title: format!("Delete {}?", confirmation.name.trim()),
-                    message: "Its windows will return to the Field. Applications will remain open."
-                        .to_string(),
-                    confirm_label: "delete",
-                })
-            }),
             basics: self.basics.as_ref().and_then(|card| {
                 (card.output == output && !card.finished(now)).then(|| BasicsCardSnapshot {
                     rows: card.rows.clone(),
@@ -685,16 +564,6 @@ impl OverlayManager {
                     mix: indicator.mix(now),
                 })
             }),
-            cluster_indicator: self
-                .cluster_indicators
-                .get(output)
-                .filter(|_| !self.empty_cluster.owns_output(output))
-                .and_then(|indicator| {
-                    (!indicator.finished(now)).then(|| ClusterIndicatorSnapshot {
-                        label: indicator.label.clone(),
-                        mix: indicator.mix(now),
-                    })
-                }),
         }
     }
 
@@ -709,10 +578,6 @@ impl OverlayManager {
             })
             || self
                 .zoom_indicators
-                .get(output)
-                .is_some_and(|indicator| indicator.animating(now))
-            || self
-                .cluster_indicators
                 .get(output)
                 .is_some_and(|indicator| indicator.animating(now))
     }
@@ -752,16 +617,6 @@ impl OverlayManager {
         self.zoom_indicators
             .retain(|_, indicator| !indicator.finished(now));
         redraw |= self.zoom_indicators.len() != before;
-        for indicator in self.cluster_indicators.values_mut() {
-            if now >= indicator.expires_at && !indicator.expiry_notified {
-                indicator.expiry_notified = true;
-                redraw = true;
-            }
-        }
-        let before = self.cluster_indicators.len();
-        self.cluster_indicators
-            .retain(|_, indicator| !indicator.finished(now));
-        redraw |= self.cluster_indicators.len() != before;
         redraw
     }
 }
@@ -785,7 +640,7 @@ mod tests {
 
     #[test]
     fn every_local_overlay_animates_only_on_its_own_output() {
-        for kind in ["basics", "notification", "zoom", "cluster"] {
+        for kind in ["basics", "notification", "zoom"] {
             let mut overlays = OverlayManager::default();
             let mut now = Duration::from_millis(90);
             match kind {
@@ -802,12 +657,6 @@ mod tests {
                     );
                     now = Duration::from_millis(800);
                 }
-                "cluster" => overlays.show_cluster_indicator(
-                    "DP-1",
-                    "Work",
-                    halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling,
-                    Duration::ZERO,
-                ),
                 _ => unreachable!(),
             }
             assert!(overlays.animating_on_output("DP-1", now), "{kind}");
@@ -817,7 +666,6 @@ mod tests {
                 unrelated.basics.is_none()
                     && unrelated.notification.is_none()
                     && unrelated.zoom_indicator.is_none()
-                    && unrelated.cluster_indicator.is_none()
             );
             overlays.dismiss_basics_card(Duration::from_millis(200));
             overlays.wakeup(Duration::from_secs(2));
@@ -984,8 +832,8 @@ mod tests {
         );
         assert_eq!(notification.kind, NotificationKind::Success);
         assert!(
-            snapshot.confirmation.is_none() && snapshot.basics.is_none(),
-            "the explanation must not open a modal or the basics card"
+            snapshot.basics.is_none(),
+            "the explanation must not open the basics card"
         );
         assert!(!overlays.confirmation_modal_active());
         assert!(
@@ -1089,65 +937,6 @@ mod tests {
         );
         assert!(!overlays.exit_modal_active());
         assert!(!overlays.cancel_exit(Duration::from_millis(21)));
-    }
-
-    #[test]
-    fn populated_cluster_delete_explains_that_windows_survive() {
-        let mut overlays = OverlayManager::default();
-        let cluster = halley_core::cluster::ClusterId::new(7);
-        assert!(overlays.show_cluster_delete(cluster, "DP-1".into(), "Work".into()));
-        assert!(overlays.confirmation_modal_active());
-        assert!(!overlays.show_exit(Duration::ZERO));
-        assert!(
-            overlays
-                .snapshot("DP-2", Duration::ZERO)
-                .confirmation
-                .is_none()
-        );
-
-        let confirmation = overlays
-            .snapshot("DP-1", Duration::ZERO)
-            .confirmation
-            .expect("confirmation");
-        assert_eq!(confirmation.title, "Delete Work?");
-        assert!(confirmation.message.contains("return to the Field"));
-        assert!(confirmation.message.contains("remain open"));
-        assert_eq!(
-            overlays.take_cluster_delete(),
-            Some((cluster, "DP-1".into()))
-        );
-        assert!(!overlays.confirmation_modal_active());
-    }
-
-    #[test]
-    fn cluster_indicator_names_the_workspace_and_layout_then_expires() {
-        let mut overlays = OverlayManager::default();
-        overlays.show_cluster_indicator(
-            "DP-1",
-            "Work",
-            halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling,
-            Duration::ZERO,
-        );
-
-        let visible = overlays
-            .snapshot("DP-1", Duration::from_millis(180))
-            .cluster_indicator
-            .unwrap();
-        assert_eq!(visible.label, "Work  ·  Tiling");
-        assert_eq!(visible.mix, 1.0);
-        assert!(
-            overlays
-                .snapshot("DP-2", Duration::from_millis(180))
-                .cluster_indicator
-                .is_none()
-        );
-        assert!(overlays.wakeup(Duration::from_millis(900)));
-        assert!(
-            overlays
-                .snapshot("DP-1", Duration::from_millis(1_080))
-                .cluster_indicator
-                .is_none()
-        );
     }
 
     #[test]

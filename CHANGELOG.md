@@ -18,8 +18,6 @@ All notable changes to this project will be documented in this file.
 - Add `debug.disable-explicit-sync` as a session-wide graphics compatibility
   workaround. It defaults to `false` and requires restarting Halley; existing
   user configurations are not rewritten.
-- Show a short notice when a cluster-slot key is pressed for an empty slot,
-  naming the key bound to `cluster-mode`, instead of silently doing nothing.
 
 ### Changed
 - Start without the "Configuration successfully loaded" notice. Halley now
@@ -32,17 +30,6 @@ All notable changes to this project will be documented in this file.
   `zoom:` section and `field.gap-px` are now listed with the other older
   spellings, which also notes that the current spelling wins when a config
   has both.
-- Make `Alt+Tab` the same switcher in stacking clusters. It no longer flips
-  through the stack (`Mod+Left` and `Mod+Right` still do), so in a stack it
-  also reaches windows on your other monitors. With a single window in the
-  stack, `Alt+Tab` used to do nothing at all.
-- Create clusters over the Field instead of on a separate screen.
-  `Super+Shift+C` still lays every window and node that can join out so none
-  overlap, but over the live, undimmed Field rather than a dark wallpaper-only
-  screen, and the windows glide there from where they are. The
-  keys are unchanged: arrows or the pointer to highlight, Space or a click to
-  select, Enter to name, Escape to back out. Selected windows get a thick frame
-  in the overlay's border colour instead of the inverted text colour.
 - Replace Apogee with zoom to fit (`Mod+O`). Instead of opening a separate
   overview screen, each monitor's Field zooms out until every window and node
   on it fits. Click a window or node to zoom back in on it, or press `Mod+O`
@@ -88,19 +75,14 @@ All notable changes to this project will be documented in this file.
   shortcut", and the launcher row names the terminal binding when Lift is not
   bound. Orca reads the same labels.
 - Rewrite the README around what Halley does: a new headline, Lift as an
-  explicit install step (with `Super+T` working without it), clusters as an
-  optional step, retrieval as four questions that now include Trail, ten core
-  concepts, and a short essential keybinds table. The full default keybinds
-  table moved to `docs/keybinds.md`.
+  explicit install step (with `Super+T` working without it),
+  retrieval as four questions that now include Trail, the core concepts, and a
+  short essential keybinds table. The full default keybinds table moved to
+  `docs/keybinds.md`.
 - Update both official Smithay dependencies to the November 4 revision and
   x11rb to 0.14. Adapt virtual-keyboard and text-input integration while
   preserving direct virtual-key delivery, independent modifier masks,
   configured hardware keyboard state, and session-lock input isolation.
-- Internal: Cluster Composer and hover previews take one overview scene value
-  instead of 15 to 28 separate arguments. No behavior change.
-- Internal: clusters decide what a dropped window or overflow member means,
-  and the pointer code only measures the drop and applies the result. The drop
-  rules now have unit tests. No behavior change.
 - Internal: keep node state private to the nodes module, with read accessors
   and one named entry point for code that rearranges nodes on the Field. No
   behavior change.
@@ -119,6 +101,14 @@ All notable changes to this project will be documented in this file.
   No behavior change.
 
 ### Removed
+- Remove clusters, with their tiling and stacking layouts. This takes out the
+  `clusters:` settings, `autostart` cluster entries, the
+  `cluster-participation` window rule, `halleyctl cluster`, `halleyctl stack`
+  and `halleyctl tile`, and the default cluster keys. Configs that still have
+  the settings load normally, and a key bound to a cluster action does nothing.
+  `ext-workspace-v1` stays available, but lists no workspaces for now. The API
+  no longer has cluster types, so `HALLEY_API_VERSION` is now 2 and
+  tools built on `halley-api` need an update.
 - Remove Arrange (`Mod+A`), its `undo-arrange` action and the
   `animations.arrange` settings. Configs that still have them load normally: a
   key or gesture bound to either action does nothing.
@@ -150,11 +140,6 @@ All notable changes to this project will be documented in this file.
   finishes closing, and reveal the window again if it does not close within
   two seconds. Steam's main window, games, collapsed nodes, and native Wayland
   close requests keep their existing behavior.
-- Show every window of an open cluster in `Alt+Tab`. Windows that were in the
-  cluster before you opened it were left out, so only windows opened inside
-  it appeared. `Alt+Tab` now lists the open cluster's windows plus what your
-  other monitors are showing; clusters that are not open, and Field windows
-  behind an open cluster, stay out.
 - Translate monitor layouts with negative offsets into a shared nonnegative
   desktop for XWayland, preserving the configured relative positions and gaps.
   Keep the original config offsets, retain the primary monitor in RandR, and
@@ -190,12 +175,6 @@ All notable changes to this project will be documented in this file.
   commits whose acquire wait cannot be registered. (#264)
 - Retain replaced and destroyed explicit-sync client buffers until earlier GPU
   reads complete, so client reuse cannot race compositor rendering.
-- Stop clusters from slowing down rendering. A collapsed cluster's core and
-  icon shared one color-keyed cache, so drawing them in the same frame rebuilt
-  the core shader, re-rasterized the icon and re-uploaded its textures every
-  frame. Field panning, zooming and window animations stuttered and idle CPU
-  spiked while a cluster existed. The shader and base texture are now built once
-  per renderer, and icons are cached per color. (#277)
 - Restore a collapsed node into view when Bearings, Trail or directional focus
   reaches it. Previously, with `node.click-collapsed-pan "never"` (the default),
   the window restored off screen and took focus out of sight until a second

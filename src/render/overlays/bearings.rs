@@ -2,14 +2,13 @@ use std::cmp::Ordering;
 use std::error::Error;
 
 use halley_core::bearings::{Bearing, bearing_to_point};
-use halley_core::field::Vec2;
+use halley_core::field::{NodeId, Vec2};
 use halley_core::viewport::Viewport;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Rectangle};
 
 use crate::render::scene::SceneElement;
-use crate::shell::bearings::BearingTarget;
 
 const CHIP_PAD_X: i32 = 10;
 const CHIP_PAD_Y: i32 = 7;
@@ -91,7 +90,7 @@ impl Size {
 
 #[derive(Clone, Debug)]
 struct Candidate {
-    target: BearingTarget,
+    target: NodeId,
     lane: Lane,
     projected: f32,
     distance: f32,
@@ -104,12 +103,11 @@ struct Candidate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum IconKind {
     App(String),
-    Cluster,
 }
 
 #[derive(Clone, Debug)]
 struct Group {
-    target: BearingTarget,
+    target: NodeId,
     lane: Lane,
     projected: f32,
     distance: f32,
@@ -122,7 +120,7 @@ struct Group {
 
 #[derive(Clone, Debug)]
 struct Layout {
-    target: BearingTarget,
+    target: NodeId,
     chip: Rectangle<i32, Physical>,
     icon: Option<Rectangle<i32, Physical>>,
     label: String,
@@ -139,7 +137,6 @@ struct LayoutContext<'a> {
     config: halley_config::Bearings,
     mix: f32,
     nodes: &'a crate::nodes::NodesState,
-    clusters: &'a crate::clusters::ClusterSystem,
     fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     camera: &'a halley_core::camera::Camera,
 }
@@ -151,13 +148,11 @@ pub fn elements(
     output_geometry: Rectangle<i32, Logical>,
     bearings: &crate::shell::bearings::BearingsState,
     nodes: &crate::nodes::NodesState,
-    clusters: &crate::clusters::ClusterSystem,
     fullscreen: &crate::wayland::fullscreen::FullscreenManager,
     cameras: &crate::presentation::camera::OutputCameras,
     blur_config: halley_config::Blur,
     backdrop_blur_renderer: &mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
     node_renderer: &mut crate::render::node::NodeRenderer,
-    cluster_renderer: &mut crate::clusters::render::ClusterRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     overlay_config: &halley_config::Overlays,
     decorations: &halley_config::Decorations,
@@ -182,7 +177,6 @@ pub fn elements(
             config: bearings.config,
             mix,
             nodes,
-            clusters,
             fullscreen,
             camera,
         },
@@ -255,26 +249,11 @@ pub fn elements(
                         foreground.push(SceneElement::NodeTexture(icon));
                     }
                 }
-                IconKind::Cluster => {
-                    let [r, g, b] = overlay_visuals.text.bytes();
-                    foreground.push(SceneElement::ClusterIcon(cluster_renderer.icon(
-                        renderer,
-                        icon,
-                        false,
-                        [[r, g, b, 255]; 2],
-                        layout.alpha,
-                    )?));
-                }
             }
         }
 
         if layout.pinned {
-            let slot = match layout.target {
-                BearingTarget::Node(id) => crate::render::pin::PinSlot::BearingNode(id.as_u64()),
-                BearingTarget::ClusterCore { cluster, .. } => {
-                    crate::render::pin::PinSlot::BearingCluster(cluster.as_u64())
-                }
-            };
+            let slot = crate::render::pin::PinSlot::BearingNode(layout.target.as_u64());
             let cx = layout.chip.loc.x + layout.chip.size.w - CHIP_PAD_X - PIN_BADGE_RADIUS;
             let cy = layout.chip.loc.y + layout.chip.size.h / 2;
             if let Some(pin) = pin_renderer.element(
@@ -360,7 +339,6 @@ fn collect_layouts(
         config,
         mix,
         nodes,
-        clusters,
         fullscreen,
         camera,
     } = context;
@@ -379,9 +357,10 @@ fn collect_layouts(
     let screen_h = output_geometry.size.h;
     let mut candidates = Vec::new();
 
-    for record in nodes.records().filter(|record| {
-        record.attached && record.output == output_name && !clusters.is_member(record.id)
-    }) {
+    for record in nodes
+        .records()
+        .filter(|record| record.attached && record.output == output_name)
+    {
         let Some(node) = nodes.field().node(record.id) else {
             continue;
         };
@@ -413,61 +392,12 @@ fn collect_layouts(
             pinned,
         )?;
         candidates.push(Candidate {
-            target: BearingTarget::Node(record.id),
+            target: record.id,
             lane,
             projected: projected_anchor(node.pos, &viewport, lane, screen_w, screen_h),
             distance,
             label,
             icon: record.app_id.clone().map(IconKind::App),
-            pinned,
-            size,
-        });
-    }
-
-    let scale = crate::presentation::camera::scale(camera).max(0.05);
-    let now = crate::frame_clock::monotonic_now();
-    let core_footprint = Vec2 {
-        x: crate::clusters::CORE_DIAMETER_PX / scale,
-        y: crate::clusters::CORE_DIAMETER_PX / scale,
-    };
-    for (_, cluster, metadata) in clusters.clusters_for_output(output_name) {
-        let Some(core) = clusters.core_node(cluster) else {
-            continue;
-        };
-        let position = nodes.landmark_position(core, metadata.core_position, now);
-        if intersects_view(position, core_footprint, &viewport) {
-            continue;
-        }
-        let Some(bearing) = bearing_to_point(&viewport, position) else {
-            continue;
-        };
-        let lane = Lane::from(bearing);
-        let distance = offscreen_distance(position, core_footprint, &viewport);
-        let pinned = clusters
-            .registry()
-            .cluster(cluster)
-            .is_some_and(|cluster| cluster.pinned);
-        let label = truncate_label(&metadata.name, || format!("Cluster {}", cluster.as_u64()));
-        let distance_text = config
-            .show_distance
-            .then(|| format!("{:.0}px", distance.round()));
-        let show_icon = config.show_icons;
-        let size = measure_size(
-            renderer,
-            ui_text,
-            &label,
-            show_icon,
-            show_icon,
-            distance_text.as_deref(),
-            pinned,
-        )?;
-        candidates.push(Candidate {
-            target: BearingTarget::ClusterCore { cluster, core },
-            lane,
-            projected: projected_anchor(position, &viewport, lane, screen_w, screen_h),
-            distance,
-            label,
-            icon: show_icon.then_some(IconKind::Cluster),
             pinned,
             size,
         });
@@ -499,14 +429,7 @@ fn candidate_order(left: &Candidate, right: &Candidate) -> Ordering {
     left.projected
         .partial_cmp(&right.projected)
         .unwrap_or(Ordering::Equal)
-        .then(stable_target_key(left.target).cmp(&stable_target_key(right.target)))
-}
-
-fn stable_target_key(target: BearingTarget) -> (u8, u64) {
-    match target {
-        BearingTarget::Node(id) => (0, id.as_u64()),
-        BearingTarget::ClusterCore { cluster, .. } => (1, cluster.as_u64()),
-    }
+        .then(left.target.as_u64().cmp(&right.target.as_u64()))
 }
 
 fn group_candidates(
@@ -554,7 +477,7 @@ fn finalize_group(
             left.distance
                 .partial_cmp(&right.distance)
                 .unwrap_or(Ordering::Equal)
-                .then(stable_target_key(left.target).cmp(&stable_target_key(right.target)))
+                .then(left.target.as_u64().cmp(&right.target.as_u64()))
         })
         .expect("non-empty bearing group");
     let count = members.len();
@@ -605,7 +528,7 @@ fn layout_groups(lane: Lane, mut groups: Vec<Group>, screen_w: i32, screen_h: i3
         left.projected
             .partial_cmp(&right.projected)
             .unwrap_or(Ordering::Equal)
-            .then(stable_target_key(left.target).cmp(&stable_target_key(right.target)))
+            .then(left.target.as_u64().cmp(&right.target.as_u64()))
     });
     let mut centers = groups
         .iter()
@@ -882,7 +805,7 @@ mod tests {
 
     fn candidate(projected: f32, size: Size) -> Candidate {
         Candidate {
-            target: BearingTarget::Node(halley_core::field::NodeId::new(projected as u64 + 1)),
+            target: halley_core::field::NodeId::new(projected as u64 + 1),
             lane: Lane::N,
             projected,
             distance: 100.0,
@@ -956,7 +879,7 @@ mod tests {
                 assert!(!intersects_view(position, footprint, &viewport));
                 assert_eq!(bearing_to_point(&viewport, position), Some(Bearing::W));
                 Candidate {
-                    target: BearingTarget::Node(halley_core::field::NodeId::new(index + 1)),
+                    target: halley_core::field::NodeId::new(index + 1),
                     lane: Lane::W,
                     distance: offscreen_distance(position, footprint, &viewport),
                     ..candidate(
@@ -1010,16 +933,5 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-    }
-
-    #[test]
-    fn clusters_have_their_own_stable_target_and_configured_label() {
-        let cluster = halley_core::cluster::ClusterId::new(4);
-        let core = halley_core::field::NodeId::new(40);
-        let target = BearingTarget::ClusterCore { cluster, core };
-
-        assert_eq!(stable_target_key(target), (1, 4));
-        assert_eq!(truncate_label("Research", || "fallback".into()), "Research");
-        assert_eq!(IconKind::Cluster, IconKind::Cluster);
     }
 }

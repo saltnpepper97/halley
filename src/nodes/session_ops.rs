@@ -55,42 +55,19 @@ pub fn toggle_focused_on_output<D: crate::session::SessionDriver>(
     }
 }
 
-fn close_candidate_in_workspace(
-    active: Option<halley_core::cluster::ClusterId>,
-    membership: Option<halley_core::cluster::ClusterId>,
-) -> bool {
-    active.is_none_or(|cluster| membership == Some(cluster))
-}
-
 pub fn close_focused_on_output<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     output: Option<&str>,
 ) {
     let belongs_to_output = |id: NodeId| {
-        if let Some(record) = session.nodes.record(id) {
-            if crate::window::closing::pending(&record.window) {
-                return false;
-            }
-            let requested_output = output.unwrap_or(&record.output);
-            return record.output == requested_output
-                && close_candidate_in_workspace(
-                    session.clusters.active_on(requested_output),
-                    session.clusters.cluster_for_member(id),
-                );
-        }
-        session
-            .clusters
-            .cluster_for_core(id)
-            .and_then(|cluster| session.clusters.metadata(cluster))
-            .is_some_and(|metadata| output.is_none_or(|output| metadata.output == output))
+        session.nodes.record(id).is_some_and(|record| {
+            !crate::window::closing::pending(&record.window)
+                && output.is_none_or(|output| record.output == output)
+        })
     };
 
-    // Active cluster members are intentionally hidden from the free-field
-    // node scene.  That made `NodesState::focused()` reject them even while
-    // their Wayland surface held keyboard focus, so CloseFocusedWindow could
-    // become a no-op -- most visibly for the final member of a cluster.  The
-    // live client focus is authoritative for real windows; logical focus is
-    // still authoritative for compositor-only core nodes.
+    // The live client focus is authoritative for windows; logical focus covers
+    // collapsed nodes, which hold no client surface.
     let client_focused = session
         .wayland
         .focused_window
@@ -109,26 +86,16 @@ pub fn close_focused_on_output<D: crate::session::SessionDriver>(
 }
 
 /// Requests closure for a managed node through the compositor's single close
-/// path. Logical cluster cores expand to their member windows; regular and
-/// cluster-member nodes close only their own canonical managed window.
+/// path.
 pub fn close<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     id: NodeId,
 ) -> bool {
-    let targets = session.clusters.close_targets_for_node(id);
-    let windows = targets
-        .into_iter()
-        .filter_map(|target| {
-            session
-                .nodes
-                .record(target)
-                .map(|record| record.window.clone())
-        })
-        .collect::<Vec<_>>();
-    for window in &windows {
-        crate::session::request_window_close(session, window);
-    }
-    !windows.is_empty()
+    let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) else {
+        return false;
+    };
+    crate::session::request_window_close(session, &window);
+    true
 }
 
 fn preferred_close_candidate(
@@ -161,13 +128,6 @@ fn collapse_inner<D: crate::session::SessionDriver>(
     serial: smithay::utils::Serial,
     decay: bool,
 ) -> bool {
-    // Cluster workspaces own member visibility as a unit.  Collapsing one
-    // member would tear it out of the workspace without updating cluster
-    // membership, so minimize requests (server-titlebar, xdg-shell, or X11)
-    // are intentional no-ops while the window belongs to a cluster.
-    if !collapse_allowed(session.clusters.is_member(id)) {
-        return false;
-    }
     let Some(record) = session.nodes.record(id).cloned() else {
         return false;
     };
@@ -233,17 +193,10 @@ fn collapse_inner<D: crate::session::SessionDriver>(
         .get(&record.output)
         .map(crate::presentation::camera::scale)
         .unwrap_or(1.0);
-    let occupied_cores = session
-        .clusters
-        .collapsed_core_landmarks()
-        .into_iter()
-        .filter_map(|(_, _, output, position, _)| (output == record.output).then_some(position))
-        .collect::<Vec<_>>();
     let node_position = session.nodes.nearest_free_position(
         id,
         collapse_origin,
         scale,
-        &occupied_cores,
         PlacementContext {
             decorations: &session.settings.decorations,
             font: &session.settings.font,
@@ -293,10 +246,6 @@ fn collapse_inner<D: crate::session::SessionDriver>(
     true
 }
 
-fn collapse_allowed(cluster_member: bool) -> bool {
-    !cluster_member
-}
-
 pub fn restore<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     id: NodeId,
@@ -306,14 +255,6 @@ pub fn restore<D: crate::session::SessionDriver>(
 }
 
 pub fn restore_for_close<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    id: NodeId,
-    serial: smithay::utils::Serial,
-) -> bool {
-    restore_without_centering(session, id, serial)
-}
-
-pub(crate) fn restore_for_cluster_join<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     id: NodeId,
     serial: smithay::utils::Serial,
@@ -454,7 +395,6 @@ pub fn pan_after_close_restore<D: crate::session::SessionDriver>(
     };
     if session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
-        || session.clusters.is_member_floating(id)
     {
         return;
     }
@@ -621,11 +561,6 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
         }
     }
     if !center && needs_pan {
-        let workspace = crate::presentation::workspace_for_surface(
-            &session.clusters,
-            &session.nodes,
-            &record.surface,
-        );
         let maximized = session
             .nodes
             .records()
@@ -633,11 +568,6 @@ fn focus_navigation_node<D: crate::session::SessionDriver>(
                 outgoing.output == record.output
                     && outgoing.surface != record.surface
                     && session.maximize.contains(&outgoing.surface)
-                    && crate::presentation::workspace_for_surface(
-                        &session.clusters,
-                        &session.nodes,
-                        &outgoing.surface,
-                    ) == workspace
             })
             .map(|outgoing| outgoing.surface.clone())
             .collect::<Vec<_>>();
@@ -824,53 +754,6 @@ pub fn reveal_collapsed_node<D: crate::session::SessionDriver>(
     true
 }
 
-/// Select a collapsed cluster's logical core. When `pan` is true, the camera
-/// moves only far enough to make that core visible. This intentionally does
-/// not activate the workspace.
-pub fn reveal_cluster_core<D: crate::session::SessionDriver>(
-    session: &mut crate::session::Session<D>,
-    core: NodeId,
-    serial: smithay::utils::Serial,
-    pan: bool,
-) -> bool {
-    let Some(cluster) = session.clusters.cluster_for_core(core) else {
-        return false;
-    };
-    let Some(metadata) = session.clusters.metadata(cluster).cloned() else {
-        return false;
-    };
-    let Some(output) = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == metadata.output)
-        .cloned()
-    else {
-        return false;
-    };
-    crate::window::clear_focus(&mut session.wayland);
-    session
-        .nodes
-        .focus(Some(core), session.start_time.elapsed().as_millis() as u64);
-    crate::session::sync_keyboard_focus(session, serial);
-
-    if let (Some(output_geometry), Some(view)) = (
-        session.wayland.space.output_geometry(&output),
-        session.cameras.view(&metadata.output),
-    ) && pan
-    {
-        let delta = landmark_reveal_delta(
-            crate::presentation::camera::world_viewport(view, output_geometry),
-            metadata.core_position,
-            crate::clusters::CORE_DIAMETER_PX,
-            view.scale,
-        );
-        apply_camera_reveal_delta(session, &metadata.output, delta);
-    }
-    session.request_redraw();
-    true
-}
-
 pub(super) fn centered_rect(
     position: Vec2,
     size: smithay::utils::Size<i32, Logical>,
@@ -883,25 +766,6 @@ pub(super) fn centered_rect(
             .into(),
         size,
     )
-}
-
-pub(super) fn landmark_reveal_delta(
-    viewport: Rectangle<i32, Logical>,
-    position: Vec2,
-    diameter_px: f32,
-    scale: f32,
-) -> Vec2 {
-    let scale = scale.max(0.05);
-    let side = (diameter_px / scale).round().max(1.0) as i32;
-    let landmark = Rectangle::<i32, Logical>::new(
-        (
-            (position.x - side as f32 * 0.5).round() as i32,
-            (position.y - side as f32 * 0.5).round() as i32,
-        )
-            .into(),
-        (side, side).into(),
-    );
-    minimal_reveal_delta(viewport, landmark, (24.0 / scale).round() as i32)
 }
 
 fn apply_camera_reveal_delta<D: crate::session::SessionDriver>(
@@ -1006,12 +870,6 @@ pub fn tick_decay<D: crate::session::SessionDriver>(
         );
     }
     let focused = session.wayland.focused_window.clone();
-    let cluster_members = session
-        .nodes
-        .records()
-        .filter(|record| session.clusters.is_member(record.id))
-        .map(|record| record.id)
-        .collect::<HashSet<_>>();
     let protected = session
         .nodes
         .records()
@@ -1029,7 +887,6 @@ pub fn tick_decay<D: crate::session::SessionDriver>(
     let ready = session.nodes.decay_candidates(
         &views,
         focused.as_ref(),
-        |id| cluster_members.contains(&id),
         |surface| protected.iter().any(|candidate| candidate == surface),
         now_ms,
     );
@@ -1045,57 +902,28 @@ pub fn tick_decay<D: crate::session::SessionDriver>(
 
 #[cfg(test)]
 mod close_tests {
-    use super::{collapse_allowed, preferred_close_candidate};
+    use super::preferred_close_candidate;
     use halley_core::field::NodeId;
 
     #[test]
-    fn live_client_focus_wins_over_stale_logical_focus_for_cluster_members() {
-        let active_member = NodeId::new(1);
+    fn live_client_focus_wins_over_stale_logical_focus() {
+        let live_focus = NodeId::new(1);
         let stale_logical = NodeId::new(2);
         let output_history = NodeId::new(3);
 
         assert_eq!(
-            preferred_close_candidate(
-                Some(active_member),
-                Some(stale_logical),
-                Some(output_history),
-            ),
-            Some(active_member)
+            preferred_close_candidate(Some(live_focus), Some(stale_logical), Some(output_history),),
+            Some(live_focus)
         );
     }
 
     #[test]
-    fn logical_core_focus_is_used_when_no_client_surface_is_focused() {
-        let core = NodeId::new(4);
+    fn logical_node_focus_is_used_when_no_client_surface_is_focused() {
+        let node = NodeId::new(4);
         assert_eq!(
-            preferred_close_candidate(None, Some(core), Some(NodeId::new(5))),
-            Some(core)
+            preferred_close_candidate(None, Some(node), Some(NodeId::new(5))),
+            Some(node)
         );
-    }
-
-    #[test]
-    fn cluster_members_reject_individual_minimize_requests() {
-        assert!(!collapse_allowed(true));
-        assert!(collapse_allowed(false));
-    }
-}
-
-#[cfg(test)]
-mod workspace_close_tests {
-    #[test]
-    fn active_cluster_close_never_targets_a_hidden_field_or_other_cluster_window() {
-        use halley_core::cluster::ClusterId;
-        let active = ClusterId::new(1);
-        assert!(!super::close_candidate_in_workspace(Some(active), None));
-        assert!(!super::close_candidate_in_workspace(
-            Some(active),
-            Some(ClusterId::new(2))
-        ));
-        assert!(super::close_candidate_in_workspace(
-            Some(active),
-            Some(active)
-        ));
-        assert!(super::close_candidate_in_workspace(None, None));
     }
 }
 

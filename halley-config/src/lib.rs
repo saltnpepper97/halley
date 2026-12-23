@@ -4,7 +4,6 @@ pub mod background;
 pub mod bearings;
 pub mod bootstrap;
 pub mod chord;
-pub mod clusters;
 mod color;
 pub mod cursor;
 pub mod decorations;
@@ -29,11 +28,10 @@ pub mod view;
 pub mod zoom;
 
 pub use animations::{
-    AnimationCurve, AnimationMotion, Animations, ClusterAnimation, ClusterStackingAnimation,
-    ClusterTilingAnimation, EasingMotion, FullscreenAnimation, MaximizeAnimation, NodeAnimation,
-    SmoothResizeAnimation, SpringMotion, WindowCloseAnimation, WindowCloseAnimationType,
-    WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType, load_animations,
-    parse_animations,
+    AnimationCurve, AnimationMotion, Animations, EasingMotion, FullscreenAnimation,
+    MaximizeAnimation, NodeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
+    WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
+    load_animations, parse_animations,
 };
 pub use background::{
     Background, BackgroundColor, BackgroundFit, BackgroundMode, BackgroundParseError,
@@ -44,9 +42,6 @@ pub use bootstrap::{
     DEFAULT_CONFIG, bootstrap_default_config, bootstrap_default_config_at, config_path,
 };
 pub use chord::parse_chord;
-pub use clusters::{
-    ClusterBloomDirection, ClusterLayout, ClusterStacking, ClusterTiling, Clusters, parse_clusters,
-};
 pub use cursor::{Cursor, parse_cursor};
 pub use decorations::{
     BorderColor, Decorations, TitlebarButtonPosition, TitlebarContentPosition, Titlebars,
@@ -68,10 +63,10 @@ pub use input::{
     ScrollMethod, ScrollPanMode, TapButtonMap, parse_input,
 };
 pub use keybinds::{
-    Action, BindingScope, ClusterDirection, Direction, FocusCycleDirection, Keybind, Keybinds,
-    ModifierKey, Modifiers, MonitorTarget, TrailDirection,
+    Action, BindingScope, Direction, FocusCycleDirection, Keybind, Keybinds, ModifierKey,
+    Modifiers, MonitorTarget, TrailDirection,
 };
-pub use launch::{Autostart, LaunchConfigError, StartupCluster, parse_autostart, parse_env};
+pub use launch::{Autostart, LaunchConfigError, parse_autostart, parse_env};
 pub use nodes::{
     Debug, Decay, LandmarkPlacement, NodeBackgroundColor, NodeDisplayPolicy, NodeParseError,
     NodeShape, Nodes, RestoreCentering, parse_debug, parse_decay, parse_landmark_placement,
@@ -87,8 +82,8 @@ pub use overlays::{
 pub use parse::{ParseError, parse_keybinds};
 pub use physics::{Physics, parse_physics};
 pub use rules::{
-    LayerRule, LayerShellLayer, RulePattern, Rules, WindowClusterParticipation, WindowRule,
-    WindowRuleParseError, WindowRulePattern, WindowSpawnPlacement, parse_rules, parse_window_rules,
+    LayerRule, LayerShellLayer, RulePattern, Rules, WindowRule, WindowRuleParseError,
+    WindowRulePattern, WindowSpawnPlacement, parse_rules, parse_window_rules,
 };
 pub use runtime::{
     RuntimeConfig, RuntimeConfigError, load_runtime_config_at, load_runtime_config_diagnostic_at,

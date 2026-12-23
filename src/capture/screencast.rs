@@ -424,8 +424,6 @@ fn cursor_position<D: SessionDriver>(
                 crate::input::pointer::PointerRoutingContext {
                     space: &session.wayland.space,
                     cameras: &session.cameras,
-                    clusters: &session.clusters,
-                    nodes: &session.nodes,
                     window_animations: &session.window_animations,
                     primary: session.driver.primary_output(),
                     fullscreen: &session.fullscreen,

@@ -20,12 +20,9 @@ fn window_movement_native_and_x11_retarget_without_jumps() {
 }
 
 fn movement(protocol: &str, motion: &str, scale: f32) {
-    let mut fixture = Fixture::with_config(
-        "stacking",
-        &format!(
-            "view:\n output:\n name \"winit\"\n scale {scale}\n end\nend\nanimations:\n window-open:\n enabled false\n end\n window-move:\n {motion}\n end\nend\n"
-        ),
-    );
+    let mut fixture = Fixture::with_config(&format!(
+        "view:\n output:\n name \"winit\"\n scale {scale}\n end\nend\nanimations:\n window-open:\n enabled false\n end\n window-move:\n {motion}\n end\nend\n"
+    ));
     let _terminal = terminal(&fixture, "Window movement test", "#9c3769", protocol);
     let node = fixture.node("Window movement test");
     thread::sleep(Duration::from_millis(600));
@@ -109,7 +106,6 @@ fn movement(protocol: &str, motion: &str, scale: f32) {
 #[ignore = "requires a Wayland desktop and XWayland; checks exact placement rejection against real landmarks"]
 fn window_movement_exact_placement_rejects_obstacles_and_overflow_without_displacement() {
     let mut fixture = Fixture::with_config(
-        "stacking",
         "animations:\n window-open:\n enabled false\n end\n window-move:\n enabled false\n end\nend\n",
     );
     let (_first_queue, _first_state) = native_window_named(

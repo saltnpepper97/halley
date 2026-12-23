@@ -42,9 +42,6 @@ pub enum BindingScope {
     #[default]
     Global,
     Field,
-    Cluster,
-    Tile,
-    Stack,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,10 +69,6 @@ pub enum MonitorTarget {
     Direction(Direction),
     Output(String),
 }
-
-/// Compatibility name retained for callers written before directional
-/// navigation expanded beyond cluster tiles.
-pub type ClusterDirection = Direction;
 
 /// What a keybind does. Grows alongside whatever `halley-wl` actually wires
 /// up next. `ZoomIn` exists to walk back a `ZoomOut` one step at a time, but
@@ -121,20 +114,13 @@ pub enum Action {
     /// Pan the Field from a pointer drag that may begin anywhere on an output:
     /// over windows, titlebars, and collapsed nodes as well as empty
     /// background. It declines (and the press reaches the client) only while
-    /// fullscreen, Field maximize, or an open cluster workspace owns the
-    /// camera, over shell layers such as panels and overlays, and while a
+    /// fullscreen or Field maximize owns the camera, over shell layers such as panels and overlays, and while a
     /// client holds a pointer lock or confinement.
     PointerPanFieldAlways,
     /// Keep a grabbed window on its output and pan that Field after dwelling
     /// against an edge.
     PointerDragPan,
     CenterLastFocused,
-    ClusterMode,
-    ClusterLayoutCycle,
-    ClusterToggleFloat,
-    ClusterSlot(u8),
-    ClusterTileFocus(Direction),
-    ClusterTileSwap(Direction),
     MonitorFocus(MonitorTarget),
     Reload,
     OpenTerminal,
@@ -161,8 +147,6 @@ impl Action {
                 | Self::MoveNodeBy { .. }
                 | Self::PanField(_)
                 | Self::ResizeWindow(_)
-                | Self::ClusterTileFocus(_)
-                | Self::ClusterTileSwap(_)
                 | Self::MonitorFocus(_)
                 | Self::ZoomIn
                 | Self::ZoomOut
@@ -180,8 +164,6 @@ impl Action {
             Self::PointerPanField | Self::PointerPanFieldAlways | Self::PointerDragPan => {
                 BindingScope::Field
             }
-            Self::ClusterLayoutCycle | Self::ClusterToggleFloat => BindingScope::Cluster,
-            Self::ClusterTileFocus(_) | Self::ClusterTileSwap(_) => BindingScope::Tile,
             _ => BindingScope::Global,
         }
     }

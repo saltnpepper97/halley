@@ -212,9 +212,8 @@ pub(super) fn solve_static(
 }
 
 /// Reflow fixed-pixel landmarks after zoom-out expands their world-space
-/// footprint. Active windows are stationary obstacles; ordinary nodes and
-/// collapsed cluster cores share the node body kind and yield equally unless
-/// their persistent pin policy locks them.
+/// footprint. Active windows are stationary obstacles; nodes
+/// yield equally unless their persistent pin policy locks them.
 pub(super) fn solve_zoom_reflow(bodies: &[Body]) -> HashMap<NodeId, Vec2> {
     solve_static_with_mass(bodies, None, |a, b, _| {
         let inverse = |body: &Body| {
@@ -442,20 +441,6 @@ pub(super) fn solve_static_swept(
     positions
 }
 
-/// Resolves one newly admitted landmark without displacing any established
-/// field body. Creation uses this before the core's first visible frame so a
-/// later physics tick cannot turn the initial overlap into a jump.
-pub(super) fn solve_new_landmark(
-    mut bodies: Vec<Body>,
-    landmark: NodeId,
-    desired: Vec2,
-) -> HashMap<NodeId, Vec2> {
-    for body in &mut bodies {
-        body.pinned = body.id != landmark;
-    }
-    solve_static(&bodies, Some((landmark, desired)))
-}
-
 pub(super) fn solve_physics(
     bodies: &[Body],
     velocities: &mut HashMap<NodeId, Vec2>,
@@ -659,14 +644,14 @@ mod tests {
     }
 
     #[test]
-    fn zoom_reflow_moves_nodes_and_cores_away_from_stationary_windows() {
+    fn zoom_reflow_moves_nodes_away_from_stationary_windows() {
         let window = body(1, BodyKind::Window, 0.0);
         let node_by_window = body(2, BodyKind::Node, 0.0);
         let ordinary_node = body(3, BodyKind::Node, 100.0);
-        // Cluster cores use the same body kind with their larger extents.
-        let mut cluster_core = body(4, BodyKind::Node, 100.0);
-        cluster_core.extents = CollisionExtents::symmetric(Vec2 { x: 20.0, y: 20.0 });
-        let bodies = vec![window, node_by_window, ordinary_node, cluster_core];
+        // A body of the same kind with larger extents.
+        let mut large_node = body(4, BodyKind::Node, 100.0);
+        large_node.extents = CollisionExtents::symmetric(Vec2 { x: 20.0, y: 20.0 });
+        let bodies = vec![window, node_by_window, ordinary_node, large_node];
         let positions = solve_zoom_reflow(&bodies);
 
         assert_eq!(positions[&NodeId::new(1)], Vec2 { x: 0.0, y: 0.0 });
@@ -777,7 +762,7 @@ mod tests {
     }
 
     #[test]
-    fn zoom_return_treats_cluster_cores_like_ordinary_landmarks() {
+    fn zoom_return_treats_larger_landmarks_like_ordinary_ones() {
         let mut core = body(1, BodyKind::Node, 200.0);
         core.extents = CollisionExtents::symmetric(Vec2 { x: 20.0, y: 20.0 });
         let ordinary = body(2, BodyKind::Node, 90.0);
@@ -888,17 +873,6 @@ mod tests {
         assert!(positions_are_legal(&bodies, &positions));
         assert!(positions[&NodeId::new(1)].x < 10.0);
         assert_eq!(positions[&NodeId::new(3)].x, 50.0);
-    }
-
-    #[test]
-    fn a_new_landmark_moves_away_without_displacing_existing_bodies() {
-        let window = body(1, BodyKind::Window, 0.0);
-        let node = body(2, BodyKind::Node, 0.0);
-        let positions =
-            solve_new_landmark(vec![window, node], NodeId::new(2), Vec2 { x: 0.0, y: 0.0 });
-
-        assert_eq!(positions[&NodeId::new(1)], Vec2 { x: 0.0, y: 0.0 });
-        assert_ne!(positions[&NodeId::new(2)], Vec2 { x: 0.0, y: 0.0 });
     }
 
     #[test]

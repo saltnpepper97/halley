@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use halley_config::{WindowClusterParticipation, WindowRule, WindowSpawnPlacement};
+use halley_config::{WindowRule, WindowSpawnPlacement};
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::compositor::with_states;
@@ -24,7 +24,6 @@ pub struct ResolvedWindowRule {
     pub block_screenshot: bool,
     pub game: Option<bool>,
     pub spawn_placement: WindowSpawnPlacement,
-    pub cluster_participation: WindowClusterParticipation,
     pub matched: bool,
 }
 
@@ -46,7 +45,6 @@ impl Default for ResolvedWindowRule {
             block_screenshot: false,
             game: None,
             spawn_placement: WindowSpawnPlacement::Default,
-            cluster_participation: WindowClusterParticipation::Layout,
             matched: false,
         }
     }
@@ -189,9 +187,6 @@ impl WindowRulesState {
             if let Some(v) = rule.spawn_placement {
                 resolved.spawn_placement = v;
             }
-            if let Some(v) = rule.cluster_participation {
-                resolved.cluster_participation = v;
-            }
             if !rule.compose {
                 break;
             }
@@ -309,7 +304,6 @@ mod tests {
                 block_screencast: Some(true),
                 game: Some(true),
                 spawn_placement: Some(WindowSpawnPlacement::Center),
-                cluster_participation: Some(WindowClusterParticipation::Float),
             },
             WindowRule {
                 open_on_output: None,
@@ -333,7 +327,6 @@ mod tests {
                 block_screencast: Some(false),
                 game: Some(false),
                 spawn_placement: Some(WindowSpawnPlacement::Cursor),
-                cluster_participation: Some(WindowClusterParticipation::Layout),
             },
         ]);
         let resolved = state.resolve_identity(&WindowIdentity {
@@ -345,10 +338,6 @@ mod tests {
         assert!(resolved.block_screencast);
         assert_eq!(resolved.game, Some(true));
         assert_eq!(resolved.initial_size, (Some(800), Some(600)));
-        assert_eq!(
-            resolved.cluster_participation,
-            WindowClusterParticipation::Float
-        );
         assert_eq!(
             state.resolve_identity(&WindowIdentity::default()),
             ResolvedWindowRule::default()

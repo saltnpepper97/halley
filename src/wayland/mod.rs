@@ -272,8 +272,8 @@ pub struct WaylandState {
     /// primary-selection instead of buffering a second clipboard in Halley.
     pub ext_data_control_state: DataControlState,
     /// Staging `ext-workspace-v1`. Every manager binding, group handle, and
-    /// workspace handle the compositor has advertised lives here; the cluster
-    /// model itself stays in `Session::clusters`.
+    /// workspace handle the compositor has advertised lives here; what they
+    /// describe comes from `session::workspace`.
     pub ext_workspace_state: ext_workspace::State,
     pub foreign_toplevel_state: foreign_toplevel::State,
     /// Tracks popup trees once for both xdg-toplevel and layer-shell roots.

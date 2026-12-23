@@ -64,10 +64,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         return finish(session);
     }
     notify_surface_outside_press(session, route.as_ref(), button, state);
-    if cluster_creation_click(session, click, &route)
-        || decoration_pointer_grab(session, click, &route)
-        || titlebar_click(session, click, &route)
-    {
+    if decoration_pointer_grab(session, click, &route) || titlebar_click(session, click, &route) {
         return finish(session);
     }
     if button == BTN_LEFT
@@ -76,23 +73,10 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     {
         wayland::focus::select_output(&mut session.wayland, &route.output);
     }
-    let now = crate::frame_clock::monotonic_now();
-    let mut intercepted = false;
-    intercepted = cluster_action_press(session, click, intercepted, now);
-    intercepted = cluster_bloom_press(session, click, intercepted, now);
-    intercepted = cluster_overflow_press(session, click, intercepted);
-    intercepted = cluster_core_press(session, click, intercepted);
-    intercepted = bearing_press(session, click, intercepted);
+    let mut intercepted = bearing_press(session, click, false);
     let modifiers = session.keyboard_handle().modifier_state();
-    let on_background = route.as_ref().is_some_and(|route| {
-        matches!(
-            &route.target,
-            crate::input::pointer::PointerTarget::Background
-        )
-    });
     intercepted = pointer_binding(session, click, intercepted, socket_name, &route, modifiers);
     intercepted = node_press(session, click, intercepted, modifiers);
-    dismiss_bloom_on_background(session, click, intercepted, on_background, &route);
     let (consumed, finishing_client_move) = field_left_button(session, click, intercepted, &route);
     intercepted = consumed;
     intercepted = release_ends_grab(session, click, intercepted);
@@ -149,77 +133,15 @@ fn release_unclaimed_client_move<D: SessionDriver>(session: &mut Session<D>, cli
     }
 }
 
-/// Left releases that end a cluster bloom pull, an overflow drag, or a
-/// node or cluster-core press or drag.
+/// Left releases that end a node press or drag.
 fn finish_left_release_drag<D: SessionDriver>(session: &mut Session<D>, click: Click) -> bool {
     let Click {
         button,
         state,
         serial,
-        position_after,
         ..
     } = click;
     if button == BTN_LEFT && state == ButtonState::Released {
-        if session.clusters.bloom_pull().is_some() {
-            session.clusters.clear_bloom_pull();
-            session.clusters.set_overlay_hovered(None);
-            session
-                .interactions
-                .suppressed_buttons
-                .release_is_suppressed(button);
-            session
-                .cursor
-                .set_override(crate::cursor::OverrideSource::Grab, None);
-            session.request_redraw();
-            return true;
-        }
-        if let Some((drag_output, drag)) = session.clusters.take_overflow_drag() {
-            let now = crate::frame_clock::monotonic_now();
-            let output = session
-                .wayland
-                .space
-                .outputs()
-                .find(|output| output.name() == drag_output)
-                .cloned();
-            let mut changed = false;
-            if let Some(output) = output.as_ref()
-                && let Some(geometry) = session.wayland.space.output_geometry(output)
-            {
-                let local = Point::<f64, Logical>::from((
-                    position_after.0 - f64::from(geometry.loc.x),
-                    position_after.1 - f64::from(geometry.loc.y),
-                ));
-                let work_area = smithay::desktop::layer_map_for_output(output).non_exclusive_zone();
-                let moved = (local.x - drag.press_local.x).hypot(local.y - drag.press_local.y)
-                    >= NODE_DRAG_THRESHOLD_PX;
-                changed = session.clusters.drop_overflow_member(
-                    &drag_output,
-                    drag.member_id,
-                    local,
-                    moved,
-                    work_area,
-                    now,
-                );
-            }
-            if changed
-                && let Some(window) = session
-                    .nodes
-                    .record(drag.member_id)
-                    .map(|record| record.window.clone())
-            {
-                super::super::focus_window(session, &window, serial);
-            }
-            session.clusters.set_overlay_hovered(None);
-            session
-                .interactions
-                .suppressed_buttons
-                .release_is_suppressed(button);
-            session
-                .cursor
-                .set_override(crate::cursor::OverrideSource::Grab, None);
-            session.request_redraw();
-            return true;
-        }
         match session.interactions.grab() {
             crate::input::grab::Grab::PendingNode { id, .. } => {
                 let id = *id;
@@ -233,79 +155,8 @@ fn finish_left_release_drag<D: SessionDriver>(session: &mut Session<D>, click: C
                 if session.nodes.physics_enabled() {
                     let _ = crate::nodes::tick_physics(session, now);
                 }
-                let active_workspace_release = (|| {
-                    let (output, output_geometry) =
-                        output_at_pointer(&session.wayland.space, session.pointer.position())?;
-                    session.clusters.active_on(&output.name())?;
-                    let work_area =
-                        smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-                    let global_work_area =
-                        Rectangle::new(output_geometry.loc + work_area.loc, work_area.size);
-                    if !global_work_area
-                        .to_f64()
-                        .contains(Point::<f64, Logical>::from(session.pointer.position()))
-                    {
-                        return None;
-                    }
-                    let center = session.nodes.field().node(id)?.pos;
-                    let size = session.nodes.record(id)?.geometry.size;
-                    let origin = collapsed_node_drop_origin(center, size, output_geometry);
-                    Some((output, work_area, origin))
-                })();
                 session.end_grab();
                 session.nodes.clear_direct_motion(id);
-                session.clusters.cancel_join_candidate();
-                if let Some((output, work_area, origin)) = active_workspace_release {
-                    let output_name = output.name();
-                    crate::nodes::set_collapsed_output(session, id, &output);
-                    if crate::nodes::restore_for_cluster_join(session, id, serial)
-                        && session.clusters.join_active_member_front(
-                            session.nodes.field_mut(),
-                            &output_name,
-                            id,
-                            work_area,
-                            origin,
-                            now,
-                        )
-                    {
-                        super::super::reconcile_cluster_surfaces(session, &output_name);
-                    }
-                }
-                session.request_redraw();
-                return true;
-            }
-            crate::input::grab::Grab::PendingClusterCore { id, output, .. } => {
-                let id = *id;
-                let output_name = output.clone();
-                let now = crate::frame_clock::monotonic_now();
-                session
-                    .interactions
-                    .suppressed_buttons
-                    .release_is_suppressed(BTN_LEFT);
-                session.end_grab();
-                let output = {
-                    session
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == output_name)
-                        .cloned()
-                };
-                let owned_focus = cluster_owns_focus(session, id);
-                if session.clusters.activate(&output_name, id, now)
-                    && let Some(output) = output
-                {
-                    sync_cluster_activation_focus(session, &output, id, owned_focus, serial);
-                }
-                session.request_redraw();
-                return true;
-            }
-            crate::input::grab::Grab::MoveClusterCore { .. } => {
-                session
-                    .interactions
-                    .suppressed_buttons
-                    .release_is_suppressed(BTN_LEFT);
-                session.end_grab();
                 session.request_redraw();
                 return true;
             }
@@ -386,89 +237,6 @@ fn route_through_popup_grab<D: SessionDriver>(
     false
 }
 
-/// Cluster creation is modal: it consumes every button, picking members or
-/// driving the naming dialog.
-fn cluster_creation_click<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    route: &Option<crate::input::pointer::PointerRoute>,
-) -> bool {
-    let Click { button, state, .. } = click;
-    if session.clusters.accepts_modal_input() {
-        let naming_output = session
-            .clusters
-            .creation()
-            .filter(|creation| creation.naming)
-            .map(|creation| creation.output.clone());
-        if let Some(output) = naming_output {
-            if button == BTN_LEFT {
-                match state {
-                    ButtonState::Pressed => {
-                        match session
-                                .render
-                                .cluster_creation_overlay
-                                .hit_test(&output, session.pointer.position())
-                            {
-                                Some(
-                                    crate::render::overlays::cluster_creation::CreationOverlayHit::ConfirmButton,
-                                ) => {
-                                    finish_cluster_creation(session);
-                                }
-                                Some(
-                                    crate::render::overlays::cluster_creation::CreationOverlayHit::InputCaret(caret),
-                                ) => {
-                                    session.clusters.begin_name_selection(caret);
-                                }
-                                None => {}
-                            }
-                        session.interactions.suppressed_buttons.suppress(button);
-                    }
-                    ButtonState::Released => {
-                        session
-                            .interactions
-                            .suppressed_buttons
-                            .release_is_suppressed(button);
-                        session.clusters.end_name_selection();
-                    }
-                }
-                session.request_redraw();
-            } else if state == ButtonState::Pressed {
-                session.interactions.suppressed_buttons.suppress(button);
-            } else {
-                session
-                    .interactions
-                    .suppressed_buttons
-                    .release_is_suppressed(button);
-            }
-            return true;
-        }
-        if button == BTN_LEFT
-            && state == ButtonState::Pressed
-            && let Some(crate::input::pointer::PointerRoute {
-                output,
-                target: crate::input::pointer::PointerTarget::Window(window),
-                ..
-            }) = route.as_ref()
-            && let Some(surface) = window.wl_surface()
-            && let Some(id) = session.nodes.id_for_surface(surface.as_ref())
-            && session.clusters.toggle_creation_member(id, &output.name())
-        {
-            wayland::focus::select_output(&mut session.wayland, output);
-            session.request_redraw();
-        }
-        if state == ButtonState::Pressed {
-            session.interactions.suppressed_buttons.suppress(button);
-        } else {
-            session
-                .interactions
-                .suppressed_buttons
-                .release_is_suppressed(button);
-        }
-        return true;
-    }
-    false
-}
-
 /// A move, resize or pan chord pressed on a server-side decoration starts
 /// its grab before the decoration sees the press.
 fn decoration_pointer_grab<D: SessionDriver>(
@@ -490,10 +258,8 @@ fn decoration_pointer_grab<D: SessionDriver>(
         && bindings_enabled(session)
     {
         let modifiers = session.keyboard_handle().modifier_state();
-        let context = binding_context_for_output(
-            session,
-            route.as_ref().map(|route| route.output.name()).as_deref(),
-        );
+        let context =
+            binding_context_for_output(route.as_ref().map(|route| route.output.name()).as_deref());
         let action = match_pointer_bind(
             &session.keyboard.binds,
             &modifiers,
@@ -668,205 +434,7 @@ fn titlebar_click<D: SessionDriver>(
     false
 }
 
-/// A left press on a cluster's close or rename control.
-fn cluster_action_press<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-    now: std::time::Duration,
-) -> bool {
-    let Click { button, state, .. } = click;
-    let mut intercepted = intercepted;
-    let action_target = (button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && !session.shell.focus_cycle.is_open())
-    .then(|| cluster_action_at_pointer(session, now))
-    .flatten();
-    if let Some((cluster, control, output)) = action_target {
-        let output_name = output.name();
-        wayland::focus::select_output(&mut session.wayland, &output);
-        session.clusters.close_bloom(&output_name, now);
-        session.clusters.set_hovered_core(None, now);
-        match control {
-            crate::clusters::ClusterActionControl::Close => {
-                session.request_cluster_dissolution(cluster);
-            }
-            crate::clusters::ClusterActionControl::Edit => {
-                if session.clusters.begin_rename(cluster) {
-                    session.cursor.set_override(
-                        crate::cursor::OverrideSource::Modal,
-                        Some(smithay::input::pointer::CursorIcon::Default),
-                    );
-                } else {
-                    session.shell.overlays.show_error(
-                        output_name,
-                        "Cluster name could not be edited",
-                        3_000,
-                        now,
-                    );
-                }
-            }
-        }
-        session.interactions.suppressed_buttons.suppress(button);
-        session.request_redraw();
-        intercepted = true;
-    }
-    intercepted
-}
-
-/// A left press on an open cluster bloom starts pulling a member out.
-fn cluster_bloom_press<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-    now: std::time::Duration,
-) -> bool {
-    let Click { button, state, .. } = click;
-    let mut intercepted = intercepted;
-    let bloom_token = (button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && !session.shell.focus_cycle.is_open()
-        && !intercepted)
-        .then(|| cluster_bloom_at_pointer(session, now))
-        .flatten();
-    if button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && !session.shell.focus_cycle.is_open()
-        && let Some((token, output)) = bloom_token
-        && session.clusters.begin_bloom_pull(token, output.name())
-    {
-        wayland::focus::select_output(&mut session.wayland, &output);
-        session.interactions.suppressed_buttons.suppress(button);
-        session.clusters.set_overlay_hovered(None);
-        session.cursor.set_override(
-            crate::cursor::OverrideSource::Grab,
-            Some(smithay::input::pointer::CursorIcon::Grabbing),
-        );
-        session.request_redraw();
-        intercepted = true;
-    }
-    intercepted
-}
-
-/// A left press on a cluster overflow strip starts dragging that member.
-fn cluster_overflow_press<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-) -> bool {
-    let Click { button, state, .. } = click;
-    let mut intercepted = intercepted;
-    if button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && !session.shell.focus_cycle.is_open()
-        && !intercepted
-        && let Some((member, output, local)) =
-            cluster_overflow_at_pointer(session, crate::frame_clock::monotonic_now())
-        && session.clusters.begin_overflow_drag(
-            &output.name(),
-            member,
-            local,
-            crate::frame_clock::monotonic_now(),
-        )
-    {
-        wayland::focus::select_output(&mut session.wayland, &output);
-        session.interactions.suppressed_buttons.suppress(button);
-        session.clusters.set_overlay_hovered(None);
-        session.cursor.set_override(
-            crate::cursor::OverrideSource::Grab,
-            Some(smithay::input::pointer::CursorIcon::Grabbing),
-        );
-        session.request_redraw();
-        intercepted = true;
-    }
-    intercepted
-}
-
-/// A left press on a collapsed cluster core: Mod moves it, a plain press
-/// waits to see whether it becomes a click.
-fn cluster_core_press<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-) -> bool {
-    let Click {
-        button,
-        state,
-        position_after,
-        ..
-    } = click;
-    let mut intercepted = intercepted;
-    if button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && !session.shell.focus_cycle.is_open()
-        && !intercepted
-        && let Some((id, output)) = cluster_at_pointer(session)
-        && let Some(metadata) = session.clusters.metadata(id)
-        && let Some(output_geometry) = session.wayland.space.output_geometry(&output)
-        && let Some(camera) = session.cameras.get(&output.name())
-    {
-        wayland::focus::select_output(&mut session.wayland, &output);
-        if let Some(core) = session.clusters.core_node(id) {
-            session
-                .nodes
-                .focus(Some(core), session.start_time.elapsed().as_millis() as u64);
-        }
-        let center =
-            crate::nodes::screen_from_world(metadata.core_position, camera, output_geometry);
-        let screen_offset = halley_core::field::Vec2 {
-            x: center.x as f32 - position_after.0 as f32,
-            y: center.y as f32 - position_after.1 as f32,
-        };
-        session
-            .clusters
-            .close_bloom(&output.name(), crate::frame_clock::monotonic_now());
-        session
-            .clusters
-            .set_hovered_core(None, crate::frame_clock::monotonic_now());
-        let modifiers = session.keyboard_handle().modifier_state();
-        if crate::input::mod_key_held(
-            &modifiers,
-            session.keyboard.side_modifiers,
-            session.keyboard.effective_mod,
-        ) {
-            if session
-                .clusters
-                .core_node(id)
-                .is_none_or(|core| !crate::session::node_user_pinned(session, core))
-            {
-                begin_cluster_core_direct_motion(
-                    &mut session.nodes,
-                    session.clusters.core_node(id),
-                );
-                session
-                    .interactions
-                    .begin_grab(crate::input::grab::Grab::MoveClusterCore { id, screen_offset });
-                session.cursor.set_override(
-                    crate::cursor::OverrideSource::Grab,
-                    Some(smithay::input::pointer::CursorIcon::Grabbing),
-                );
-            }
-        } else {
-            session
-                .interactions
-                .begin_grab(crate::input::grab::Grab::PendingClusterCore {
-                    id,
-                    output: output.name(),
-                    press_screen: Point::<f64, Logical>::from(position_after),
-                    screen_offset,
-                });
-            session
-                .cursor
-                .set_override(crate::cursor::OverrideSource::Grab, None);
-        }
-        session.interactions.suppressed_buttons.suppress(button);
-        session.request_redraw();
-        intercepted = true;
-    }
-    intercepted
-}
-
-/// A left press on a Bearings chip reveals its node or cluster core.
+/// A left press on a Bearings chip reveals its node.
 fn bearing_press<D: SessionDriver>(
     session: &mut Session<D>,
     click: Click,
@@ -889,15 +457,7 @@ fn bearing_press<D: SessionDriver>(
         )
     {
         wayland::focus::select_output(&mut session.wayland, &output);
-        let revealed = match target {
-            crate::shell::bearings::BearingTarget::Node(id) => {
-                crate::nodes::focus_or_reveal_node(session, id, serial, true)
-            }
-            crate::shell::bearings::BearingTarget::ClusterCore { core, .. } => {
-                crate::nodes::reveal_cluster_core(session, core, serial, true)
-            }
-        };
-        if revealed {
+        if crate::nodes::focus_or_reveal_node(session, target, serial, true) {
             session.interactions.suppressed_buttons.suppress(button);
             intercepted = true;
         }
@@ -922,10 +482,8 @@ fn pointer_binding<D: SessionDriver>(
     } = click;
     let mut intercepted = intercepted;
     let bindings_enabled = bindings_enabled(session);
-    let binding_context = binding_context_for_output(
-        session,
-        route.as_ref().map(|route| route.output.name()).as_deref(),
-    );
+    let binding_context =
+        binding_context_for_output(route.as_ref().map(|route| route.output.name()).as_deref());
     if !intercepted {
         match process_pointer_binding(
             &session.keyboard.binds,
@@ -1048,34 +606,8 @@ fn node_press<D: SessionDriver>(
     intercepted
 }
 
-/// Old Halley kept a bloom open while another window or compositor
-/// marker was clicked or grabbed. Only an otherwise-unhandled press on
-/// the empty Field dismissed it; core presses close their own bloom in
-/// the dedicated core path above.
-fn dismiss_bloom_on_background<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-    on_background: bool,
-    route: &Option<crate::input::pointer::PointerRoute>,
-) {
-    let Click { button, state, .. } = click;
-    if button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && plain_background_press_dismisses_bloom(intercepted, on_background)
-        && let Some(route) = route.as_ref()
-    {
-        let now = crate::frame_clock::monotonic_now();
-        if session.clusters.close_bloom(&route.output.name(), now) {
-            session.clusters.set_overlay_hovered(None);
-            session.clusters.set_hovered_core(None, now);
-            session.request_redraw();
-        }
-    }
-}
-
 /// Unclaimed left presses focus what they hit; the release ends a window
-/// move, joining or leaving clusters as it lands. Returns whether the
+/// move. Returns whether the
 /// button was consumed and whether a client-owned move just finished.
 fn field_left_button<D: SessionDriver>(
     session: &mut Session<D>,
@@ -1112,169 +644,31 @@ fn field_left_button<D: SessionDriver>(
                 let released_window = match session.interactions.grab() {
                     crate::input::grab::Grab::MoveWindow {
                         id,
-                        window,
-                        cluster_drag,
                         button: move_button,
                         client_owned,
-                        last_world,
                         ..
-                    } if *move_button == button => Some((
-                        *id,
-                        window.clone(),
-                        cluster_drag.clone(),
-                        *last_world,
-                        *client_owned,
-                    )),
+                    } if *move_button == button => Some((*id, *client_owned)),
                     _ => None,
                 };
-                if let Some((id, window, cluster_drag, last_world, client_owned)) = released_window
-                {
+                if let Some((id, client_owned)) = released_window {
                     finishing_client_move = client_owned;
                     let now = crate::frame_clock::monotonic_now();
                     if session.nodes.physics_enabled() {
                         let _ = crate::nodes::tick_physics(session, now);
                     }
-                    let site = window_drop_site(session, &window, cluster_drag.as_ref(), now);
                     session.end_grab();
-                    let drop = session.clusters.drop_dragged_window(
-                        session.nodes.field_mut(),
-                        id,
-                        site,
-                        last_world,
-                        now,
-                    );
-                    apply_window_drop(session, id, drop, now);
+                    if session.nodes.physics_enabled()
+                        && let Some(id) = id
+                    {
+                        session.nodes.lock_released_window(id, now);
+                        session.request_redraw();
+                    }
                     intercepted = true;
                 }
             }
         }
     }
     (intercepted, finishing_client_move)
-}
-
-/// Where a dragged window was released, measured against the outputs and
-/// work areas it could land in. Clusters decide what the drop means.
-fn window_drop_site<D: SessionDriver>(
-    session: &Session<D>,
-    window: &Window,
-    cluster_drag: Option<&crate::input::grab::ClusterWindowDrag>,
-    now: std::time::Duration,
-) -> crate::clusters::WindowDropSite {
-    use crate::clusters::WindowDropSite;
-    let pointer = Point::<f64, Logical>::from(session.pointer.position());
-    // The window's presented rectangle on `output`, local to that output.
-    let origin_on = |output: &smithay::output::Output, output_geometry: Rectangle<i32, Logical>| {
-        super::super::presented_window_rect(session, window, output, now)
-            .map(|geometry| geometry.to_logical(1))
-            .or_else(|| {
-                let geometry = session.wayland.space.element_geometry(window)?;
-                Some(Rectangle::new(
-                    geometry.loc - output_geometry.loc,
-                    geometry.size,
-                ))
-            })
-    };
-    if let Some(drag) = cluster_drag {
-        let measured = (|| {
-            let output = session
-                .wayland
-                .space
-                .outputs()
-                .find(|output| output.name() == drag.output)?
-                .clone();
-            let output_geometry = session.wayland.space.output_geometry(&output)?;
-            let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-            let origin = origin_on(&output, output_geometry)?;
-            let global_work_area =
-                Rectangle::new(output_geometry.loc + work_area.loc, work_area.size);
-            Some(WindowDropSite::Member {
-                cluster_id: drag.cluster_id,
-                source_output: drag.output.clone(),
-                member_output: output.name(),
-                floating: matches!(
-                    drag.kind,
-                    crate::input::grab::ClusterWindowDragKind::Floating
-                ),
-                work_area,
-                origin,
-                pointer_inside: global_work_area.to_f64().contains(pointer),
-            })
-        })();
-        return measured.unwrap_or_else(|| WindowDropSite::MemberWithoutWorkspace {
-            source_output: drag.output.clone(),
-        });
-    }
-    let over_active_workspace = (|| {
-        let (output, output_geometry) =
-            output_at_pointer(&session.wayland.space, session.pointer.position())?;
-        session.clusters.active_on(&output.name())?;
-        let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-        let global_work_area = Rectangle::new(output_geometry.loc + work_area.loc, work_area.size);
-        if !global_work_area.to_f64().contains(pointer) {
-            return None;
-        }
-        let origin = origin_on(&output, output_geometry)?;
-        Some(WindowDropSite::ActiveWorkspace {
-            output: output.name(),
-            work_area,
-            origin,
-        })
-    })();
-    over_active_workspace.unwrap_or(WindowDropSite::Field)
-}
-
-/// Follow up on a window drop: settle the window's direct motion, refresh the
-/// cluster surfaces it affected, return a rejected member to the Field, and
-/// let physics settle a window nothing claimed.
-fn apply_window_drop<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: Option<halley_core::field::NodeId>,
-    drop: crate::clusters::WindowDrop,
-    now: std::time::Duration,
-) {
-    use crate::clusters::WindowDropOutcome;
-    match drop.outcome {
-        WindowDropOutcome::Placed { reconcile } => {
-            if let Some(id) = id {
-                session.nodes.clear_direct_motion(id);
-            }
-            for output in reconcile {
-                super::super::reconcile_cluster_surfaces(session, &output);
-            }
-            session.request_redraw();
-        }
-        WindowDropOutcome::Returned { source_output } => {
-            let output = session
-                .wayland
-                .space
-                .outputs()
-                .find(|output| output.name() == source_output)
-                .cloned();
-            if let Some(id) = id
-                && let Some(output) = output
-            {
-                crate::nodes::set_collapsed_output(session, id, &output);
-                super::super::reconcile_cluster_surfaces(session, &source_output);
-            }
-            session.request_redraw();
-        }
-        WindowDropOutcome::Joined(_) => {
-            if let Some(id) = id {
-                session.nodes.clear_direct_motion(id);
-            }
-            session.request_redraw();
-        }
-        WindowDropOutcome::Unchanged => {
-            if session.nodes.physics_enabled()
-                && let Some(id) = id
-            {
-                session.nodes.lock_released_window(id, now);
-                session.request_redraw();
-            } else if drop.presentation_released {
-                session.request_redraw();
-            }
-        }
-    }
 }
 
 /// The release of the button that began a camera pan or a window resize

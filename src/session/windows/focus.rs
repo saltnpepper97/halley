@@ -112,10 +112,9 @@ fn focus_window_with_raise<D: SessionDriver>(
     serial: Serial,
     raise: bool,
 ) {
-    let window = stacking_front_window(session, window).unwrap_or_else(|| window.clone());
-    let modal = modal_focus_target(session, &window);
+    let modal = modal_focus_target(session, window);
     let raise = raise || modal.is_some();
-    let window = modal.unwrap_or(window);
+    let window = modal.unwrap_or_else(|| window.clone());
     if !crate::window::accepts_wm_focus(&window) {
         return;
     }
@@ -139,7 +138,6 @@ fn modal_focus_target<D: SessionDriver>(
     session: &Session<D>,
     requested: &Window,
 ) -> Option<Window> {
-    let now = crate::frame_clock::monotonic_now();
     crate::window::dialog::focus_target(&session.wayland.space, requested, |candidate| {
         let Some(surface) = candidate.wl_surface() else {
             return false;
@@ -151,16 +149,7 @@ fn modal_focus_target<D: SessionDriver>(
         else {
             return false;
         };
-        record.attached
-            && !record.collapsed
-            && crate::window::accepts_wm_focus(candidate)
-            && crate::presentation::surface_workspace_is_active(
-                &session.clusters,
-                &session.nodes,
-                surface.as_ref(),
-                &record.output,
-                now,
-            )
+        record.attached && !record.collapsed && crate::window::accepts_wm_focus(candidate)
     })
 }
 
@@ -188,56 +177,6 @@ pub(super) fn reconcile_modal_focus<D: SessionDriver>(session: &mut Session<D>) 
     session.request_redraw();
 }
 
-/// A stacking workspace has one keyboard-active card: its front member.
-/// Pointer hover, close succession, and generic activation must not revive a
-/// rear layout card merely because Smithay's underlying space order still
-/// mentions it. Floating members and transient/non-member windows remain
-/// independently focusable.
-fn stacking_front_window<D: SessionDriver>(
-    session: &Session<D>,
-    requested: &Window,
-) -> Option<Window> {
-    let requested_id = requested
-        .wl_surface()
-        .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))?;
-    let cluster = session.clusters.cluster_for_member(requested_id)?;
-    let metadata = session.clusters.metadata(cluster)?;
-    if !should_redirect_to_stacking_front(
-        metadata.layout,
-        session.clusters.active_on(&metadata.output) == Some(cluster),
-        session.clusters.is_member_floating(requested_id),
-    ) {
-        return None;
-    }
-    session
-        .clusters
-        .member_ids(cluster)
-        .into_iter()
-        .filter_map(|member| session.nodes.record(member))
-        .find(|record| {
-            record.attached
-                && !record.collapsed
-                && !crate::window::closing::pending(&record.window)
-                && !session.clusters.is_member_floating(record.id)
-                && session
-                    .wayland
-                    .space
-                    .elements()
-                    .any(|mapped| mapped == &record.window)
-        })
-        .map(|record| record.window.clone())
-}
-
-fn should_redirect_to_stacking_front(
-    layout: halley_core::cluster::layout::ClusterWorkspaceLayoutKind,
-    cluster_active: bool,
-    requested_floating: bool,
-) -> bool {
-    layout == halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking
-        && cluster_active
-        && !requested_floating
-}
-
 pub(super) fn focus_node_from_hover<D: SessionDriver>(
     session: &mut Session<D>,
     id: halley_core::field::NodeId,
@@ -251,25 +190,6 @@ pub(super) fn focus_node_from_hover<D: SessionDriver>(
             .nodes
             .record(id)
             .is_some_and(|record| record.attached && record.collapsed)
-    {
-        return;
-    }
-    focus_collapsed_node(session, id, output, serial);
-}
-
-/// Cluster cores participate in hover focus exactly like ordinary collapsed
-/// nodes.  Cores do not have a `NodeRecord`, so they need their own entry
-/// point instead of going through `focus_node_from_hover`'s surface checks.
-pub(super) fn focus_cluster_core_from_hover<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output: &smithay::output::Output,
-    serial: Serial,
-) {
-    if session.settings.input.focus_mode != halley_config::FocusMode::Hover
-        || hover_is_blocked(session)
-        || session.nodes.focused() == Some(id)
-        || session.clusters.cluster_for_core(id).is_none()
     {
         return;
     }
@@ -334,7 +254,6 @@ pub(super) fn update_hover<D: SessionDriver>(
     crate::wayland::focus::select_output(&mut session.wayland, &route.output);
     match &route.target {
         crate::input::pointer::PointerTarget::Window(window) => {
-            let window = stacking_front_window(session, window).unwrap_or_else(|| window.clone());
             let surface = window.wl_surface().map(std::borrow::Cow::into_owned);
             let node = surface
                 .as_ref()
@@ -344,14 +263,13 @@ pub(super) fn update_hover<D: SessionDriver>(
             {
                 focus_window_with_raise(
                     session,
-                    &window,
+                    window,
                     serial,
                     should_raise(FocusOrigin::Hover, session.settings.input.raise_on_click),
                 );
             }
         }
         crate::input::pointer::PointerTarget::Decoration { window, .. } => {
-            let window = stacking_front_window(session, window).unwrap_or_else(|| window.clone());
             let surface = window.wl_surface().map(std::borrow::Cow::into_owned);
             let node = surface
                 .as_ref()
@@ -361,7 +279,7 @@ pub(super) fn update_hover<D: SessionDriver>(
             {
                 focus_window_with_raise(
                     session,
-                    &window,
+                    window,
                     serial,
                     should_raise(FocusOrigin::Hover, session.settings.input.raise_on_click),
                 );
@@ -393,8 +311,6 @@ fn hover_is_blocked<D: SessionDriver>(session: &Session<D>) -> bool {
         crate::wayland::focus::current(
             &session.wayland,
             &session.fullscreen,
-            &session.clusters,
-            &session.nodes,
             crate::frame_clock::monotonic_now(),
         ),
         Some(crate::wayland::focus::KeyboardFocus::ExclusiveLayer(_))
@@ -410,9 +326,7 @@ fn hover_is_blocked<D: SessionDriver>(session: &Session<D>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use halley_core::cluster::layout::ClusterWorkspaceLayoutKind;
-
-    use super::{FocusOrigin, should_raise, should_redirect_to_stacking_front};
+    use super::{FocusOrigin, should_raise};
 
     #[test]
     fn focus_origins_choose_the_expected_raise_policy() {
@@ -424,19 +338,5 @@ mod tests {
         assert!(!should_raise(FocusOrigin::Hover, true));
         assert!(!should_raise(FocusOrigin::CloseSuccession, false));
         assert!(!should_raise(FocusOrigin::CloseSuccession, true));
-    }
-
-    #[test]
-    fn floating_member_bypasses_stacking_front_redirection() {
-        assert!(should_redirect_to_stacking_front(
-            ClusterWorkspaceLayoutKind::Stacking,
-            true,
-            false,
-        ));
-        assert!(!should_redirect_to_stacking_front(
-            ClusterWorkspaceLayoutKind::Stacking,
-            true,
-            true,
-        ));
     }
 }

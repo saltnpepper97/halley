@@ -260,8 +260,8 @@ impl<D: SessionDriver> State<D> {
     /// and keeps them in step with the real X stack, so the compositor's job
     /// is to make that stack agree with what is on screen rather than to
     /// rewrite the properties underneath it. `X11Wm::raise_window` alone only
-    /// covers raise-to-top; lowering, cluster relayout, and popup restacking
-    /// all reorder `Space` without it.
+    /// covers raise-to-top; lowering and popup restacking both reorder `Space`
+    /// without it.
     ///
     /// Override-redirect windows are excluded: they are client-stacked, and
     /// their order is mirrored the other way, from `configure_notify`.
@@ -438,10 +438,10 @@ impl<D: SessionDriver> State<D> {
         );
     }
 
-    /// Temporarily keeps cluster layout from configuring an X11 client while
+    /// Temporarily keeps the compositor from configuring an X11 client while
     /// its own fullscreen/mode negotiation is still changing. A one-shot
-    /// redraw at the end ensures a stable windowed client is subsequently
-    /// reconciled into its tile even when no animation is running.
+    /// redraw at the end reconciles the settled client even when no animation
+    /// is running.
     pub(crate) fn arm_client_geometry_guard(
         &mut self,
         xid: u32,
@@ -485,16 +485,6 @@ impl<D: SessionDriver> State<D> {
             .get_mut(&xid)
             .expect("geometry guard was armed above")
             .set_restore_center(outer);
-    }
-
-    pub(crate) fn client_geometry_guarded_for_window(
-        &self,
-        window: &Window,
-        now: std::time::Duration,
-    ) -> bool {
-        window
-            .x11_surface()
-            .is_some_and(|surface| self.client_geometry_guarded(surface.window_id(), now))
     }
 
     pub(crate) fn forget_client_geometry_guard(&mut self, xid: u32) {

@@ -25,14 +25,12 @@ pub(crate) use visibility::{TimerDirective, Visibility};
 pub(crate) enum OverrideSource {
     Hover,
     Grab,
-    Modal,
 }
 
 #[derive(Default)]
 struct CursorOverrides {
     hover: Option<CursorIcon>,
     grab: Option<CursorIcon>,
-    modal: Option<CursorIcon>,
 }
 
 impl CursorOverrides {
@@ -40,7 +38,6 @@ impl CursorOverrides {
         match source {
             OverrideSource::Hover => self.hover,
             OverrideSource::Grab => self.grab,
-            OverrideSource::Modal => self.modal,
         }
     }
 
@@ -55,19 +52,15 @@ impl CursorOverrides {
                 }
                 self.grab = icon;
             }
-            OverrideSource::Modal => self.modal = icon,
         }
     }
 
     fn resolve(&self, modal_fallback: Option<CursorIcon>) -> Option<CursorIcon> {
-        if modal_fallback.is_some() {
-            return self.modal.or(modal_fallback);
-        }
-        self.modal.or(self.grab).or(self.hover)
+        modal_fallback.or(self.grab).or(self.hover)
     }
 
     fn any(&self) -> bool {
-        self.modal.is_some() || self.grab.is_some() || self.hover.is_some()
+        self.grab.is_some() || self.hover.is_some()
     }
 }
 
@@ -324,12 +317,9 @@ mod tests {
         let mut manager = CursorManager::new(&config);
         manager.set_override(OverrideSource::Hover, Some(CursorIcon::Pointer));
         manager.set_override(OverrideSource::Grab, Some(CursorIcon::Grabbing));
-        manager.set_override(OverrideSource::Modal, Some(CursorIcon::Text));
 
-        assert_eq!(manager.overrides.resolve(None), Some(CursorIcon::Text));
+        assert_eq!(manager.overrides.resolve(None), Some(CursorIcon::Grabbing));
         manager.set_override(OverrideSource::Hover, None);
-        assert_eq!(manager.overrides.resolve(None), Some(CursorIcon::Text));
-        manager.set_override(OverrideSource::Modal, None);
         assert_eq!(manager.overrides.resolve(None), Some(CursorIcon::Grabbing));
     }
 
@@ -345,17 +335,12 @@ mod tests {
     }
 
     #[test]
-    fn modal_fallback_masks_non_modal_sources_but_not_a_specific_modal_icon() {
+    fn modal_fallback_masks_other_sources() {
         let mut overrides = CursorOverrides::default();
         overrides.set(OverrideSource::Grab, Some(CursorIcon::Grabbing));
         assert_eq!(
             overrides.resolve(Some(CursorIcon::Default)),
             Some(CursorIcon::Default)
-        );
-        overrides.set(OverrideSource::Modal, Some(CursorIcon::Text));
-        assert_eq!(
-            overrides.resolve(Some(CursorIcon::Default)),
-            Some(CursorIcon::Text)
         );
     }
 

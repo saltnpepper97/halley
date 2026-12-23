@@ -118,7 +118,6 @@ fn save_region_inner<D: SessionDriver>(
     let fullscreen = &session.fullscreen;
     let maximize = &session.maximize;
     let nodes = &session.nodes;
-    let clusters = &session.clusters;
     let window_rules = &session.window_rules;
     let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
@@ -151,7 +150,6 @@ fn save_region_inner<D: SessionDriver>(
                             fullscreen,
                             maximize,
                             nodes,
-                            clusters,
                             window_rules,
                             screencast: &session.capture.screencast,
                             layer_rules: &session.settings.layer_rules,
@@ -170,7 +168,6 @@ fn save_region_inner<D: SessionDriver>(
                             capture_overlay: crate::capture::CaptureOverlay::None,
                             bearings,
                             focus_cycle: &session.shell.focus_cycle,
-                            cluster_composer: &session.shell.cluster_composer,
                             overlays,
                             overlay_config,
                         },
@@ -412,7 +409,6 @@ where
     let fullscreen = &session.fullscreen;
     let maximize = &session.maximize;
     let nodes = &session.nodes;
-    let clusters = &session.clusters;
     let window_rules = &session.window_rules;
     let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
@@ -442,7 +438,6 @@ where
                     fullscreen,
                     maximize,
                     nodes,
-                    clusters,
                     window_rules,
                     screencast: &session.capture.screencast,
                     layer_rules: &session.settings.layer_rules,
@@ -461,7 +456,6 @@ where
                     capture_overlay: crate::capture::CaptureOverlay::None,
                     bearings,
                     focus_cycle: &session.shell.focus_cycle,
-                    cluster_composer: &session.shell.cluster_composer,
                     overlays,
                     overlay_config,
                 },

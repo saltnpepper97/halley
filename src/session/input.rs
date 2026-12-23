@@ -1,14 +1,14 @@
 use std::ffi::OsStr;
 
 use smithay::backend::input::{
-    Axis, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
-    PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent,
+    ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent,
+    PointerMotionEvent, TouchEvent,
 };
 use smithay::desktop::{Space, Window};
 use smithay::input::keyboard::{FilterResult, Keysym};
 use smithay::input::pointer::{ButtonEvent, RelativeMotionEvent};
 use smithay::output::Output;
-use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat;
 use smithay::wayland::seat::WaylandFocus;
 
@@ -23,9 +23,7 @@ use crate::wayland;
 pub(crate) mod actions;
 mod axis;
 mod button;
-mod cluster_interaction;
 mod dispatch;
-pub(crate) use cluster_interaction::*;
 mod hit_test;
 use hit_test::*;
 mod keyboard;
@@ -56,34 +54,10 @@ fn sampled_drag_velocity(
     }
 }
 
-fn collapsed_node_drop_origin(
-    center: halley_core::field::Vec2,
-    size: Size<i32, Logical>,
-    output_geometry: Rectangle<i32, Logical>,
-) -> Rectangle<i32, Logical> {
-    Rectangle::new(
-        (
-            (center.x - size.w as f32 * 0.5).round() as i32 - output_geometry.loc.x,
-            (center.y - size.h as f32 * 0.5).round() as i32 - output_geometry.loc.y,
-        )
-            .into(),
-        size,
-    )
-}
-
 fn drag_threshold_reached(press: Point<f64, Logical>, current: (f64, f64)) -> bool {
     let dx = current.0 - press.x;
     let dy = current.1 - press.y;
     dx.hypot(dy) >= NODE_DRAG_THRESHOLD_PX
-}
-
-fn begin_cluster_core_direct_motion(
-    nodes: &mut crate::nodes::NodesState,
-    core: Option<halley_core::field::NodeId>,
-) {
-    if let Some(core) = core {
-        nodes.clear_direct_motion(core);
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,28 +227,6 @@ fn steam_client_close_target(
     crate::xwayland::is_steam_client_close_hit(window, local).then(|| window.clone())
 }
 
-fn plain_background_press_dismisses_bloom(intercepted: bool, on_background: bool) -> bool {
-    !intercepted && on_background
-}
-
-fn typing_abandons_bloom(window_drag_active: bool, focused_owns_bloom: bool) -> bool {
-    !window_drag_active && !focused_owns_bloom
-}
-
-fn is_modifier_keysym(keysym: Keysym) -> bool {
-    matches!(
-        keysym,
-        Keysym::Shift_L
-            | Keysym::Shift_R
-            | Keysym::Control_L
-            | Keysym::Control_R
-            | Keysym::Alt_L
-            | Keysym::Alt_R
-            | Keysym::Super_L
-            | Keysym::Super_R
-    )
-}
-
 fn shortcut_policy_allows_bindings(session_locked: bool, inhibitor_active: bool) -> bool {
     !session_locked && !inhibitor_active
 }
@@ -283,8 +235,6 @@ pub(super) fn bindings_enabled<D: SessionDriver>(session: &Session<D>) -> bool {
     let focus = wayland::focus::current(
         &session.wayland,
         &session.fullscreen,
-        &session.clusters,
-        &session.nodes,
         crate::frame_clock::monotonic_now(),
     );
     let inhibitor_active = focus
@@ -301,20 +251,13 @@ pub(super) fn bindings_enabled<D: SessionDriver>(session: &Session<D>) -> bool {
     shortcut_policy_allows_bindings(session.session_lock.active(), inhibitor_active)
 }
 
-pub(super) fn binding_context_for_output<D: SessionDriver>(
-    session: &Session<D>,
+pub(super) fn binding_context_for_output(
     output_name: Option<&str>,
 ) -> crate::input::BindingContext {
-    let Some(output_name) = output_name else {
-        return crate::input::BindingContext::default();
-    };
-    let Some(cluster) = session.clusters.active_on(output_name) else {
-        return crate::input::BindingContext::field();
-    };
-    let tiling = session.clusters.metadata(cluster).is_some_and(|metadata| {
-        metadata.layout == halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling
-    });
-    crate::input::BindingContext::cluster(tiling)
+    match output_name {
+        Some(_) => crate::input::BindingContext::field(),
+        None => crate::input::BindingContext::default(),
+    }
 }
 
 pub(super) fn keyboard_binding_context<D: SessionDriver>(
@@ -322,8 +265,7 @@ pub(super) fn keyboard_binding_context<D: SessionDriver>(
 ) -> crate::input::BindingContext {
     let selected =
         crate::wayland::focus::selected_output(&session.wayland).map(|output| output.name());
-    let output = selected;
-    binding_context_for_output(session, output.as_deref())
+    binding_context_for_output(selected.as_deref())
 }
 
 fn dispatch_pointer_grab_action<D: SessionDriver>(
@@ -538,7 +480,7 @@ fn begin_field_pan_always<D: SessionDriver>(
     if !target_allowed {
         return false;
     }
-    // Fullscreen, Field maximize, and an open cluster workspace own the camera.
+    // Fullscreen and Field maximize own the camera.
     // Starting a grab the motion handler cannot honor would only eat the click.
     if !session.cameras.is_pannable(&route.output.name()) {
         return false;
@@ -596,7 +538,6 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
         crate::input::grab::Grab::MoveWindow {
             id: Some(id),
             window,
-            cluster_drag: None,
             drag_size,
             anchor,
             edge_pan: Some(edge_pan),
@@ -707,61 +648,18 @@ fn apply_active_resize<D: SessionDriver>(session: &mut Session<D>) -> bool {
     };
     let state = state.clone();
     let size = crate::input::grab::resize_preview_size(&state);
-    let primary = session.driver.primary_output();
-    let output = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| wayland::window_is_on_output(&state.window, output, primary))
-        .cloned()
-        .unwrap_or_else(|| primary.clone());
-    let Some(output_geometry) = session.wayland.space.output_geometry(&output) else {
-        return false;
-    };
-    let member = state
-        .window
-        .wl_surface()
-        .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-        .filter(|member| session.clusters.is_member_floating(*member));
-    let floating_target = member.and_then(|member| {
+    if let Some(toplevel) = state.window.toplevel() {
+        toplevel.with_pending_state(|pending| pending.size = Some(size));
+        let serial = toplevel.send_pending_configure();
+        crate::input::grab::note_resize_configure(&mut session.interactions.resize_anchor, serial);
+    } else {
         let location = crate::input::grab::resize_location_after_commit(
             state.handle,
             state.start_rect.loc,
             state.start_rect.size,
             size,
         );
-        let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-        let local = Rectangle::new(location - output_geometry.loc, size);
-        session
-            .clusters
-            .update_member_floating_rect(&output.name(), member, local, work_area);
-        let local = session.clusters.member_floating_rect(member)?;
-        let global = Rectangle::new(output_geometry.loc + local.loc, local.size);
-        let current = session
-            .wayland
-            .space
-            .element_geometry(&state.window)
-            .unwrap_or(state.start_rect);
-        let _ = session
-            .clusters
-            .prepare_surface_target(member, current, global);
-        Some(global)
-    });
-    if let Some(toplevel) = state.window.toplevel() {
-        let size = floating_target.map_or(size, |target| target.size);
-        toplevel.with_pending_state(|pending| pending.size = Some(size));
-        let serial = toplevel.send_pending_configure();
-        crate::input::grab::note_resize_configure(&mut session.interactions.resize_anchor, serial);
-    } else {
-        let target = floating_target.unwrap_or_else(|| {
-            let location = crate::input::grab::resize_location_after_commit(
-                state.handle,
-                state.start_rect.loc,
-                state.start_rect.size,
-                size,
-            );
-            Rectangle::new(location, size)
-        });
+        let target = Rectangle::new(location, size);
         crate::xwayland::configure_window(session, &state.window, target);
     }
     true
@@ -784,94 +682,6 @@ pub(crate) fn wakeup_smooth_resize<D: SessionDriver>(
         _ => false,
     };
     changed && apply_active_resize(session)
-}
-
-fn navigate_cluster<D: SessionDriver>(
-    session: &mut Session<D>,
-    output_name: &str,
-    direction: halley_config::Direction,
-    swap: bool,
-) {
-    let Some(output) = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == output_name)
-        .cloned()
-    else {
-        return;
-    };
-    let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-    // Active cluster members are hidden from the Field scene, so logical
-    // `NodesState` focus deliberately rejects them.  The focused client
-    // surface remains authoritative inside a workspace, including for X11
-    // windows whose keyboard target is an XWayland surface.
-    let client_focused = session
-        .wayland
-        .focused_window
-        .as_ref()
-        .and_then(|surface| session.nodes.id_for_surface(surface));
-    let focused = preferred_cluster_navigation_focus(client_focused, session.nodes.focused());
-    let target = if swap {
-        session.clusters.swap_directional_tile(
-            output_name,
-            focused,
-            direction,
-            work_area,
-            crate::frame_clock::monotonic_now(),
-        )
-    } else {
-        let layout = session
-            .clusters
-            .active_on(output_name)
-            .and_then(|id| session.clusters.metadata(id))
-            .map(|metadata| metadata.layout);
-        match (layout, stacking_cycle_direction(direction)) {
-            (
-                Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking),
-                Some(cycle_direction),
-            ) => match session.clusters.cycle_stack(
-                output_name,
-                cycle_direction,
-                work_area,
-                crate::frame_clock::monotonic_now(),
-            ) {
-                crate::clusters::StackCycleOutcome::Cycled(member) => Some(member),
-                crate::clusters::StackCycleOutcome::NotActive
-                | crate::clusters::StackCycleOutcome::Unchanged => None,
-            },
-            (Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking), _) => None,
-            _ => {
-                session
-                    .clusters
-                    .directional_tile_target(output_name, focused, direction, work_area)
-            }
-        }
-    };
-    if let Some(window) = target
-        .and_then(|id| session.nodes.record(id))
-        .map(|record| record.window.clone())
-    {
-        super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
-        session.request_redraw();
-    }
-}
-
-fn preferred_cluster_navigation_focus(
-    client_focused: Option<halley_core::field::NodeId>,
-    logical_focused: Option<halley_core::field::NodeId>,
-) -> Option<halley_core::field::NodeId> {
-    client_focused.or(logical_focused)
-}
-
-fn stacking_cycle_direction(
-    direction: halley_config::Direction,
-) -> Option<halley_config::FocusCycleDirection> {
-    match direction {
-        halley_config::Direction::Left => Some(halley_config::FocusCycleDirection::Forward),
-        halley_config::Direction::Right => Some(halley_config::FocusCycleDirection::Backward),
-        halley_config::Direction::Up | halley_config::Direction::Down => None,
-    }
 }
 
 fn focus_output_target<D: SessionDriver>(
@@ -931,59 +741,11 @@ fn focus_output_target<D: SessionDriver>(
     session.request_redraw();
 }
 
-fn toggle_cluster_or_focused_node<D: SessionDriver>(
-    session: &mut Session<D>,
-    output_name: Option<&str>,
-    serial: smithay::utils::Serial,
-) {
-    let focused_core = session.nodes.focused().and_then(|core| {
-        session
-            .clusters
-            .cluster_for_core(core)
-            .map(|cluster| (core, cluster))
-    });
-    let active = output_name.and_then(|output| {
-        session
-            .clusters
-            .active_on(output)
-            .map(|cluster| (output.to_string(), cluster))
-    });
-    let target = active.or_else(|| {
-        let (_, cluster) = focused_core?;
-        let metadata = session.clusters.metadata(cluster)?;
-        output_name
-            .is_none_or(|output| output == metadata.output)
-            .then(|| (metadata.output.clone(), cluster))
-    });
-    if let Some((output_name, cluster)) = target {
-        let owned_focus = cluster_owns_focus(session, cluster);
-        if session
-            .clusters
-            .activate(&output_name, cluster, crate::frame_clock::monotonic_now())
-        {
-            let output = {
-                session
-                    .wayland
-                    .space
-                    .outputs()
-                    .find(|output| output.name() == output_name)
-                    .cloned()
-            };
-            if let Some(output) = output {
-                sync_cluster_activation_focus(session, &output, cluster, owned_focus, serial);
-            }
-            session.request_redraw();
-            return;
-        }
-    }
-    crate::nodes::toggle_focused_on_output(session, output_name, serial);
-}
-
 fn bearing_at_pointer(
     pointer: &crate::input::pointer::Pointer,
     space: &Space<Window>,
     bearings: &crate::shell::bearings::BearingsState,
-) -> Option<(crate::shell::bearings::BearingTarget, Output)> {
+) -> Option<(halley_core::field::NodeId, Output)> {
     let position = pointer.position();
     let (output, geometry) = output_at_pointer(space, position)?;
     let local = Point::<f64, Logical>::from((
@@ -1056,9 +818,7 @@ where
         .process_input_event(event, &session.wayland.space);
     let proposed_position = session.pointer.position();
     // Modal owners claim pointer events in this order before screenshot and grabs.
-    if modal::capture(session, event, proposed_position)
-        || modal::cluster_composer(session, event, proposed_position)
-    {
+    if modal::capture(session, event, proposed_position) {
         return;
     }
     if super::screenshot::handle_pointer(session, event) {

@@ -102,10 +102,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         crate::session::reconcile_pointer_constraints(session);
         return;
     }
-    let cluster_restore = window.wl_surface().and_then(|wl_surface| {
-        crate::session::cluster_presentation_restore(session, wl_surface.as_ref(), now, fullscreen)
-    });
-    let field_output_rect = (fullscreen && cluster_restore.is_none())
+    let field_output_rect = fullscreen
         .then(|| {
             let output_name = crate::wayland::window_output_name(&window)?;
             session
@@ -119,31 +116,9 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
                 })
         })
         .flatten();
-    let client_cluster_request = cluster_restore.is_some() && origin.client_owns_geometry();
-    if client_cluster_request {
-        let quiet_until = session
-            .xwayland
-            .arm_client_geometry_guard(surface.window_id(), now);
-        if let Some(id) = window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-        {
-            session.clusters.defer_surface_layout_until(id, quiet_until);
-        }
-    }
-    let client_geometry_guarded = client_cluster_request
-        && session
-            .xwayland
-            .client_geometry_guarded(surface.window_id(), now);
-    let cluster_restore = if client_geometry_guarded {
-        None
-    } else {
-        cluster_restore
-    };
     if game
         && !fullscreen
         && origin != FullscreenRequestOrigin::Maximize
-        && cluster_restore.is_none()
         && session.fullscreen.external_desired_matches(&window, true)
         && let Some(restore) =
             session
@@ -163,27 +138,13 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
             .xwayland
             .arm_client_restore_geometry_guard(surface.window_id(), now, outer);
     }
-    if !fullscreen && let Some(restore) = cluster_restore.as_ref() {
-        session.fullscreen.override_restore_from_cluster(
-            window
-                .wl_surface()
-                .expect("managed X11 windows have a Wayland surface")
-                .as_ref(),
-            restore.geometry,
-            restore.output.clone(),
-            restore.presentation_output,
-        );
-    }
-    if compositor_fullscreen_should_raise(fullscreen, origin) && cluster_restore.is_none() {
+    if compositor_fullscreen_should_raise(fullscreen, origin) {
         crate::window::raise_managed(&mut session.wayland, &window);
         session.xwayland.raise_window(&window);
     }
-    let fitted_restore = (game
-        && !fullscreen
-        && origin == FullscreenRequestOrigin::Compositor
-        && cluster_restore.is_none())
-    .then(|| fitting_fullscreen_restore(session, &window))
-    .flatten();
+    let fitted_restore = (game && !fullscreen && origin == FullscreenRequestOrigin::Compositor)
+        .then(|| fitting_fullscreen_restore(session, &window))
+        .flatten();
     let state_changed = surface.is_fullscreen() != fullscreen;
     if update_client_fullscreen && let Err(err) = surface.set_fullscreen(fullscreen) {
         eventline::warn!("xwayland: failed to update fullscreen state: {err}");
@@ -237,7 +198,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
             )
         })
         .flatten();
-    let opening = client_geometry_guarded || opening_animation;
+    let opening = opening_animation;
     let policy = ExternalPresentationPolicy::select(
         origin,
         opening,
@@ -345,19 +306,12 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         remove_fullscreen_snapshot(session, &window);
         settle_external_immediately(session, surface, &window, fullscreen, origin);
     }
-    if fullscreen && let Some(wl_surface) = window.wl_surface() {
-        if let Some(restore) = cluster_restore {
-            session.fullscreen.override_restore_from_cluster(
-                wl_surface.as_ref(),
-                restore.geometry,
-                restore.output,
-                restore.presentation_output,
-            );
-        } else if let Some(rect) = field_output_rect {
-            session
-                .fullscreen
-                .override_presentation_output(wl_surface.as_ref(), rect);
-        }
+    if let Some(rect) = field_output_rect
+        && let Some(wl_surface) = window.wl_surface()
+    {
+        session
+            .fullscreen
+            .override_presentation_output(wl_surface.as_ref(), rect);
     }
     if let Some(handoff) = field_handoff
         && let Some(wl_surface) = window.wl_surface()
@@ -466,8 +420,6 @@ pub(super) fn opening_presentation_bounds<D: SessionDriver>(
     let presentation = crate::presentation::window::WindowPresentation::for_window(
         &session.wayland.space,
         &session.cameras,
-        Some(&session.clusters),
-        Some(&session.nodes),
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
@@ -724,8 +676,6 @@ fn presentation_for_window<D: SessionDriver>(
     let presentation = crate::presentation::window::WindowPresentation::for_window(
         &session.wayland.space,
         &session.cameras,
-        Some(&session.clusters),
-        Some(&session.nodes),
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
@@ -797,7 +747,6 @@ fn presentation_geometry_is_moving<D: SessionDriver>(
         || opening
         || grabbed
         || session.nodes.has_physics_on_output(&output.name(), now)
-        || session.clusters.is_animating_on_output(&output.name(), now)
         || session.fullscreen.is_animating_on_output(output, now)
         || session.maximize.is_animating(now)
 }

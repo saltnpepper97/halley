@@ -63,7 +63,7 @@ fn native_fullscreen_and_maximize_leave_nearby_landmarks_in_place() {
             let config = format!(
                 "animations:\n enabled false\nend\ninput:\n focus-mode \"click\"\nend\nrules:\n window-rule:\n app-id \"halley.test.presentation\"\n game {game}\n end\nend\n"
             );
-            let mut fixture = Fixture::with_capture_config("stacking", &config, true);
+            let mut fixture = Fixture::with_capture_config(&config, true);
             let (mut queue, mut state) = native_window_named(
                 &fixture,
                 "Presentation owner",
@@ -259,7 +259,6 @@ fn x11_fullscreen_and_maximize_leave_nearby_landmarks_in_place() {
         for maximize in [false, true] {
             eprintln!("landmark stability: X11 game={game} maximize={maximize}");
             let mut fixture = Fixture::with_capture_config(
-                "stacking",
                 "animations:\n enabled false\nend\ninput:\n focus-mode \"click\"\nend\n",
                 true,
             );

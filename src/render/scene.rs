@@ -18,16 +18,12 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::RenderRequest;
-use crate::presentation::window::{
-    window_visual_state, window_visual_state_with_cluster_presentation,
-};
+use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
 mod capture_ui;
 mod chrome;
 mod close_stack;
-mod cluster_composer;
-mod clusters;
 mod desktop;
 mod effects;
 mod live_collection;
@@ -38,8 +34,6 @@ mod window_stack;
 mod windows;
 
 use capture_ui::capture_overlay_elements;
-use cluster_composer::cluster_composer_elements;
-use clusters::{ClusterElementContext, cluster_elements};
 use effects::{
     LayerSceneStyle, OverlayEffectStyle, append_compositor_overlay_blur, append_overlay_shadows,
     layer_surface_scene_elements,
@@ -53,12 +47,10 @@ use windows::{
     sort_stack_groups,
 };
 
-pub(crate) use nodes::{contrast_text_rgb, node_fill_color, node_ring_color};
-
 #[cfg(test)]
 use capture_ui::picker_layout;
 #[cfg(test)]
-use overview::{aspect_fit_rect, overview_transition_visuals};
+use overview::aspect_fit_rect;
 
 #[cfg(test)]
 use smithay::utils::Point;
@@ -78,8 +70,6 @@ render_elements! {
     WindowOpen=super::window_open::WindowOpenElement,
     WindowBorder=super::window_decoration::RoundedBorderElement,
     RoundedTexture=super::window_decoration::RoundedTextureElement,
-    ClusterCore=crate::clusters::render::ClusterCoreElement,
-    ClusterIcon=crate::clusters::render::ClusterIconElement,
     Node=super::node::NodeRenderElement,
     NodeLabel=super::node::LabelRenderElement,
     NodeTexture=super::node::NodeTextureElement,
@@ -161,10 +151,6 @@ fn build_logical(
         .backdrop_blur_renderer
         .begin_scene(&output.name());
     request.resources.node_renderer.begin_scene(&output.name());
-    request
-        .resources
-        .cluster_renderer
-        .begin_scene(&output.name());
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
     if request.desktop.session_lock.active() {
@@ -222,14 +208,7 @@ fn build_logical(
     }
     // These replacement scenes render cached previews that may have been
     // captured before a privacy rule was enabled. Fail closed during them.
-    if privacy.redact_cached_scene()
-        && (request.overlays.focus_cycle.is_active()
-            || request
-                .overlays
-                .cluster_composer
-                .target_output()
-                .is_some_and(|name| name == output.name()))
-    {
+    if privacy.redact_cached_scene() && request.overlays.focus_cycle.is_active() {
         return Ok(vec![SceneElement::Border(super::solid_color_element(
             Id::new(),
             Rectangle::from_size(output_geometry.size.to_physical(1)),
@@ -256,13 +235,11 @@ fn build_logical(
         output_geometry,
         request.overlays.bearings,
         request.desktop.nodes,
-        request.desktop.clusters,
         request.desktop.fullscreen,
         request.desktop.cameras,
         request.visuals.blur,
         request.resources.backdrop_blur_renderer,
         request.resources.node_renderer,
-        request.resources.cluster_renderer,
         request.resources.ui_text,
         request.overlays.overlay_config,
         request.visuals.decorations,
@@ -278,72 +255,6 @@ fn build_logical(
         &mut bearings,
     )?;
     elements.extend(bearings);
-    let mut cluster_creation = super::overlays::cluster_creation::elements(
-        &mut crate::render::draw::DrawContext {
-            renderer,
-            node: request.resources.node_renderer,
-            text: request.resources.ui_text,
-        },
-        request.resources.cluster_creation_overlay,
-        output,
-        output_geometry,
-        request.desktop.clusters.creation(),
-        request.cursor.cursor_position,
-        request
-            .overlays
-            .cluster_composer
-            .session()
-            .map_or(1.0, |session| {
-                session.naming_alpha(request.frame.target_presentation_time)
-            }),
-        request.overlays.overlay_config,
-        request.visuals.decorations,
-    )?;
-    append_compositor_overlay_blur(
-        renderer,
-        output,
-        OverlayEffectStyle {
-            output_size: output_geometry.size,
-            identity: "cluster-creation",
-            blur: request.visuals.blur,
-            shadow: request.visuals.shadows.overlay,
-        },
-        request.resources.backdrop_blur_renderer,
-        request.resources.shadow_renderer,
-        &mut cluster_creation,
-    )?;
-    elements.extend(cluster_creation);
-    // Cluster creation lays its candidates out over the live Field, which
-    // stays visible behind them; the real windows are hidden meanwhile.
-    let mut creation_tiles = cluster_composer_elements(
-        overview::OverviewScene {
-            renderer,
-            output,
-            output_geometry,
-            desktop: overview::OverviewDesktop::from_request(request),
-            draw: overview::OverviewRenderers {
-                node: request.resources.node_renderer,
-                cluster: request.resources.cluster_renderer,
-                titlebar: request.resources.titlebar_renderer,
-                decoration: request.resources.window_decoration_renderer,
-                text: request.resources.ui_text,
-                previews: request.resources.overlay_previews,
-            },
-            now: request.frame.target_presentation_time,
-        },
-        request.overlays.cluster_composer,
-        crate::shell::cluster_composer::ComposerStyle::default(),
-        request.overlays.overlay_config,
-    )?;
-    append_overlay_shadows(
-        renderer,
-        output,
-        "cluster-composer",
-        request.visuals.shadows.overlay,
-        request.resources.shadow_renderer,
-        &mut creation_tiles,
-    )?;
-    elements.extend(creation_tiles);
     elements.extend(layer_surface_scene_elements(
         renderer,
         output,
@@ -398,19 +309,10 @@ fn build_logical(
     // It sits in front of panels (`Layer::Top`) so menus are not clipped by a
     // status bar, while overlay surfaces and compositor UI remain authoritative.
     let popup_foreground_index = elements.len();
-    if !request.desktop.fullscreen.covers_top_matching(
+    if !request.desktop.fullscreen.covers_top(
         request.desktop.focused,
         output,
         request.frame.target_presentation_time,
-        |surface| {
-            crate::presentation::surface_workspace_is_active(
-                request.desktop.clusters,
-                request.desktop.nodes,
-                surface,
-                &output.name(),
-                request.frame.target_presentation_time,
-            )
-        },
     ) {
         elements.extend(layer_surface_scene_elements(
             renderer,
@@ -428,12 +330,6 @@ fn build_logical(
             request.resources.backdrop_blur_renderer,
         )?);
     }
-    // Cluster-exclusive windows live above every desktop-owned element but
-    // below the top layer retained by field maximize. The insertion happens
-    // after the complete desktop has been built so the target can be removed
-    // from its ordinary cluster stack without duplicating it.
-    let desktop_foreground_index = elements.len();
-
     desktop::append(
         renderer,
         output,
@@ -442,7 +338,6 @@ fn build_logical(
         request,
         desktop::DesktopPlacement {
             popup: popup_foreground_index,
-            desktop: desktop_foreground_index,
             privacy,
         },
         &mut elements,
@@ -548,14 +443,6 @@ fn prepend_pointer_elements(
         elements.splice(0..0, cursor.into_iter().map(SceneElement::Cursor));
     }
     Ok(())
-}
-
-fn cluster_float_is_above_exclusive(
-    cluster_floating: bool,
-    stack_index: usize,
-    exclusive_anchor: usize,
-) -> bool {
-    cluster_floating && stack_index > exclusive_anchor
 }
 
 struct BackgroundSceneRequest<'a> {

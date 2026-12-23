@@ -138,7 +138,7 @@ fn outputs(fixture: &mut Fixture) -> halley_ipc::OutputsResponse {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn fractional_scale_test_apply_updates_clients_and_native_capture() {
-    let mut fixture = Fixture::new("stacking");
+    let mut fixture = Fixture::new();
     let original_config = fs::read(fixture.path.join("halley.rune")).unwrap();
     let mut client = Client::new(&fixture);
     let (mut queue, mut state) = native_window(&fixture);
@@ -201,7 +201,7 @@ fn fractional_scale_test_apply_updates_clients_and_native_capture() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn rejected_scale_and_host_changes_leave_output_unchanged() {
-    let mut fixture = Fixture::new("stacking");
+    let mut fixture = Fixture::new();
     let mut client = Client::new(&fixture);
     let before = outputs(&mut fixture);
     for scale in [0.125, 10.5] {
@@ -244,7 +244,7 @@ fn rejected_scale_and_host_changes_leave_output_unchanged() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn nonpositive_and_duplicate_scales_are_protocol_errors() {
-    let mut fixture = Fixture::new("stacking");
+    let mut fixture = Fixture::new();
     let before = outputs(&mut fixture);
     for scale in [0.0, -1.0, 1.5] {
         let mut client = Client::new(&fixture);

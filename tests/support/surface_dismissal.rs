@@ -210,7 +210,7 @@ fn surface_dismissal_is_opt_in_one_shot_and_preserves_the_outside_click() {
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER"]
 fn surface_dismissal_rejects_non_layer_surfaces() {
-    let fixture = Fixture::new("tiling");
+    let fixture = Fixture::new();
     let (mut queue, mut client) = native_window(&fixture);
     let registry = client.registry.as_ref().unwrap();
     let manager: Manager = registry.bind(

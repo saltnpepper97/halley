@@ -18,8 +18,6 @@ use super::super::WaylandState;
 #[derive(Clone, Copy)]
 pub struct UnconstrainContext<'a> {
     pub cameras: &'a OutputCameras,
-    pub clusters: &'a crate::clusters::ClusterSystem,
-    pub nodes: &'a crate::nodes::NodesState,
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
@@ -129,8 +127,6 @@ fn unconstrain(wayland: &WaylandState, context: UnconstrainContext<'_>, popup: &
         let target = WindowPresentation::for_window(
             &wayland.space,
             context.cameras,
-            Some(context.clusters),
-            Some(context.nodes),
             context.window_animations,
             context.fullscreen,
             context.maximize,

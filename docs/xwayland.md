@@ -3,7 +3,7 @@
 Halley's XWayland support is an in-tree compositor policy, not an upstreaming
 patch set. The Smithay dependency stays on the repository's pinned URL and
 revision. Halley adds only the state and decisions that must remain coherent
-with its field, nodes, clusters, focus, and output model.
+with its field, nodes, focus, and output model.
 
 The normative references are the
 [ICCCM](https://www.x.org/releases/current/doc/xorg-docs/icccm/icccm.pdf) and
@@ -83,8 +83,7 @@ The ICCCM urgency bit is bridged into the same attention state.
 ## Configure policy
 
 `WM_NORMAL_HINTS` enforcement is isolated in `xwayland::xwm::configure` and is
-shared by initial placement, client requests, tiling/cluster layouts, and
-interactive resize. It handles:
+shared by initial placement, client requests, and interactive resize. It handles:
 
 - minimum and maximum sizes;
 - the base-size arithmetic progression and resize increments;
@@ -151,7 +150,6 @@ Leaving fullscreen restores the previous window position. A game's first
 windowed-size negotiation keeps that frame's center, including when it launched
 already fullscreen; later ordinary moves and resizes use normal Field placement.
 Windowed-size requests arriving during exit update the same animation endpoint.
-Cluster-managed windows return to their cluster layout.
 
 Node restore animations follow the managed X11 window across replacement
 surfaces and start when its restored buffer is ready. Collapsing again cancels
@@ -206,11 +204,11 @@ inert example configuration, and use a disposable X11 client. Verify:
    settled visual root origin even when the stored Field position differs;
 7. client exit empties the client/stack lists without protocol warning bursts;
 8. losing the disposable XWayland server removes its mapped and collapsed
-   windows, cluster members, and focus targets without removing native clients.
+   windows and focus targets without removing native clients.
 
 The connection-loss regression starts its own nested compositor with a private
 runtime directory and terminates only that compositor's XWayland child. It
-checks both cluster layouts, collapsed Field windows, native-client survival,
+checks live and collapsed Field windows, native-client survival,
 and focus after disconnect. Run it from an existing Wayland session:
 
 ```sh

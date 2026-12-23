@@ -30,9 +30,6 @@ pub enum Request {
     Nodes {
         output: Option<String>,
     },
-    Clusters {
-        output: Option<String>,
-    },
     ConfigPath,
     ReloadConfig,
 }
@@ -56,7 +53,6 @@ pub fn request(stream: &UnixStream) -> Result<Request> {
                     wire::EventTopic::Outputs => EventTopic::Outputs,
                     wire::EventTopic::Nodes => EventTopic::Nodes,
                     wire::EventTopic::NodeGeometry => EventTopic::NodeGeometry,
-                    wire::EventTopic::Clusters => EventTopic::Clusters,
                     wire::EventTopic::Config => EventTopic::Config,
                 })
                 .collect(),
@@ -73,9 +69,6 @@ pub fn request(stream: &UnixStream) -> Result<Request> {
         },
         wire::Request::Control(wire::ControlRequest::ShowBasics) => Request::ShowBasics,
         wire::Request::Node(wire::NodeRequest::List { output }) => Request::Nodes { output },
-        wire::Request::Cluster(wire::ClusterRequest::List { output }) => {
-            Request::Clusters { output }
-        }
         wire::Request::ConfigPath => Request::ConfigPath,
         wire::Request::ConfigReload => Request::ReloadConfig,
         other => {
@@ -96,7 +89,6 @@ pub enum Response {
     Subscribed(Snapshot),
     Event(Event),
     Nodes(Vec<NodeInfo>),
-    Clusters(Vec<crate::ClusterSummary>),
     ConfigPath(Option<PathBuf>),
     Error(Error),
 }
@@ -115,7 +107,6 @@ pub fn reply(stream: &UnixStream, response: Response) -> Result<()> {
             sequence: v.sequence,
             outputs: v.outputs.into_iter().map(output).collect(),
             nodes: v.nodes.into_iter().map(node).collect(),
-            clusters: v.clusters.into_iter().map(cluster).collect(),
             config_path: v.config_path.map(|p| p.to_string_lossy().into_owned()),
         }),
         Response::Event(v) => wire::Response::Event(event(v)),
@@ -125,15 +116,6 @@ pub fn reply(stream: &UnixStream, response: Response) -> Result<()> {
                 .map(|v| wire::NodeOutputGroup {
                     output: v.output.clone().unwrap_or_default(),
                     nodes: vec![node(v)],
-                })
-                .collect(),
-        }),
-        Response::Clusters(clusters) => wire::Response::ClusterList(wire::ClusterListResponse {
-            outputs: clusters
-                .into_iter()
-                .map(|v| wire::ClusterOutputGroup {
-                    output: v.output.clone(),
-                    clusters: vec![cluster(v)],
                 })
                 .collect(),
         }),
@@ -171,13 +153,11 @@ fn node(v: NodeInfo) -> wire::NodeInfo {
         output: v.output,
         kind: match v.kind {
             crate::NodeKind::Surface => wire::NodeKind::Surface,
-            crate::NodeKind::Core => wire::NodeKind::Core,
         },
         state: match v.state {
             crate::NodeState::Active => wire::NodeState::Active,
             crate::NodeState::Drifting => wire::NodeState::Drifting,
             crate::NodeState::Node => wire::NodeState::Node,
-            crate::NodeState::Core => wire::NodeState::Core,
         },
         visible: v.visible,
         focused: v.focused,
@@ -207,22 +187,6 @@ fn node(v: NodeInfo) -> wire::NodeInfo {
         pos_y: v.y,
         width: v.width,
         height: v.height,
-    }
-}
-
-fn cluster(v: crate::ClusterSummary) -> wire::ClusterSummary {
-    wire::ClusterSummary {
-        id: v.id.get(),
-        slot: v.slot,
-        name: v.name,
-        output: v.output,
-        layout: match v.layout {
-            crate::ClusterLayout::Tiling => wire::ClusterLayoutKind::Tiling,
-            crate::ClusterLayout::Stacking => wire::ClusterLayoutKind::Stacking,
-        },
-        member_count: v.member_count,
-        active: v.active,
-        focused: v.focused,
     }
 }
 
@@ -293,45 +257,9 @@ fn event(v: Event) -> wire::ApiEvent {
             sequence,
             id: id.get(),
         },
-        Event::ClusterAdded {
-            sequence,
-            cluster: v,
-        } => wire::ApiEvent::ClusterAdded {
-            sequence,
-            cluster: cluster(v),
-        },
-        Event::ClusterChanged {
-            sequence,
-            cluster: v,
-        } => wire::ApiEvent::ClusterChanged {
-            sequence,
-            cluster: cluster(v),
-        },
-        Event::ClusterRemoved { sequence, id } => wire::ApiEvent::ClusterRemoved {
-            sequence,
-            id: id.get(),
-        },
         Event::ConfigReloaded { sequence, accepted } => {
             wire::ApiEvent::ConfigReloaded { sequence, accepted }
         }
-        Event::ClusterDraftChanged {
-            sequence,
-            id,
-            state,
-            message,
-        } => wire::ApiEvent::ClusterDraftChanged {
-            sequence,
-            id: id.get(),
-            message,
-            state: match state {
-                crate::ClusterDraftState::Started => wire::ClusterDraftState::Started,
-                crate::ClusterDraftState::AwaitingName => wire::ClusterDraftState::AwaitingName,
-                crate::ClusterDraftState::Launching => wire::ClusterDraftState::Launching,
-                crate::ClusterDraftState::Completed => wire::ClusterDraftState::Completed,
-                crate::ClusterDraftState::Cancelled => wire::ClusterDraftState::Cancelled,
-                crate::ClusterDraftState::Failed => wire::ClusterDraftState::Failed,
-            },
-        },
     }
 }
 
@@ -369,12 +297,17 @@ mod tests {
             stream
                 .set_read_timeout(Some(Duration::from_secs(3)))
                 .unwrap();
-            assert_eq!(request(&stream).unwrap(), Request::Hello { api_version: 1 });
+            assert_eq!(
+                request(&stream).unwrap(),
+                Request::Hello {
+                    api_version: crate::HALLEY_API_VERSION
+                }
+            );
             reply(
                 &stream,
                 Response::Hello(ServerInfo {
                     compositor_version: "fixture".into(),
-                    api_version: 1,
+                    api_version: crate::HALLEY_API_VERSION,
                     capabilities: vec![],
                 }),
             )
@@ -437,16 +370,6 @@ mod tests {
             width: 200.0,
             height: 100.0,
         };
-        let cluster = crate::ClusterSummary {
-            id: 9.into(),
-            slot: Some(2),
-            name: "work".into(),
-            output: "DP-1".into(),
-            layout: crate::ClusterLayout::Stacking,
-            member_count: 1,
-            active: true,
-            focused: false,
-        };
         let output = crate::OutputInfo {
             name: "DP-1".into(),
             modes: vec![crate::ModeInfo {
@@ -466,15 +389,14 @@ mod tests {
         let snapshot = Snapshot {
             sequence: 10,
             nodes: vec![node.clone()],
-            clusters: vec![cluster.clone()],
             outputs: vec![output.clone()],
             config_path: Some("/custom/config.rune".into()),
         };
         let events = vec![
             Event::NodeChanged { sequence: 11, node },
-            Event::ClusterChanged {
+            Event::NodeRemoved {
                 sequence: 12,
-                cluster,
+                id: 3.into(),
             },
             Event::OutputChanged {
                 sequence: 13,
@@ -488,11 +410,9 @@ mod tests {
                 width: 3.0,
                 height: 4.0,
             },
-            Event::ClusterDraftChanged {
+            Event::ConfigReloaded {
                 sequence: 15,
-                id: 7.into(),
-                state: crate::ClusterDraftState::Failed,
-                message: Some("cancelled launch".into()),
+                accepted: false,
             },
         ];
         let socket = Socket::new();
@@ -504,12 +424,17 @@ mod tests {
             stream
                 .set_read_timeout(Some(Duration::from_secs(3)))
                 .unwrap();
-            assert_eq!(request(&stream).unwrap(), Request::Hello { api_version: 1 });
+            assert_eq!(
+                request(&stream).unwrap(),
+                Request::Hello {
+                    api_version: crate::HALLEY_API_VERSION
+                }
+            );
             reply(
                 &stream,
                 Response::Hello(ServerInfo {
                     compositor_version: "fixture".into(),
-                    api_version: 1,
+                    api_version: crate::HALLEY_API_VERSION,
                     capabilities: vec![],
                 }),
             )
@@ -518,8 +443,8 @@ mod tests {
             assert_eq!(
                 request(&events_stream).unwrap(),
                 Request::Subscribe {
-                    api_version: 1,
-                    topics: vec![EventTopic::Nodes, EventTopic::Clusters]
+                    api_version: crate::HALLEY_API_VERSION,
+                    topics: vec![EventTopic::Nodes, EventTopic::Config]
                 }
             );
             reply(&events_stream, Response::Subscribed(snapshot)).unwrap();
@@ -529,7 +454,7 @@ mod tests {
         });
         let client = crate::Client::connect_to(&socket.0).unwrap();
         let mut subscription = client
-            .subscribe([EventTopic::Nodes, EventTopic::Clusters])
+            .subscribe([EventTopic::Nodes, EventTopic::Config])
             .unwrap();
         assert_eq!(subscription.initial, expected_snapshot);
         for event in expected_events {

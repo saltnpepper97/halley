@@ -2,13 +2,6 @@ use super::*;
 use smithay::utils::{Physical, Rectangle};
 
 #[test]
-fn raised_cluster_float_crosses_the_exclusive_boundary() {
-    assert!(!cluster_float_is_above_exclusive(true, 3, 4));
-    assert!(!cluster_float_is_above_exclusive(false, 5, 4));
-    assert!(cluster_float_is_above_exclusive(true, 5, 4));
-}
-
-#[test]
 fn hover_preview_aspect_fit_centers_wide_and_tall_windows() {
     let bounds = Rectangle::<i32, Physical>::new((10, 20).into(), (200, 160).into());
     assert_eq!(
@@ -157,17 +150,6 @@ fn surface_rects_map_into_animated_client_bounds() {
         ),
         Rectangle::new((40, 40).into(), (400, 200).into())
     );
-}
-
-#[test]
-fn overview_transition_never_fades_the_handoff_preview() {
-    for progress in [0.0, 0.0005, 0.5, 1.0] {
-        let visuals = overview_transition_visuals(progress);
-        assert_eq!(visuals.preview_alpha, 1.0);
-        assert_eq!(visuals.overlay_alpha, progress);
-    }
-    assert_eq!(overview_transition_visuals(0.0).chrome_alpha, 0.0);
-    assert_eq!(overview_transition_visuals(1.0).chrome_alpha, 1.0);
 }
 
 #[test]

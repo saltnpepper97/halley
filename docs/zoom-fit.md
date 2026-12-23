@@ -8,8 +8,7 @@ Escape, to go back to where you were.
 
 Zoom to fit is the Field itself, zoomed out. Nothing moves and no separate
 screen opens: each monitor's camera eases out until all of its windows and
-collapsed nodes fit, with a small margin. Monitors that are showing a cluster
-are left alone. Cluster members stay in their cluster and are not included.
+collapsed nodes fit, with a small margin.
 
 While zoomed out:
 

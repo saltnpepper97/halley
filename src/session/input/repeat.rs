@@ -196,24 +196,13 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     {
         return false;
     }
-    // Once the final window is gone, holding its close shortcut must never
-    // turn the repeat timer into a cluster deletion confirmation.
-    if *action == halley_config::Action::CloseFocusedWindow
-        && crate::wayland::focus::selected_output(&session.wayland)
-            .and_then(|output| session.clusters.active_on(&output.name()))
-            .is_some_and(|id| session.clusters.member_ids(id).is_empty())
-    {
-        return false;
-    }
     if session.session_lock.active() || !super::bindings_enabled(session) {
         return false;
     }
     if session.shell.focus_cycle.is_open() {
         return matches!(action, halley_config::Action::FocusCycle(_));
     }
-    !session.shell.overlays.confirmation_modal_active()
-        && !session.capture.is_active()
-        && !session.clusters.accepts_modal_input()
+    !session.shell.overlays.confirmation_modal_active() && !session.capture.is_active()
 }
 
 #[cfg(test)]

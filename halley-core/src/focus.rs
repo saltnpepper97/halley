@@ -1,8 +1,25 @@
 use std::collections::HashMap;
 
-use crate::cluster::tiling::Rect;
 use crate::field::{Field, NodeId, NodeState, Vec2};
 use crate::world::PortalDir;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub fn right(&self) -> f32 {
+        self.x + self.w
+    }
+
+    pub fn bottom(&self) -> f32 {
+        self.y + self.h
+    }
+}
 
 /// Current interaction target (separate from history).
 /// Focus only applies to nodes that are present and experience-visible.
@@ -60,11 +77,7 @@ impl Default for Focus {
 
 /// True if `id` is eligible to receive focus via cycling (alt-tab-style):
 /// visible and in a representation state that's actually a real window
-/// (`Active` or the decayed `Node` dot) rather than a collapsed-cluster
-/// core handle. Ported from `cycle::is_focus_cycle_candidate` - the old
-/// version also checked `kind == NodeKind::Surface`, which is now
-/// redundant: with `NodeKind` gone, `matches!(state, Active | Node)`
-/// already excludes `Core` on its own.
+/// (`Active` or the decayed `Node` dot).
 pub fn is_focus_cycle_candidate(field: &Field, id: NodeId) -> bool {
     field.node(id).is_some_and(|node| {
         field.is_visible(id) && matches!(node.state, NodeState::Active | NodeState::Node)
@@ -92,8 +105,7 @@ pub fn focus_cycle_candidates(
 }
 
 /// [`focus_cycle_candidates`] with a caller-supplied eligibility rule, for
-/// callers that know about state the `Field` does not (such as which cluster
-/// workspaces are open). Ordering is identical.
+/// callers that know about state the `Field` does not. Ordering is identical.
 pub fn focus_cycle_candidates_where(
     field: &Field,
     last_focus_ms: &HashMap<NodeId, u64>,
@@ -123,8 +135,8 @@ pub fn focus_cycle_candidates_where(
 }
 
 /// World-space (field) rectangle for a visible directional-focus target.
-/// Uses the node's current representation footprint so expanded windows,
-/// collapsed nodes, and cluster cores all participate with their visible size.
+/// Uses the node's current representation footprint so expanded windows
+/// and collapsed nodes both participate with their visible size.
 pub fn node_field_rect(field: &Field, id: NodeId) -> Option<Rect> {
     let node = field.node(id)?;
     if !field.is_visible(id) {
@@ -163,11 +175,7 @@ fn range_gap(a0: f32, a1: f32, b0: f32, b1: f32) -> f32 {
 /// Returns `None` if `candidate` isn't actually positioned in `direction`
 /// from `current` (`main_delta <= 0.5`).
 ///
-/// Ported from `clusters::system::directional_candidate_score` (shared
-/// there by both free-field and tiled-cluster directional focus), swapping
-/// `halley_config::DirectionalAction` - a `wl`/config-crate type this crate
-/// can't depend on - for `world::PortalDir`, which already models the same
-/// four directions (`N`=up, `S`=down, `E`=right, `W`=left).
+/// Directions are portal directions: `N`=up, `S`=down, `E`=right, `W`=left.
 pub fn directional_candidate_score(
     current: Rect,
     candidate: Rect,
@@ -266,18 +274,15 @@ mod tests {
     }
 
     #[test]
-    fn cycle_candidate_excludes_hidden_and_core_state() {
+    fn cycle_candidate_excludes_hidden_nodes() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
         let hidden = field.spawn_surface("B", Vec2 { x: 10.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let core = field.spawn_surface("C", Vec2 { x: 20.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
 
         field.set_hidden(hidden, true);
-        field.set_state(core, NodeState::Core);
 
         assert!(is_focus_cycle_candidate(&field, active));
         assert!(!is_focus_cycle_candidate(&field, hidden));
-        assert!(!is_focus_cycle_candidate(&field, core));
     }
 
     #[test]
@@ -317,13 +322,11 @@ mod tests {
     }
 
     #[test]
-    fn node_field_rect_uses_visible_window_node_and_core_footprints() {
+    fn node_field_rect_uses_visible_window_and_node_footprints() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         let dot = field.spawn_surface("B", Vec2 { x: 100.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         field.set_state(dot, NodeState::Node);
-        let core = field.spawn_surface("C", Vec2 { x: 200.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-        field.set_state(core, NodeState::Core);
         let hidden =
             field.spawn_surface("D", Vec2 { x: 300.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         field.set_hidden(hidden, true);
@@ -337,7 +340,6 @@ mod tests {
         let dot_rect = node_field_rect(&field, dot).unwrap();
         assert!(dot_rect.w < rect.w);
         assert!(dot_rect.h < rect.h);
-        assert_eq!(node_field_rect(&field, core).unwrap().w, 48.0);
         assert!(node_field_rect(&field, hidden).is_none());
     }
 

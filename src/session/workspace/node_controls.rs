@@ -47,11 +47,6 @@ pub(super) fn node_belongs_to_output<D: SessionDriver>(
             .nodes
             .record(id)
             .is_some_and(|record| record.output == output)
-            || session
-                .clusters
-                .cluster_for_core(id)
-                .and_then(|cluster| session.clusters.metadata(cluster))
-                .is_some_and(|metadata| metadata.output == output)
     })
 }
 
@@ -59,23 +54,11 @@ pub(crate) fn node_user_pinned<D: SessionDriver>(
     session: &Session<D>,
     id: halley_core::field::NodeId,
 ) -> bool {
-    if session.clusters.cluster_for_member(id).is_some() {
-        return false;
-    }
     session
-        .clusters
-        .cluster_for_core(id)
-        .and_then(|cluster| session.clusters.registry().cluster(cluster))
-        .map_or_else(
-            || {
-                session
-                    .nodes
-                    .field()
-                    .node(id)
-                    .is_some_and(|node| node.pinned)
-            },
-            |cluster| cluster.pinned,
-        )
+        .nodes
+        .field()
+        .node(id)
+        .is_some_and(|node| node.pinned)
 }
 
 pub(crate) fn set_node_user_pinned<D: SessionDriver>(
@@ -83,16 +66,7 @@ pub(crate) fn set_node_user_pinned<D: SessionDriver>(
     id: halley_core::field::NodeId,
     pinned: bool,
 ) -> bool {
-    if session.clusters.cluster_for_member(id).is_some() {
-        return false;
-    }
-    if session.clusters.cluster_for_core(id).is_some() {
-        session
-            .clusters
-            .set_core_pinned(session.nodes.field_mut(), id, pinned)
-    } else {
-        session.nodes.field_mut().set_pinned(id, pinned)
-    }
+    session.nodes.field_mut().set_pinned(id, pinned)
 }
 
 pub(super) fn toggle_focused_pin<D: SessionDriver>(

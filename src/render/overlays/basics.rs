@@ -1,6 +1,6 @@
 //! The one-time Halley basics card.
 //!
-//! A single compositor-owned overlay card: the Field/cluster mental model plus
+//! A single compositor-owned overlay card: the Field mental model plus
 //! the essential chords. It deliberately keeps the same card styling,
 //! typography, and input conventions as the rest of `shell::overlay` instead of
 //! introducing a separate UI system, and it dims nothing - it is meant to be
@@ -26,7 +26,7 @@ const CHIP_TEXT_GAP: i32 = 12;
 
 pub(crate) const TITLE: &str = "Halley basics";
 pub(crate) const MODEL: &str = "Windows live on the Field.";
-pub(crate) const MODEL_SUBTEXT: &str = "Clusters are optional named contexts you can create later.";
+pub(crate) const MODEL_SUBTEXT: &str = "Zoom out to see everything, zoom in to work.";
 pub(crate) const FOOTER: &str =
     "Enter, Esc, or click to dismiss. Reopen it anytime from Lift: Show Halley basics.";
 

@@ -64,11 +64,6 @@ impl InteractionState {
                 id, press_screen, ..
             } if owns_node(*id) => *press_screen += delta.to_f64(),
             Grab::MoveNode { id, last_world, .. } if owns_node(*id) => shift(last_world),
-            Grab::PendingClusterCore {
-                output: owner,
-                press_screen,
-                ..
-            } if owner == output => *press_screen += delta.to_f64(),
             Grab::ResizeWindow(resize) if owns_window(&resize.window) => {
                 resize.start_rect.loc += delta;
                 shift(&mut resize.start_cursor);

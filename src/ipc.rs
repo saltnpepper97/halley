@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use calloop::channel::{Event, Sender, channel};
 use calloop::generic::Generic;
 use calloop::{Interest, LoopHandle, Mode as CalloopMode, PostAction};
-use smithay::output::{Mode as OutputMode, Output};
+use smithay::output::Mode as OutputMode;
 
 const MAX_REQUEST_FDS: usize = 32;
 const MAX_CLIENTS: usize = 64;
@@ -358,20 +358,9 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
             height,
         },
         ApiEvent::NodeRemoved { id, .. } => ApiEvent::NodeRemoved { sequence, id },
-        ApiEvent::ClusterAdded { cluster, .. } => ApiEvent::ClusterAdded { sequence, cluster },
-        ApiEvent::ClusterChanged { cluster, .. } => ApiEvent::ClusterChanged { sequence, cluster },
-        ApiEvent::ClusterRemoved { id, .. } => ApiEvent::ClusterRemoved { sequence, id },
         ApiEvent::ConfigReloaded { accepted, .. } => {
             ApiEvent::ConfigReloaded { sequence, accepted }
         }
-        ApiEvent::ClusterDraftChanged {
-            id, state, message, ..
-        } => ApiEvent::ClusterDraftChanged {
-            sequence,
-            id,
-            state,
-            message,
-        },
     }
 }
 
@@ -395,22 +384,6 @@ fn api_changes(
         },
         |name| E::OutputRemoved { sequence: 0, name },
         T::Outputs,
-        &mut changes,
-    );
-    diff_by_key(
-        &before.clusters,
-        &after.clusters,
-        |v| v.id,
-        |cluster| E::ClusterAdded {
-            sequence: 0,
-            cluster,
-        },
-        |cluster| E::ClusterChanged {
-            sequence: 0,
-            cluster,
-        },
-        |id| E::ClusterRemoved { sequence: 0, id },
-        T::Clusters,
         &mut changes,
     );
 
@@ -773,9 +746,6 @@ pub fn handle_request<D: crate::session::SessionDriver>(
             });
             return;
         }
-        halley_ipc::Request::Cluster(request) => {
-            typed_api_response(crate::clusters::handle_request(app, request))
-        }
         halley_ipc::Request::CaptureCapabilities => {
             let capabilities = app.driver.dmabuf_capabilities();
             halley_ipc::Response::CaptureCapabilities(halley_ipc::CaptureCapabilities {
@@ -804,7 +774,6 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                     capabilities: vec![
                         "commands-v1".into(),
                         "subscriptions-v1".into(),
-                        "cluster-drafts-v1".into(),
                         "trail-v1".into(),
                         "control-v1".into(),
                         "local-capture-v1".into(),
@@ -854,7 +823,7 @@ fn handle_control_request<D: crate::session::SessionDriver>(
         halley_ipc::ControlDirection::Up => halley_config::Direction::Up,
         halley_ipc::ControlDirection::Down => halley_config::Direction::Down,
     };
-    let (action, output) = match request {
+    let action = match request {
         halley_ipc::ControlRequest::WindowTransfer(value) => {
             return match crate::nodes::transfer_window(session, direction(value)) {
                 Ok(()) => halley_ipc::Response::Ack,
@@ -887,68 +856,7 @@ fn handle_control_request<D: crate::session::SessionDriver>(
                     halley_config::MonitorTarget::Output(name)
                 }
             };
-            (halley_config::Action::MonitorFocus(target), None)
-        }
-        halley_ipc::ControlRequest::StackCycle {
-            direction: cycle,
-            output,
-        } => {
-            let output = match control_output(session, output.as_deref()) {
-                Ok(output) => output,
-                Err(response) => return response,
-            };
-            let is_stacking = session
-                .clusters
-                .active_on(&output)
-                .and_then(|id| session.clusters.metadata(id))
-                .is_some_and(|metadata| {
-                    metadata.layout
-                        == halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking
-                });
-            if !is_stacking {
-                return api_error(
-                    halley_ipc::ServerErrorKind::NotFound,
-                    format!("no active stacking cluster on output {output:?}"),
-                );
-            }
-            let cycle = match cycle {
-                halley_ipc::StackCycleDirection::Forward => {
-                    halley_config::FocusCycleDirection::Forward
-                }
-                halley_ipc::StackCycleDirection::Backward => {
-                    halley_config::FocusCycleDirection::Backward
-                }
-            };
-            // Alt+Tab no longer doubles as stack cycling, so cycle the stack
-            // directly. A one-member stack has nothing to cycle and is a no-op.
-            crate::session::input::actions::cycle_cluster_stack(session, &output, cycle);
-            return halley_ipc::Response::Ack;
-        }
-        halley_ipc::ControlRequest::TileFocus {
-            direction: value,
-            output,
-        } => {
-            let output = match control_output(session, output.as_deref()) {
-                Ok(output) => output,
-                Err(response) => return response,
-            };
-            (
-                halley_config::Action::ClusterTileFocus(direction(value)),
-                Some(output),
-            )
-        }
-        halley_ipc::ControlRequest::TileSwap {
-            direction: value,
-            output,
-        } => {
-            let output = match control_output(session, output.as_deref()) {
-                Ok(output) => output,
-                Err(response) => return response,
-            };
-            (
-                halley_config::Action::ClusterTileSwap(direction(value)),
-                Some(output),
-            )
+            halley_config::Action::MonitorFocus(target)
         }
         halley_ipc::ControlRequest::ShowBasics => {
             // Manual reopening is deliberate: it neither depends on nor changes
@@ -967,38 +875,11 @@ fn handle_control_request<D: crate::session::SessionDriver>(
         session,
         action,
         &socket_name,
-        output.as_deref(),
+        None,
         None,
         crate::session::input::actions::DispatchOrigin::Other,
     );
     halley_ipc::Response::Ack
-}
-
-// Returning the protocol response directly keeps request dispatch explicit and
-// avoids a second error translation at each caller.
-#[allow(clippy::result_large_err)]
-fn control_output<D: crate::session::SessionDriver>(
-    session: &crate::session::Session<D>,
-    requested: Option<&str>,
-) -> Result<String, halley_ipc::Response> {
-    if let Some(name) = requested {
-        if session
-            .wayland
-            .space
-            .outputs()
-            .any(|output| output.name() == name)
-        {
-            return Ok(name.to_string());
-        }
-        return Err(api_error(
-            halley_ipc::ServerErrorKind::NotFound,
-            format!("unknown output {name:?}"),
-        ));
-    }
-    crate::wayland::focus::selected_output(&session.wayland)
-        .map(Output::name)
-        .or_else(|| Some(session.driver.primary_output().name()))
-        .ok_or_else(|| api_error(halley_ipc::ServerErrorKind::NotFound, "no active output"))
 }
 
 fn api_error(
@@ -1025,8 +906,6 @@ fn typed_api_response(response: halley_ipc::Response) -> halley_ipc::Response {
         halley_ipc::ServerErrorKind::InvalidRequest
     } else if normalized.contains("not found")
         || normalized.contains("no node")
-        || normalized.contains("no active cluster")
-        || normalized.contains("no cluster exists")
         || normalized.contains("unknown output")
         || normalized.contains("disappeared")
     {
@@ -1049,22 +928,10 @@ fn api_snapshot<D: crate::session::SessionDriver>(
                 .collect(),
             _ => Vec::new(),
         };
-    let clusters = match crate::clusters::handle_request(
-        app,
-        halley_ipc::ClusterRequest::List { output: None },
-    ) {
-        halley_ipc::Response::ClusterList(list) => list
-            .outputs
-            .into_iter()
-            .flat_map(|group| group.clusters)
-            .collect(),
-        _ => Vec::new(),
-    };
     halley_ipc::StateSnapshot {
         sequence: 0,
         outputs: app.driver.output_info(),
         nodes,
-        clusters,
         config_path: app
             .config_source
             .path()
@@ -1093,23 +960,6 @@ pub fn publish_config_reload<D: crate::session::SessionDriver>(
     );
 }
 
-pub fn publish_cluster_draft<D: crate::session::SessionDriver>(
-    app: &mut crate::session::Session<D>,
-    id: u64,
-    state: halley_ipc::ClusterDraftState,
-    message: Option<String>,
-) {
-    app.api_subscriptions.publish_event(
-        halley_ipc::EventTopic::Clusters,
-        halley_ipc::ApiEvent::ClusterDraftChanged {
-            sequence: 0,
-            id,
-            state,
-            message,
-        },
-    );
-}
-
 #[cfg(test)]
 mod typed_error_tests {
     use super::*;
@@ -1128,11 +978,11 @@ mod typed_error_tests {
             halley_ipc::ServerErrorKind::Ambiguous
         );
         assert_eq!(
-            kind("cluster 7 was not found"),
+            kind("node 7 was not found"),
             halley_ipc::ServerErrorKind::NotFound
         );
         assert_eq!(
-            kind("cluster slot must be between 1 and 10, got 0"),
+            kind("distance must be between 1 and 10, got 0"),
             halley_ipc::ServerErrorKind::InvalidRequest
         );
     }

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use smithay::backend::renderer::utils::with_renderer_surface_state;
-use smithay::desktop::{Window, layer_map_for_output};
+use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::seat::WaylandFocus;
@@ -287,20 +287,10 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
         .cloned()
         .unwrap_or_else(|| session.driver.primary_output().clone());
     let output_geometry = session.wayland.space.output_geometry(&output);
-    let work_area = layer_map_for_output(&output).non_exclusive_zone();
-    let cluster_id = node_id.and_then(|id| session.clusters.cluster_for_member(id));
-    let cluster_metadata = cluster_id.and_then(|id| session.clusters.metadata(id));
-    let cluster_target = node_id.map(|id| {
-        session
-            .clusters
-            .window_presentation(id, &output_name, work_area, None, now)
-    });
     let visual = crate::presentation::window::window_visual_state(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: Some(&session.clusters),
-            nodes: Some(&session.nodes),
             output: &output,
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,
@@ -314,8 +304,6 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     let presentation = crate::presentation::window::WindowPresentation::for_window(
         &session.wayland.space,
         &session.cameras,
-        Some(&session.clusters),
-        Some(&session.nodes),
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
@@ -372,16 +360,11 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     );
     let _ = write!(
         state,
-        "node={{id:{:?},record_geometry:{:?},collapsed:{:?},attached:{:?}}} cluster={{id:{:?},active:{:?},layout:{:?},metadata_layout:{:?},target:{:?}}} ",
+        "node={{id:{:?},record_geometry:{:?},collapsed:{:?},attached:{:?}}} ",
         node_id,
         record.map(|record| record.geometry),
         record.map(|record| record.collapsed),
         record.map(|record| record.attached),
-        cluster_id,
-        session.clusters.active_on(&output_name),
-        node_id.and_then(|id| session.clusters.active_layout_for_member(id)),
-        cluster_metadata.map(|metadata| metadata.layout),
-        cluster_target,
     );
     let _ = write!(
         state,

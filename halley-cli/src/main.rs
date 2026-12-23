@@ -5,7 +5,7 @@ mod print;
 
 use std::process::ExitCode;
 
-use cmd::{Action, BearingsAction, ClusterCommand, NodeCommand, TrailCommand};
+use cmd::{Action, BearingsAction, NodeCommand, TrailCommand};
 use halley_api::{BearingsCommand, CaptureOptions, CaptureOutcome, Client};
 
 fn main() -> ExitCode {
@@ -89,28 +89,6 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::NodeHelp) => show(help::NODE_HELP),
-        Ok(Action::Cluster { request, output }) => with_client(|client| match request {
-            ClusterCommand::List { output: connector } => Ok(print::cluster_list(
-                client.clusters(connector.as_deref())?,
-                output,
-            )),
-            ClusterCommand::Inspect {
-                target,
-                output: connector,
-            } => Ok(print::cluster_info(
-                client.cluster_info(target, connector.as_deref())?,
-                output,
-            )),
-            ClusterCommand::LayoutCycle { output } => {
-                client.cycle_cluster_layout(output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-            ClusterCommand::Slot { slot, output } => {
-                client.activate_cluster_slot(slot, output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-        }),
-        Ok(Action::ClusterHelp) => show(help::CLUSTER_HELP),
         Ok(Action::Bearings(action)) => with_client(|client| match action {
             BearingsAction::Status => Ok(print::bearings(client.bearings_visible()?)),
             BearingsAction::Show => {
@@ -155,24 +133,6 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::MonitorHelp) => show(help::MONITOR_HELP),
-        Ok(Action::StackCycle { direction, output }) => with_client(|client| {
-            client.cycle_stack(direction, output.as_deref())?;
-            Ok(ExitCode::SUCCESS)
-        }),
-        Ok(Action::StackHelp) => show(help::STACK_HELP),
-        Ok(Action::Tile {
-            direction,
-            output,
-            swap,
-        }) => with_client(|client| {
-            if swap {
-                client.swap_tile(direction, output.as_deref())?;
-            } else {
-                client.focus_tile(direction, output.as_deref())?;
-            }
-            Ok(ExitCode::SUCCESS)
-        }),
-        Ok(Action::TileHelp) => show(help::TILE_HELP),
         Ok(Action::Portal { command, json }) => cmd::portal::run(command, json),
         Ok(Action::PortalHelp) => show(help::PORTAL_HELP),
         Ok(Action::ConfigEdit(path)) => config::edit(path),
@@ -232,12 +192,9 @@ mod tests {
         assert!(commands.contains("capture"));
         assert!(commands.contains("dpms"));
         assert!(commands.contains("node"));
-        assert!(commands.contains("cluster"));
         assert!(commands.contains("bearings"));
         assert!(commands.contains("trail"));
         assert!(commands.contains("monitor"));
-        assert!(commands.contains("stack"));
-        assert!(commands.contains("tile"));
         assert!(commands.contains("portal"));
         assert!(!commands.contains("gamescope"));
         assert!(commands.contains("config"));

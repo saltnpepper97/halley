@@ -1,20 +1,20 @@
 use super::*;
 
-fn cluster(raw: u64) -> ClusterId {
-    ClusterId::new(raw)
+fn workspace(raw: u64) -> WorkspaceId {
+    WorkspaceId::new(raw)
 }
 
-fn owners(pairs: &[(u64, &str)]) -> Vec<(ClusterId, String)> {
+fn owners(pairs: &[(u64, &str)]) -> Vec<(WorkspaceId, String)> {
     pairs
         .iter()
-        .map(|(id, output)| (cluster(*id), (*output).to_string()))
+        .map(|(id, output)| (workspace(*id), (*output).to_string()))
         .collect()
 }
 
 fn reduce(
-    requests: &[(ClusterId, PendingAction)],
-    owners: &[(ClusterId, String)],
-    active: &[(String, Option<ClusterId>)],
+    requests: &[(WorkspaceId, PendingAction)],
+    owners: &[(WorkspaceId, String)],
+    active: &[(String, Option<WorkspaceId>)],
 ) -> TransactionPlan {
     reduce_transaction(
         requests,
@@ -41,8 +41,8 @@ fn repeated_activation_collapses_to_one_selection() {
 
     let plan = reduce(
         &[
-            (cluster(1), PendingAction::Activate),
-            (cluster(1), PendingAction::Activate),
+            (workspace(1), PendingAction::Activate),
+            (workspace(1), PendingAction::Activate),
         ],
         &owners,
         &active,
@@ -50,17 +50,17 @@ fn repeated_activation_collapses_to_one_selection() {
 
     assert_eq!(
         plan.selections,
-        vec![("DP-1".to_string(), Some(cluster(1)))]
+        vec![("DP-1".to_string(), Some(workspace(1)))]
     );
-    assert_eq!(plan.focus, Some(("DP-1".to_string(), cluster(1))));
+    assert_eq!(plan.focus, Some(("DP-1".to_string(), workspace(1))));
 }
 
 #[test]
 fn activating_the_already_active_workspace_is_a_no_op() {
     let owners = owners(&[(1, "DP-1")]);
-    let active = vec![("DP-1".to_string(), Some(cluster(1)))];
+    let active = vec![("DP-1".to_string(), Some(workspace(1)))];
 
-    let plan = reduce(&[(cluster(1), PendingAction::Activate)], &owners, &active);
+    let plan = reduce(&[(workspace(1), PendingAction::Activate)], &owners, &active);
 
     assert!(plan.is_empty());
     assert_eq!(plan.focus, None);
@@ -73,8 +73,8 @@ fn final_activation_per_output_wins() {
 
     let plan = reduce(
         &[
-            (cluster(1), PendingAction::Activate),
-            (cluster(2), PendingAction::Activate),
+            (workspace(1), PendingAction::Activate),
+            (workspace(2), PendingAction::Activate),
         ],
         &owners,
         &active,
@@ -82,17 +82,17 @@ fn final_activation_per_output_wins() {
 
     assert_eq!(
         plan.selections,
-        vec![("DP-1".to_string(), Some(cluster(2)))]
+        vec![("DP-1".to_string(), Some(workspace(2)))]
     );
-    assert_eq!(plan.focus, Some(("DP-1".to_string(), cluster(2))));
+    assert_eq!(plan.focus, Some(("DP-1".to_string(), workspace(2))));
 }
 
 #[test]
 fn deactivating_an_unrelated_workspace_leaves_the_selection_alone() {
     let owners = owners(&[(1, "DP-1"), (2, "DP-1")]);
-    let active = vec![("DP-1".to_string(), Some(cluster(1)))];
+    let active = vec![("DP-1".to_string(), Some(workspace(1)))];
 
-    let plan = reduce(&[(cluster(2), PendingAction::Deactivate)], &owners, &active);
+    let plan = reduce(&[(workspace(2), PendingAction::Deactivate)], &owners, &active);
 
     assert!(plan.is_empty());
     assert_eq!(plan.focus, None);
@@ -101,9 +101,9 @@ fn deactivating_an_unrelated_workspace_leaves_the_selection_alone() {
 #[test]
 fn deactivating_the_active_workspace_clears_the_output() {
     let owners = owners(&[(1, "DP-1")]);
-    let active = vec![("DP-1".to_string(), Some(cluster(1)))];
+    let active = vec![("DP-1".to_string(), Some(workspace(1)))];
 
-    let plan = reduce(&[(cluster(1), PendingAction::Deactivate)], &owners, &active);
+    let plan = reduce(&[(workspace(1), PendingAction::Deactivate)], &owners, &active);
 
     assert_eq!(plan.selections, vec![("DP-1".to_string(), None)]);
     assert_eq!(plan.focus, None);
@@ -114,7 +114,7 @@ fn deactivating_field_mode_is_a_no_op() {
     let owners = owners(&[(1, "DP-1")]);
     let active = vec![("DP-1".to_string(), None)];
 
-    let plan = reduce(&[(cluster(1), PendingAction::Deactivate)], &owners, &active);
+    let plan = reduce(&[(workspace(1), PendingAction::Deactivate)], &owners, &active);
 
     assert!(plan.is_empty());
 }
@@ -126,8 +126,8 @@ fn deactivation_after_activation_clears_the_same_output() {
 
     let plan = reduce(
         &[
-            (cluster(1), PendingAction::Activate),
-            (cluster(1), PendingAction::Deactivate),
+            (workspace(1), PendingAction::Activate),
+            (workspace(1), PendingAction::Deactivate),
         ],
         &owners,
         &active,
@@ -140,14 +140,14 @@ fn deactivation_after_activation_clears_the_same_output() {
 fn a_multi_output_transaction_switches_every_output_but_focuses_one() {
     let owners = owners(&[(1, "DP-1"), (2, "DP-2"), (3, "DP-1")]);
     let active = vec![
-        ("DP-1".to_string(), Some(cluster(1))),
+        ("DP-1".to_string(), Some(workspace(1))),
         ("DP-2".to_string(), None),
     ];
 
     let plan = reduce(
         &[
-            (cluster(2), PendingAction::Activate),
-            (cluster(3), PendingAction::Activate),
+            (workspace(2), PendingAction::Activate),
+            (workspace(3), PendingAction::Activate),
         ],
         &owners,
         &active,
@@ -156,14 +156,14 @@ fn a_multi_output_transaction_switches_every_output_but_focuses_one() {
     assert_eq!(
         plan.selections,
         vec![
-            ("DP-2".to_string(), Some(cluster(2))),
-            ("DP-1".to_string(), Some(cluster(3))),
+            ("DP-2".to_string(), Some(workspace(2))),
+            ("DP-1".to_string(), Some(workspace(3))),
         ],
         "both changed outputs are switched"
     );
     assert_eq!(
         plan.focus,
-        Some(("DP-1".to_string(), cluster(3))),
+        Some(("DP-1".to_string(), workspace(3))),
         "only the final applicable activation takes the keyboard"
     );
 }
@@ -175,10 +175,10 @@ fn dead_targets_are_discarded() {
 
     let plan = reduce_transaction(
         &[
-            (cluster(1), PendingAction::Activate),
-            (cluster(9), PendingAction::Activate),
+            (workspace(1), PendingAction::Activate),
+            (workspace(9), PendingAction::Activate),
         ],
-        |id| id != cluster(1),
+        |id| id != workspace(1),
         |id| {
             owners
                 .iter()

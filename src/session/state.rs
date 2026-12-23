@@ -134,7 +134,6 @@ pub struct Session<D: SessionDriver> {
     pub settings: super::RuntimeSettings,
     pub nodes: crate::nodes::NodesState,
     pub(crate) trail: crate::trail::TrailState,
-    pub clusters: crate::clusters::ClusterSystem,
     pub(crate) api_subscriptions: crate::ipc::ApiSubscriptions,
     pub window_rules: crate::window::rules::WindowRulesState,
     pub(super) presentation_close_size_recovery:
@@ -200,7 +199,6 @@ impl<D: SessionDriver> Session<D> {
         let x11_display = self.xwayland.display_name();
         self.launch
             .run_once(x11_display.as_deref(), self.cursor.size());
-        self.run_startup_cluster_commands();
     }
 
     pub(crate) fn run_autostart_reload(&mut self, commands: &[String]) {
@@ -265,43 +263,6 @@ impl<D: SessionDriver> Session<D> {
         {
             self.request_redraw();
         }
-    }
-
-    pub(crate) fn request_cluster_dissolution(
-        &mut self,
-        cluster_id: halley_core::cluster::ClusterId,
-    ) {
-        let Some(metadata) = self.clusters.metadata(cluster_id).cloned() else {
-            return;
-        };
-        if self.clusters.member_ids(cluster_id).is_empty() {
-            super::dissolve_cluster(self, cluster_id);
-            return;
-        }
-        if !self
-            .shell
-            .overlays
-            .show_cluster_delete(cluster_id, metadata.output, metadata.name)
-        {
-            return;
-        }
-        super::cancel_compositor_grab(self);
-        super::gesture::cancel_all(self);
-        super::touch::cancel_all(self);
-        self.request_redraw();
-    }
-
-    pub(crate) fn cancel_cluster_dissolution(&mut self) {
-        if self.shell.overlays.cancel_cluster_delete() {
-            self.request_redraw();
-        }
-    }
-
-    pub(crate) fn confirm_cluster_dissolution(&mut self) {
-        let Some((cluster_id, _)) = self.shell.overlays.take_cluster_delete() else {
-            return;
-        };
-        super::dissolve_cluster(self, cluster_id);
     }
 
     pub fn show_exit_confirmation(&mut self) {
@@ -480,9 +441,6 @@ impl<D: SessionDriver> Session<D> {
             .shell
             .overlays
             .reload_zoom_indicator(&config.overlays.zoom_indicator);
-        let clusters_redraw = self
-            .clusters
-            .reload(config.clusters, config.animations.cluster);
         let font_redraw = self.render.ui_text.reload_font(&config.font);
         if D::BACKEND_KIND == crate::input::keybinds::BackendKind::Tty
             && self.settings.debug.disable_explicit_sync != config.debug.disable_explicit_sync
@@ -527,7 +485,6 @@ impl<D: SessionDriver> Session<D> {
             || nodes_redraw
             || bearings_redraw
             || zoom_indicator_redraw
-            || clusters_redraw
             || font_redraw
             || fullscreen_redraw
             || maximize_redraw
@@ -544,15 +501,7 @@ impl<D: SessionDriver> Session<D> {
             return false;
         }
         self.fullscreen
-            .stable_fullscreen_surface_on_output_matching(output, now, |surface| {
-                crate::presentation::surface_workspace_is_active(
-                    &self.clusters,
-                    &self.nodes,
-                    surface,
-                    &output.name(),
-                    now,
-                )
-            })
+            .stable_fullscreen_surface_on_output(output, now)
             .is_none_or(|surface| self.window_rules.opacity(surface) < 0.999)
     }
 
@@ -694,28 +643,21 @@ impl<D: SessionDriver> Session<D> {
         output: &smithay::output::Output,
         now: std::time::Duration,
     ) -> bool {
-        let workspace =
-            crate::presentation::active_workspace_on_output(&self.clusters, &output.name(), now);
         let frame = self
             .wayland
             .space
             .output_geometry(output)
-            .and_then(|geometry| {
-                self.fullscreen
-                    .camera_frame_matching(output, geometry, now, |surface| {
-                        crate::presentation::workspace_for_surface(
-                            &self.clusters,
-                            &self.nodes,
-                            surface,
-                        ) == workspace
-                    })
-            });
+            .and_then(|geometry| self.fullscreen.camera_frame(output, geometry, now));
         if let Some(frame) = frame {
             let field_changed = self.cameras.apply_field_maximize(&output.name(), None);
             field_changed | self.cameras.apply_fullscreen(&output.name(), Some(frame))
         } else {
             let fullscreen_changed = self.cameras.apply_fullscreen(&output.name(), None);
-            let maximize_progress = self.maximize.camera_progress(output, workspace, now);
+            let maximize_progress = self.maximize.camera_progress(
+                output,
+                crate::presentation::PresentationWorkspace::Field,
+                now,
+            );
             fullscreen_changed
                 | self
                     .cameras

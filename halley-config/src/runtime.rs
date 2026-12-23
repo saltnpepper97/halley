@@ -5,15 +5,14 @@ use std::path::Path;
 use rune_cfg::RuneConfig;
 
 use crate::{
-    Animations, Autostart, Background, BackgroundParseError, Bearings, Clusters, Cursor, Debug,
-    Decay, Decorations, Effects, EffectsParseError, Field, FieldParseError, Font, Input,
-    InputParseError, Keybinds, LaunchConfigError, LayerRule, NodeParseError, Nodes, OutputConfig,
-    OverlayParseError, Overlays, Physics, Screenshot, Trail, WindowRule, WindowRuleParseError,
-    parse_animations, parse_autostart, parse_background, parse_bearings, parse_clusters,
-    parse_cursor, parse_debug, parse_decay, parse_decorations, parse_effects, parse_env,
-    parse_field_checked, parse_font, parse_input, parse_keybinds, parse_nodes_checked,
-    parse_overlays_checked, parse_physics, parse_rules, parse_screenshot, parse_trail,
-    parse_view_checked,
+    Animations, Autostart, Background, BackgroundParseError, Bearings, Cursor, Debug, Decay,
+    Decorations, Effects, EffectsParseError, Field, FieldParseError, Font, Input, InputParseError,
+    Keybinds, LaunchConfigError, LayerRule, NodeParseError, Nodes, OutputConfig, OverlayParseError,
+    Overlays, Physics, Screenshot, Trail, WindowRule, WindowRuleParseError, parse_animations,
+    parse_autostart, parse_background, parse_bearings, parse_cursor, parse_debug, parse_decay,
+    parse_decorations, parse_effects, parse_env, parse_field_checked, parse_font, parse_input,
+    parse_keybinds, parse_nodes_checked, parse_overlays_checked, parse_physics, parse_rules,
+    parse_screenshot, parse_trail, parse_view_checked,
 };
 use crate::{ViewConfig, ViewParseError};
 
@@ -36,7 +35,6 @@ pub struct RuntimeConfig {
     pub animations: Animations,
     pub bearings: Bearings,
     pub trail: Trail,
-    pub clusters: Clusters,
     pub font: Font,
     pub physics: Physics,
     pub decay: Decay,
@@ -166,7 +164,6 @@ pub fn parse_runtime_config(config: &RuneConfig) -> Result<RuntimeConfig, Runtim
         animations: parse_animations(config),
         bearings: parse_bearings(config),
         trail: parse_trail(config),
-        clusters: parse_clusters(config),
         font: parse_font(config),
         physics: parse_physics(config),
         decay: parse_decay(config),

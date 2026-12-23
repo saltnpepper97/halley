@@ -28,17 +28,8 @@ pub(crate) struct WindowVisualState {
     pub(crate) camera_center: Point<f32, Physical>,
     pub(crate) zoom_scale: f32,
     pub(crate) presentation_space: PresentationSpace,
-    pub(crate) cluster_depth: Option<usize>,
-    pub(crate) cluster_floating: bool,
-    pub(crate) cluster_exclusive: bool,
     pub(crate) above_field_landmarks: bool,
     inherited_presentation: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct ClusterExclusivePresentation {
-    pub(crate) member: halley_core::field::NodeId,
-    pub(crate) progress: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,39 +48,6 @@ fn output_local_or_field_rect(
     output_local.unwrap_or_else(|| {
         crate::render::camera_rect(world.to_physical(1), camera_center, output_size, zoom_scale)
     })
-}
-
-pub(crate) fn cluster_exclusive_presentation(
-    clusters: &crate::clusters::ClusterSystem,
-    nodes: &crate::nodes::NodesState,
-    fullscreen: &crate::wayland::fullscreen::FullscreenManager,
-    maximize: &crate::presentation::maximize::FieldMaximizeManager,
-    output: &Output,
-    output_geometry: Rectangle<i32, Logical>,
-    now: std::time::Duration,
-) -> Option<ClusterExclusivePresentation> {
-    let cluster = clusters.active_on(&output.name())?;
-    clusters.member_ids(cluster).into_iter().find_map(|member| {
-        let surface = &nodes.record(member)?.surface;
-        let progress = fullscreen
-            .presentation(surface, output, now)
-            .map(|presentation| presentation.progress as f32)
-            .or_else(|| {
-                maximize
-                    .presentation(surface, output, output_geometry, now)
-                    .map(|presentation| presentation.progress as f32)
-            })?;
-        Some(ClusterExclusivePresentation { member, progress })
-    })
-}
-
-fn is_cluster_exclusive_window(
-    window_node: Option<halley_core::field::NodeId>,
-    presentation: Option<ClusterExclusivePresentation>,
-    has_cluster_override: bool,
-) -> bool {
-    !has_cluster_override
-        && presentation.is_some_and(|presentation| Some(presentation.member) == window_node)
 }
 
 impl WindowVisualState {
@@ -123,11 +81,10 @@ fn output_local_zoom_scale(space: PresentationSpace, view_scale: f32) -> f32 {
 
 /// Chrome scale for a fullscreen/maximize crossfade.
 ///
-/// Cluster destinations interpolate in native pixels, so this stays 1.0.
-/// Field destinations start at the camera-scaled on-screen rect; using native
-/// 1.0 there draws a full-size titlebar on a still-zoomed window, and using
-/// the live camera fights the output-local dest. Scale chrome by dest vs the
-/// native size at the same progress.
+/// The crossfade starts at the camera-scaled on-screen rect; native 1.0 there
+/// draws a full-size titlebar on a still-zoomed window, and the live camera
+/// fights the output-local dest. Scale chrome by dest vs the native size at
+/// the same progress.
 fn presentation_display_scale(
     animated: smithay::utils::Size<i32, Physical>,
     windowed_native: smithay::utils::Size<i32, Physical>,
@@ -164,8 +121,6 @@ fn inherited_visual_rects(
 pub(crate) struct WindowVisualContext<'a> {
     pub space: &'a Space<Window>,
     pub cameras: &'a OutputCameras,
-    pub clusters: Option<&'a crate::clusters::ClusterSystem>,
-    pub nodes: Option<&'a crate::nodes::NodesState>,
     pub output: &'a Output,
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
@@ -237,29 +192,18 @@ pub(crate) fn window_visual_state(
     context: WindowVisualContext<'_>,
     window: &Window,
 ) -> Option<WindowVisualState> {
-    window_visual_state_with_cluster_presentation(context, window, None)
-}
-
-pub(crate) fn window_visual_state_with_cluster_presentation(
-    context: WindowVisualContext<'_>,
-    window: &Window,
-    cluster_override: Option<crate::clusters::WindowPresentation>,
-) -> Option<WindowVisualState> {
     if crate::window::closing::pending(window) {
         return None;
     }
     let WindowVisualContext {
         space,
         cameras,
-        clusters,
-        nodes,
         output,
         window_animations,
         fullscreen,
         maximize,
-        decorations,
-        font,
         now,
+        ..
     } = context;
     let output_geometry = space.output_geometry(output)?;
     let output_size = output_geometry.size.to_physical(1);
@@ -267,88 +211,17 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
     let camera_center = crate::presentation::camera::global_center(view.center, output_geometry);
     let source_geometry = space.element_geometry(window)?;
     let window_surface = window.wl_surface()?;
-    let window_node = nodes.and_then(|nodes| nodes.id_for_surface(window_surface.as_ref()));
-    let exclusive_presentation = clusters.zip(nodes).and_then(|(clusters, nodes)| {
-        cluster_exclusive_presentation(
-            clusters,
-            nodes,
-            fullscreen,
-            maximize,
-            output,
-            output_geometry,
-            now,
-        )
-    });
-    let cluster_exclusive = is_cluster_exclusive_window(
-        window_node,
-        exclusive_presentation,
-        cluster_override.is_some(),
-    ) || exclusive_presentation.is_some_and(|exclusive| {
-        nodes
-            .and_then(|nodes| nodes.record(exclusive.member))
-            .is_some_and(|parent| {
-                crate::window::stacking::is_descendant_of(space, window, &parent.window)
-            })
-    });
-    let cluster_presentation = cluster_override.unwrap_or_else(|| {
-        clusters
-            .zip(nodes)
-            .and_then(|(clusters, _nodes)| window_node.map(|id| (clusters, id)))
-            .map(|(clusters, id)| {
-                let core = clusters
-                    .transition_cluster_on(&output.name(), now)
-                    .and_then(|cluster| clusters.metadata(cluster))
-                    .map(|metadata| {
-                        crate::nodes::screen_from_world(
-                            metadata.core_position,
-                            cameras
-                                .get(&output.name())
-                                .expect("an output view always has a backing camera"),
-                            output_geometry,
-                        ) - output_geometry.loc
-                    });
-                clusters.window_presentation(
-                    id,
-                    &output.name(),
-                    smithay::desktop::layer_map_for_output(output).non_exclusive_zone(),
-                    core,
-                    now,
-                )
-            })
-            .unwrap_or(crate::clusters::WindowPresentation::Field)
-    });
-    let (cluster_rect, cluster_depth, cluster_alpha) = match cluster_presentation {
-        crate::clusters::WindowPresentation::Hidden => return None,
-        crate::clusters::WindowPresentation::Field => (None, None, 1.0),
-        crate::clusters::WindowPresentation::PointerDrag { rect } => {
-            (Some(rect.to_physical(1)), None, 1.0)
-        }
-        crate::clusters::WindowPresentation::Workspace { rect, depth, alpha } => {
-            let rect = if window_node.is_some_and(|node| {
-                clusters.is_some_and(|clusters| {
-                    clusters.member_layout(node)
-                        == Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling)
-                })
-            }) {
-                crate::titlebar::client_rect_for_outer(window, rect, decorations, font)
-            } else {
-                rect
-            };
-            (Some(rect.to_physical(1)), Some(depth), alpha)
-        }
-    };
     // Unparented override-redirect surfaces are positioned by the X11 client
     // in root-screen coordinates. Keep their size and position independent of
     // the Field camera; attached menus still inherit their owner's transform.
-    let cluster_rect = standalone_x11_screen_rect(
+    let screen_rect = standalone_x11_screen_rect(
         crate::xwayland::is_override_redirect(window),
         crate::wayland::window_presentation_owner(window).is_some(),
         source_geometry,
         output_geometry.loc,
-    )
-    .or(cluster_rect);
+    );
     let mut camera_rect = output_local_or_field_rect(
-        cluster_rect,
+        screen_rect,
         source_geometry,
         camera_center,
         output_size,
@@ -362,19 +235,6 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
         .is_none()
         .then(|| maximize.presentation(window_surface.as_ref(), output, output_geometry, now))
         .flatten();
-    if (fullscreen_presentation.is_some() || maximize_presentation.is_some())
-        && clusters.zip(nodes).is_some_and(|(clusters, nodes)| {
-            !crate::presentation::surface_workspace_is_active(
-                clusters,
-                nodes,
-                window_surface.as_ref(),
-                &output.name(),
-                now,
-            )
-        })
-    {
-        return None;
-    }
     let mut presentation_rect = fullscreen_presentation
         .map(|presentation| {
             let windowed = presentation.windowed_geometry.map_or_else(
@@ -385,7 +245,7 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
                         rect
                     });
                     output_local_or_field_rect(
-                        windowed_output_rect.or(cluster_rect),
+                        windowed_output_rect.or(screen_rect),
                         geometry,
                         camera_center,
                         output_size,
@@ -398,7 +258,7 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
         .or_else(|| {
             maximize_presentation.map(|presentation| {
                 let windowed = output_local_or_field_rect(
-                    presentation.windowed_output_rect.or(cluster_rect),
+                    presentation.windowed_output_rect.or(screen_rect),
                     presentation.windowed_rect,
                     camera_center,
                     output_size,
@@ -408,7 +268,7 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
             })
         })
         .unwrap_or(camera_rect);
-    let movement_rect = (cluster_rect.is_none()
+    let movement_rect = (screen_rect.is_none()
         && fullscreen_presentation.is_none()
         && maximize_presentation.is_none())
     .then(|| window_animations.movement_visual(window_surface.as_ref(), now, source_geometry))
@@ -417,13 +277,13 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
     .unwrap_or(presentation_rect);
     let opening_rect = opening_visual.transform_rect(movement_rect, movement_rect);
     let mut animated_rect = opening_rect;
-    let mut opening_alpha = opening_visual.alpha() * cluster_alpha;
+    let mut opening_alpha = opening_visual.alpha();
     let mut opening_progress = opening_visual.progress() as f32;
     let mut opening_clamped_progress = opening_visual.clamped_progress() as f32;
     let mut opening_random_seed = opening_visual.random_seed();
     let mut shader_pixels = opening_visual.shader_pixels();
-    let mut inherited_presentation = cluster_rect.is_some();
-    let mut presentation_space = if cluster_rect.is_some()
+    let mut inherited_presentation = screen_rect.is_some();
+    let mut presentation_space = if screen_rect.is_some()
         || fullscreen_presentation.is_some()
         || maximize_presentation.is_some()
     {
@@ -432,9 +292,7 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
         PresentationSpace::Field
     };
     let mut inherited_camera_center = camera_center;
-    // Cluster tiles already live in output-local space at scale 1.0, so their
-    // maximize/fullscreen crossfade interpolates a stable rectangle. Field
-    // windows take the same output-local dest, but that dest starts camera-
+    // The output-local dest of a maximize/fullscreen crossfade starts camera-
     // scaled: decorations have to follow dest/native, not live camera zoom
     // and not native 1.0.
     let mut inherited_zoom_scale = if let Some(presentation) = fullscreen_presentation {
@@ -458,18 +316,13 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
     } else {
         output_local_zoom_scale(presentation_space, view.scale)
     };
-    let mut inherited_cluster_depth = cluster_depth.filter(|_| !cluster_exclusive);
-    let mut inherited_cluster_floating = window_node
-        .is_some_and(|node| clusters.is_some_and(|clusters| clusters.is_member_floating(node)));
-    let mut inherited_cluster_exclusive = cluster_exclusive;
     let mut above_field_landmarks = (fullscreen_presentation.is_some()
         && !fullscreen.is_presentation_paused(window_surface.as_ref()))
         || maximize_presentation.is_some();
 
     if let Some(owner_xid) = crate::wayland::window_presentation_owner(window)
         && let Some(owner) = crate::xwayland::window_for_xid(space, owner_xid)
-        && let Some(owner_visual) =
-            window_visual_state_with_cluster_presentation(context, &owner, None)
+        && let Some(owner_visual) = window_visual_state(context, &owner)
     {
         let source = source_geometry.to_physical(1);
         let owner_source = owner_visual.source_geometry.to_physical(1);
@@ -487,9 +340,6 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
         shader_pixels = owner_visual.shader_pixels;
         inherited_camera_center = owner_visual.camera_center;
         inherited_zoom_scale = owner_visual.zoom_scale;
-        inherited_cluster_depth = owner_visual.cluster_depth;
-        inherited_cluster_floating = owner_visual.cluster_floating;
-        inherited_cluster_exclusive = owner_visual.cluster_exclusive;
         above_field_landmarks = owner_visual.above_field_landmarks;
         presentation_space = owner_visual.presentation_space;
         inherited_presentation = true;
@@ -510,9 +360,6 @@ pub(crate) fn window_visual_state_with_cluster_presentation(
         camera_center: inherited_camera_center,
         zoom_scale: inherited_zoom_scale,
         presentation_space,
-        cluster_depth: inherited_cluster_depth,
-        cluster_floating: inherited_cluster_floating,
-        cluster_exclusive: inherited_cluster_exclusive,
         above_field_landmarks,
         inherited_presentation,
     })
@@ -532,7 +379,6 @@ pub struct WindowPresentation {
     visual_geometry: Rectangle<i32, Logical>,
     hit_geometry: Rectangle<i32, Logical>,
     decoration_scale: f32,
-    cluster_depth: Option<usize>,
 }
 
 impl WindowPresentation {
@@ -542,8 +388,6 @@ impl WindowPresentation {
     pub fn for_window(
         space: &Space<Window>,
         cameras: &OutputCameras,
-        clusters: Option<&crate::clusters::ClusterSystem>,
-        nodes: Option<&crate::nodes::NodesState>,
         window_animations: &crate::animation::WindowAnimations,
         fullscreen: &crate::wayland::fullscreen::FullscreenManager,
         maximize: &crate::presentation::maximize::FieldMaximizeManager,
@@ -559,8 +403,6 @@ impl WindowPresentation {
             crate::presentation::window::WindowVisualContext {
                 space,
                 cameras,
-                clusters,
-                nodes,
                 output,
                 window_animations,
                 fullscreen,
@@ -608,7 +450,6 @@ impl WindowPresentation {
             visual_geometry,
             hit_geometry,
             decoration_scale: visual.zoom_scale,
-            cluster_depth: visual.cluster_depth,
         })
     }
 
@@ -620,8 +461,6 @@ impl WindowPresentation {
     pub fn for_surface(
         space: &Space<Window>,
         cameras: &OutputCameras,
-        clusters: Option<&crate::clusters::ClusterSystem>,
-        nodes: Option<&crate::nodes::NodesState>,
         primary: &Output,
         window_animations: &crate::animation::WindowAnimations,
         fullscreen: &crate::wayland::fullscreen::FullscreenManager,
@@ -643,8 +482,6 @@ impl WindowPresentation {
         Self::for_window(
             space,
             cameras,
-            clusters,
-            nodes,
             window_animations,
             fullscreen,
             maximize,
@@ -666,13 +503,6 @@ impl WindowPresentation {
 
     pub(crate) fn hit_geometry(&self) -> Rectangle<i32, Logical> {
         self.hit_geometry
-    }
-
-    /// Layout-owned overlap order for an active cluster workspace. Input must
-    /// use the same depth as rendering or a visually covered member can steal
-    /// clicks from the card above it.
-    pub(crate) fn cluster_depth(&self) -> Option<usize> {
-        self.cluster_depth
     }
 
     pub fn contains_screen(&self, screen: Point<f64, Logical>) -> bool {
@@ -870,7 +700,7 @@ mod tests {
     }
 
     #[test]
-    fn cluster_crossfade_chrome_stays_native() {
+    fn unzoomed_crossfade_chrome_stays_native() {
         assert_eq!(
             presentation_display_scale(
                 (1000, 600).into(),
@@ -917,32 +747,6 @@ mod tests {
 
         assert!((start - 0.35).abs() < f32::EPSILON);
         assert_eq!(end, 1.0);
-    }
-
-    #[test]
-    fn exclusive_cluster_presentation_promotes_only_the_live_target() {
-        let target = halley_core::field::NodeId::new(4);
-        let sibling = halley_core::field::NodeId::new(5);
-        let presentation = Some(ClusterExclusivePresentation {
-            member: target,
-            progress: 0.5,
-        });
-
-        assert!(is_cluster_exclusive_window(
-            Some(target),
-            presentation,
-            false
-        ));
-        assert!(!is_cluster_exclusive_window(
-            Some(sibling),
-            presentation,
-            false
-        ));
-        assert!(!is_cluster_exclusive_window(
-            Some(target),
-            presentation,
-            true,
-        ));
     }
 
     #[test]
@@ -1021,19 +825,19 @@ mod tests {
     }
 
     #[test]
-    fn cluster_workspace_rect_ignores_the_parked_field_camera() {
-        let cluster = Rectangle::<i32, Physical>::new((200, 100).into(), (800, 600).into());
+    fn output_local_rect_ignores_the_field_camera() {
+        let output_local = Rectangle::<i32, Physical>::new((200, 100).into(), (800, 600).into());
         let world = Rectangle::<i32, Logical>::new((400, 250).into(), (900, 700).into());
 
         assert_eq!(
             output_local_or_field_rect(
-                Some(cluster),
+                Some(output_local),
                 world,
                 Point::from((1_400.0, 900.0)),
                 (1920, 1080).into(),
                 0.5,
             ),
-            cluster
+            output_local
         );
         assert_ne!(
             output_local_or_field_rect(
@@ -1043,7 +847,7 @@ mod tests {
                 (1920, 1080).into(),
                 0.5,
             ),
-            cluster
+            output_local
         );
     }
 

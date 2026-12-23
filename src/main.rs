@@ -6,7 +6,6 @@ mod appearance;
 mod autostart_log;
 mod backend;
 mod capture;
-mod clusters;
 mod config;
 mod cursor;
 mod frame_clock;

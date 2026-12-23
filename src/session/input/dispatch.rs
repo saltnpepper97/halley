@@ -32,12 +32,6 @@ pub(super) enum SessionControl {
     CenterLastFocused,
     BearingsShow,
     BearingsToggle,
-    ClusterMode,
-    ClusterLayoutCycle,
-    ClusterToggleFloat,
-    ClusterSlot(u8),
-    ClusterTileFocus(halley_config::Direction),
-    ClusterTileSwap(halley_config::Direction),
     MonitorFocus(halley_config::MonitorTarget),
     Reload,
 }
@@ -92,12 +86,6 @@ pub(super) fn dispatch_action(
             eventline::warn!("keybinds: pointer grab action used outside a pointer-button binding")
         }
         Action::CenterLastFocused => return SessionControl::CenterLastFocused,
-        Action::ClusterMode => return SessionControl::ClusterMode,
-        Action::ClusterLayoutCycle => return SessionControl::ClusterLayoutCycle,
-        Action::ClusterToggleFloat => return SessionControl::ClusterToggleFloat,
-        Action::ClusterSlot(slot) => return SessionControl::ClusterSlot(slot),
-        Action::ClusterTileFocus(direction) => return SessionControl::ClusterTileFocus(direction),
-        Action::ClusterTileSwap(direction) => return SessionControl::ClusterTileSwap(direction),
         Action::MonitorFocus(direction) => return SessionControl::MonitorFocus(direction),
         Action::Reload => return SessionControl::Reload,
         Action::BearingsShow => return SessionControl::BearingsShow,

@@ -360,7 +360,6 @@ pub(crate) fn resize_selected_direction<D: crate::session::SessionDriver>(
     };
     if record.collapsed
         || crate::session::node_user_pinned(session, id)
-        || session.clusters.is_member(id)
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
     {
@@ -429,7 +428,6 @@ fn place_node<D: crate::session::SessionDriver>(
     };
     if crate::session::node_user_pinned(session, id)
         || !record.attached
-        || session.clusters.is_member(id)
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
         || crate::input::grab::belongs_to_surface(session.interactions.grab(), &record.surface)
@@ -442,17 +440,10 @@ fn place_node<D: crate::session::SessionDriver>(
             .get(&record.output)
             .map(crate::presentation::camera::scale)
             .unwrap_or(1.0);
-        let cores = session
-            .clusters
-            .collapsed_core_landmarks()
-            .into_iter()
-            .filter_map(|(_, _, output, position, _)| (output == record.output).then_some(position))
-            .collect::<Vec<_>>();
         if !session.nodes.exact_position_is_free(
             id,
             desired,
             scale,
-            &cores,
             super::PlacementContext {
                 decorations: &session.settings.decorations,
                 font: &session.settings.font,
@@ -482,12 +473,6 @@ fn place_node<D: crate::session::SessionDriver>(
             .get(&record.output)
             .map(crate::presentation::camera::scale)
             .unwrap_or(1.0);
-        let occupied_cores = session
-            .clusters
-            .collapsed_core_landmarks()
-            .into_iter()
-            .filter_map(|(_, _, output, position, _)| (output == record.output).then_some(position))
-            .collect::<Vec<_>>();
         let chrome = super::PlacementContext {
             decorations: &session.settings.decorations,
             font: &session.settings.font,
@@ -497,18 +482,13 @@ fn place_node<D: crate::session::SessionDriver>(
         let destination = if exact.is_some() {
             desired
         } else if explicit_distance {
-            session.nodes.directional_landmark_position(
-                id,
-                current,
-                (dx, dy),
-                scale,
-                &occupied_cores,
-                chrome,
-            )
+            session
+                .nodes
+                .directional_landmark_position(id, current, (dx, dy), scale, chrome)
         } else {
             session
                 .nodes
-                .nearest_free_position(id, desired, scale, &occupied_cores, chrome)
+                .nearest_free_position(id, desired, scale, chrome)
         };
         if exact.is_some() && destination != desired {
             return false;
@@ -540,12 +520,6 @@ fn place_node<D: crate::session::SessionDriver>(
             .get(&record.output)
             .map(crate::presentation::camera::scale)
             .unwrap_or(1.0);
-        let occupied_cores = session
-            .clusters
-            .collapsed_core_landmarks()
-            .into_iter()
-            .filter_map(|(_, _, output, position, _)| (output == record.output).then_some(position))
-            .collect::<Vec<_>>();
         let chrome = super::PlacementContext {
             decorations: &session.settings.decorations,
             font: &session.settings.font,
@@ -562,7 +536,6 @@ fn place_node<D: crate::session::SessionDriver>(
                     Rectangle::new(location, record.geometry.size),
                     (dx, dy),
                     scale,
-                    &occupied_cores,
                     chrome,
                 )
                 .loc
@@ -574,7 +547,6 @@ fn place_node<D: crate::session::SessionDriver>(
                     Rectangle::new(desired, record.geometry.size),
                     &record.output,
                     scale,
-                    &occupied_cores,
                     chrome,
                 )
                 .loc

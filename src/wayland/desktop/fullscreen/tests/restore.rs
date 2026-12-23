@@ -59,87 +59,60 @@ fn maximize_to_fullscreen_exit_selects_the_real_windowed_endpoint() {
 }
 
 #[test]
-fn maximize_fullscreen_off_restores_normal_field_and_cluster_placements() {
+fn maximize_fullscreen_off_restores_normal_placement() {
     let maximized = Rectangle::new((20, 70).into(), (2520, 1350).into());
-    let cases = [
-        // Field placement is projected through the pre-maximize camera.
-        (
-            false,
-            Rectangle::new((960, 480).into(), (800, 600).into()),
-            Rectangle::new((400, 240).into(), (400, 300).into()),
-        ),
-        // Single-window and multi-window cluster normal placements.
-        (true, maximized, maximized.to_physical(1)),
-        (
-            true,
-            Rectangle::new((1040, 70).into(), (1500, 1350).into()),
-            Rectangle::new((1040, 70).into(), (1500, 1350).into()),
-        ),
-    ];
-    for (cluster, normal, normal_output) in cases {
-        for origin in [FullscreenOrigin::Client, FullscreenOrigin::Compositor] {
-            let mut entry = test_entry(false);
-            record_maximize_handoff(
-                &mut entry,
-                WindowedPlacement {
-                    location: normal.loc,
-                    geometry: normal,
-                    output: Some("DP-1".to_string()),
-                },
-                Some(normal_output),
-                maximized,
-                Some(maximized.to_physical(1)),
-            );
-            request_native_owner(&mut entry, origin);
-            entry.active = true;
-            if cluster {
-                // A layout update during fullscreen must not replace the
-                // saved pre-maximize placement or its output projection.
-                record_cluster_restore(
-                    &mut entry,
-                    WindowedPlacement {
-                        location: maximized.loc,
-                        geometry: maximized,
-                        output: Some("DP-1".to_string()),
-                    },
-                    Some(maximized.to_physical(1)),
-                );
-            }
-            release_all_native_owners(&mut entry);
-            select_restore_presentation_endpoint(&mut entry);
-            let restore = entry.restore.as_ref().unwrap();
-            assert_eq!(restore.geometry, normal);
-            assert_eq!(restore.location, normal.loc);
-            assert_eq!(entry.presentation_windowed, Some(normal));
-            assert_eq!(entry.presentation_output, Some(normal_output));
-            assert!(!entry.desired);
+    // The normal placement is projected through the pre-maximize camera.
+    let normal = Rectangle::new((960, 480).into(), (800, 600).into());
+    let normal_output = Rectangle::new((400, 240).into(), (400, 300).into());
+    for origin in [FullscreenOrigin::Client, FullscreenOrigin::Compositor] {
+        let mut entry = test_entry(false);
+        record_maximize_handoff(
+            &mut entry,
+            WindowedPlacement {
+                location: normal.loc,
+                geometry: normal,
+                output: Some("DP-1".to_string()),
+            },
+            Some(normal_output),
+            maximized,
+            Some(maximized.to_physical(1)),
+        );
+        request_native_owner(&mut entry, origin);
+        entry.active = true;
+        release_all_native_owners(&mut entry);
+        select_restore_presentation_endpoint(&mut entry);
+        let restore = entry.restore.as_ref().unwrap();
+        assert_eq!(restore.geometry, normal);
+        assert_eq!(restore.location, normal.loc);
+        assert_eq!(entry.presentation_windowed, Some(normal));
+        assert_eq!(entry.presentation_output, Some(normal_output));
+        assert!(!entry.desired);
 
-            let mut state = ToplevelState::default();
-            state.states.set(State::Maximized);
-            state.states.set(State::Fullscreen);
-            apply_protocol_presentation_state(&mut state, origin, false);
-            assert!(!state.states.contains(State::Maximized));
-            assert!(!state.states.contains(State::Fullscreen));
-            assert_eq!(
-                fullscreen_commit_action(&entry, false),
-                FullscreenCommitAction::Visual(false),
-            );
+        let mut state = ToplevelState::default();
+        state.states.set(State::Maximized);
+        state.states.set(State::Fullscreen);
+        apply_protocol_presentation_state(&mut state, origin, false);
+        assert!(!state.states.contains(State::Maximized));
+        assert!(!state.states.contains(State::Fullscreen));
+        assert_eq!(
+            fullscreen_commit_action(&entry, false),
+            FullscreenCommitAction::Visual(false),
+        );
 
-            // A later fullscreen cycle starts from normal and cannot
-            // reintroduce a retired maximize protocol state.
-            entry.active = false;
-            request_native_owner(&mut entry, origin);
-            apply_protocol_presentation_state(
-                &mut state,
-                native_protocol_origin(&entry),
-                entry.native.unwrap().protocol_desired,
-            );
-            assert!(!state.states.contains(State::Maximized));
-            release_all_native_owners(&mut entry);
-            select_restore_presentation_endpoint(&mut entry);
-            assert_eq!(entry.presentation_windowed, Some(normal));
-            assert_eq!(entry.presentation_output, Some(normal_output));
-        }
+        // A later fullscreen cycle starts from normal and cannot
+        // reintroduce a retired maximize protocol state.
+        entry.active = false;
+        request_native_owner(&mut entry, origin);
+        apply_protocol_presentation_state(
+            &mut state,
+            native_protocol_origin(&entry),
+            entry.native.unwrap().protocol_desired,
+        );
+        assert!(!state.states.contains(State::Maximized));
+        release_all_native_owners(&mut entry);
+        select_restore_presentation_endpoint(&mut entry);
+        assert_eq!(entry.presentation_windowed, Some(normal));
+        assert_eq!(entry.presentation_output, Some(normal_output));
     }
 }
 
@@ -243,26 +216,6 @@ fn external_maximize_fullscreen_off_restores_normal_and_can_repeat() {
             assert!(entry.active);
         }
     }
-}
-
-#[test]
-fn ordinary_cluster_fullscreen_exit_still_tracks_the_latest_normal_tile() {
-    let mut entry = test_entry(true);
-    let normal = Rectangle::new((1040, 70).into(), (1500, 1350).into());
-    record_cluster_restore(
-        &mut entry,
-        WindowedPlacement {
-            location: normal.loc,
-            geometry: normal,
-            output: Some("DP-1".to_string()),
-        },
-        Some(normal.to_physical(1)),
-    );
-    release_all_native_owners(&mut entry);
-    select_restore_presentation_endpoint(&mut entry);
-    assert_eq!(entry.restore.as_ref().unwrap().geometry, normal);
-    assert_eq!(entry.presentation_output, Some(normal.to_physical(1)));
-    assert!(entry.preserve_stack);
 }
 
 #[test]

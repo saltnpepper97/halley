@@ -71,8 +71,8 @@ pub fn bearings_for_visible_nodes(field: &Field, vp: &Viewport) -> Vec<(NodeId, 
 /// Bearings for all experience-visible *anchor* nodes that are off-screen.
 /// Returns (NodeId, Bearing).
 ///
-/// Anchors do NOT bypass visibility rules. If a node is hidden-by-cluster,
-/// explicitly hidden, or detached, it is not in the experience layer and
+/// Anchors do NOT bypass visibility rules. If a node is
+/// explicitly hidden or detached, it is not in the experience layer and
 /// should not appear in Bearings.
 pub fn bearings_for_anchors(field: &Field, vp: &Viewport) -> Vec<(NodeId, Bearing)> {
     field

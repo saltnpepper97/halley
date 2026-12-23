@@ -4,8 +4,8 @@ use smithay::utils::{Logical, Rectangle, Size};
 
 /// Quiet period in which a client-driven X11 mode change retains geometry
 /// ownership. X11 clients can publish fullscreen off/on as a short burst while
-/// changing modes; applying cluster layout between those requests exposes an
-/// intermediate size that Field never sends.
+/// changing modes; configuring the client between those requests exposes an
+/// intermediate size.
 pub(super) const CLIENT_GEOMETRY_QUIET_PERIOD: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
