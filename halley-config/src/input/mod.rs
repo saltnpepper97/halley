@@ -107,6 +107,12 @@ impl fmt::Display for InputParseError {
 
 impl std::error::Error for InputParseError {}
 
+impl From<InputParseError> for crate::problem::Problem {
+    fn from(error: InputParseError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
+
 pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
     let Value::Object(root) = config
         .get_value("")

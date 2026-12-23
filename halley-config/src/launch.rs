@@ -21,6 +21,12 @@ impl fmt::Display for LaunchConfigError {
 
 impl std::error::Error for LaunchConfigError {}
 
+impl From<LaunchConfigError> for crate::problem::Problem {
+    fn from(error: LaunchConfigError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
+
 /// Parses optional environment overrides for applications launched by Halley.
 ///
 /// Empty keys and values are ignored. When a key appears more than once, the

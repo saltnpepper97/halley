@@ -1,6 +1,4 @@
-use std::fmt;
-
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum BlurMethod {
@@ -101,180 +99,76 @@ pub struct Effects {
     pub shadows: Shadows,
 }
 
-#[derive(Debug)]
-pub enum EffectsParseError {
-    Rune(rune_cfg::RuneError),
-    InvalidValue {
-        path: &'static str,
-        value: String,
-    },
-    Deprecated {
-        path: &'static str,
-        replacement: &'static str,
-    },
-}
-
-impl fmt::Display for EffectsParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Rune(error) => write!(f, "{error}"),
-            Self::InvalidValue { path, value } => {
-                write!(f, "invalid value {value:?} for {path}")
-            }
-            Self::Deprecated { path, replacement } => {
-                write!(f, "{path} has been removed; {replacement}")
-            }
-        }
+pub(crate) fn parse_effects(config: &Reader) -> Effects {
+    for (key, instead) in [
+        (
+            "effects.blur.windows",
+            "has been removed; use `rules.window-rule.blur` instead",
+        ),
+        (
+            "effects.blur.layer-shell",
+            "has been removed; use `rules.layer-rule.blur` instead",
+        ),
+        (
+            "effects.blur.enabled",
+            "has been removed; delete it, since `rules.window-rule.blur` and `rules.layer-rule.blur` turn blur on",
+        ),
+    ] {
+        config.reject(key, instead);
     }
-}
-
-impl std::error::Error for EffectsParseError {}
-
-impl From<rune_cfg::RuneError> for EffectsParseError {
-    fn from(value: rune_cfg::RuneError) -> Self {
-        Self::Rune(value)
-    }
-}
-
-pub fn parse_effects(config: &RuneConfig) -> Result<Effects, EffectsParseError> {
-    let defaults = Blur::default();
-    reject_legacy_blur_policy(
-        config,
-        "effects.blur.windows",
-        "use `rules.window-rule.blur` instead",
-    )?;
-    reject_legacy_blur_policy(
-        config,
-        "effects.blur.layer-shell",
-        "use `rules.layer-rule.blur` instead",
-    )?;
-    reject_legacy_blur_policy(
-        config,
-        "effects.blur.enabled",
-        "remove it; `rules.window-rule.blur` and `rules.layer-rule.blur` activate blur",
-    )?;
-    let radius = finite_clamp(
-        config.get_or("effects.blur.radius", defaults.radius),
-        0.0,
-        128.0,
-        defaults.radius,
-    );
-    let saturation = finite_clamp(
-        config.get_or("effects.blur.saturation", defaults.saturation),
-        0.0,
-        4.0,
-        defaults.saturation,
-    );
-    let noise = finite_clamp(
-        config.get_or("effects.blur.noise", defaults.noise),
-        0.0,
-        0.25,
-        defaults.noise,
-    );
-    Ok(Effects {
+    let Effects { blur, shadows } = Effects::default();
+    Effects {
         blur: Blur {
-            overlays: config.get_or("effects.blur.overlays", defaults.overlays),
-            method: parse_method(config, defaults.method)?,
-            radius,
-            passes: config
-                .get_or("effects.blur.passes", defaults.passes)
-                .clamp(1, 5),
-            saturation,
-            noise,
+            overlays: config.get("effects.blur.overlays", blur.overlays),
+            method: config.choice(
+                "effects.blur.method",
+                blur.method,
+                &[
+                    ("dual-kawase", BlurMethod::DualKawase),
+                    ("gaussian", BlurMethod::Gaussian),
+                    ("box", BlurMethod::Box),
+                    ("kawase", BlurMethod::DualKawase),
+                ],
+            ),
+            radius: config.ranged("effects.blur.radius", blur.radius, 0.0..=128.0),
+            passes: config.ranged("effects.blur.passes", blur.passes, 1..=5),
+            saturation: config.ranged("effects.blur.saturation", blur.saturation, 0.0..=4.0),
+            noise: config.ranged("effects.blur.noise", blur.noise, 0.0..=0.25),
         },
-        shadows: parse_shadows(config)?,
-    })
-}
-
-fn reject_legacy_blur_policy(
-    config: &RuneConfig,
-    path: &'static str,
-    replacement: &'static str,
-) -> Result<(), EffectsParseError> {
-    if config.get_value(path).is_ok() {
-        return Err(EffectsParseError::Deprecated { path, replacement });
+        shadows: Shadows {
+            window: parse_shadow_layer(config, "effects.shadows.window", shadows.window),
+            overlay: parse_shadow_layer(config, "effects.shadows.overlay", shadows.overlay),
+        },
     }
-    Ok(())
 }
 
-fn parse_shadows(config: &RuneConfig) -> Result<Shadows, EffectsParseError> {
-    let defaults = Shadows::default();
-    Ok(Shadows {
-        window: parse_shadow_layer(config, "effects.shadows.window", defaults.window)?,
-        overlay: parse_shadow_layer(config, "effects.shadows.overlay", defaults.overlay)?,
-    })
-}
-
-fn parse_shadow_layer(
-    config: &RuneConfig,
-    root: &'static str,
-    default: ShadowLayer,
-) -> Result<ShadowLayer, EffectsParseError> {
-    let color = match crate::aliases::lookup::<String>(config, &format!("{root}.colour"))? {
-        Some(value) => crate::color::parse_hex(&value)
+fn parse_shadow_layer(config: &Reader, path: &str, default: ShadowLayer) -> ShadowLayer {
+    let key = |name: &str| format!("{path}.{name}");
+    ShadowLayer {
+        enabled: config.get(&key("enabled"), default.enabled),
+        blur_radius: config.ranged(&key("blur-radius"), default.blur_radius, 0.0..=128.0),
+        spread: config.ranged(&key("spread"), default.spread, 0.0..=64.0),
+        offset_x: config.ranged(&key("offset-x"), default.offset_x, -256.0..=256.0),
+        offset_y: config.ranged(&key("offset-y"), default.offset_y, -256.0..=256.0),
+        color: config
+            .parsed(
+                &key("colour"),
+                "a hex colour such as \"#05030530\"",
+                crate::color::parse_hex,
+            )
             .map(|crate::color::Rgba { r, g, b, a }| ShadowColor { r, g, b, a })
-            .ok_or(EffectsParseError::InvalidValue {
-                path: "effects.shadows.*.colour",
-                value,
-            })?,
-        None => default.color,
-    };
-    Ok(ShadowLayer {
-        enabled: config.get_or(&format!("{root}.enabled"), default.enabled),
-        blur_radius: finite_clamp(
-            config.get_or(&format!("{root}.blur-radius"), default.blur_radius),
-            0.0,
-            128.0,
-            default.blur_radius,
-        ),
-        spread: finite_clamp(
-            config.get_or(&format!("{root}.spread"), default.spread),
-            0.0,
-            64.0,
-            default.spread,
-        ),
-        offset_x: finite_clamp(
-            config.get_or(&format!("{root}.offset-x"), default.offset_x),
-            -256.0,
-            256.0,
-            default.offset_x,
-        ),
-        offset_y: finite_clamp(
-            config.get_or(&format!("{root}.offset-y"), default.offset_y),
-            -256.0,
-            256.0,
-            default.offset_y,
-        ),
-        color,
-    })
-}
-
-fn parse_method(config: &RuneConfig, default: BlurMethod) -> Result<BlurMethod, EffectsParseError> {
-    let Some(value) = config.get_optional::<String>("effects.blur.method")? else {
-        return Ok(default);
-    };
-    match value.trim().to_ascii_lowercase().as_str() {
-        "dual-kawase" | "dual_kawase" | "kawase" => Ok(BlurMethod::DualKawase),
-        "gaussian" => Ok(BlurMethod::Gaussian),
-        "box" => Ok(BlurMethod::Box),
-        _ => Err(EffectsParseError::InvalidValue {
-            path: "effects.blur.method",
-            value,
-        }),
-    }
-}
-
-fn finite_clamp(value: f32, min: f32, max: f32, default: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(min, max)
-    } else {
-        default
+            .unwrap_or(default.color),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn parses_and_bounds_blur_knobs() {
@@ -293,7 +187,7 @@ end
 "#,
         )
         .unwrap();
-        let blur = parse_effects(&config).unwrap().blur;
+        let blur = parse_effects(&reader(&config)).blur;
         assert!(!blur.overlays);
         assert_eq!(blur.radius, 30.0);
         assert_eq!(blur.passes, 5);

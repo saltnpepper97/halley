@@ -1,4 +1,4 @@
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnimationCurve {
@@ -11,19 +11,14 @@ pub enum AnimationCurve {
     Elastic,
 }
 
-impl AnimationCurve {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "linear" => Some(Self::Linear),
-            "ease-in-out-cubic" => Some(Self::EaseInOutCubic),
-            "ease-out-quad" => Some(Self::EaseOutQuad),
-            "ease-out-cubic" => Some(Self::EaseOutCubic),
-            "ease-out-expo" => Some(Self::EaseOutExpo),
-            "elastic" => Some(Self::Elastic),
-            _ => None,
-        }
-    }
-}
+const CURVES: &[(&str, AnimationCurve)] = &[
+    ("linear", AnimationCurve::Linear),
+    ("ease-in-out-cubic", AnimationCurve::EaseInOutCubic),
+    ("ease-out-quad", AnimationCurve::EaseOutQuad),
+    ("ease-out-cubic", AnimationCurve::EaseOutCubic),
+    ("ease-out-expo", AnimationCurve::EaseOutExpo),
+    ("elastic", AnimationCurve::Elastic),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EasingMotion {
@@ -53,62 +48,36 @@ pub enum AnimationMotion {
 }
 
 impl AnimationMotion {
-    fn parse(config: &RuneConfig, path: &str, default: Self) -> Self {
-        let kind = config
-            .get_optional::<String>(&format!("{path}.motion"))
-            .ok()
-            .flatten();
-
-        match kind.as_deref() {
-            Some("spring") => {
-                let defaults = match default {
-                    Self::Spring(defaults) => defaults,
-                    Self::Easing(_) => SpringMotion::default(),
-                };
-                Self::Spring(SpringMotion {
-                    damping_ratio: finite_clamp(
-                        config.get_or(&format!("{path}.damping-ratio"), defaults.damping_ratio),
-                        0.1,
-                        10.0,
-                        defaults.damping_ratio,
-                    ),
-                    stiffness: finite_clamp(
-                        config.get_or(&format!("{path}.stiffness"), defaults.stiffness),
-                        1.0,
-                        100_000.0,
-                        defaults.stiffness,
-                    ),
-                })
-            }
-            Some("easing") => {
-                let defaults = match default {
-                    Self::Easing(defaults) => defaults,
-                    Self::Spring(_) => EasingMotion {
-                        duration_ms: 250,
-                        curve: AnimationCurve::EaseOutCubic,
-                    },
-                };
-                Self::Easing(EasingMotion {
-                    duration_ms: config
-                        .get_or(&format!("{path}.duration-ms"), defaults.duration_ms),
-                    curve: config
-                        .get_optional::<String>(&format!("{path}.curve"))
-                        .ok()
-                        .flatten()
-                        .and_then(|curve| AnimationCurve::parse(&curve))
-                        .unwrap_or(defaults.curve),
-                })
-            }
-            _ => default,
-        }
-    }
-}
-
-fn finite_clamp(value: f64, min: f64, max: f64, fallback: f64) -> f64 {
-    if value.is_finite() {
-        value.clamp(min, max)
-    } else {
-        fallback
+    /// The motion settings in the block at `path`. Without `motion`, the
+    /// default's kind stays and its own settings still apply.
+    fn parse(config: &Reader, path: &str, default: Self) -> Self {
+        let (easing, spring) = match default {
+            Self::Easing(easing) => (easing, SpringMotion::default()),
+            Self::Spring(spring) => (
+                EasingMotion {
+                    duration_ms: 250,
+                    curve: AnimationCurve::EaseOutCubic,
+                },
+                spring,
+            ),
+        };
+        let key = |name: &str| format!("{path}.{name}");
+        // Read both kinds, so that settings for the one not in use are still
+        // known and checked.
+        let easing = Self::Easing(EasingMotion {
+            duration_ms: config.get(&key("duration-ms"), easing.duration_ms),
+            curve: config.choice(&key("curve"), easing.curve, CURVES),
+        });
+        let spring = Self::Spring(SpringMotion {
+            damping_ratio: config.ranged(&key("damping-ratio"), spring.damping_ratio, 0.1..=10.0),
+            stiffness: config.ranged(&key("stiffness"), spring.stiffness, 1.0..=100_000.0),
+        });
+        let use_spring = config.choice(
+            &key("motion"),
+            matches!(default, Self::Spring(_)),
+            &[("easing", false), ("spring", true)],
+        );
+        if use_spring { spring } else { easing }
     }
 }
 
@@ -118,17 +87,6 @@ pub enum WindowOpenAnimationType {
     CenterOut,
     Fade,
     Launch,
-}
-
-impl WindowOpenAnimationType {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "center-out" => Some(Self::CenterOut),
-            "fade" => Some(Self::Fade),
-            "launch" => Some(Self::Launch),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -162,17 +120,6 @@ pub enum WindowCloseAnimationType {
     Shrink,
     Fade,
     Retract,
-}
-
-impl WindowCloseAnimationType {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "shrink" => Some(Self::Shrink),
-            "fade" => Some(Self::Fade),
-            "retract" => Some(Self::Retract),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -310,118 +257,88 @@ impl Default for Animations {
     }
 }
 
-pub fn parse_animations(config: &RuneConfig) -> Animations {
+pub(crate) fn parse_animations(config: &Reader) -> Animations {
     let defaults = Animations::default();
-    let animation_type = config
-        .get_optional::<String>("animations.window-open.type")
-        .ok()
-        .flatten()
-        .and_then(|value| WindowOpenAnimationType::parse(&value))
-        .unwrap_or(defaults.window_open.animation_type);
-    let default_easing = match defaults.window_open.motion {
-        AnimationMotion::Easing(easing) => easing,
-        AnimationMotion::Spring(_) => unreachable!("window-open defaults use easing motion"),
-    };
-    let curve = config
-        .get_optional::<String>("animations.window-open.curve")
-        .ok()
-        .flatten()
-        .and_then(|curve| AnimationCurve::parse(&curve))
-        .unwrap_or(default_easing.curve);
-    let configured_easing = AnimationMotion::Easing(EasingMotion {
-        duration_ms: config.get_or(
-            "animations.window-open.duration-ms",
-            default_easing.duration_ms,
-        ),
-        curve,
-    });
-    let window_open_motion =
-        AnimationMotion::parse(config, "animations.window-open", configured_easing);
-
     Animations {
-        enabled: config.get_or("animations.enabled", defaults.enabled),
+        enabled: config.get("animations.enabled", defaults.enabled),
         window_open: WindowOpenAnimation {
-            enabled: config.get_or(
+            enabled: config.get(
                 "animations.window-open.enabled",
                 defaults.window_open.enabled,
             ),
-            animation_type,
-            motion: window_open_motion,
+            animation_type: config.choice(
+                "animations.window-open.type",
+                defaults.window_open.animation_type,
+                &[
+                    ("center-out", WindowOpenAnimationType::CenterOut),
+                    ("fade", WindowOpenAnimationType::Fade),
+                    ("launch", WindowOpenAnimationType::Launch),
+                ],
+            ),
+            motion: AnimationMotion::parse(
+                config,
+                "animations.window-open",
+                defaults.window_open.motion,
+            ),
             custom_shader: optional_shader_path(config, "animations.window-open.custom-shader"),
         },
         window_close: WindowCloseAnimation {
-            enabled: config.get_or(
+            enabled: config.get(
                 "animations.window-close.enabled",
                 defaults.window_close.enabled,
             ),
-            animation_type: config
-                .get_optional::<String>("animations.window-close.type")
-                .ok()
-                .flatten()
-                .and_then(|value| WindowCloseAnimationType::parse(&value))
-                .unwrap_or(defaults.window_close.animation_type),
-            duration_ms: config.get_or(
+            animation_type: config.choice(
+                "animations.window-close.type",
+                defaults.window_close.animation_type,
+                &[
+                    ("shrink", WindowCloseAnimationType::Shrink),
+                    ("fade", WindowCloseAnimationType::Fade),
+                    ("retract", WindowCloseAnimationType::Retract),
+                ],
+            ),
+            duration_ms: config.get(
                 "animations.window-close.duration-ms",
                 defaults.window_close.duration_ms,
             ),
             custom_shader: optional_shader_path(config, "animations.window-close.custom-shader"),
         },
         fullscreen: FullscreenAnimation {
-            enabled: config.get_or("animations.fullscreen.enabled", defaults.fullscreen.enabled),
+            enabled: config.get("animations.fullscreen.enabled", defaults.fullscreen.enabled),
             motion: AnimationMotion::parse(
                 config,
                 "animations.fullscreen",
                 defaults.fullscreen.motion,
             ),
         },
-        maximize: {
-            let default_easing = match defaults.maximize.motion {
-                AnimationMotion::Easing(easing) => easing,
-                AnimationMotion::Spring(_) => unreachable!("maximize defaults use easing motion"),
-            };
-            let configured_easing = AnimationMotion::Easing(EasingMotion {
-                duration_ms: config.get_or(
-                    "animations.maximize.duration-ms",
-                    default_easing.duration_ms,
-                ),
-                curve: config
-                    .get_optional::<String>("animations.maximize.curve")
-                    .ok()
-                    .flatten()
-                    .and_then(|curve| AnimationCurve::parse(&curve))
-                    .unwrap_or(default_easing.curve),
-            });
-            MaximizeAnimation {
-                enabled: config.get_or("animations.maximize.enabled", defaults.maximize.enabled),
-                motion: AnimationMotion::parse(config, "animations.maximize", configured_easing),
-            }
+        maximize: MaximizeAnimation {
+            enabled: config.get("animations.maximize.enabled", defaults.maximize.enabled),
+            motion: AnimationMotion::parse(config, "animations.maximize", defaults.maximize.motion),
         },
         window_move: WindowMoveAnimation {
-            enabled: config.get_or(
+            enabled: config.get(
                 "animations.window-move.enabled",
                 defaults.window_move.enabled,
             ),
-            motion: parse_easing_or_spring(
+            motion: AnimationMotion::parse(
                 config,
                 "animations.window-move",
                 defaults.window_move.motion,
             ),
         },
         smooth_resize: SmoothResizeAnimation {
-            enabled: config.get_or(
+            enabled: config.get(
                 "animations.smooth-resize.enabled",
                 defaults.smooth_resize.enabled,
             ),
-            duration_ms: config
-                .get_or(
-                    "animations.smooth-resize.duration-ms",
-                    defaults.smooth_resize.duration_ms,
-                )
-                .clamp(1, 2_000),
+            duration_ms: config.ranged(
+                "animations.smooth-resize.duration-ms",
+                defaults.smooth_resize.duration_ms,
+                1..=2_000,
+            ),
         },
         workspace: WorkspaceAnimation {
-            enabled: config.get_or("animations.workspace.enabled", defaults.workspace.enabled),
-            motion: parse_easing_or_spring(
+            enabled: config.get("animations.workspace.enabled", defaults.workspace.enabled),
+            motion: AnimationMotion::parse(
                 config,
                 "animations.workspace",
                 defaults.workspace.motion,
@@ -430,66 +347,28 @@ pub fn parse_animations(config: &RuneConfig) -> Animations {
     }
 }
 
-/// A motion whose `duration-ms` and `curve` also apply when `motion` is left
-/// out.
-fn parse_easing_or_spring(
-    config: &RuneConfig,
-    path: &str,
-    default: AnimationMotion,
-) -> AnimationMotion {
-    let configured = match default {
-        AnimationMotion::Easing(easing) => AnimationMotion::Easing(EasingMotion {
-            duration_ms: config.get_or(&format!("{path}.duration-ms"), easing.duration_ms),
-            curve: config
-                .get_optional::<String>(&format!("{path}.curve"))
-                .ok()
-                .flatten()
-                .and_then(|curve| AnimationCurve::parse(&curve))
-                .unwrap_or(easing.curve),
-        }),
-        spring => spring,
-    };
-    AnimationMotion::parse(config, path, configured)
-}
-
-fn optional_shader_path(config: &RuneConfig, path: &str) -> Option<String> {
+fn optional_shader_path(config: &Reader, path: &str) -> Option<String> {
     config
-        .get_optional::<String>(path)
-        .ok()
-        .flatten()
+        .optional::<String>(path)
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-}
-
-pub fn load_animations() -> Animations {
-    let Some(path) = crate::config_path() else {
-        eprintln!("animations: no config path resolvable, using defaults");
-        return Animations::default();
-    };
-
-    if let Err(err) = crate::bootstrap_default_config_at(&path) {
-        eprintln!("animations: failed to bootstrap default config: {err}");
-    }
-
-    match RuneConfig::from_file(&path) {
-        Ok(config) => parse_animations(&config),
-        Err(err) => {
-            eprintln!("animations: failed to load {path:?}, using defaults: {err}");
-            Animations::default()
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn window_movement_supports_easing_spring_and_zero_duration() {
         for duration in [0, 900] {
             let config = RuneConfig::from_str(&format!("animations:\n  window-move:\n    enabled false\n    duration-ms {duration}\n    curve \"linear\"\n  end\nend\n")).unwrap();
             assert_eq!(
-                parse_animations(&config).window_move,
+                parse_animations(&reader(&config)).window_move,
                 WindowMoveAnimation {
                     enabled: false,
                     motion: AnimationMotion::Easing(EasingMotion {
@@ -501,7 +380,7 @@ mod tests {
         }
         let config = RuneConfig::from_str("animations:\n  window-move:\n    motion \"spring\"\n    damping-ratio 0.8\n    stiffness 950.0\n  end\nend\n").unwrap();
         assert_eq!(
-            parse_animations(&config).window_move.motion,
+            parse_animations(&reader(&config)).window_move.motion,
             AnimationMotion::Spring(SpringMotion {
                 damping_ratio: 0.8,
                 stiffness: 950.0
@@ -516,7 +395,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            parse_animations(&config).workspace,
+            parse_animations(&reader(&config)).workspace,
             WorkspaceAnimation {
                 enabled: false,
                 motion: AnimationMotion::Easing(EasingMotion {

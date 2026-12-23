@@ -175,7 +175,27 @@ The last valid configuration remains active. Correcting the file dismisses an
 active error notice. File replacement, deletion, recreation, and ordinary
 in-place edits are all observed.
 
-Use the terminal verifier for the complete structured diagnostic:
+### Errors and warnings
+
+An **error** rejects the configuration. Anything Halley cannot use is an error:
+a value of the wrong kind (`blur flase`, `size 2.5` where a whole number is
+needed), a word that is not one of a setting's choices, a malformed colour, or a
+binding that does not parse. Every error is reported, not just the first.
+
+A **warning** does not stop the configuration from loading. Halley warns about:
+
+- a setting or section it does not know, with the nearest real name;
+- a key binding that looks like a mistyped action and so runs as a command;
+- a number outside its limits, for which it uses the nearest limit;
+- a setting or section written twice, when only the first counts;
+- a [removed setting](older-spellings.md#removed-settings) that can be deleted.
+
+`input:`, `view:` and `rules:` are stricter: an unknown setting there is an
+error. Values you define at the top level for your own use are left alone.
+Warnings show no notice on screen; they are in the terminal verifier and
+Halley's log.
+
+Use the terminal verifier to see them all, with their lines:
 
 ```text
 halleyctl config edit
@@ -186,7 +206,8 @@ halleyctl config verify --config PATH
 
 Without `-c`, `halleyctl` asks the running compositor which file it selected.
 If no compositor is reachable, it verifies the normal default configuration.
-Verification is read-only: success exits 0, a rejected configuration exits 1,
+Verification is read-only: success exits 0, with or without warnings, a
+rejected configuration exits 1,
 and command or path-discovery errors exit 2.
 
 ## Exit confirmation

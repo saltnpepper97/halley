@@ -8,19 +8,20 @@
 //! `snake_case` needs no entry: rune-cfg already matches `bg_colour` against
 //! `bg-colour` in every key segment.
 
-use rune_cfg::{RuneConfig, RuneError, Value};
-
 /// Sections that were renamed. Every key under the old prefix reads the
 /// setting under the new one, e.g. `gesso.mode` sets `wallpaper.mode`.
 pub(crate) const SECTION_RENAMES: &[(&str, &str)] = &[
     ("background.", "wallpaper."),
     ("gesso.", "wallpaper."),
     ("overlay.", "overlays."),
+    ("zoom.", "field.zoom."),
 ];
 
 /// Individual keys that were renamed, as `(old, current)`. An old key inside a
 /// renamed section is written with its old section, e.g. `overlay.radius`.
 pub(crate) const KEY_RENAMES: &[(&str, &str)] = &[
+    ("decorations.border-radius", "decorations.border.radius"),
+    ("field.gap-px", "field.gap"),
     ("field.pins.badge-corner", "field.pins.corner"),
     ("field.pins.pin-colour", "field.pins.colour"),
     ("field.pins.bg-colour", "field.pins.background-colour"),
@@ -59,17 +60,35 @@ pub(crate) fn spellings(key: &str) -> Vec<String> {
     spelled
 }
 
-/// The value of the first spelling of `key` that the config sets.
-pub(crate) fn lookup<T>(config: &RuneConfig, key: &str) -> Result<Option<T>, RuneError>
-where
-    T: TryFrom<Value, Error = RuneError>,
-{
-    for path in spellings(key) {
-        if let Some(value) = config.get_optional::<T>(&path)? {
-            return Ok(Some(value));
-        }
-    }
-    Ok(None)
+/// Sections and settings Halley no longer has. A config that still sets one
+/// loads as if it were not there.
+const RETIRED: &[&str] = &[
+    "animations.arrange",
+    "animations.cluster",
+    "animations.node",
+    "apogee",
+    "clusters",
+    "debug.show-decay-zone",
+    "debug.show-focus-ring",
+    "decay",
+    "decay-zone",
+    "effects.shadows.node",
+    "field.close-restore-nodes",
+    "focus-ring",
+    "node",
+    "physics",
+    "placement",
+    "stacking",
+    "tile",
+    "zoom.filter",
+    "zoom.max",
+    "zoom.sharpen",
+    "zoom.smooth",
+];
+
+/// Whether `path` is a section or setting Halley no longer has.
+pub(crate) fn is_retired(path: &str) -> bool {
+    RETIRED.contains(&path)
 }
 
 #[cfg(test)]

@@ -15,8 +15,9 @@
 # rewrites an existing config. Halley does not back up or replace it.
 # Edit settings and bindings yourself and check the result with
 # `halleyctl config verify`. While Halley is running, valid saves are applied
-# automatically. A syntactically invalid or incomplete save is rejected as one
-# unit and the last valid configuration remains active.
+# automatically. A save with a value Halley cannot use is rejected as one unit
+# and the last valid configuration remains active. Misspelt or unknown settings
+# only give a warning.
 #
 # Sections and fields may be omitted unless noted otherwise; omitted values
 # use their built-in defaults. `keybinds:` is required because it defines the

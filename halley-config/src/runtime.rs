@@ -4,17 +4,27 @@ use std::path::Path;
 
 use rune_cfg::RuneConfig;
 
+use crate::animations::parse_animations;
+use crate::background::parse_background;
+use crate::bearings::parse_bearings;
+use crate::cursor::parse_cursor;
+use crate::debug::parse_debug;
+use crate::decorations::parse_decorations;
+use crate::effects::parse_effects;
+use crate::field::parse_field;
+use crate::font::parse_font;
+use crate::overlays::parse_overlays;
+use crate::problem::Problem;
+use crate::reader::{Findings, Reader};
+use crate::screenshot::parse_screenshot;
+use crate::trail::parse_trail;
+use crate::workspaces::parse_workspaces;
 use crate::{
-    Animations, Autostart, Background, BackgroundParseError, Bearings, Cursor, Debug, Decorations,
-    Effects, EffectsParseError, Field, FieldParseError, Font, Input, InputParseError, Keybinds,
-    LaunchConfigError, LayerRule, OutputConfig, OverlayParseError, Overlays, Screenshot, Trail,
-    WindowRule, WindowRuleParseError, Workspaces, parse_animations, parse_autostart,
-    parse_background, parse_bearings, parse_cursor, parse_debug, parse_decorations, parse_effects,
-    parse_env, parse_field_checked, parse_font, parse_input, parse_keybinds,
-    parse_overlays_checked, parse_rules, parse_screenshot, parse_trail, parse_view_checked,
-    parse_workspaces,
+    Animations, Autostart, Background, Bearings, ConfigDiagnostic, Cursor, Debug, Decorations,
+    Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays, Screenshot, Trail,
+    ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env, parse_input, parse_keybinds,
+    parse_rules, parse_view_checked,
 };
-use crate::{ViewConfig, ViewParseError};
 
 /// One validated snapshot of every setting the running compositor currently
 /// understands. Loading the file once avoids independently parsing the same
@@ -45,31 +55,23 @@ pub struct RuntimeConfig {
 
 #[derive(Debug)]
 pub enum RuntimeConfigError {
+    /// The file could not be read or is not valid Rune.
     Rune(rune_cfg::RuneError),
-    Keybind(crate::ParseError),
-    Launch(LaunchConfigError),
-    Input(InputParseError),
-    View(ViewParseError),
-    Overlay(OverlayParseError),
-    Effects(EffectsParseError),
-    Field(FieldParseError),
-    Background(BackgroundParseError),
-    Rule(WindowRuleParseError),
+    /// Every setting whose value Halley cannot use.
+    Settings(Vec<Problem>),
 }
 
 impl fmt::Display for RuntimeConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Rune(err) => write!(f, "{err}"),
-            Self::Keybind(err) => write!(f, "{err}"),
-            Self::Launch(err) => write!(f, "{err}"),
-            Self::Input(err) => write!(f, "{err}"),
-            Self::View(err) => write!(f, "{err}"),
-            Self::Overlay(err) => write!(f, "{err}"),
-            Self::Effects(err) => write!(f, "{err}"),
-            Self::Field(err) => write!(f, "{err}"),
-            Self::Background(err) => write!(f, "{err}"),
-            Self::Rule(err) => write!(f, "{err}"),
+            Self::Rune(error) => write!(f, "{error}"),
+            Self::Settings(problems) => {
+                for (index, problem) in problems.iter().enumerate() {
+                    let separator = if index == 0 { "" } else { "; " };
+                    write!(f, "{separator}{problem}")?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -82,103 +84,95 @@ impl From<rune_cfg::RuneError> for RuntimeConfigError {
     }
 }
 
-impl From<crate::ParseError> for RuntimeConfigError {
-    fn from(value: crate::ParseError) -> Self {
-        Self::Keybind(value)
+/// Reads every section and collects everything wrong with them. A section
+/// with an error holds defaults, so use the result only without errors.
+pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), rune_cfg::RuneError> {
+    let reader = Reader::new(config)?;
+    let ViewConfig { outputs } = reader.section(parse_view_checked(config));
+    let rules = reader.section(parse_rules(config));
+    let runtime = RuntimeConfig {
+        env: reader.section(parse_env(config)),
+        autostart: reader.section(parse_autostart(config)),
+        keybinds: reader.section(parse_keybinds(config)),
+        decorations: parse_decorations(&reader),
+        background: parse_background(&reader),
+        window_rules: rules.windows,
+        layer_rules: rules.layers,
+        field: parse_field(&reader),
+        workspaces: parse_workspaces(&reader),
+        screenshot: parse_screenshot(&reader),
+        cursor: parse_cursor(&reader),
+        input: reader.section(parse_input(config)),
+        animations: parse_animations(&reader),
+        bearings: parse_bearings(&reader),
+        trail: parse_trail(&reader),
+        font: parse_font(&reader),
+        overlays: parse_overlays(&reader),
+        effects: parse_effects(&reader),
+        debug: parse_debug(&reader),
+        outputs,
+    };
+    for bind in &runtime.keybinds.binds {
+        if let Some(problem) = crate::parse::mistyped_action(&bind.action) {
+            reader.warn(problem);
+        }
     }
-}
-
-impl From<LaunchConfigError> for RuntimeConfigError {
-    fn from(value: LaunchConfigError) -> Self {
-        Self::Launch(value)
-    }
-}
-
-impl From<InputParseError> for RuntimeConfigError {
-    fn from(value: InputParseError) -> Self {
-        Self::Input(value)
-    }
-}
-
-impl From<ViewParseError> for RuntimeConfigError {
-    fn from(value: ViewParseError) -> Self {
-        Self::View(value)
-    }
-}
-
-impl From<OverlayParseError> for RuntimeConfigError {
-    fn from(value: OverlayParseError) -> Self {
-        Self::Overlay(value)
-    }
-}
-
-impl From<EffectsParseError> for RuntimeConfigError {
-    fn from(value: EffectsParseError) -> Self {
-        Self::Effects(value)
-    }
-}
-
-impl From<FieldParseError> for RuntimeConfigError {
-    fn from(value: FieldParseError) -> Self {
-        Self::Field(value)
-    }
-}
-
-impl From<BackgroundParseError> for RuntimeConfigError {
-    fn from(value: BackgroundParseError) -> Self {
-        Self::Background(value)
-    }
-}
-
-impl From<WindowRuleParseError> for RuntimeConfigError {
-    fn from(value: WindowRuleParseError) -> Self {
-        Self::Rule(value)
-    }
+    Ok((runtime, reader.finish(config.document())))
 }
 
 pub fn parse_runtime_config(config: &RuneConfig) -> Result<RuntimeConfig, RuntimeConfigError> {
-    let ViewConfig { outputs } = parse_view_checked(config)?;
-    let rules = parse_rules(config)?;
-    Ok(RuntimeConfig {
-        env: parse_env(config)?,
-        autostart: parse_autostart(config)?,
-        keybinds: parse_keybinds(config)?,
-        decorations: parse_decorations(config),
-        background: parse_background(config)?,
-        window_rules: rules.windows,
-        layer_rules: rules.layers,
-        field: parse_field_checked(config)?,
-        workspaces: parse_workspaces(config),
-        screenshot: parse_screenshot(config),
-        cursor: parse_cursor(config),
-        input: parse_input(config)?,
-        animations: parse_animations(config),
-        bearings: parse_bearings(config),
-        trail: parse_trail(config),
-        font: parse_font(config),
-        overlays: parse_overlays_checked(config)?,
-        effects: parse_effects(config)?,
-        debug: parse_debug(config),
-        outputs,
-    })
+    let (runtime, findings) = parse(config)?;
+    if findings.errors.is_empty() {
+        Ok(runtime)
+    } else {
+        Err(RuntimeConfigError::Settings(findings.errors))
+    }
 }
 
 pub fn load_runtime_config_at(path: &Path) -> Result<RuntimeConfig, RuntimeConfigError> {
-    let config = RuneConfig::from_file(path)?;
-    parse_runtime_config(&config)
+    parse_runtime_config(&RuneConfig::from_file(path)?)
 }
 
-/// Strict, read-only load used by both the compositor watcher and
-/// `halleyctl config verify`.
-///
-/// The structured diagnostic intentionally stays inline in the public API so
-/// callers retain the existing error type and source-location behavior.
-#[allow(clippy::result_large_err)]
-pub fn load_runtime_config_diagnostic_at(
-    path: &Path,
-) -> Result<RuntimeConfig, crate::ConfigDiagnostic> {
-    load_runtime_config_at(path)
-        .map_err(|error| crate::ConfigDiagnostic::from_runtime_error(path, &error))
+/// One attempt at loading a config, with everything there is to tell the user
+/// about it.
+#[derive(Clone, Debug)]
+pub struct CheckedConfig {
+    /// The config, or every reason it was rejected.
+    pub config: Result<RuntimeConfig, Vec<ConfigDiagnostic>>,
+    /// Likely mistakes that do not stop the config from loading.
+    pub warnings: Vec<ConfigDiagnostic>,
+}
+
+/// Strict, read-only load used by the compositor and `halleyctl config
+/// verify`.
+pub fn check_config_at(path: &Path) -> CheckedConfig {
+    let parsed = RuneConfig::from_file(path).and_then(|config| parse(&config));
+    let (runtime, findings) = match parsed {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return CheckedConfig {
+                config: Err(vec![ConfigDiagnostic::from_rune_error(path, &error)]),
+                warnings: Vec::new(),
+            };
+        }
+    };
+    let source = std::fs::read_to_string(path).unwrap_or_default();
+    let locate = |problems: Vec<Problem>| {
+        let mut located = problems
+            .iter()
+            .map(|problem| ConfigDiagnostic::from_problem(path, &source, problem))
+            .collect::<Vec<_>>();
+        located.sort_by_key(|diagnostic| diagnostic.line.unwrap_or(usize::MAX));
+        located
+    };
+    CheckedConfig {
+        warnings: locate(findings.warnings),
+        config: if findings.errors.is_empty() {
+            Ok(runtime)
+        } else {
+            Err(locate(findings.errors))
+        },
+    }
 }
 
 #[cfg(test)]

@@ -3,13 +3,12 @@ use std::path::{Path, PathBuf};
 
 use rune_cfg::RuneError;
 
-use crate::RuntimeConfigError;
+use crate::problem::Problem;
 
-/// Terminal-friendly details for one failed configuration load.
+/// Terminal-friendly details for one thing wrong with a configuration.
 ///
-/// Parser errors retain their source location and hint. Higher-level
-/// validation errors often do not have a source span, so those fields remain
-/// absent instead of pointing at a misleading line.
+/// The location is absent when it is not known, for instance when the setting
+/// is in a gathered file, instead of pointing at a misleading line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigDiagnostic {
     pub path: Option<PathBuf>,
@@ -34,18 +33,24 @@ impl ConfigDiagnostic {
         }
     }
 
-    pub fn from_runtime_error(path: &Path, error: &RuntimeConfigError) -> Self {
-        let mut diagnostic = match error {
-            RuntimeConfigError::Rune(error) => from_rune_error(error),
-            RuntimeConfigError::Keybind(crate::ParseError::Rune(error))
-            | RuntimeConfigError::Overlay(crate::OverlayParseError::Rune(error)) => {
-                from_rune_error(error)
-            }
-            _ => Self::message(Some(path.to_path_buf()), error.to_string()),
-        };
+    pub(crate) fn from_rune_error(path: &Path, error: &RuneError) -> Self {
+        let mut diagnostic = from_rune_error(error);
         diagnostic.path = Some(path.to_path_buf());
-        diagnostic.source_line = diagnostic.line.and_then(|line| source_line(path, line));
+        diagnostic.source_line = diagnostic.line.and_then(|line| {
+            fs::read_to_string(path)
+                .ok()
+                .and_then(|source| source_line(&source, line))
+        });
         diagnostic
+    }
+
+    pub(crate) fn from_problem(path: &Path, source: &str, problem: &Problem) -> Self {
+        let line = problem.line_in(source);
+        Self {
+            line,
+            source_line: line.and_then(|line| source_line(source, line)),
+            ..Self::message(Some(path.to_path_buf()), problem.to_string())
+        }
     }
 }
 
@@ -152,9 +157,8 @@ fn nonzero(value: usize) -> Option<usize> {
     (value > 0).then_some(value)
 }
 
-fn source_line(path: &Path, line: usize) -> Option<String> {
-    fs::read_to_string(path)
-        .ok()?
+fn source_line(source: &str, line: usize) -> Option<String> {
+    source
         .lines()
         .nth(line.saturating_sub(1))
         .map(str::to_string)

@@ -29,6 +29,13 @@ All notable changes to this project will be documented in this file.
   user configurations are not rewritten.
 
 ### Changed
+- Report configuration mistakes instead of ignoring them. A value Halley cannot
+  use, such as `blur flase`, an unknown choice or a malformed colour, is now an
+  error everywhere, so a config that loaded with such a value before is
+  rejected until it is fixed. Unknown or misspelt settings, key bindings that
+  look like a mistyped action, numbers outside their limits, repeated settings
+  and removed ones give a warning and still load. `halleyctl config verify`
+  lists every error and warning at once, with its line.
 - Move the default zoom reset key from `Mod+Shift+0` to `Mod+Ctrl+0`, because
   `Mod+Shift+0` now sends a window to workspace 10. Existing configs keep
   their own keys.
@@ -127,6 +134,8 @@ All notable changes to this project will be documented in this file.
   key or gesture bound to either action does nothing.
 
 ### Fixed
+- Apply `damping-ratio` and `stiffness` in `animations.fullscreen` even when
+  `motion "spring"` is left out, since spring is its default.
 - Stop touchpad scrolling in Chromium-based browsers from shooting far past
   where it should after the fingers lift. Halley no longer sends empty
   pointer frames when windows redraw, before dispatching input, or when

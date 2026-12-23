@@ -258,8 +258,7 @@ fn apply_runtime_config(app: &mut App, reload: crate::config::ConfigReload) {
             }
             app.clear_config_reload_error();
         }
-        crate::config::ConfigReload::Rejected(diagnostic) => {
-            eventline::debug!("config: rejected reload for {:?}", diagnostic.path);
+        crate::config::ConfigReload::Rejected => {
             app.show_config_reload_error();
         }
     }

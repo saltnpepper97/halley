@@ -218,6 +218,12 @@ impl fmt::Display for WindowRuleParseError {
 
 impl std::error::Error for WindowRuleParseError {}
 
+impl From<WindowRuleParseError> for crate::problem::Problem {
+    fn from(error: WindowRuleParseError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
+
 pub fn parse_rules(config: &RuneConfig) -> Result<Rules, WindowRuleParseError> {
     let Value::Object(root) = config
         .get_value("")

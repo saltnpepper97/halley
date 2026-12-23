@@ -1,5 +1,5 @@
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use halley_api::{Client, ErrorKind};
@@ -54,16 +54,14 @@ pub fn verify(explicit: Option<PathBuf>) -> ExitCode {
         }
     };
 
-    match halley_config::load_runtime_config_diagnostic_at(&path) {
-        Ok(_) => {
-            println!("Configuration valid");
-            println!("  File: {}", path.display());
-            ExitCode::SUCCESS
-        }
-        Err(diagnostic) => {
-            eprint!("{}", format_diagnostic(&diagnostic));
-            ExitCode::FAILURE
-        }
+    let checked = halley_config::check_config_at(&path);
+    let report = format_report(&path, &checked);
+    if checked.config.is_ok() {
+        print!("{report}");
+        ExitCode::SUCCESS
+    } else {
+        eprint!("{report}");
+        ExitCode::FAILURE
     }
 }
 
@@ -131,11 +129,37 @@ fn default_config_path() -> Result<PathBuf, String> {
         })
 }
 
-fn format_diagnostic(diagnostic: &halley_config::ConfigDiagnostic) -> String {
-    let mut formatted = String::from("Configuration invalid\n");
-    if let Some(path) = diagnostic.path.as_deref() {
-        writeln!(formatted, "  File: {}", path.display()).unwrap();
+/// The verdict, then every error and warning.
+fn format_report(path: &Path, checked: &halley_config::CheckedConfig) -> String {
+    let (verdict, errors) = match &checked.config {
+        Ok(_) => ("Configuration valid", [].as_slice()),
+        Err(errors) => ("Configuration invalid", errors.as_slice()),
+    };
+    let warnings = &checked.warnings;
+    let mut counts = Vec::new();
+    for (count, name) in [(errors.len(), "error"), (warnings.len(), "warning")] {
+        match count {
+            0 => {}
+            1 => counts.push(format!("1 {name}")),
+            _ => counts.push(format!("{count} {name}s")),
+        }
     }
+    let mut report = verdict.to_string();
+    if !counts.is_empty() {
+        write!(report, ": {}", counts.join(", ")).unwrap();
+    }
+    writeln!(report, "\n  File: {}", path.display()).unwrap();
+    let errors = errors.iter().map(|error| ("Error", error));
+    let warnings = warnings.iter().map(|warning| ("Warning", warning));
+    for (kind, diagnostic) in errors.chain(warnings) {
+        report.push('\n');
+        report.push_str(&format_diagnostic(kind, diagnostic));
+    }
+    report
+}
+
+fn format_diagnostic(kind: &str, diagnostic: &halley_config::ConfigDiagnostic) -> String {
+    let mut formatted = String::new();
     match (diagnostic.line, diagnostic.column) {
         (Some(line), Some(column)) => {
             writeln!(formatted, "  Location: line {line}, column {column}").unwrap();
@@ -148,7 +172,7 @@ fn format_diagnostic(diagnostic: &halley_config::ConfigDiagnostic) -> String {
         }
         (None, None) => {}
     }
-    writeln!(formatted, "  Error: {}", diagnostic.message).unwrap();
+    writeln!(formatted, "  {kind}: {}", diagnostic.message).unwrap();
     if let (Some(line), Some(source)) = (diagnostic.line, diagnostic.source_line.as_deref()) {
         let width = line.to_string().len();
         writeln!(formatted, "  {line:>width$} | {source}").unwrap();
@@ -181,8 +205,7 @@ mod tests {
             hint: Some("use yes".to_string()),
             code: Some(7),
         };
-        let formatted = format_diagnostic(&diagnostic);
-        assert!(formatted.contains("File: /tmp/halley.rune"));
+        let formatted = format_diagnostic("Error", &diagnostic);
         assert!(formatted.contains("Location: line 12, column 4"));
         assert!(formatted.contains("12 |   value nope"));
         assert!(formatted.contains("|    ^"));
@@ -191,9 +214,27 @@ mod tests {
 
         let semantic =
             halley_config::ConfigDiagnostic::message(None, "semantic failure".to_string());
-        let formatted = format_diagnostic(&semantic);
-        assert!(!formatted.contains("File:"));
+        let formatted = format_diagnostic("Error", &semantic);
         assert!(!formatted.contains("Location:"));
+    }
+
+    #[test]
+    fn the_report_gives_a_verdict_and_then_every_problem() {
+        let problem = |message: &str| halley_config::ConfigDiagnostic {
+            line: Some(3),
+            ..halley_config::ConfigDiagnostic::message(None, message)
+        };
+        let report = format_report(
+            Path::new("/tmp/halley.rune"),
+            &halley_config::CheckedConfig {
+                config: Err(vec![problem("one"), problem("two")]),
+                warnings: vec![problem("three")],
+            },
+        );
+        assert_eq!(
+            report,
+            "Configuration invalid: 2 errors, 1 warning\n  File: /tmp/halley.rune\n\n  Location: line 3\n  Error: one\n\n  Location: line 3\n  Error: two\n\n  Location: line 3\n  Warning: three\n"
+        );
     }
 
     #[test]

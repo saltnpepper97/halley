@@ -84,6 +84,10 @@ it; Halley currently needs a revision newer than Smithay 0.7 for blur support.
   maintainability. Each module owns one concern, imports point one way, and a
   rule lives in exactly one place. `halley-core` is the model and never
   depends on Wayland or Smithay.
+- Section parsers read settings only through `Reader`
+  (`halley-config/src/reader.rs`), never `RuneConfig` getters that swallow
+  errors. A value Halley cannot use is an error; an unknown name, a likely typo
+  or a number outside its limits is a warning. The shipped configs give neither.
 - When a setting is renamed or retired, existing configs keep loading: an old
   spelling keeps working, or a retired setting is accepted and ignored, and
   `docs/older-spellings.md` says which. Halley never rewrites a user's config.

@@ -23,6 +23,12 @@ impl fmt::Display for ViewParseError {
 
 impl std::error::Error for ViewParseError {}
 
+impl From<ViewParseError> for crate::problem::Problem {
+    fn from(error: ViewParseError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
+
 pub fn parse_view(config: &RuneConfig) -> ViewConfig {
     parse_view_checked(config).unwrap_or_default()
 }

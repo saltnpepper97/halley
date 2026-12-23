@@ -1,5 +1,6 @@
 use halley_core::workspace::MAX_WORKSPACES;
-use rune_cfg::RuneConfig;
+
+use crate::reader::Reader;
 
 /// Numbered workspaces. Every monitor has its own set of `count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,13 +19,15 @@ impl Default for Workspaces {
     }
 }
 
-pub fn parse_workspaces(config: &RuneConfig) -> Workspaces {
+pub(crate) fn parse_workspaces(config: &Reader) -> Workspaces {
     let defaults = Workspaces::default();
     Workspaces {
-        count: config
-            .get_or("workspaces.count", u64::from(defaults.count))
-            .clamp(1, u64::from(MAX_WORKSPACES)) as u8,
-        follow_moved_window: config.get_or(
+        count: config.ranged(
+            "workspaces.count",
+            u32::from(defaults.count),
+            1..=u32::from(MAX_WORKSPACES),
+        ) as u8,
+        follow_moved_window: config.get(
             "workspaces.follow-moved-window",
             defaults.follow_moved_window,
         ),
@@ -34,10 +37,15 @@ pub fn parse_workspaces(config: &RuneConfig) -> Workspaces {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn parses_and_clamps_the_count() {
-        let parse = |src: &str| parse_workspaces(&RuneConfig::from_str(src).unwrap());
+        let parse = |src: &str| parse_workspaces(&reader(&RuneConfig::from_str(src).unwrap()));
         assert_eq!(parse("workspaces:\nend\n"), Workspaces::default());
         assert_eq!(parse("workspaces:\n  count 0\nend\n").count, 1);
         assert_eq!(

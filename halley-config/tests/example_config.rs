@@ -394,8 +394,15 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
     ] {
         let template = std::fs::read_to_string(path).unwrap();
         let enabled = template.replace("# custom-shader", "custom-shader");
+        let enabled = if enabled.contains("\nkeybinds:") {
+            enabled
+        } else {
+            format!("{enabled}\nkeybinds:\n  mod \"super\"\nend\n")
+        };
         let config = RuneConfig::from_str(&enabled).unwrap();
-        let animations = halley_config::parse_animations(&config);
+        let animations = halley_config::parse_runtime_config(&config)
+            .unwrap()
+            .animations;
         assert_eq!(
             animations.window_open.custom_shader.as_deref(),
             Some("shaders/open-wave.frag")
@@ -512,4 +519,17 @@ fn starter_is_short_and_links_the_full_documentation() {
         .expect("starter config is valid");
     assert_field_first_autostart(&runtime.autostart);
     assert!(runtime.outputs.is_empty());
+}
+
+#[test]
+fn shipped_configs_have_nothing_to_report() {
+    for path in [STARTER_PATH, REFERENCE_PATH, SPLIT_EXAMPLE_PATH] {
+        let checked = halley_config::check_config_at(std::path::Path::new(path));
+        assert!(checked.config.is_ok(), "{path}: {:?}", checked.config);
+        assert!(
+            checked.warnings.is_empty(),
+            "{path}: {:?}",
+            checked.warnings
+        );
+    }
 }

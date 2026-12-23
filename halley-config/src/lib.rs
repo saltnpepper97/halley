@@ -18,9 +18,12 @@ pub mod launch;
 pub mod output;
 pub mod overlays;
 pub mod parse;
+mod problem;
+mod reader;
 pub mod rules;
 pub mod runtime;
 pub mod screenshot;
+mod suggest;
 pub mod terminal;
 pub mod trail;
 pub mod view;
@@ -31,32 +34,25 @@ pub use animations::{
     AnimationCurve, AnimationMotion, Animations, EasingMotion, FullscreenAnimation,
     MaximizeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
     WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
-    WorkspaceAnimation, load_animations, parse_animations,
+    WorkspaceAnimation,
 };
-pub use background::{
-    Background, BackgroundColor, BackgroundFit, BackgroundMode, BackgroundParseError,
-    parse_background,
-};
-pub use bearings::{Bearings, parse_bearings};
+pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
+pub use bearings::Bearings;
 pub use bootstrap::{
     DEFAULT_CONFIG, bootstrap_default_config, bootstrap_default_config_at, config_path,
 };
 pub use chord::parse_chord;
-pub use cursor::{Cursor, parse_cursor};
-pub use debug::{Debug, parse_debug};
+pub use cursor::Cursor;
+pub use debug::Debug;
 pub use decorations::{
     BorderColor, Decorations, TitlebarButtonPosition, TitlebarContentPosition, Titlebars,
-    load_decorations, parse_decorations,
 };
 pub use diagnostic::ConfigDiagnostic;
 pub use effects::{
-    Blur, BlurMethod, Effects, EffectsParseError, ShadowColor, ShadowLayer, Shadows, parse_effects,
-    window_blur_enabled,
+    Blur, BlurMethod, Effects, ShadowColor, ShadowLayer, Shadows, window_blur_enabled,
 };
-pub use field::{
-    CloseRestorePan, Field, FieldParseError, PinBadgeCorner, Pins, parse_field, parse_field_checked,
-};
-pub use font::{Font, parse_font};
+pub use field::{CloseRestorePan, Field, PinBadgeCorner, Pins};
+pub use font::Font;
 pub use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
 pub use input::{
     AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, FocusMode,
@@ -73,24 +69,25 @@ pub use output::{OutputConfig, Vrr};
 pub use overlays::{
     DEFAULT_ERROR_DURATION_MS, DEFAULT_SUCCESS_DURATION_MS,
     DEFAULT_ZOOM_INDICATOR_FADE_DURATION_MS, DEFAULT_ZOOM_INDICATOR_HOLD_DURATION_MS,
-    NotificationPosition, Notifications, OverlayColorMode, OverlayParseError, Overlays,
-    SystemColorScheme, ZoomIndicator, parse_overlays_checked,
+    NotificationPosition, Notifications, OverlayColorMode, Overlays, SystemColorScheme,
+    ZoomIndicator,
 };
 pub use parse::{ParseError, parse_keybinds};
+pub use problem::{Place, Problem};
 pub use rules::{
     LayerRule, LayerShellLayer, RulePattern, Rules, WindowRule, WindowRuleParseError,
     WindowRulePattern, WindowSpawnPlacement, parse_rules, parse_window_rules,
 };
 pub use runtime::{
-    RuntimeConfig, RuntimeConfigError, load_runtime_config_at, load_runtime_config_diagnostic_at,
+    CheckedConfig, RuntimeConfig, RuntimeConfigError, check_config_at, load_runtime_config_at,
     parse_runtime_config,
 };
-pub use screenshot::{Screenshot, parse_screenshot};
+pub use screenshot::Screenshot;
 pub use terminal::{
     TERMINAL_PRIORITY, resolve_default_terminal, resolve_default_terminal_from_path,
     resolve_default_terminal_in_path,
 };
-pub use trail::{Trail, parse_trail};
+pub use trail::Trail;
 pub use view::{ViewConfig, ViewParseError, parse_view, parse_view_checked};
-pub use workspaces::{Workspaces, parse_workspaces};
-pub use zoom::{Zoom, load_zoom, parse_zoom};
+pub use workspaces::Workspaces;
+pub use zoom::Zoom;

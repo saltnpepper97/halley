@@ -142,7 +142,7 @@ pub struct InitialConfig {
 #[derive(Clone, Debug)]
 pub enum ConfigReload {
     Loaded(Box<halley_config::RuntimeConfig>),
-    Rejected(halley_config::ConfigDiagnostic),
+    Rejected,
 }
 
 #[derive(Clone)]
@@ -230,26 +230,41 @@ fn load_resolved(path: PathBuf, bootstrap: bool) -> InitialConfig {
         }
     }
 
-    match halley_config::load_runtime_config_diagnostic_at(&path) {
+    let checked = halley_config::check_config_at(&path);
+    log_warnings(&checked);
+    match checked.config {
         Ok(config) => InitialConfig {
             path: Some(path),
             config,
             diagnostic: None,
             fresh,
         },
-        Err(diagnostic) => {
+        Err(errors) => {
             eventline::warn!(
-                "config: failed to load {:?}, using defaults: {}",
-                diagnostic.path,
-                diagnostic.message
+                "config: failed to load {path:?}, using defaults: {}",
+                messages(&errors)
             );
             InitialConfig {
                 path: Some(path),
                 config: halley_config::RuntimeConfig::default(),
-                diagnostic: Some(diagnostic),
+                diagnostic: errors.into_iter().next(),
                 fresh,
             }
         }
+    }
+}
+
+fn messages(diagnostics: &[halley_config::ConfigDiagnostic]) -> String {
+    diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn log_warnings(checked: &halley_config::CheckedConfig) {
+    for warning in &checked.warnings {
+        eventline::warn!("config: {}", warning.message);
     }
 }
 
@@ -275,7 +290,7 @@ pub fn watch<App: 'static>(
                 if !forced && !changed {
                     continue;
                 }
-                let loaded = halley_config::load_runtime_config_diagnostic_at(&state.path);
+                let loaded = halley_config::check_config_at(&state.path);
                 if sender.send(loaded).is_err() {
                     break;
                 }
@@ -290,17 +305,16 @@ pub fn watch<App: 'static>(
     Ok(ConfigWatcher { reload_requested })
 }
 
-fn classify_reload(
-    loaded: Result<halley_config::RuntimeConfig, halley_config::ConfigDiagnostic>,
-) -> ConfigReload {
-    match loaded {
+fn classify_reload(checked: halley_config::CheckedConfig) -> ConfigReload {
+    log_warnings(&checked);
+    match checked.config {
         Ok(config) => ConfigReload::Loaded(Box::new(config)),
-        Err(diagnostic) => {
+        Err(errors) => {
             eventline::warn!(
                 "config: reload rejected, keeping last valid config: {}",
-                diagnostic.message
+                messages(&errors)
             );
-            ConfigReload::Rejected(diagnostic)
+            ConfigReload::Rejected
         }
     }
 }
@@ -467,15 +481,19 @@ mod tests {
     }
 
     #[test]
-    fn rejected_live_reload_keeps_structured_diagnostics() {
+    fn a_config_with_errors_is_rejected_on_reload() {
         let diagnostic =
             halley_config::ConfigDiagnostic::message(None, "invalid keybind".to_string());
+        let checked = |config| halley_config::CheckedConfig {
+            config,
+            warnings: Vec::new(),
+        };
         assert!(matches!(
-            classify_reload(Err(diagnostic)),
-            ConfigReload::Rejected(_)
+            classify_reload(checked(Err(vec![diagnostic]))),
+            ConfigReload::Rejected
         ));
         assert!(matches!(
-            classify_reload(Ok(halley_config::RuntimeConfig::default())),
+            classify_reload(checked(Ok(halley_config::RuntimeConfig::default()))),
             ConfigReload::Loaded(_)
         ));
     }

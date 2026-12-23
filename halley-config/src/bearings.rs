@@ -1,4 +1,4 @@
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 pub const MIN_FADE_DISTANCE: f32 = 120.0;
 pub const MAX_FADE_DISTANCE: f32 = 100_000.0;
@@ -24,15 +24,17 @@ impl Default for Bearings {
     }
 }
 
-pub fn parse_bearings(config: &RuneConfig) -> Bearings {
+pub(crate) fn parse_bearings(config: &Reader) -> Bearings {
     let defaults = Bearings::default();
     Bearings {
-        show_distance: config.get_or("bearings.show-distance", defaults.show_distance),
-        show_icons: config.get_or("bearings.show-icons", defaults.show_icons),
-        show_pinned: config.get_or("bearings.show-pinned", defaults.show_pinned),
-        fade_distance: config
-            .get_or("bearings.fade-distance", defaults.fade_distance)
-            .clamp(MIN_FADE_DISTANCE, MAX_FADE_DISTANCE),
-        blur: config.get_or("bearings.blur", defaults.blur),
+        show_distance: config.get("bearings.show-distance", defaults.show_distance),
+        show_icons: config.get("bearings.show-icons", defaults.show_icons),
+        show_pinned: config.get("bearings.show-pinned", defaults.show_pinned),
+        fade_distance: config.ranged(
+            "bearings.fade-distance",
+            defaults.fade_distance,
+            MIN_FADE_DISTANCE..=MAX_FADE_DISTANCE,
+        ),
+        blur: config.get("bearings.blur", defaults.blur),
     }
 }

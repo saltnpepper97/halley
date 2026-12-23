@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use halley_core::workspace::WorkspaceNumber;
+use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
 use rune_cfg::ast::ObjectItem;
 use rune_cfg::{RuneConfig, Value};
 
 use crate::chord::parse_chord;
 use crate::keybinds::{Action, BindingScope, Keybind, Keybinds, ModifierKey, MonitorTarget};
+use crate::problem::{Place, Problem};
+use crate::suggest::closest;
 
 const KEY_MOD: &str = "mod";
 const KEY_DEFAULT_TERMINAL_KEBAB: &str = "default-terminal";
@@ -323,32 +325,118 @@ fn parse_current(s: &str) -> Action {
         }
         _ => {}
     }
-    match s {
-        "quit" => Action::Quit,
-        "close-focused" => Action::CloseFocusedWindow,
-        "toggle-fullscreen" => Action::ToggleFullscreen,
-        "maximize-focused" => Action::ToggleFieldMaximize,
-        "toggle-focused-pin" => Action::ToggleFocusedPin,
-        "zoom-fit" => Action::ZoomFit,
-        "bearings-show" => Action::BearingsShow,
-        "bearings-toggle" => Action::BearingsToggle,
-        "cycle-focus" => Action::FocusCycle(crate::FocusCycleDirection::Forward),
-        "cycle-focus-backward" => Action::FocusCycle(crate::FocusCycleDirection::Backward),
-        "trail-prev" => Action::Trail(crate::TrailDirection::Previous),
-        "trail-next" => Action::Trail(crate::TrailDirection::Next),
-        "center-last-focused" => Action::CenterLastFocused,
-        "move-window" => Action::PointerMoveWindow,
-        "resize-window" => Action::PointerResizeWindow,
-        "pan-field" => Action::PointerPanField,
-        "pan-field-always" => Action::PointerPanFieldAlways,
-        "drag-pan" => Action::PointerDragPan,
-        "reload" => Action::Reload,
-        "default-terminal" => Action::OpenTerminal,
-        "zoom-in" => Action::ZoomIn,
-        "zoom-out" => Action::ZoomOut,
-        "zoom-reset" => Action::ZoomReset,
-        "screenshot" => Action::Screenshot,
-        command => Action::Spawn(command.to_string()),
+    ACTIONS.iter().find(|(name, _)| *name == s).map_or_else(
+        || Action::Spawn(s.to_string()),
+        |(_, action)| action.clone(),
+    )
+}
+
+/// Every built-in action that is a single fixed name.
+const ACTIONS: &[(&str, Action)] = &[
+    ("quit", Action::Quit),
+    ("close-focused", Action::CloseFocusedWindow),
+    ("toggle-fullscreen", Action::ToggleFullscreen),
+    ("maximize-focused", Action::ToggleFieldMaximize),
+    ("toggle-focused-pin", Action::ToggleFocusedPin),
+    ("zoom-fit", Action::ZoomFit),
+    ("bearings-show", Action::BearingsShow),
+    ("bearings-toggle", Action::BearingsToggle),
+    (
+        "cycle-focus",
+        Action::FocusCycle(crate::FocusCycleDirection::Forward),
+    ),
+    (
+        "cycle-focus-backward",
+        Action::FocusCycle(crate::FocusCycleDirection::Backward),
+    ),
+    ("trail-prev", Action::Trail(crate::TrailDirection::Previous)),
+    ("trail-next", Action::Trail(crate::TrailDirection::Next)),
+    ("center-last-focused", Action::CenterLastFocused),
+    ("move-window", Action::PointerMoveWindow),
+    ("resize-window", Action::PointerResizeWindow),
+    ("pan-field", Action::PointerPanField),
+    ("pan-field-always", Action::PointerPanFieldAlways),
+    ("drag-pan", Action::PointerDragPan),
+    ("reload", Action::Reload),
+    ("default-terminal", Action::OpenTerminal),
+    ("zoom-in", Action::ZoomIn),
+    ("zoom-out", Action::ZoomOut),
+    ("zoom-reset", Action::ZoomReset),
+    ("screenshot", Action::Screenshot),
+];
+
+/// The first words of the built-in actions that take a direction, number or
+/// monitor.
+const ACTION_FAMILIES: &[&str] = &[
+    "focus-left",
+    "focus-right",
+    "focus-up",
+    "focus-down",
+    "monitor-focus",
+    "node-move",
+    "resize-window-left",
+    "resize-window-right",
+    "resize-window-up",
+    "resize-window-down",
+    "window-transfer",
+];
+
+const WORKSPACE_ACTIONS: &[&str] = &["workspace-", "move-to-workspace-"];
+
+/// A warning for a binding that runs a command which looks like a mistyped
+/// built-in action.
+pub(crate) fn mistyped_action(action: &Action) -> Option<Problem> {
+    let Action::Spawn(command) = action else {
+        return None;
+    };
+    let word = dash_first_word(command.split_whitespace().next()?);
+    // Short single words are far more often real programs than typos.
+    if !word.contains('-') && word.len() < 8 {
+        return None;
+    }
+    let numbered = WORKSPACE_ACTIONS.iter().any(|prefix| {
+        word.strip_prefix(prefix)
+            .is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()))
+    });
+    let hint = if numbered {
+        format!("workspaces go from 1 to {MAX_WORKSPACES}")
+    } else {
+        let numbers = WORKSPACE_ACTIONS
+            .iter()
+            .flat_map(|prefix| (1..=MAX_WORKSPACES).map(move |number| format!("{prefix}{number}")));
+        let names = ACTIONS
+            .iter()
+            .map(|(name, _)| *name)
+            .chain(ACTION_FAMILIES.iter().copied())
+            .map(str::to_string)
+            .chain(numbers)
+            .collect::<Vec<_>>();
+        let names = names.iter().map(String::as_str);
+        let meant = names
+            .clone()
+            .find(|name| *name == word)
+            .or_else(|| closest(&word, names))?;
+        format!("did you mean `{meant}`?")
+    };
+    Some(Problem {
+        place: Place::Quoted(command.clone()),
+        message: format!("{command:?} is not an action, so it runs as a command; {hint}"),
+    })
+}
+
+impl From<ParseError> for Problem {
+    fn from(error: ParseError) -> Self {
+        let place = match &error {
+            ParseError::InvalidChord(chord) | ParseError::InvalidBinding { chord, .. } => {
+                Place::Quoted(chord.clone())
+            }
+            ParseError::UnknownModifier(_) => Place::Setting("keybinds.mod".to_string()),
+            ParseError::Rune(_) => Place::Unknown,
+        };
+        Self {
+            place,
+            message: error.to_string(),
+        }
     }
 }
 

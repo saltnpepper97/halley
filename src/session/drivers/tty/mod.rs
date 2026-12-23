@@ -1158,8 +1158,7 @@ fn apply_runtime_config(app: &mut TtyApp, reload: crate::config::ConfigReload) {
             app.run_autostart_reload(&reload_commands);
             app.clear_config_reload_error();
         }
-        crate::config::ConfigReload::Rejected(diagnostic) => {
-            eventline::debug!("config: rejected reload for {:?}", diagnostic.path);
+        crate::config::ConfigReload::Rejected => {
             app.show_config_reload_error();
         }
     }

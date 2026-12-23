@@ -1,8 +1,4 @@
-use std::fmt;
-
-use rune_cfg::RuneConfig;
-
-use crate::aliases::lookup;
+use crate::reader::{Reader, Setting};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum BackgroundMode {
@@ -62,99 +58,53 @@ impl Default for Background {
     }
 }
 
-#[derive(Debug)]
-pub enum BackgroundParseError {
-    Rune(rune_cfg::RuneError),
-    InvalidValue { path: &'static str, value: String },
-}
-
-impl fmt::Display for BackgroundParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Rune(error) => write!(f, "{error}"),
-            Self::InvalidValue { path, value } => {
-                write!(f, "invalid value {value:?} for {path}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for BackgroundParseError {}
-
-impl From<rune_cfg::RuneError> for BackgroundParseError {
-    fn from(value: rune_cfg::RuneError) -> Self {
-        Self::Rune(value)
-    }
-}
-
-pub fn parse_background(config: &RuneConfig) -> Result<Background, BackgroundParseError> {
+pub(crate) fn parse_background(config: &Reader) -> Background {
     let defaults = Background::default();
-    let mode = match lookup::<String>(config, "wallpaper.mode")?
-        .as_deref()
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        None | Some("none") => BackgroundMode::None,
-        Some("classic") => BackgroundMode::Classic,
-        Some("field-shader" | "field_shader") => BackgroundMode::FieldShader,
-        Some(value) => {
-            return Err(BackgroundParseError::InvalidValue {
-                path: "wallpaper.mode",
-                value: value.to_string(),
-            });
-        }
-    };
-    let fit = match lookup::<String>(config, "wallpaper.fit")?
-        .as_deref()
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        None | Some("cover") => BackgroundFit::Cover,
-        Some("contain") => BackgroundFit::Contain,
-        Some("stretch") => BackgroundFit::Stretch,
-        Some(value) => {
-            return Err(BackgroundParseError::InvalidValue {
-                path: "wallpaper.fit",
-                value: value.to_string(),
-            });
-        }
-    };
-    let intensity = lookup::<f32>(config, "wallpaper.intensity")?.unwrap_or(1.0);
-    if !intensity.is_finite() || intensity < 0.0 {
-        return Err(BackgroundParseError::InvalidValue {
-            path: "wallpaper.intensity",
-            value: intensity.to_string(),
-        });
+    Background {
+        mode: config.choice(
+            "wallpaper.mode",
+            defaults.mode,
+            &[
+                ("none", BackgroundMode::None),
+                ("classic", BackgroundMode::Classic),
+                ("field-shader", BackgroundMode::FieldShader),
+            ],
+        ),
+        path: config.get("wallpaper.path", defaults.path),
+        shader: config.get("wallpaper.shader", defaults.shader),
+        fit: config.choice(
+            "wallpaper.fit",
+            defaults.fit,
+            &[
+                ("cover", BackgroundFit::Cover),
+                ("contain", BackgroundFit::Contain),
+                ("stretch", BackgroundFit::Stretch),
+            ],
+        ),
+        intensity: config
+            .checked("wallpaper.intensity", "a number, 0 or more", |value| {
+                f32::read(value).filter(|intensity| *intensity >= 0.0)
+            })
+            .unwrap_or(defaults.intensity),
+        animated: config.get("wallpaper.animated", defaults.animated),
+        color: color(config, "wallpaper.colour", defaults.color),
+        accent_color: color(config, "wallpaper.accent-colour", defaults.accent_color),
     }
-
-    Ok(Background {
-        mode,
-        path: lookup::<String>(config, "wallpaper.path")?.unwrap_or_default(),
-        shader: lookup::<String>(config, "wallpaper.shader")?.unwrap_or(defaults.shader),
-        fit,
-        intensity,
-        animated: lookup::<bool>(config, "wallpaper.animated")?.unwrap_or(false),
-        color: optional_color(config, "wallpaper.colour", defaults.color)?,
-        accent_color: optional_color(config, "wallpaper.accent-colour", defaults.accent_color)?,
-    })
 }
 
-fn optional_color(
-    config: &RuneConfig,
-    key: &'static str,
-    default: BackgroundColor,
-) -> Result<BackgroundColor, BackgroundParseError> {
-    let Some(value) = lookup::<String>(config, key)? else {
-        return Ok(default);
-    };
-    crate::color::parse_hex_rgb(&value)
-        .map(|[r, g, b]| BackgroundColor { r, g, b })
-        .ok_or(BackgroundParseError::InvalidValue { path: key, value })
+fn color(config: &Reader, key: &str, default: BackgroundColor) -> BackgroundColor {
+    let [r, g, b] = config.rgb(key, [default.r, default.g, default.b]);
+    BackgroundColor { r, g, b }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn parses_canonical_wallpaper_section() {
@@ -172,7 +122,7 @@ end
 "##,
         )
         .unwrap();
-        let background = parse_background(&config).unwrap();
+        let background = parse_background(&reader(&config));
         assert_eq!(background.mode, BackgroundMode::FieldShader);
         assert_eq!(background.fit, BackgroundFit::Contain);
         assert_eq!(background.color.r, 0x20 as f32 / 255.0);
@@ -185,13 +135,13 @@ end
     fn accepts_legacy_background_and_gesso_aliases() {
         let background = RuneConfig::from_str("background:\n  mode \"classic\"\nend\n").unwrap();
         assert_eq!(
-            parse_background(&background).unwrap().mode,
+            parse_background(&reader(&background)).mode,
             BackgroundMode::Classic
         );
 
         let gesso = RuneConfig::from_str("gesso:\n  mode \"field_shader\"\nend\n").unwrap();
         assert_eq!(
-            parse_background(&gesso).unwrap().mode,
+            parse_background(&reader(&gesso)).mode,
             BackgroundMode::FieldShader
         );
     }
