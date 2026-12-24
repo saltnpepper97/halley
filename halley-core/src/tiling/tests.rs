@@ -19,7 +19,9 @@ const LIMITS: Limits = Limits {
 
 fn grown(count: u64, room: &Room) -> Layout {
     (1..=count).fold(Layout::default(), |layout, new| {
-        layout.with(id(new), room, LIMITS).expect("room for it")
+        layout
+            .with(id(new), None, room, LIMITS)
+            .expect("room for it")
     })
 }
 
@@ -54,6 +56,37 @@ fn a_new_tile_halves_the_biggest_one_across_its_longer_side() {
 }
 
 #[test]
+fn a_new_tile_halves_the_one_in_use() {
+    let room = room(1610, 1010);
+    let with = |layout: &Layout, new, used, limits| {
+        let next = layout.with(id(new), Some(id(used)), &room, limits);
+        shown(&next.expect("room for it"), &room)
+    };
+    let two = grown(2, &room);
+    assert_eq!(
+        with(&two, 3, 1, LIMITS),
+        [
+            (1, 0, 0, 800, 500),
+            (3, 0, 510, 800, 500),
+            (2, 810, 0, 800, 1010)
+        ]
+    );
+    assert_eq!(with(&two, 3, 2, LIMITS), shown(&grown(3, &room), &room));
+    // Not the biggest, but the one in use.
+    let three = grown(3, &room);
+    let small = Limits {
+        smallest: (300, 300),
+        ..LIMITS
+    };
+    let tiles = with(&three, 4, 3, small);
+    assert_eq!(tiles[0], (1, 0, 0, 800, 1010));
+    assert_eq!(tiles[2], (3, 810, 510, 395, 500));
+    // It is too small to halve, so the biggest is.
+    let tiles = with(&three, 4, 3, LIMITS);
+    assert_eq!(tiles[..2], [(1, 0, 0, 800, 500), (4, 0, 510, 800, 500)]);
+}
+
+#[test]
 fn a_wide_screen_gets_equal_columns() {
     let room = room(3440, 1000);
     let widths = shown(&grown(3, &room), &room)
@@ -72,11 +105,11 @@ fn only_so_many_fit() {
         smallest: (480, 300),
         ..LIMITS
     };
-    assert!(four.with(id(5), &small, limits).is_none());
+    assert!(four.with(id(5), None, &small, limits).is_none());
     let large = room(5000, 3000);
-    assert!(grown(6, &large).with(id(7), &large, LIMITS).is_none());
+    assert!(grown(6, &large).with(id(7), None, &large, LIMITS).is_none());
     // A window is only ever one tile.
-    assert!(four.with(id(1), &large, LIMITS).is_none());
+    assert!(four.with(id(1), None, &large, LIMITS).is_none());
 }
 
 #[test]
@@ -116,7 +149,7 @@ fn sizes_set_by_hand_survive_a_new_tile() {
     let room = room(3040, 1000);
     let layout = grown(2, &room).gap_moved(id(1), Side::Right, 500, &room);
     let before = layout.frame(id(2), &room).unwrap().w;
-    let next = layout.with(id(3), &room, LIMITS).unwrap();
+    let next = layout.with(id(3), None, &room, LIMITS).unwrap();
     // All it gives up is its part of the new gap.
     assert!((next.frame(id(2), &room).unwrap().w - before).abs() <= room.gap);
     assert!(next.frame(id(1), &room).unwrap().w < 1010);
@@ -197,8 +230,8 @@ fn an_app_that_needs_more_room_gets_it() {
     assert!(!layout.fits(&room));
     // Side by side is impossible, so one goes above the other.
     let stacked = Layout::default()
-        .with(id(1), &room, LIMITS)
-        .and_then(|layout| layout.with(id(2), &room, LIMITS))
+        .with(id(1), None, &room, LIMITS)
+        .and_then(|layout| layout.with(id(2), None, &room, LIMITS))
         .unwrap();
     assert_eq!(stacked.frame(id(2), &room).unwrap().w, 1610);
 }

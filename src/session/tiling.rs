@@ -339,13 +339,29 @@ fn take_tile<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
         .tilings
         .way_back(&place, id)
         .filter(|layout| layout.fits(&room) && layout.len() <= limits.most)
-        .or_else(|| tiling.layout.with(id, &room, limits));
+        .or_else(|| {
+            let used = in_use(session, &tiling.layout);
+            tiling.layout.with(id, used, &room, limits)
+        });
     let Some(next) = next else {
         return false;
     };
     remember(session, id);
     set_layout(session, &place, next);
     true
+}
+
+/// The tile the user is in, or was in last if something else has focus.
+fn in_use<D: SessionDriver>(session: &Session<D>, layout: &Layout) -> Option<WindowId> {
+    let tiles = layout.tiles();
+    let focused = session.windows.focused().filter(|id| tiles.contains(id));
+    focused.or_else(|| {
+        let used = session.windows.last_focus_ms();
+        tiles
+            .into_iter()
+            .filter(|id| used.contains_key(id))
+            .max_by_key(|id| used[id])
+    })
 }
 
 fn set_layout<D: SessionDriver>(session: &mut Session<D>, place: &Place, layout: Layout) {
@@ -379,11 +395,8 @@ pub(super) fn opening_size<D: SessionDriver>(
     let newcomer = WindowId::new(u64::MAX);
     let mut room = room_at(session, &place, None)?;
     room.least.insert(newcomer, least(session, window));
-    let next = session
-        .tilings
-        .get(&place)?
-        .layout
-        .with(newcomer, &room, limits(session))?;
+    let layout = &session.tilings.get(&place)?.layout;
+    let next = layout.with(newcomer, in_use(session, layout), &room, limits(session))?;
     let client = crate::titlebar::client_rect_for_outer(
         window,
         rectangle(next.frame(newcomer, &room)?),

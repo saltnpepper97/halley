@@ -453,3 +453,31 @@ fn a_window_still_opening_glides_into_its_tile() {
     assert!(steps > 10, "only {steps} pictures");
     assert!(before.1[2] > 1100, "it is the only tile: {:?}", before.1);
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_new_window_splits_the_tile_in_use() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    let red = desk.open("red", [full, 0, 0, full]);
+    desk.tap(TILING);
+    let green = desk.open("green", [0, full, 0, full]);
+    let (left, right) = desk.both();
+    beside(left, right);
+    for (used, title, rgba, split, other) in [
+        (red, "blue", [0, 0, full, full], RED, GREEN),
+        (green, "white", [full, full, full, full], GREEN, RED),
+    ] {
+        desk.focus(used);
+        let before = (desk.rect(split), desk.rect(other));
+        let new = desk.open(title, rgba);
+        assert!(desk.fixture.window(title).tiled);
+        assert!(desk.rect(split)[3] < before.0[3], "{title}: the one in use");
+        assert_eq!(desk.rect(other), before.1, "{title}: the other one stays");
+        desk.focus(new);
+        desk.clients.pop();
+        desk.settle();
+        desk.settle();
+        assert_eq!(desk.rect(split), before.0, "{title} closed");
+    }
+}

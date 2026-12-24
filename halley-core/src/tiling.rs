@@ -532,7 +532,7 @@ impl Layout {
         };
         let mut layout = Self::default();
         for index in 0..windows.len() {
-            if let Some(next) = layout.with(WindowId::new(index as u64), &shape, no_limits) {
+            if let Some(next) = layout.with(WindowId::new(index as u64), None, &shape, no_limits) {
                 layout = next;
             }
         }
@@ -590,9 +590,16 @@ impl Layout {
         }
     }
 
-    /// With one more tile: it takes half of the biggest one, or of the newest
-    /// of several that big. `None` when there is no room.
-    pub fn with(&self, id: WindowId, room: &Room, limits: Limits) -> Option<Self> {
+    /// With one more tile: it takes half of the one in use. When that has no
+    /// room, or none is, it takes half of the biggest one, or of the newest of
+    /// several that big. `None` when there is no room at all.
+    pub fn with(
+        &self,
+        id: WindowId,
+        in_use: Option<WindowId>,
+        room: &Room,
+        limits: Limits,
+    ) -> Option<Self> {
         if self.len() >= limits.most || self.contains(id) {
             return None;
         }
@@ -614,6 +621,8 @@ impl Layout {
                 b.cmp(&a)
             }
         });
+        // Stable as well: the others keep their order behind the one in use.
+        biggest.sort_by_key(|(id, _)| Some(*id) != in_use);
         let useful = |next: &Self| {
             next.frames(room).iter().all(|(tile, frame)| {
                 let shrank = find(&before, *tile)

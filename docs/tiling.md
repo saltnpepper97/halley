@@ -19,8 +19,9 @@ A workspace stays tiled when its last window closes.
 
 ## New windows
 
-While there is room, a new window takes a tile. The biggest tile is split across
-its longer side, and if several are that big, the newest one. Windows that you
+While there is room, a new window takes a tile. The tile you are using, or used
+last, is split across its longer side. If it is too small for that, the biggest
+one is. Windows that you
 [carry](carry.md) or [bring](browse.md) here, or send here from another
 workspace, take a tile too. Closing a tile gives its space back to the tiles
 beside it.

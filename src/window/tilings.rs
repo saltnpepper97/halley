@@ -144,7 +144,7 @@ mod tests {
         let id = WindowId::new;
         let place = ("DP-1".to_string(), WorkspaceNumber::FIRST);
         let layout = (1..=3).fold(Layout::default(), |layout, new| {
-            layout.with(id(new), &room, limits).unwrap()
+            layout.with(id(new), None, &room, limits).unwrap()
         });
         let mut tilings = Tilings::default();
         tilings.start(place.clone(), Point::default(), layout.clone());
