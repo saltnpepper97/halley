@@ -91,6 +91,8 @@ All notable changes to this project will be documented in this file.
   user configurations are not rewritten.
 
 ### Changed
+- Alt+Tab lists the windows on the monitor you are using and shows only there.
+  Bring finds the rest. `alt-tab.all-monitors true` lists every monitor again.
 - Windows rise into place and sink away by default instead of growing out of and
   shrinking into their middle, quicker than before. Opening without a `curve` set
   now settles instead of moving evenly. `center-out` and `shrink` are still there.
@@ -162,9 +164,10 @@ All notable changes to this project will be documented in this file.
   screenshots, animations and keybinds, and links each section to its page on
   the website. Everything it leaves out keeps the same default as before. The
   full file is now `examples/halley.reference.rune`, for copying options from.
-  New configs no longer bind window movement, whose `Mod+Alt+Arrow` now focuses
-  another monitor, or monitor transfer (`Mod+Alt+Shift+Arrow`); add them from
-  the reference if you use them. Existing configs are not changed.
+  In new configs `Mod+Shift+Arrow` moves the window, floating or tiled, and
+  `Mod+Alt+Arrow` focuses another monitor. Monitor transfer
+  (`Mod+Alt+Shift+Arrow`) is no longer bound; add it from the reference if you
+  use it. Existing configs are not changed.
 - Make configs that leave a section out behave like the file Halley writes on
   first run. Pins default to Halley orange
   (`#d65d26`). Settings your config states are unchanged, and a test now fails

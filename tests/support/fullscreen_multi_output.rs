@@ -148,7 +148,7 @@ pub(super) fn place(fixture: &mut Fixture, id: u64, second: bool) {
 fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
     eprintln!("two-output fullscreen: x11={x11_source} game={game} owner={owner} second={second}");
     let extra = format!(
-        "animations:\n enabled false\nend\ninput:\n focus-mode \"click\"\nend\nrules:\n window-rule:\n app-id \"halley.test.fullscreen\"\n game {game}\n end\nend\n"
+        "alt-tab:\n all-monitors true\nend\nanimations:\n enabled false\nend\ninput:\n focus-mode \"click\"\nend\nrules:\n window-rule:\n app-id \"halley.test.fullscreen\"\n game {game}\n end\nend\n"
     );
     let mut fixture = Fixture::with_two_outputs(&extra);
     wait_for("two advertised outputs", || {
@@ -447,4 +447,52 @@ fn assert_fullscreen_pixels(fixture: &mut Fixture, output: &str, white: bool) {
             "fullscreen no longer fills {output} at {x},{y}: {pixel:?}"
         );
     }
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; Alt+Tab on one of two monitors"]
+fn alt_tab_stays_on_the_monitor_in_use() {
+    let mut fixture = Fixture::with_two_outputs("animations:\n enabled false\nend\n");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let mut clients = Vec::new();
+    for (title, remote) in [("near", false), ("other", false), ("far", true)] {
+        clients.push(native_window_named(
+            &fixture,
+            title,
+            "halley.test.alt-tab",
+            [0, full, 0, full],
+        ));
+        let id = fixture.window(title).id;
+        place(&mut fixture, id, remote);
+    }
+    let [near, other, far] = ["near", "other", "far"].map(|title| fixture.window(title).id);
+    let focus = |fixture: &mut Fixture, id| {
+        request_native_focus(fixture, id);
+        thread::sleep(Duration::from_millis(200));
+    };
+    focus(&mut fixture, other);
+    focus(&mut fixture, near);
+    let far_screen = capture_frame_pixels_on(&mut fixture, Some("winit-2")).0;
+    let near_screen = capture_frame_pixels_on(&mut fixture, Some("winit")).0;
+
+    // Round and round, it never gets to the window on the other monitor.
+    input.key(56, true);
+    for expected in [other, near, other] {
+        input.key(15, true);
+        assert_eq!(input.key(15, false)["preview"], expected);
+    }
+    assert!(capture_frame_pixels_on(&mut fixture, Some("winit")).0 != near_screen);
+    assert!(
+        capture_frame_pixels_on(&mut fixture, Some("winit-2")).0 == far_screen,
+        "nothing shows there"
+    );
+    input.commit(other);
+
+    // A window on its own has nothing to switch to.
+    focus(&mut fixture, far);
+    input.key(56, true);
+    input.key(15, true);
+    assert_eq!(input.key(15, false)["open"], false);
+    input.key(56, false);
 }

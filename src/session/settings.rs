@@ -17,6 +17,7 @@ pub struct RuntimeSettings {
     pub field: halley_config::Field,
     pub workspaces: halley_config::Workspaces,
     pub decay: halley_config::Decay,
+    pub alt_tab: halley_config::AltTab,
     pub bring: halley_config::Bring,
     pub carry: halley_config::Carry,
     pub tiling: halley_config::Tiling,
@@ -53,6 +54,7 @@ impl RuntimeSettings {
             field: config.field,
             workspaces: config.workspaces,
             decay: config.decay,
+            alt_tab: config.alt_tab,
             bring: config.bring.clone(),
             carry: config.carry.clone(),
             tiling: config.tiling.clone(),
@@ -92,6 +94,7 @@ impl RuntimeSettings {
         self.field = config.field;
         self.workspaces = config.workspaces;
         self.decay = config.decay;
+        self.alt_tab = config.alt_tab;
         self.bring = config.bring.clone();
         self.carry = config.carry.clone();
         self.tiling = config.tiling.clone();

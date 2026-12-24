@@ -48,6 +48,8 @@ fn progress(elapsed: Duration, motion: MotionTimeline) -> f32 {
 #[derive(Clone, Debug)]
 pub struct Session {
     pub candidates: Vec<WindowId>,
+    /// The only monitor it covers, or every one.
+    pub output: Option<String>,
     pub preview_index: usize,
     pub opened_at: Duration,
     pub step_from_visual_index: f32,
@@ -61,6 +63,11 @@ pub struct Session {
 impl Session {
     pub fn preview(&self) -> Option<WindowId> {
         self.candidates.get(self.preview_index).copied()
+    }
+
+    /// Whether the rail shows on a monitor.
+    pub fn covers(&self, output: &str) -> bool {
+        self.output.as_deref().is_none_or(|only| only == output)
     }
 
     pub fn visible_slots(&self, radius: i32) -> Vec<(i32, WindowId)> {
@@ -135,6 +142,13 @@ impl FocusCycleState {
         self.session.is_some()
     }
 
+    /// Whether the rail is on show on a monitor, also while it closes.
+    pub fn visible(&self, output: &str) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.covers(output))
+    }
+
     pub fn accepts_live_previews(&self) -> bool {
         self.is_open()
     }
@@ -152,6 +166,7 @@ impl FocusCycleState {
         &mut self,
         windows: &crate::window::records::WindowRecords,
         direction: FocusCycleDirection,
+        output: Option<String>,
         timing: Timing,
         now: Duration,
     ) -> bool {
@@ -160,13 +175,16 @@ impl FocusCycleState {
                 windows.field(),
                 windows.last_focus_ms(),
                 windows.focused(),
-                |id| is_candidate(windows, id),
+                |id| is_candidate(windows, id, output.as_deref()),
             );
-            if candidates.len() < 2 {
+            // Without a focused window among them, the last one used comes first.
+            let on_first = candidates.first().copied() == windows.focused();
+            if candidates.len() < if on_first { 2 } else { 1 } {
                 return false;
             }
             self.session = Some(Session {
                 candidates,
+                output,
                 preview_index: 0,
                 opened_at: now,
                 step_from_visual_index: 0.0,
@@ -176,6 +194,9 @@ impl FocusCycleState {
                 origin_focus: windows.focused(),
                 timing,
             });
+            if !on_first {
+                return true;
+            }
         }
         self.refresh(windows, now);
         let Some(session) = self.session.as_mut() else {
@@ -242,7 +263,10 @@ impl FocusCycleState {
             return;
         };
         let preview = session.preview();
-        session.candidates.retain(|id| is_candidate(windows, *id));
+        let output = session.output.as_deref();
+        session
+            .candidates
+            .retain(|id| is_candidate(windows, *id, output));
         if session.candidates.is_empty() {
             self.session = None;
             return;
@@ -261,9 +285,14 @@ impl FocusCycleState {
     }
 }
 
-fn is_candidate(windows: &crate::window::records::WindowRecords, id: WindowId) -> bool {
+fn is_candidate(
+    windows: &crate::window::records::WindowRecords,
+    id: WindowId,
+    output: Option<&str>,
+) -> bool {
     windows
         .record(id)
+        .filter(|record| output.is_none_or(|output| record.output == output))
         .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
         .is_some_and(|_| halley_core::focus::is_focus_cycle_candidate(windows.field(), id))
 }
@@ -272,9 +301,15 @@ pub fn start_or_step<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     direction: FocusCycleDirection,
 ) -> bool {
+    let output = if session.settings.alt_tab.all_monitors {
+        None
+    } else {
+        crate::wayland::focus::selected_output(&session.wayland).map(|output| output.name())
+    };
     let changed = session.shell.focus_cycle.start_or_step(
         &session.windows,
         direction,
+        output,
         Timing::new(&session.settings.animations),
         crate::frame_clock::monotonic_now(),
     );
@@ -353,6 +388,7 @@ mod tests {
     fn visible_slots_do_not_duplicate_small_candidate_sets() {
         let session = Session {
             candidates: vec![WindowId::new(1), WindowId::new(2)],
+            output: None,
             preview_index: 1,
             opened_at: Duration::ZERO,
             step_from_visual_index: 1.0,
@@ -373,6 +409,7 @@ mod tests {
         let state = FocusCycleState {
             session: Some(Session {
                 candidates: (1..=7).map(WindowId::new).collect(),
+                output: None,
                 preview_index: 3,
                 opened_at: Duration::ZERO,
                 step_from_visual_index: 3.0,
@@ -396,6 +433,7 @@ mod tests {
         let mut animations = halley_config::Animations::default();
         let session = |timing| Session {
             candidates: vec![WindowId::new(1), WindowId::new(2)],
+            output: None,
             preview_index: 1,
             opened_at: Duration::ZERO,
             step_from_visual_index: 0.0,

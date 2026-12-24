@@ -7,9 +7,19 @@ window. `Mod+Arrow` moves one step in the Field, and
 
 ## What Alt+Tab lists
 
-Alt+Tab lists what each monitor is showing, like a per-desktop window
-switcher: the windows on the [workspace](workspaces.md) each monitor
-shows. Windows on other workspaces are left out.
+Alt+Tab lists the windows on the [workspace](workspaces.md) that the monitor you
+are using shows, and appears only there. [Bring](bring.md) finds the others, on
+other workspaces and monitors, and `Shift+Enter` in it goes to one.
+
+To list what every monitor is showing instead:
+
+```rune
+alt-tab:
+  all-monitors true
+end
+```
+
+The rail then shows on every monitor, with the monitor's name on each window.
 
 ## Alt+Tab visibility and presentation policy
 
@@ -48,7 +58,7 @@ returning to a parked game from another monitor also resumes its fullscreen
 presentation. Hover within the same monitor keeps the click-to-resume policy.
 See [window rules](window-rules.md) for game detection and overrides.
 The rail shows five cards with preview-hugging chip chrome, an overlaid
-app-icon/title band, and a monitor badge.
+app-icon/title band, and a monitor badge when it lists every monitor.
 The selected preview is refreshed live while neighboring cards keep frozen GPU
 stills, avoiding a full-rail redraw or CPU copy. Card title bands use the shared
 [`overlays:`](overlays.md) shape, palette and border settings and the exact

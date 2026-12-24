@@ -51,8 +51,9 @@ fn setup_with_focus(
     extra: &str,
     focus: &str,
 ) -> (Fixture, RustConnection, u32, u16, u16) {
-    let mut fixture =
-        Fixture::with_two_outputs(&format!("input:\n focus-mode \"{focus}\"\nend\n{extra}"));
+    let mut fixture = Fixture::with_two_outputs(&format!(
+        "alt-tab:\n all-monitors true\nend\ninput:\n focus-mode \"{focus}\"\nend\n{extra}"
+    ));
     let (connection, _) = x11rb::connect(Some(&fixture.display)).unwrap();
     let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
         panic!()

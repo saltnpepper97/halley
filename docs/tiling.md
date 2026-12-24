@@ -82,8 +82,7 @@ the gap nearest to the mouse. Double-click a gap to give all tiles equal shares.
 
 `tile-rotate`, `tile-even` and `tile-move` only work while the focused window is
 a tile. Their keys can do something else the rest of the time: `Mod+Shift+Arrow`
-moves a tile, and otherwise focuses another monitor. `Mod+Alt+Arrow` focuses
-another monitor everywhere. Use `with scope "tile"` to bind any other action only
+moves a tile, and otherwise the floating window. Use `with scope "tile"` to bind any other action only
 for tiles.
 
 ## With other features

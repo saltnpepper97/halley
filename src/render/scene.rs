@@ -247,7 +247,7 @@ fn build_logical(
     }
     // These replacement scenes render cached previews that may have been
     // captured before a privacy rule was enabled. Fail closed during them.
-    if privacy.redact_cached_scene() && request.overlays.focus_cycle.is_active() {
+    if privacy.redact_cached_scene() && request.overlays.focus_cycle.visible(&output.name()) {
         return Ok(vec![SceneElement::Border(super::solid_color_element(
             Id::new(),
             Rectangle::from_size(output_geometry.size.to_physical(1)),
@@ -288,6 +288,7 @@ fn build_logical(
         output_geometry,
         FocusCycleRenderContext {
             state: request.overlays.focus_cycle,
+            output: &output.name(),
             windows: request.desktop.windows,
             overlay_config: request.overlays.overlay_config,
             decorations: request.visuals.decorations,

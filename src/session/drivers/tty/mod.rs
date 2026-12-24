@@ -1594,7 +1594,7 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
     if app.session_lock.active()
         || app.capture.is_active()
         || app.settings.debug.overlay_fps
-        || app.shell.focus_cycle.session().is_some()
+        || app.shell.focus_cycle.visible(&output.name())
         || app.shell.bring.visible(&output.name())
         || app
             .shell

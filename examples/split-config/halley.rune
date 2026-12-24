@@ -47,10 +47,10 @@ keybinds:
   "$var.mod+down" "focus-down"
 
   # Keyboard panning and movement in the Field.
-  "$var.mod+alt+left" "window-move left"
-  "$var.mod+alt+right" "window-move right"
-  "$var.mod+alt+up" "window-move up"
-  "$var.mod+alt+down" "window-move down"
+  "$var.mod+shift+left" "window-move left"
+  "$var.mod+shift+right" "window-move right"
+  "$var.mod+shift+up" "window-move up"
+  "$var.mod+shift+down" "window-move down"
   # "$var.mod+shift+h" "pan-field left" with scope "field"
   # "$var.mod+shift+j" "pan-field down" with scope "field"
   # "$var.mod+shift+k" "pan-field up" with scope "field"
@@ -59,10 +59,6 @@ keybinds:
   "$var.mod+comma" "trail-prev"
   "$var.mod+period" "trail-next"
 
-  "$var.mod+shift+left" "monitor-focus left"
-  "$var.mod+shift+right" "monitor-focus right"
-  "$var.mod+shift+up" "monitor-focus up"
-  "$var.mod+shift+down" "monitor-focus down"
   "$var.mod+alt+left" "monitor-focus left"
   "$var.mod+alt+right" "monitor-focus right"
   "$var.mod+alt+up" "monitor-focus up"
@@ -89,7 +85,7 @@ keybinds:
   # Tiling: turn it on or off for this workspace, let the focused window float or
   # give it a tile, and drop a floating window behind the tiles or get it back.
   # The rest only work on a tile: rotate, share the space equally, and move it.
-  # Anywhere else Mod+Shift+Arrow focuses another monitor.
+  # Anywhere else Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"

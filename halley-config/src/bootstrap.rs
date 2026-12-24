@@ -211,6 +211,7 @@ mod tests {
             input,
             animations,
             trail,
+            alt_tab,
             font,
             workspaces,
             overlays,

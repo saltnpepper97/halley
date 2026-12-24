@@ -1,4 +1,5 @@
 mod aliases;
+pub mod alt_tab;
 pub mod animations;
 pub mod background;
 pub mod bootstrap;
@@ -34,6 +35,7 @@ pub mod view;
 pub mod workspaces;
 pub mod zoom;
 
+pub use alt_tab::AltTab;
 pub use animations::{
     AltTabAnimation, Animations, FullscreenAnimation, MaximizeAnimation, OverlayAnimation,
     SmoothResizeAnimation, WindowCloseAnimation, WindowCloseAnimationType, WindowMoveAnimation,

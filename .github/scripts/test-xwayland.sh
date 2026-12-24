@@ -89,6 +89,7 @@ cases=(
     window_animations::windows_rise_and_sink
     window_animations::windows_unfold_and_fold
     carry::carried_windows_come_down_on_what_covers_the_monitor
+    fullscreen_multi_output::alt_tab_stays_on_the_monitor_in_use
     decay::typing_decays_unused_windows_and_the_mouse_brings_them_back
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)

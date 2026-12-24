@@ -26,7 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 83);
+    assert_eq!(keybinds.binds.len(), 79);
 
     let drag_pan = keybinds
         .binds
@@ -114,7 +114,7 @@ fn example_config_parses_end_to_end() {
         .expect("right monitor-focus bind present");
     assert_eq!(monitor_right.key, "right");
     assert!(monitor_right.modifiers.super_key);
-    assert!(monitor_right.modifiers.shift);
+    assert!(monitor_right.modifiers.alt);
 
     let terminal = keybinds
         .binds
@@ -436,7 +436,7 @@ fn omitted_recent_options_use_defaults_without_backfilling_the_file() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The starter keeps every built-in binding except the advanced window-move and
+/// The starter keeps every built-in binding except the advanced
 /// window-transfer chords, and always keeps the pointer grabs: without `click-left` the empty Field could not be dragged.
 #[test]
 fn starter_binds_the_essentials_and_every_pointer_grab() {
@@ -444,9 +444,20 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
     assert_eq!(keybinds.binds.len(), 75);
+    let moves = keybinds
+        .binds
+        .iter()
+        .filter(|bind| matches!(bind.action, Action::MoveWindow(_)))
+        .collect::<Vec<_>>();
+    assert_eq!(moves.len(), 4);
+    assert!(
+        moves
+            .iter()
+            .all(|bind| bind.modifiers.shift && bind.modifiers.super_key && !bind.modifiers.ctrl)
+    );
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
-        Action::MoveWindow(_) | Action::MoveWindowBy { .. } | Action::TransferWindow(_)
+        Action::MoveWindowBy { .. } | Action::TransferWindow(_)
     )));
     for action in [
         Action::PointerMoveWindow,

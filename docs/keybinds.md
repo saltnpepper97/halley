@@ -23,9 +23,9 @@ a bind without `shift`, for example, will not fire while Shift is held.
 These are the bindings in the [starter config](../examples/halley.rune) that
 Halley writes on first run. The `keybinds:` section replaces the defaults
 rather than adding to them, so a config lists every binding it wants.
-[Window movement](#actions) and [monitor transfer](#keyboard-field-panning-and-monitor-transfer)
-have no default binding; the [complete reference](../examples/halley.reference.rune)
-shows them bound to `Super+Ctrl+Shift+Arrow` and `Super+Alt+Shift+Arrow`.
+[Monitor transfer](#keyboard-field-panning-and-monitor-transfer) has no default
+binding; the [complete reference](../examples/halley.reference.rune) shows it
+bound to `Super+Alt+Shift+Arrow`.
 
 | Category | Keybind | Action |
 |---|---|---|
@@ -49,7 +49,8 @@ shows them bound to `Super+Ctrl+Shift+Arrow` and `Super+Alt+Shift+Arrow`.
 | Tiling | `Super+Shift+Arrow` | On a tile: move it that way |
 | Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
 | Workspace | `Super+Shift+1` … `Super+Shift+0` | Send the focused window to workspace 1 to 10 |
-| Monitor | `Super+Alt+Arrow` | Focus an adjacent monitor; `Super+Shift+Arrow` too, except on a tile |
+| Monitor | `Super+Alt+Arrow` | Focus an adjacent monitor |
+| Move | `Super+Shift+Arrow` | Move the focused floating window |
 | Resize | `Super+Ctrl+Arrow` | Resize the focused window or tile |
 | Launch | `Super+T` | Open the first supported terminal |
 | Launch | `Super+D` | Open the Fuzzel launcher |
@@ -349,17 +350,17 @@ DIRECTION [UNITS]`, `resize-window-DIRECTION`, `window-transfer DIRECTION`,
 shell command. The default `Mod+Arrow` `focus-DIRECTION` walks spatially among
 windows on the active output. It pans each target minimally into view.
 `window-move` shifts the focused or most-recent Field window by `field.move-step` (80 Field units), or
-by the positive whole number you add. It has no default binding; the reference
-config binds it to `Mod+Alt+Arrow`. Windows animate with
+by the positive whole number you add. The default binding is
+`Mod+Shift+Arrow`, which moves the tile when the window is one. Windows animate with
 `animations.window-move`, just like CLI movement; pointer dragging remains
 direct.
 
 ```rune
-# Add these inside keybinds: to move in 10-unit steps.
-"$var.mod+ctrl+shift+left" "window-move left 10"
-"$var.mod+ctrl+shift+right" "window-move right 10"
-"$var.mod+ctrl+shift+up" "window-move up 10"
-"$var.mod+ctrl+shift+down" "window-move down 10"
+# Use these inside keybinds: to move in 10-unit steps.
+"$var.mod+shift+left" "window-move left 10"
+"$var.mod+shift+right" "window-move right 10"
+"$var.mod+shift+up" "window-move up 10"
+"$var.mod+shift+down" "window-move down 10"
 ```
 
 Distances range from `1` through `2147483647`. Field units are logical coordinates
@@ -420,9 +421,7 @@ direction in the Field.
 `Mod+H` focuses the output's most recently focused Field window and pans the
 camera to its center without changing client geometry. It is inert while fullscreen or maximize owns the output
 camera.
-`Mod+Alt+Arrow`, or `Mod+Shift+Arrow` when the focused window is not a tile,
-selects the adjacent
-monitor in that direction and focuses that monitor's most recently focused
+`Mod+Alt+Arrow` selects the adjacent monitor in that direction and focuses that monitor's most recently focused
 window. Monitor selection follows configured output geometry, so non-row
 layouts work without connector-specific bindings.
 Any other action string is launched as a command line.

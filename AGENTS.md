@@ -27,8 +27,9 @@ update this section in the same branch so it always describes Halley as it is.
   along unless `follow-moved-window` is set. An app asking for attention on a
   hidden workspace is marked urgent and never switches to it; only the user
   choosing that window does.
-- **Visible only:** Alt+Tab, zoom to fit, Trail and directional
-  focus cover only the workspaces that are showing.
+- **Visible only:** Alt+Tab, zoom to fit, Trail and directional focus cover only
+  the workspaces that are showing, and Alt+Tab only the monitor in use unless
+  `alt-tab.all-monitors` is set.
 - **Monitor removal:** Windows of a removed monitor go to the same-numbered
   workspaces of a remaining one, and back when it returns unless they were
   moved since.

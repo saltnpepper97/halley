@@ -162,6 +162,7 @@ pub(super) fn push_live_preview(
 
 pub(super) struct FocusCycleRenderContext<'a> {
     pub state: &'a crate::shell::focus_cycle::FocusCycleState,
+    pub output: &'a str,
     pub windows: &'a crate::window::records::WindowRecords,
     pub overlay_config: &'a halley_config::Overlays,
     pub decorations: &'a halley_config::Decorations,
@@ -184,7 +185,11 @@ pub(super) fn focus_cycle_elements(
         ui: ui_renderer,
         text: ui_text,
     } = renderers;
-    let Some(session) = context.state.session() else {
+    let Some(session) = context
+        .state
+        .session()
+        .filter(|session| session.covers(context.output))
+    else {
         return Ok(Vec::new());
     };
     let open = session.open_progress(context.now);
@@ -277,9 +282,11 @@ pub(super) fn focus_cycle_elements(
         };
         let card = preview_card_rect(body, card_visuals.border_px);
 
-        // Top-right monitor badge, over the preview.
+        // Top-right monitor badge, over the preview, when they can differ.
         let monitor = truncate_chars(&record.output, 10);
-        if let Some(size) = ui_text.measure(renderer, &monitor, overlay_visuals.text.bytes())? {
+        if session.output.is_none()
+            && let Some(size) = ui_text.measure(renderer, &monitor, overlay_visuals.text.bytes())?
+        {
             let badge = Rectangle::<i32, Physical>::new(
                 (body.loc.x + body.size.w - size.w - 22, body.loc.y + 8).into(),
                 (size.w + 14, size.h + 8).into(),

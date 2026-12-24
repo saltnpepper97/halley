@@ -4,6 +4,7 @@ use std::path::Path;
 
 use rune_cfg::RuneConfig;
 
+use crate::alt_tab::parse_alt_tab;
 use crate::animations::parse_animations;
 use crate::background::parse_background;
 use crate::bring::parse_bring;
@@ -48,6 +49,7 @@ pub struct RuntimeConfig {
     pub input: Input,
     pub animations: Animations,
     pub trail: Trail,
+    pub alt_tab: crate::AltTab,
     pub decay: Decay,
     pub bring: Bring,
     pub carry: Carry,
@@ -114,6 +116,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         input: reader.section(parse_input(config)),
         animations: parse_animations(&reader),
         trail: parse_trail(&reader),
+        alt_tab: parse_alt_tab(&reader),
         decay: parse_decay(&reader),
         bring: parse_bring(&reader),
         carry: parse_carry(&reader, carry_sides),

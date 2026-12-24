@@ -130,7 +130,7 @@ keybinds:
   "$var.mod+ctrl+c" "carry-drawer"
 
   # Tile the windows you see, float or tile this one, and drop one behind. The
-  # rest are for tiles; elsewhere Mod+Shift+Arrow focuses another monitor.
+  # rest are for tiles; elsewhere Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
@@ -164,16 +164,16 @@ keybinds:
   "$var.mod+shift+0" "move-to-workspace-10"
 
   # Focus the next monitor in a direction.
-  "$var.mod+shift+left" "monitor-focus left"
-  "$var.mod+shift+right" "monitor-focus right"
-  "$var.mod+shift+up" "monitor-focus up"
-  "$var.mod+shift+down" "monitor-focus down"
   "$var.mod+alt+left" "monitor-focus left"
   "$var.mod+alt+right" "monitor-focus right"
   "$var.mod+alt+up" "monitor-focus up"
   "$var.mod+alt+down" "monitor-focus down"
 
-  # Resize the focused window on the Field.
+  # Move or resize the focused window on the Field.
+  "$var.mod+shift+left" "window-move left"
+  "$var.mod+shift+right" "window-move right"
+  "$var.mod+shift+up" "window-move up"
+  "$var.mod+shift+down" "window-move down"
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"

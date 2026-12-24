@@ -597,6 +597,13 @@ trail:
   wrap true
 end
 
+# Alt+Tab goes through the windows in front of you, last used first. Bring finds
+# the ones you cannot see.
+alt-tab:
+  # Whether it also lists the windows on your other monitors.
+  all-monitors false
+end
+
 # Numbered workspaces. Every monitor has its own set, and each workspace is its
 # own Field with its own windows, position and zoom. They always exist; nothing
 # creates or deletes one.
@@ -1004,10 +1011,6 @@ keybinds:
   "$var.mod+h" "center-last-focused"
 
   # Jump to the adjacent monitor and focus its most recently focused window.
-  "$var.mod+shift+left" "monitor-focus left"
-  "$var.mod+shift+right" "monitor-focus right"
-  "$var.mod+shift+up" "monitor-focus up"
-  "$var.mod+shift+down" "monitor-focus down"
   "$var.mod+alt+left" "monitor-focus left"
   "$var.mod+alt+right" "monitor-focus right"
   "$var.mod+alt+up" "monitor-focus up"
@@ -1034,7 +1037,7 @@ keybinds:
   # Tiling: turn it on or off for this workspace, let the focused window float or
   # give it a tile, and drop a floating window behind the tiles or get it back.
   # The rest only work on a tile: rotate, share the space equally, and move it.
-  # Anywhere else Mod+Shift+Arrow focuses another monitor.
+  # Anywhere else Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
@@ -1080,10 +1083,10 @@ keybinds:
 
   # Move the focused or most-recent Field window by 80 Field units.
   # Optional distance: "window-move right 10".
-  "$var.mod+ctrl+shift+left" "window-move left"
-  "$var.mod+ctrl+shift+right" "window-move right"
-  "$var.mod+ctrl+shift+up" "window-move up"
-  "$var.mod+ctrl+shift+down" "window-move down"
+  "$var.mod+shift+left" "window-move left"
+  "$var.mod+shift+right" "window-move right"
+  "$var.mod+shift+up" "window-move up"
+  "$var.mod+shift+down" "window-move down"
 
 
   # Send the selected Field window to an adjacent monitor and follow it.
