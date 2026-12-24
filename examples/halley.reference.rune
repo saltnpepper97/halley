@@ -349,7 +349,7 @@ font:
   size 11
 end
 
-# Shared compositor-owned UI. This styles Alt+Tab, Bearings, configuration
+# Shared compositor-owned UI. This styles Alt+Tab, configuration
 # notices, the zoom indicator, and the exit confirmation.
 # Window decorations keep their own existing configuration.
 overlays:
@@ -420,7 +420,7 @@ end
 # than under `decorations:` (which is compositor chrome attached to surfaces).
 effects:
   blur:
-    # Allow compositor-owned overlays (Bearings, Alt-Tab, notifications,
+    # Allow compositor-owned overlays (Alt-Tab, notifications,
     # popups, and labels) to use blur.
     overlays true
 
@@ -515,21 +515,6 @@ rules:
   # end
 end
 
-# Offscreen window navigation. Bearings are laid out independently per monitor
-# around that monitor's current camera view. They stay hidden until a key bound
-# to "bearings-show" (while held) or "bearings-toggle" asks for them, and no key
-# is by default.
-bearings:
-  show-distance true
-  show-icons true
-  show-pinned true
-  fade-distance 1200.0
-
-  # One shared backdrop capture and blur chain is reused by every chip on an
-  # output; disabling this removes the frosted backdrop entirely.
-  blur true
-end
-
 # Field behavior shared by windows and camera movement. Windows may overlap one
 # another.
 field:
@@ -563,8 +548,7 @@ field:
 
   # Pinned windows stay locked in place. A window
   # with a server titlebar shows its badge opposite the control buttons;
-  # fullscreen hides it with the rest of the compositor chrome. The same
-  # badge is shown on its offscreen Bearings chip.
+  # fullscreen hides it with the rest of the compositor chrome.
   pins:
     corner "top-right"
     colour "#d65d26"
@@ -948,9 +932,6 @@ keybinds:
   "$var.mod+m" "maximize-focused"
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+o" "zoom-fit"
-  # Point at off-screen windows: while held, or until pressed again.
-  # "$var.mod+z" "bearings-show"
-  # "$var.mod+shift+z" "bearings-toggle"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   # Focus the most recently used Field window and pan it to the center without

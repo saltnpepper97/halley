@@ -214,6 +214,8 @@ fn movement_action(s: &str) -> Option<Result<Action, String>> {
 const RETIRED_ACTIONS: &[&str] = &[
     "arrange-visible",
     "undo-arrange",
+    "bearings-show",
+    "bearings-toggle",
     "cluster-mode",
     "cluster-layout-cycle",
     "cluster-layout cycle",
@@ -350,8 +352,6 @@ const ACTIONS: &[(&str, Action)] = &[
     ("maximize-focused", Action::ToggleFieldMaximize),
     ("toggle-focused-pin", Action::ToggleFocusedPin),
     ("zoom-fit", Action::ZoomFit),
-    ("bearings-show", Action::BearingsShow),
-    ("bearings-toggle", Action::BearingsToggle),
     ("decay-bounce-toggle", Action::DecayBounceToggle),
     ("bring", Action::Bring),
     ("bring-back", Action::BringBack),
@@ -851,6 +851,8 @@ keybinds:
   "$var.mod+ctrl+right" "tile swap right" with scope "tile"
   "$var.mod+x" "quit" with scope "stack"
   "$var.mod+n" "toggle-state"
+  "$var.mod+z" "bearings-show"
+  "$var.mod+shift+z" "bearings_toggle"
   "$var.mod+t" "default-terminal"
 end
 "#,

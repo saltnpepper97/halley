@@ -56,7 +56,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     if route_through_popup_grab(session, click, &pointer_handle, &mut route) {
         return finish(session);
     }
-    notify_surface_outside_press(session, route.as_ref(), button, state);
     if decayed_window_press(session, click, &route) {
         return finish(session);
     }
@@ -69,9 +68,8 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     {
         wayland::focus::select_output(&mut session.wayland, &route.output);
     }
-    let mut intercepted = bearing_press(session, click, false);
     let modifiers = session.keyboard_handle().modifier_state();
-    intercepted = pointer_binding(session, click, intercepted, socket_name, &route, modifiers);
+    let mut intercepted = pointer_binding(session, click, false, socket_name, &route, modifiers);
     let (consumed, finishing_client_move) = field_left_button(session, click, intercepted, &route);
     intercepted = consumed;
     intercepted = release_ends_grab(session, click, intercepted);
@@ -440,37 +438,6 @@ fn titlebar_click<D: SessionDriver>(
     false
 }
 
-/// A left press on a Bearings chip reveals its window.
-fn bearing_press<D: SessionDriver>(
-    session: &mut Session<D>,
-    click: Click,
-    intercepted: bool,
-) -> bool {
-    let Click {
-        button,
-        state,
-        serial,
-        ..
-    } = click;
-    let mut intercepted = intercepted;
-    if button == BTN_LEFT
-        && state == ButtonState::Pressed
-        && !session.shell.choosing_window()
-        && let Some((target, output)) = bearing_at_pointer(
-            &session.pointer,
-            &session.wayland.space,
-            &session.shell.bearings,
-        )
-    {
-        wayland::focus::select_output(&mut session.wayland, &output);
-        if crate::session::reveal::focus_or_reveal_window(session, target, serial, true) {
-            session.interactions.suppressed_buttons.suppress(button);
-            intercepted = true;
-        }
-    }
-    intercepted
-}
-
 /// Pointer-button keybinds, including move, resize and pan grabs.
 fn pointer_binding<D: SessionDriver>(
     session: &mut Session<D>,
@@ -519,7 +486,6 @@ fn pointer_binding<D: SessionDriver>(
                         action,
                         socket_name,
                         output_name.as_deref(),
-                        None,
                         actions::DispatchOrigin::Other,
                     );
                     true

@@ -40,8 +40,6 @@ use x11rb::wrapper::ConnectionExt as _;
 mod accessible_capture;
 #[path = "support/alt_tab_visibility.rs"]
 mod alt_tab_visibility;
-#[path = "support/bearings_restore.rs"]
-mod bearings_restore;
 #[path = "support/bring.rs"]
 mod bring;
 #[path = "support/carry.rs"]
@@ -78,8 +76,6 @@ mod pointer_warp;
 mod resize_drag;
 #[path = "support/steam_close.rs"]
 mod steam_close;
-#[path = "support/surface_dismissal.rs"]
-mod surface_dismissal;
 #[path = "support/commit_timing_nested.rs"]
 mod timing_nested;
 #[path = "support/window_movement.rs"]
@@ -373,7 +369,6 @@ use wayland_protocols::xdg::foreign::zv2::client::{
 
 #[derive(Default)]
 struct NativeState {
-    outside_presses: usize,
     hold_layer_buffer: bool,
     pointer_buttons: Vec<(
         u32,

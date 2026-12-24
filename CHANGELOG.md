@@ -68,9 +68,6 @@ All notable changes to this project will be documented in this file.
 - Add `animations.overlay` and `animations.alt-tab` for the timing of notices,
   cards and the Alt+Tab rail. They now also follow `animations.enabled`, which
   they ignored before.
-- Add the optional `halley-surface-dismissal-v1` Wayland interface for clients
-  watching their own layer surfaces. Outside left presses are one-shot
-  notifications; the client owns dismissal and the click keeps its normal target.
 - Release `halley-api` 0.6.0 independently, with optional Wayland protocol
   bindings, semantic consumer-test fixtures, and explicit-socket connection
   support without a runtime-directory environment variable.
@@ -133,9 +130,9 @@ All notable changes to this project will be documented in this file.
   working as older spellings of `zoom-fit`, `zoom-fit-open`, `zoom-fit-close`
   and `zoom-fit-swipe-*`. The `apogee:` config section is no longer read and
   can be deleted.
-- Hide Bearings by default: `Mod+Z` and `Mod+Shift+Z` are no longer bound in
-  new configs. Bind `bearings-show` or `bearings-toggle` to use it. Existing
-  configs keep their own keys.
+- Remove Bearings, the edge chips for offscreen windows, with `bearings:`,
+  `bearings-show`, `bearings-toggle` and `halleyctl bearings`. [Bring](docs/bring.md)
+  shows every window out of sight and fetches it. Existing configs keep loading.
 - Shut down cleanly when asked to terminate. `SIGTERM`, `SIGINT` and `SIGHUP`
   now end the session the same way as quitting, stopping its services and
   handing the display back, instead of killing Halley on the spot.

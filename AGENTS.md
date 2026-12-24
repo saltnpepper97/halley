@@ -11,7 +11,7 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
-nodes, physics and the old decay are gone; workspaces, the new Decay, Carry,
+nodes, physics, Bearings and the old decay are gone; workspaces, the new Decay, Carry,
 Bring and Join are in; docks are still to come. As each change lands, update this section in the same branch so it always describes
 Halley as it is.
 
@@ -27,7 +27,7 @@ Halley as it is.
   along unless `follow-moved-window` is set. An app asking for attention on a
   hidden workspace is marked urgent and never switches to it; only the user
   choosing that window does.
-- **Visible only:** Alt+Tab, zoom to fit, Bearings, Trail and directional
+- **Visible only:** Alt+Tab, zoom to fit, Trail and directional
   focus cover only the workspaces that are showing.
 - **Monitor removal:** Windows of a removed monitor go to the same-numbered
   workspaces of a remaining one, and back when it returns unless they were
@@ -47,8 +47,6 @@ Halley as it is.
 - **No collisions:** Windows overlap freely. Nothing on the Field pushes or
   blocks a window.
 - **Pinned windows:** A pinned window cannot be moved or resized.
-- **Bearings:** Hidden by default, with no default key. It may be removed later,
-  so do not build on it.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
 

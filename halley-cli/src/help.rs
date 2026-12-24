@@ -8,7 +8,6 @@ Commands:
   capture        Capture a screen, window, or region
   dpms           Control tty output power state
   window         List, inspect, focus, move, or close windows
-  bearings       Show, hide, toggle, or inspect Bearings (offscreen spatial retrieval)
   trail          Navigate or inspect this monitor's recent-work focus history
   workspace      List or switch workspaces, or move a window to one
   pan            Pan the selected Field: left|right|up|down
@@ -20,7 +19,6 @@ Commands:
 Retrieval in the compositor:
   Mod+Arrow      nearby spatial navigation
   Alt+Tab        recent-work navigation
-  Bearings       retrieval for offscreen spatial work
   Mod+O          zoom out to see everything
 
 Options:
@@ -97,18 +95,6 @@ Markers:
   * focused window
   + latest window
   - other window
-";
-
-pub const BEARINGS_HELP: &str = "\
-Usage:
-  halleyctl bearings show
-  halleyctl bearings hide
-  halleyctl bearings toggle
-  halleyctl bearings status
-
-Bearings is Halley's retrieval overlay for offscreen spatial work on each
-monitor. Nearby spatial navigation stays on Mod+Arrow, recent-work navigation on
-Alt+Tab, and zooming out to see everything on Mod+O.
 ";
 
 pub const TRAIL_HELP: &str = "\

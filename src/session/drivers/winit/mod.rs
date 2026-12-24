@@ -579,11 +579,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     .render
                     .workspace_slides
                     .tick(&output.name(), target_presentation_time);
-                let bearings_animating = app.shell.bearings.tick(
-                    &output.name(),
-                    target_presentation_time,
-                    !app.fullscreen.presents_immersive_on_output(&output),
-                );
                 let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
                 let carry_animating = super::carry::refresh(app, &output, target_presentation_time);
                 let bring_animating = super::bring::refresh(app, &output, target_presentation_time);
@@ -650,7 +645,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                         },
                         overlays: OverlayContext {
                             capture_overlay: app.capture.overlay(),
-                            bearings: &app.shell.bearings,
                             focus_cycle: &app.shell.focus_cycle,
                             bring: &app.shell.bring,
                             join: &app.shell.join,
@@ -836,7 +830,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || window_animating
                     || closing_animating
                     || workspace_animating
-                    || bearings_animating
                     || focus_cycle_animating
                     || carry_animating
                     || bring_animating

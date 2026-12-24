@@ -218,7 +218,6 @@ pub struct CursorContext<'a> {
 /// Shell-owned overlays and replacement scenes.
 pub struct OverlayContext<'a> {
     pub capture_overlay: crate::capture::CaptureOverlay<'a>,
-    pub bearings: &'a crate::shell::bearings::BearingsState,
     pub focus_cycle: &'a crate::shell::focus_cycle::FocusCycleState,
     pub bring: &'a crate::shell::bring::BringState,
     pub join: &'a crate::shell::join::JoinState,

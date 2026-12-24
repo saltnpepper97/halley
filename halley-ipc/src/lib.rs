@@ -14,17 +14,17 @@ pub use codec::{
     read_frame_with_fds, read_frame_with_fds_timeout, write_frame, write_frame_with_fds,
 };
 pub use types::{
-    ApiEvent, BearingsRequest, BearingsStatusResponse, CaptureBuffer, CaptureCapabilities,
-    CaptureFrameRequest, CaptureFrameResponse, CaptureRect, CaptureRequest, CaptureSource,
-    ControlDirection, ControlRequest, CursorMetadata, CursorMode, DmabufFormat, DmabufPlane,
-    DpmsCommand, EventTopic, HALLEY_API_VERSION, HALLEY_IPC_VERSION, HelloRequest,
-    LocalCaptureMode, LocalCaptureRequest, ModeInfo, MonitorFocusTarget, OutputInfo,
-    OutputsResponse, RegisterDmabufRequest, Request, Response, SOURCE_MONITOR, SOURCE_WINDOW,
-    ScreenshotRequest, ScreenshotResponse, ScreenshotTarget, ServerError, ServerErrorKind,
-    ServerInfo, SourceChooserRequest, SourceChooserResponse, StateSnapshot, SubscribeRequest,
-    TrailEntryInfo, TrailListResponse, TrailRequest, TrailTarget, VersionInfo, WindowInfo,
-    WindowKind, WindowListResponse, WindowMoveDirection, WindowOutputGroup, WindowProtocolFamily,
-    WindowRelationInfo, WindowRequest, WindowRole, WindowSelector, WorkspaceInfo, WorkspaceRequest,
+    ApiEvent, CaptureBuffer, CaptureCapabilities, CaptureFrameRequest, CaptureFrameResponse,
+    CaptureRect, CaptureRequest, CaptureSource, ControlDirection, ControlRequest, CursorMetadata,
+    CursorMode, DmabufFormat, DmabufPlane, DpmsCommand, EventTopic, HALLEY_API_VERSION,
+    HALLEY_IPC_VERSION, HelloRequest, LocalCaptureMode, LocalCaptureRequest, ModeInfo,
+    MonitorFocusTarget, OutputInfo, OutputsResponse, RegisterDmabufRequest, Request, Response,
+    SOURCE_MONITOR, SOURCE_WINDOW, ScreenshotRequest, ScreenshotResponse, ScreenshotTarget,
+    ServerError, ServerErrorKind, ServerInfo, SourceChooserRequest, SourceChooserResponse,
+    StateSnapshot, SubscribeRequest, TrailEntryInfo, TrailListResponse, TrailRequest, TrailTarget,
+    VersionInfo, WindowInfo, WindowKind, WindowListResponse, WindowMoveDirection,
+    WindowOutputGroup, WindowProtocolFamily, WindowRelationInfo, WindowRequest, WindowRole,
+    WindowSelector, WorkspaceInfo, WorkspaceRequest,
 };
 
 fn runtime_dir_from(base: impl AsRef<Path>) -> PathBuf {

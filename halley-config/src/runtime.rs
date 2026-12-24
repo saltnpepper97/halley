@@ -6,7 +6,6 @@ use rune_cfg::RuneConfig;
 
 use crate::animations::parse_animations;
 use crate::background::parse_background;
-use crate::bearings::parse_bearings;
 use crate::bring::parse_bring;
 use crate::carry::parse_carry;
 use crate::cursor::parse_cursor;
@@ -24,10 +23,10 @@ use crate::screenshot::parse_screenshot;
 use crate::trail::parse_trail;
 use crate::workspaces::parse_workspaces;
 use crate::{
-    Animations, Autostart, Background, Bearings, Bring, Carry, ConfigDiagnostic, Cursor, Debug,
-    Decay, Decorations, Effects, Field, Font, Input, Join, Keybinds, LayerRule, OutputConfig,
-    Overlays, Screenshot, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env,
-    parse_input, parse_keybinds, parse_rules, parse_view_checked,
+    Animations, Autostart, Background, Bring, Carry, ConfigDiagnostic, Cursor, Debug, Decay,
+    Decorations, Effects, Field, Font, Input, Join, Keybinds, LayerRule, OutputConfig, Overlays,
+    Screenshot, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env, parse_input,
+    parse_keybinds, parse_rules, parse_view_checked,
 };
 
 /// One validated snapshot of every setting the running compositor currently
@@ -48,7 +47,6 @@ pub struct RuntimeConfig {
     pub cursor: Cursor,
     pub input: Input,
     pub animations: Animations,
-    pub bearings: Bearings,
     pub trail: Trail,
     pub decay: Decay,
     pub bring: Bring,
@@ -115,7 +113,6 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         cursor: parse_cursor(&reader),
         input: reader.section(parse_input(config)),
         animations: parse_animations(&reader),
-        bearings: parse_bearings(&reader),
         trail: parse_trail(&reader),
         decay: parse_decay(&reader),
         bring: parse_bring(&reader),

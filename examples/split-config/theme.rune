@@ -163,12 +163,3 @@ animations:
   end
 
 end
-
-# Offscreen window markers.
-bearings:
-  show-distance true
-  show-icons true
-  show-pinned true
-  fade-distance 1200.0
-  blur true
-end

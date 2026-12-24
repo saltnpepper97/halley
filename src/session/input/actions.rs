@@ -44,7 +44,6 @@ pub(crate) fn dispatch<D: SessionDriver>(
     action: halley_config::Action,
     socket_name: &OsStr,
     output_name: Option<&str>,
-    held_keycode: Option<u32>,
     origin: DispatchOrigin,
 ) {
     if origin == DispatchOrigin::Keyboard
@@ -181,19 +180,6 @@ pub(crate) fn dispatch<D: SessionDriver>(
             if !session.config_source.request_reload() {
                 tracing::warn!("config: manual reload requested without a watched file");
             }
-        }
-        super::dispatch::SessionControl::BearingsShow => {
-            let changed = match held_keycode {
-                Some(keycode) => session.shell.bearings.show_while_held(keycode),
-                None => session.shell.bearings.set_visible(true),
-            };
-            if changed {
-                session.request_redraw();
-            }
-        }
-        super::dispatch::SessionControl::BearingsToggle => {
-            session.shell.bearings.toggle();
-            session.request_redraw();
         }
         super::dispatch::SessionControl::DecayBounceToggle => {
             session.settings.decay.bounce = !session.settings.decay.bounce;

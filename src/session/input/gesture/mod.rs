@@ -242,7 +242,6 @@ fn dispatch_gesture_action<D: SessionDriver>(
                 action,
                 &socket_name,
                 Some(output),
-                None,
                 super::input::actions::DispatchOrigin::Other,
             );
         }

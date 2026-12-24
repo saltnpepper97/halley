@@ -277,8 +277,7 @@ pan action replaces an existing compositor move, resize, or pan;
 the original operation keeps its owning button and cleanup state. After a
 fullscreen exit receives the client's windowed commit, panning is allowed during
 the remaining return animation; the animation continues and retains the panned
-destination when it finishes. On the left button, Halley's own Bearings markers
-still claim the press first, as they do for every other left-button bind.
+destination when it finishes.
 `pan-field-always` is a pointer action, like `move-window`: a touchpad gesture
 bound to it is rejected when the config loads, and a keyboard key bound to it is
 logged and does nothing.
@@ -325,7 +324,7 @@ resolving `keycode-N`.
 
 The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `maximize-focused`, `toggle-focused-pin`, `zoom-fit`,
-`bearings-show`, `bearings-toggle`, `decay-bounce-toggle`,
+`decay-bounce-toggle`,
 `bring`, `bring-back` (see [Bring](bring.md)), `carry`, `carry-drop`,
 `carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `join`,
 `join-swap [DIRECTION]`, `join-rotate`, `join-equalize`, `join-fit` (see
@@ -406,9 +405,6 @@ the focused client beneath it. Its appearance is configured in
 [Compositor overlays](overlays.md).
 See [Alt+Tab](alt-tab.md) and [Zoom to fit](zoom-fit.md) for navigation,
 gestures, and preview performance.
-`bearings-show` shows chips for offscreen windows until its key is released, and
-`bearings-toggle` shows or hides them persistently. Neither has a default
-binding. See [Bearings](bearings.md).
 
 The default `Mod+Arrow` bindings focus the nearest window in that
 direction in the Field.

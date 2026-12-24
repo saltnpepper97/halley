@@ -179,7 +179,6 @@ fn repeat_tick<D: SessionDriver>(session: &mut Session<D>, generation: u64) -> T
         action,
         &socket_name,
         pointer_output.as_deref(),
-        None,
         super::actions::DispatchOrigin::Keyboard,
     );
     TimeoutAction::ToDuration(interval)

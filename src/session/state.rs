@@ -400,7 +400,6 @@ impl<D: SessionDriver> Session<D> {
             || cursor_changed
             || cursor_visibility_changed;
         self.trail.reload(config.trail);
-        let bearings_redraw = self.shell.bearings.reload(config.bearings);
         let zoom_indicator_redraw = self
             .shell
             .overlays
@@ -447,13 +446,7 @@ impl<D: SessionDriver> Session<D> {
                 .fullscreen_textures
                 .remove_owner(crate::render::fullscreen_texture::TextureTransitionOwner::Maximize);
         }
-        if redraw
-            || bearings_redraw
-            || zoom_indicator_redraw
-            || font_redraw
-            || fullscreen_redraw
-            || maximize_redraw
-        {
+        if redraw || zoom_indicator_redraw || font_redraw || fullscreen_redraw || maximize_redraw {
             self.request_redraw();
         }
     }

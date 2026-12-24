@@ -25,7 +25,7 @@ then thumbnails shrink to fit.
 ## Going somewhere
 
 The drawer stays in place while you pan, zoom and switch workspaces. Every
-monitor has its own. Alt+Tab, zoom to fit, Bearings, the Trail and Decay leave
+monitor has its own. Alt+Tab, zoom to fit, the Trail and Decay leave
 carried windows alone.
 
 ## Putting down

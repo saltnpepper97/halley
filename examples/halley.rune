@@ -85,8 +85,8 @@ animations:
 end
 
 # Everything else keeps its default, documented at the link above:
-# wallpaper, effects (blur and shadows), overlays, field, bearings,
-# trail, workspaces, rules, view and debug.
+# wallpaper, effects (blur and shadows), overlays, field, trail,
+# workspaces, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.

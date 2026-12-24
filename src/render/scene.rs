@@ -137,7 +137,7 @@ fn omit_window_scene(scene: &mut LiveWindowScene) {
 }
 
 /// Load the icons of the windows on this output while they are only windows, so
-/// Alt+Tab and Bearings show them at once instead of a moment late.
+/// Alt+Tab shows them at once instead of a moment late.
 fn preload_app_icons(
     renderer: &mut GlesRenderer,
     output: &Output,
@@ -267,31 +267,6 @@ fn build_logical(
         request.overlays.overlay_config,
         request.visuals.decorations,
     )?;
-    let mut bearings = super::overlays::bearings::elements(
-        renderer,
-        output,
-        output_geometry,
-        request.overlays.bearings,
-        request.desktop.windows,
-        request.desktop.fullscreen,
-        request.desktop.cameras,
-        request.visuals.blur,
-        request.resources.backdrop_blur_renderer,
-        request.resources.ui_renderer,
-        request.resources.ui_text,
-        request.overlays.overlay_config,
-        request.visuals.pins,
-        request.resources.pin_renderer,
-    )?;
-    append_overlay_shadows(
-        renderer,
-        output,
-        "bearings",
-        request.visuals.shadows.overlay,
-        request.resources.shadow_renderer,
-        &mut bearings,
-    )?;
-    elements.extend(bearings);
     elements.extend(layer_surface_scene_elements(
         renderer,
         output,

@@ -67,6 +67,7 @@ const RETIRED: &[&str] = &[
     "animations.cluster",
     "animations.node",
     "apogee",
+    "bearings",
     "clusters",
     "debug.show-decay-zone",
     "debug.show-focus-ring",

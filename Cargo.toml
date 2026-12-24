@@ -47,7 +47,6 @@ calloop = "0.14.4"
 # The version Smithay uses, so that its matrices can be used as they are.
 glam = { version = "0.34", default-features = false, features = ["std"] }
 halley-ui = "=0.1.2"
-halley-api = { version = "0.6.0", path = "halley-api", features = ["wayland-server"] }
 accesskit = { version = "0.25.1", optional = true }
 accesskit_unix = { version = "0.24.0", optional = true }
 futures-util = { version = "0.3", optional = true }
@@ -84,7 +83,6 @@ xwayland = ["dep:x11rb", "smithay/xwayland"]
 winit = ["smithay/backend_winit"]
 
 [dev-dependencies]
-halley-api = { version = "0.6.0", path = "halley-api", features = ["wayland-client", "test-support"] }
 rune-cfg.workspace = true
 wayland-client = "0.31.14"
 wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }

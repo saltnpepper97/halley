@@ -1,10 +1,10 @@
 "apogee" => Ok(ZoomFit)
 "arrange-visible" => Retired
 "arrange_visible" => Retired
-"bearings-show" => Ok(BearingsShow)
-"bearings_show" => Ok(BearingsShow)
-"bearings-toggle" => Ok(BearingsToggle)
-"bearings_toggle" => Ok(BearingsToggle)
+"bearings-show" => Retired
+"bearings_show" => Retired
+"bearings-toggle" => Retired
+"bearings_toggle" => Retired
 "bring" => Ok(Bring)
 "bring-back" => Ok(BringBack)
 "bring_back" => Ok(BringBack)

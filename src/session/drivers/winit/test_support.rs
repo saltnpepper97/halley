@@ -182,12 +182,6 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 _ => None,
             };
             let reply = serde_json::json!({"layout_error": layout_error, "open": app.shell.focus_cycle.is_open(), "active": app.shell.focus_cycle.is_active(),
-                "bearings": app.wayland.space.outputs().map(|output| {
-                    let origin = output.current_location();
-                    let chips = app.shell.bearings.hitboxes(&output.name()).into_iter().map(|hitbox| serde_json::json!({"id": hitbox.target.as_u64(),
-                            "rect": [origin.x + hitbox.rect.loc.x, origin.y + hitbox.rect.loc.y, hitbox.rect.size.w, hitbox.rect.size.h]})).collect::<Vec<_>>();
-                    serde_json::json!({"output": output.name(), "mix": app.shell.bearings.mix(&output.name()), "chips": chips})
-                }).collect::<Vec<_>>(),
                 "capture_active": app.capture.is_active(), "capture_source": app.capture.source_accessibility().2, "capture_region": capture_region,
                 "leds": {"caps": leds.caps, "num": leds.num, "scroll": leds.scroll},
                 "led_update_count": app.driver.keyboard_led_update_count, "last_led_update": last_led_update,

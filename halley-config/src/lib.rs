@@ -1,7 +1,6 @@
 mod aliases;
 pub mod animations;
 pub mod background;
-pub mod bearings;
 pub mod bootstrap;
 pub mod bring;
 pub mod carry;
@@ -41,7 +40,6 @@ pub use animations::{
     WindowOpenAnimationType, WorkspaceAnimation,
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
-pub use bearings::Bearings;
 pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};
 pub use bring::Bring;
 pub use carry::{Carry, CarrySide};

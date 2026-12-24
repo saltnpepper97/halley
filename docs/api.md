@@ -51,7 +51,6 @@ The version-2 semantic API includes:
 | Outputs | list output modes, logical placement, and display scale; set DPMS state |
 | Windows | list, inspect, focus, move (default, explicit distance, or exact position), and close |
 | Workspaces | list each output's workspaces, show one, move a window to one |
-| Bearings | query visibility; show, hide, or toggle |
 | Capture | interactive menu/selection; immediate output, window-ID, or rectangle screenshots |
 | Configuration | discover the selected path and request a live reload |
 | Events | output, window, window-geometry, workspace, and config changes |
@@ -239,33 +238,6 @@ change the API version.
 
 The workspace's `halleyctl` is the reference consumer: it never constructs
 low-level wire messages.
-
-## Surface dismissal
-
-SDK 0.6 provides optional `wayland-client` and `wayland-server` features for
-`halley-surface-dismissal-v1`. This is a surface-bound Wayland interface, separate
-from the command socket. The protocol XML ships in `halley-api/protocols`.
-
-Bind `halley_surface_dismissal_manager_v1` if advertised, then call `watch` with
-an owned surface that already has a layer-shell role. Handle `outside_press` on
-the resulting object in the application's Wayland dispatch. Destroy the watch
-to cancel it or after its one event. The application decides how to dismiss its
-UI; Halley never closes it on the application's behalf.
-
-Only an outside left-button press while a buffer-mapped surface owns keyboard
-focus (directly or through a popup) produces an event. Passive layers cannot
-observe outside input.
-The watch is one-shot; inside presses, including the layer's popups, right
-buttons, and releases do not trigger it. Unmapping permanently cancels existing
-watches; remapping needs a new watch. Initial configuration before the first
-buffer does not cancel a watch. Destroying the manager does not cancel watches.
-The outside press and release retain ordinary delivery to the underlying target.
-Session-lock input isolation applies before notifications. The protocol exposes
-no pointer coordinates, target identities, or events for another client's
-surface. Surface references are scoped to the requesting Wayland connection.
-
-An absent global is normal on older compositors. Applications retain their
-Escape and optional focus-loss paths.
 
 ## Consumer tests
 

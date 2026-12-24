@@ -91,8 +91,6 @@ pub enum Action {
     ToggleFocusedPin,
     /// Zoom every Field monitor out to fit everything on it, or zoom back.
     ZoomFit,
-    BearingsShow,
-    BearingsToggle,
     /// Turn the bounce of windows returning from Decay on or off until the
     /// config is next loaded.
     DecayBounceToggle,

@@ -342,6 +342,7 @@ impl FullscreenManager {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn is_presentation_paused(&self, surface: &WlSurface) -> bool {
         self.windows
             .get(surface)

@@ -21,7 +21,6 @@ enum KeyboardOutcome {
     CaptureNext,
     CaptureAdjustRegion(i32, i32, bool),
     CaptureIntercept,
-    BearingsRelease,
     BasicsDismiss,
 }
 
@@ -150,9 +149,6 @@ pub(super) fn handle<D, B>(
             ) == BasicsKeyRouting::Dismiss
             {
                 return FilterResult::Intercept(KeyboardOutcome::BasicsDismiss);
-            }
-            if state == KeyState::Released && data.shell.bearings.is_show_key_held(keycode.raw()) {
-                return FilterResult::Intercept(KeyboardOutcome::BearingsRelease);
             }
             if state == KeyState::Pressed
                 && handle.raw_latin_sym_or_raw_current_sym() == Some(Keysym::Escape)
@@ -353,7 +349,6 @@ pub(super) fn handle<D, B>(
                 bind.action.clone(),
                 socket_name,
                 pointer_output.as_deref(),
-                Some(keycode.raw()),
                 actions::DispatchOrigin::Keyboard,
             );
             session.key_repeat.start(
@@ -362,11 +357,6 @@ pub(super) fn handle<D, B>(
                 session.settings.input.repeat_delay,
                 session.settings.input.repeat_rate,
             );
-        }
-        Some(KeyboardOutcome::BearingsRelease) => {
-            if session.shell.bearings.release_show_key(keycode.raw()) {
-                session.request_redraw();
-            }
         }
         Some(KeyboardOutcome::AccessibilityIntercept) => {}
         Some(KeyboardOutcome::ZoomFitLeave) => {

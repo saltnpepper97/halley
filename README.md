@@ -118,7 +118,6 @@ Finding a window again comes down to three questions:
 | **Workspace** | One of ten numbered Fields on each monitor, each with its own windows, position and zoom. |
 | **Pin** | Keeps a window fixed in place on the Field. |
 | **Trail** | Per-monitor focus history you can walk backward and forward. |
-| **Bearings** | Optional edge chips pointing to offscreen windows on this monitor. No key shows them by default. |
 
 ---
 
@@ -238,7 +237,6 @@ halleyctl portal status
 - [Compositor API](docs/api.md)
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
 - [Controlling windows with `halleyctl window`](docs/window-control.md)
-- [Bearings](docs/bearings.md)
 - [Zoom to fit](docs/zoom-fit.md)
 - [Bring](docs/bring.md)
 - [Carry](docs/carry.md)

@@ -1,4 +1,3 @@
-pub mod bearings;
 pub mod camera;
 pub mod field;
 pub mod focus;

@@ -1154,7 +1154,6 @@ dependencies = [
  "drm-ffi",
  "futures-util",
  "glam",
- "halley-api",
  "halley-config",
  "halley-core",
  "halley-ipc",
@@ -1187,10 +1186,6 @@ version = "0.6.0"
 dependencies = [
  "halley-ipc",
  "serde",
- "wayland-backend",
- "wayland-client",
- "wayland-scanner",
- "wayland-server",
 ]
 
 [[package]]

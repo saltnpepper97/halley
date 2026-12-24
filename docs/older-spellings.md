@@ -47,7 +47,8 @@ in the table linked above.
 
 ## Removed sections
 
-`apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
+`bearings:` is no longer read, because Bearings is gone and [Bring](bring.md)
+shows the windows out of sight. `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
 Apogee. `clusters:`, `tile:` and `stacking:` are no longer read, because
 clusters are gone. `node:`, `physics:` and `placement:` are no longer read,
 because windows no longer collapse into nodes. A config that still has
@@ -80,6 +81,7 @@ The name is never run as a shell command.
 
 - `toggle-state`: windows no longer collapse into nodes.
 - `arrange-visible`, `undo-arrange`: Arrange is gone.
+- `bearings-show`, `bearings-toggle`: Bearings is gone.
 - `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
   `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`
   and their older spellings, and any binding with `scope "cluster"`, `"tile"`

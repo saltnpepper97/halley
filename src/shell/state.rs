@@ -5,7 +5,6 @@
 /// global fields.
 pub struct ShellState {
     pub(crate) overlays: super::overlay::OverlayManager,
-    pub(crate) bearings: super::bearings::BearingsState,
     pub(crate) bring: super::bring::BringState,
     pub(crate) carry: super::carry::CarryState,
     pub(crate) focus_cycle: super::focus_cycle::FocusCycleState,
@@ -28,7 +27,6 @@ impl ShellState {
         overlays.set_animations(&config.animations);
         Self {
             overlays,
-            bearings: super::bearings::BearingsState::new(config.bearings),
             bring: super::bring::BringState::default(),
             carry: super::carry::CarryState::default(),
             focus_cycle: super::focus_cycle::FocusCycleState::default(),

@@ -5,8 +5,8 @@ mod print;
 
 use std::process::ExitCode;
 
-use cmd::{Action, BearingsAction, TrailCommand, WindowCommand, WorkspaceCommand};
-use halley_api::{BearingsCommand, CaptureOptions, CaptureOutcome, Client};
+use cmd::{Action, TrailCommand, WindowCommand, WorkspaceCommand};
+use halley_api::{CaptureOptions, CaptureOutcome, Client};
 
 fn main() -> ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -80,22 +80,6 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::WindowHelp) => show(help::WINDOW_HELP),
-        Ok(Action::Bearings(action)) => with_client(|client| match action {
-            BearingsAction::Status => Ok(print::bearings(client.bearings_visible()?)),
-            BearingsAction::Show => {
-                client.set_bearings(BearingsCommand::Show)?;
-                Ok(ExitCode::SUCCESS)
-            }
-            BearingsAction::Hide => {
-                client.set_bearings(BearingsCommand::Hide)?;
-                Ok(ExitCode::SUCCESS)
-            }
-            BearingsAction::Toggle => {
-                client.set_bearings(BearingsCommand::Toggle)?;
-                Ok(ExitCode::SUCCESS)
-            }
-        }),
-        Ok(Action::BearingsHelp) => show(help::BEARINGS_HELP),
         Ok(Action::Trail { request, output }) => with_client(|client| match request {
             TrailCommand::Navigate { direction, output } => {
                 client.navigate_trail(direction, output.as_deref())?;
@@ -202,7 +186,6 @@ mod tests {
         assert!(commands.contains("capture"));
         assert!(commands.contains("dpms"));
         assert!(commands.contains("window"));
-        assert!(commands.contains("bearings"));
         assert!(commands.contains("trail"));
         assert!(commands.contains("monitor"));
         assert!(commands.contains("portal"));

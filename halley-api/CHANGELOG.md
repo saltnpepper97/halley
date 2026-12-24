@@ -18,6 +18,10 @@ Historical entries are backfilled from the package manifest and source history.
   asked. Nothing on the Field blocks or redirects a move.
 
 ### Removed
+- Bearings, which Halley no longer has: `Client::bearings_visible`,
+  `Client::set_bearings` and `BearingsCommand`.
+- The `wayland-client` and `wayland-server` features and their
+  `halley-surface-dismissal-v1` bindings. Halley no longer offers that interface.
 - Collapsed windows: `Client::collapse_window`, `restore_window` and `toggle_window`,
   `WindowState`, and `WindowInfo::state`.
 - Clusters, which Halley no longer has: the cluster, stack and tile methods on

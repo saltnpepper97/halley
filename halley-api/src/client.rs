@@ -3,10 +3,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::{
-    BearingsCommand, CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction,
-    DpmsCommand, Error, ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget,
-    OutputInfo, Result, ServerInfo, Subscription, TrailDirection, TrailInfo, TrailTarget,
-    WindowInfo, WindowMoveDirection, WindowSelector, WorkspaceInfo,
+    CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction, DpmsCommand, Error,
+    ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget, OutputInfo, Result,
+    ServerInfo, Subscription, TrailDirection, TrailInfo, TrailTarget, WindowInfo,
+    WindowMoveDirection, WindowSelector, WorkspaceInfo,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -307,21 +307,6 @@ impl Client {
         ))
     }
 
-    pub fn bearings_visible(&self) -> Result<bool> {
-        match self.request(halley_ipc::Request::Bearings(
-            halley_ipc::BearingsRequest::Status,
-        ))? {
-            halley_ipc::Response::BearingsStatus(v) => Ok(v.visible),
-            other => Err(unexpected("bearings status", other)),
-        }
-    }
-    pub fn set_bearings(&self, command: BearingsCommand) -> Result<()> {
-        self.ack(halley_ipc::Request::Bearings(match command {
-            BearingsCommand::Show => halley_ipc::BearingsRequest::Show,
-            BearingsCommand::Hide => halley_ipc::BearingsRequest::Hide,
-            BearingsCommand::Toggle => halley_ipc::BearingsRequest::Toggle,
-        }))
-    }
     pub fn config_path(&self) -> Result<Option<PathBuf>> {
         match self.request(halley_ipc::Request::ConfigPath)? {
             halley_ipc::Response::ConfigPath(v) => Ok(v.map(PathBuf::from)),

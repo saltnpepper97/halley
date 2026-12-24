@@ -437,8 +437,7 @@ fn omitted_recent_options_use_defaults_without_backfilling_the_file() {
 }
 
 /// The starter keeps every built-in binding except the advanced window-move and
-/// window-transfer chords and Bearings, which is off unless bound, and always keeps the pointer grabs: without
-/// `click-left` the empty Field could not be dragged.
+/// window-transfer chords, and always keeps the pointer grabs: without `click-left` the empty Field could not be dragged.
 #[test]
 fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
@@ -447,11 +446,7 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     assert_eq!(keybinds.binds.len(), 57);
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
-        Action::MoveWindow(_)
-            | Action::MoveWindowBy { .. }
-            | Action::TransferWindow(_)
-            | Action::BearingsShow
-            | Action::BearingsToggle
+        Action::MoveWindow(_) | Action::MoveWindowBy { .. } | Action::TransferWindow(_)
     )));
     for action in [
         Action::PointerMoveWindow,

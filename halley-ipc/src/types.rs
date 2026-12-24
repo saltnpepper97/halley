@@ -29,7 +29,7 @@ pub enum Request {
     },
     CaptureFrame(CaptureFrameRequest),
     Window(WindowRequest),
-    Bearings(BearingsRequest),
+    Workspace(WorkspaceRequest),
     Quit,
     ConfigPath,
     Dpms {
@@ -54,7 +54,6 @@ pub enum Request {
         target: CaptureRequest,
         silent: bool,
     },
-    Workspace(WorkspaceRequest),
 }
 
 /// The compositor's reply to a `Request`.
@@ -69,7 +68,7 @@ pub enum Response {
     Error(String),
     WindowList(WindowListResponse),
     WindowInfo(WindowInfo),
-    BearingsStatus(BearingsStatusResponse),
+    Workspaces(Vec<WorkspaceInfo>),
     ConfigPath(Option<String>),
     TrailList(TrailListResponse),
     /// Free position, kept so the ones below do not move.
@@ -80,7 +79,6 @@ pub enum Response {
     Event(ApiEvent),
     /// Answers a mismatched `Hello`, so its position must never change either.
     ApiError(ServerError),
-    Workspaces(Vec<WorkspaceInfo>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,23 +219,10 @@ pub struct CaptureCapabilities {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BearingsRequest {
-    Show,
-    Hide,
-    Toggle,
-    Status,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DpmsCommand {
     Off,
     On,
     Toggle,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BearingsStatusResponse {
-    pub visible: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

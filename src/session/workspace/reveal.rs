@@ -419,7 +419,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bearings_only_pan_enough_to_reveal_a_live_window() {
+    fn a_reveal_only_pans_enough_to_reveal_a_live_window() {
         let viewport = Rectangle::<i32, Logical>::new((0, 0).into(), (1_000, 700).into());
         assert_eq!(
             minimal_reveal_delta(

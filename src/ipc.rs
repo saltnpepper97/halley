@@ -714,30 +714,6 @@ pub fn handle_request<D: crate::session::SessionDriver>(
         halley_ipc::Request::Window(request) => {
             typed_api_response(crate::session::windows_ipc::handle_request(app, request))
         }
-        halley_ipc::Request::Bearings(request) => match request {
-            halley_ipc::BearingsRequest::Show => {
-                if app.shell.bearings.set_visible(true) {
-                    app.request_redraw();
-                }
-                halley_ipc::Response::Ack
-            }
-            halley_ipc::BearingsRequest::Hide => {
-                if app.shell.bearings.set_visible(false) {
-                    app.request_redraw();
-                }
-                halley_ipc::Response::Ack
-            }
-            halley_ipc::BearingsRequest::Toggle => {
-                app.shell.bearings.toggle();
-                app.request_redraw();
-                halley_ipc::Response::Ack
-            }
-            halley_ipc::BearingsRequest::Status => {
-                halley_ipc::Response::BearingsStatus(halley_ipc::BearingsStatusResponse {
-                    visible: app.shell.bearings.visible(),
-                })
-            }
-        },
         halley_ipc::Request::Quit => {
             app.show_exit_confirmation();
             halley_ipc::Response::Ack
@@ -892,7 +868,6 @@ fn handle_control_request<D: crate::session::SessionDriver>(
         session,
         action,
         &socket_name,
-        None,
         None,
         crate::session::input::actions::DispatchOrigin::Other,
     );

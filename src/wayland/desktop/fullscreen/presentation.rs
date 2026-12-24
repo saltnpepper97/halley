@@ -96,7 +96,7 @@ impl FullscreenManager {
 
     /// Whether immersive fullscreen is presenting on this output right now.
     ///
-    /// Includes enter/exit transitions so overlay chrome such as Bearings
+    /// Includes enter/exit transitions so overlay chrome
     /// disappears with the client. Parked (Alt-Tabbed) fullscreen and
     /// field-maximize are excluded so the desktop overlay can return.
     pub(crate) fn presents_immersive_on_output(&self, output: &Output) -> bool {

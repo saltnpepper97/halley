@@ -506,8 +506,8 @@ mod tests {
     fn every_bad_value_is_reported_at_once() {
         let findings = check(
             r##"
-bearings:
-  blur flase
+trail:
+  wrap flase
 end
 animations:
   window-open:
@@ -539,12 +539,12 @@ end
             [
                 "animations.fullscreen is a block, written `fullscreen:` with its settings and `end`, got false",
                 "animations.window-open.curve must be \"linear\", \"ease-in-out-cubic\", \"ease-out-quad\", \"ease-out-cubic\", \"ease-out-expo\" or \"elastic\", got \"bouncy\"",
-                "bearings.blur must be true or false, got flase",
                 "decorations.border.colour-focused must be a hex colour such as \"#d65d26\", got \"#12345\"",
                 "decorations.border.size must be a whole number, got 2.5",
                 "field.gap must be a number, got \"20\"",
                 "field.zoom.max is not supported; Halley's zoom is always smooth and stops at 100%",
                 "input.repeat-rate must be between 0 and 1000",
+                "trail.wrap must be true or false, got flase",
             ]
         );
     }
@@ -553,8 +553,8 @@ end
     fn unknown_names_warn_and_suggest_the_nearest_setting() {
         let findings = check(
             r##"
-bearings:
-  fade-distnce 900
+decay:
+  delay-secnds 900
   sparkles true
 end
 animation:
@@ -569,8 +569,8 @@ end
         assert_eq!(
             messages(&findings.warnings),
             [
-                "bearings.fade-distnce is not a setting; did you mean `bearings.fade-distance`?",
-                "bearings.sparkles is not a setting, so it does nothing",
+                "decay.delay-secnds is not a setting; did you mean `decay.delay-seconds`?",
+                "decay.sparkles is not a setting, so it does nothing",
                 "animation is not a setting; did you mean `animations`?",
                 "dock is not a setting, so it does nothing",
             ]

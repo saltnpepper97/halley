@@ -57,7 +57,7 @@ impl Rect {
 
 /// Semantic visibility flags.
 /// This is NOT rendering; it's "experience-layer existence":
-/// - hidden windows should be skipped by focus/nav/bearings/in_view.
+/// - hidden windows should be skipped by focus/nav/in_view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Visibility(u8);
 

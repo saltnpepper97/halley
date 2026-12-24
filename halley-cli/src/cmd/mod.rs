@@ -15,14 +15,6 @@ pub use trail::TrailCommand;
 pub use window::WindowCommand;
 pub use workspace::WorkspaceCommand;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BearingsAction {
-    Show,
-    Hide,
-    Toggle,
-    Status,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Outputs,
@@ -42,8 +34,6 @@ pub enum Action {
         output: WindowOutput,
     },
     WindowHelp,
-    Bearings(BearingsAction),
-    BearingsHelp,
     Trail {
         request: TrailCommand,
         output: TrailOutput,
@@ -99,7 +89,6 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("dpms") => return parse_dpms(&args[1..]),
         // `node` is what this command was called up to 0.9.
         Some("window" | "node") => return window::parse(&args[1..]),
-        Some("bearings") => return parse_bearings(&args[1..]),
         Some("trail") => return trail::parse(&args[1..]),
         Some("workspace") => return workspace::parse(&args[1..]),
         Some("pan") => return control::parse_pan(&args[1..]),
@@ -215,26 +204,6 @@ fn set_config_path(path: &mut Option<PathBuf>, value: &str, command: &str) -> Re
     Ok(())
 }
 
-fn parse_bearings(args: &[String]) -> Result<Action, String> {
-    let Some(command) = args.first().map(String::as_str) else {
-        return Ok(Action::BearingsHelp);
-    };
-    if command == "-h" || command == "--help" {
-        return Ok(Action::BearingsHelp);
-    }
-    if let Some(unexpected) = args.get(1) {
-        return Err(format!("unexpected argument {unexpected:?}"));
-    }
-    let request = match command {
-        "show" => BearingsAction::Show,
-        "hide" => BearingsAction::Hide,
-        "toggle" => BearingsAction::Toggle,
-        "status" => BearingsAction::Status,
-        other => return Err(format!("unknown bearings command {other:?}")),
-    };
-    Ok(Action::Bearings(request))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,11 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn parser_covers_bearings_dpms_and_config() {
-        assert_eq!(
-            parse(&args(&["bearings", "show"])),
-            Ok(Action::Bearings(BearingsAction::Show))
-        );
+    fn parser_covers_dpms_and_config() {
         assert_eq!(
             parse(&args(&["dpms", "-o", "DP-1", "on"])),
             Ok(Action::Dpms {

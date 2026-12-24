@@ -115,7 +115,6 @@ fn save_region_inner<D: SessionDriver>(
     let maximize = &session.maximize;
     let windows = &session.windows;
     let window_rules = &session.window_rules;
-    let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
     let overlay_config = &session.settings.overlays;
     let resources = &mut session.render;
@@ -162,7 +161,6 @@ fn save_region_inner<D: SessionDriver>(
                         },
                         overlays: OverlayContext {
                             capture_overlay: crate::capture::CaptureOverlay::None,
-                            bearings,
                             focus_cycle: &session.shell.focus_cycle,
                             bring: &session.shell.bring,
                             join: &session.shell.join,
@@ -434,7 +432,6 @@ where
     let maximize = &session.maximize;
     let windows = &session.windows;
     let window_rules = &session.window_rules;
-    let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
     let overlay_config = &session.settings.overlays;
     let resources = &mut session.render;
@@ -473,7 +470,6 @@ where
             },
             overlays: OverlayContext {
                 capture_overlay: crate::capture::CaptureOverlay::None,
-                bearings,
                 focus_cycle: &session.shell.focus_cycle,
                 bring: &session.shell.bring,
                 join: &session.shell.join,

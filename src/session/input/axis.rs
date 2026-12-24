@@ -40,7 +40,6 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                 action,
                 socket_name,
                 output_name.as_deref(),
-                None,
                 actions::DispatchOrigin::Other,
             );
         }

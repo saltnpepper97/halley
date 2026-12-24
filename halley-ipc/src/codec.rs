@@ -369,7 +369,6 @@ mod tests {
                 selector: Some(crate::WindowSelector::App("firefox".to_string())),
                 output: None,
             }),
-            Request::Bearings(crate::BearingsRequest::Toggle),
             Request::Quit,
             Request::ConfigPath,
             Request::Dpms {
@@ -512,10 +511,6 @@ mod tests {
     #[test]
     fn responses_round_trip_through_postcard() {
         for (name, response) in [
-            (
-                "bearings_status",
-                Response::BearingsStatus(crate::BearingsStatusResponse { visible: true }),
-            ),
             (
                 "config_path_response",
                 Response::ConfigPath(Some("/home/test/.config/halley/halley.rune".to_string())),

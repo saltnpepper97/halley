@@ -69,7 +69,7 @@ Such a window opens there without taking you along. Combine it with
 
 ## What covers only the visible workspaces
 
-[Alt+Tab](alt-tab.md), [zoom to fit](zoom-fit.md), [Bearings](bearings.md),
+[Alt+Tab](alt-tab.md), [zoom to fit](zoom-fit.md),
 directional focus and Trail see the workspaces that are showing, one on each
 monitor. Trail remembers windows on the others and offers them again once their
 workspace shows.

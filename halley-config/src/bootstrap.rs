@@ -210,7 +210,6 @@ mod tests {
             cursor,
             input,
             animations,
-            bearings,
             trail,
             font,
             workspaces,

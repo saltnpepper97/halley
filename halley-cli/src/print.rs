@@ -31,11 +31,6 @@ pub fn window_info(window: WindowInfo, output: WindowOutput) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-pub fn bearings(visible: bool) -> ExitCode {
-    println!("{}", if visible { "visible" } else { "hidden" });
-    ExitCode::SUCCESS
-}
-
 pub fn trail(info: TrailInfo, output: TrailOutput) -> ExitCode {
     let TrailOutput::List { json } = output else {
         return invalid_output("trail list");

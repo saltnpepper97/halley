@@ -5,7 +5,7 @@ Overlay sizes and offsets use logical pixels and follow the monitor's
 zero; bootstrap configs explicitly include `offset-x 0` and `offset-y 0`.
 
 The `overlays:` section is the shared style contract for compositor-owned UI:
-the Alt+Tab rail, Bearings chips, the screenshot picker,
+the Alt+Tab rail, the screenshot picker,
 configuration notices, the zoom indicator, the exit confirmation, and the one-time basics card. It
 deliberately does not restyle client window decorations, which
 keep their own section.

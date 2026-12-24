@@ -1382,11 +1382,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         .render
         .workspace_slides
         .tick(&output.name(), target_presentation_time);
-    let bearings_animating = app.shell.bearings.tick(
-        &output.name(),
-        target_presentation_time,
-        !app.fullscreen.presents_immersive_on_output(output),
-    );
     let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
     let carry_animating = super::carry::refresh(app, output, target_presentation_time);
     let bring_animating = super::bring::refresh(app, output, target_presentation_time);
@@ -1432,11 +1427,8 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || background_animating
         || fullscreen_animating
         || maximize_animating;
-    let local_animating = bearings_animating
-        || focus_cycle_animating
-        || carry_animating
-        || bring_animating
-        || overlay_animating;
+    let local_animating =
+        focus_cycle_animating || carry_animating || bring_animating || overlay_animating;
     let mut frame_demand = FrameDemand::new(
         geometry_animating,
         local_animating,
@@ -1492,7 +1484,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
             },
             overlays: OverlayContext {
                 capture_overlay: app.capture.overlay(),
-                bearings: &app.shell.bearings,
                 focus_cycle: &app.shell.focus_cycle,
                 bring: &app.shell.bring,
                 join: &app.shell.join,
@@ -1604,7 +1595,6 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
         || app.settings.debug.overlay_fps
         || app.shell.focus_cycle.session().is_some()
         || app.shell.bring.visible(&output.name())
-        || app.shell.bearings.mix(&output.name()) > 0.002
         || app
             .shell
             .carry

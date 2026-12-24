@@ -50,13 +50,6 @@ pub enum DpmsCommand {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BearingsCommand {
-    Show,
-    Hide,
-    Toggle,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WindowMoveDirection {
     Left,
     Right,
