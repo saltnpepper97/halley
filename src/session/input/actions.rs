@@ -167,14 +167,24 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::MonitorFocus(target) => {
             focus_output_target(session, target)
         }
-        super::dispatch::SessionControl::Workspace(number) => {
+        super::dispatch::SessionControl::Workspace(target) => {
             if let Some(output) = action_output {
-                super::super::workspaces::switch(session, &output, number);
+                match session.workspaces.on(&output).find(&target) {
+                    Some(number) => {
+                        super::super::workspaces::switch(session, &output, number);
+                    }
+                    None => super::super::workspaces::report_missing(session, &target),
+                }
             }
         }
-        super::dispatch::SessionControl::MoveToWorkspace(number) => {
+        super::dispatch::SessionControl::MoveToWorkspace(target) => {
             if let Some(output) = action_output {
-                super::super::workspaces::move_focused(session, &output, number);
+                match session.workspaces.on(&output).find(&target) {
+                    Some(number) => {
+                        super::super::workspaces::move_focused(session, &output, number);
+                    }
+                    None => super::super::workspaces::report_missing(session, &target),
+                }
             }
         }
         super::dispatch::SessionControl::Reload => {

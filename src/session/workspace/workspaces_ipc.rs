@@ -1,7 +1,9 @@
 //! Workspace requests from `halleyctl` and other local clients.
 
-use halley_core::workspace::WorkspaceNumber;
-use halley_ipc::{Response, ServerError, ServerErrorKind, WorkspaceInfo, WorkspaceRequest};
+use halley_core::workspace::{Layout, WorkspaceNumber};
+use halley_ipc::{
+    Response, ServerError, ServerErrorKind, WorkspaceInfo, WorkspaceRequest, WorkspaceTarget,
+};
 
 use super::{Session, SessionDriver, workspaces};
 
@@ -22,11 +24,16 @@ pub(crate) fn list<D: SessionDriver>(
         .into_iter()
         .flat_map(|output| {
             let showing = session.workspaces.showing(&output);
-            session.workspaces.model().numbers().map(move |number| {
+            session.workspaces.on(&output).numbers().map(move |number| {
                 let windows = session.workspaces.windows_on(session, &output, number);
                 WorkspaceInfo {
                     output: output.clone(),
                     number: number.get(),
+                    name: session
+                        .workspaces
+                        .on(&output)
+                        .name(number)
+                        .map(str::to_string),
                     showing: number == showing,
                     windows: windows.count,
                     urgent: windows.urgent,
@@ -58,8 +65,7 @@ fn respond<D: SessionDriver>(
             }
             Ok(Response::Workspaces(list(session, output.as_deref())))
         }
-        WorkspaceRequest::Switch { number, output } => {
-            let number = existing(session, number)?;
+        WorkspaceRequest::Switch { target, output } => {
             let output = match output {
                 Some(output) => {
                     known_output(session, &output)?;
@@ -69,6 +75,7 @@ fn respond<D: SessionDriver>(
                     .map(|output| output.name())
                     .unwrap_or_else(|| session.driver.primary_output().name()),
             };
+            let number = existing(session.workspaces.on(&output), &output, &target)?;
             if session.workspaces.showing(&output) == number
                 || workspaces::switch(session, &output, number)
             {
@@ -78,17 +85,21 @@ fn respond<D: SessionDriver>(
             }
         }
         WorkspaceRequest::Move {
-            number,
+            target,
             selector,
             output,
         } => {
-            let number = existing(session, number)?;
             let id = crate::session::resolve_window(session, selector.as_ref(), output.as_deref())
                 .map_err(crate::ipc::categorize)?;
-            let there = session
-                .windows
-                .record(id)
-                .is_some_and(|record| session.workspaces.of(record) == number);
+            let Some(record) = session.windows.record(id) else {
+                return Err(ServerError::new(
+                    ServerErrorKind::NotFound,
+                    "that window is gone",
+                ));
+            };
+            let layout = session.workspaces.on(&record.output);
+            let number = existing(layout, &record.output, &target)?;
+            let there = session.workspaces.of(record) == number;
             if there || workspaces::move_window(session, id, number) {
                 Ok(Response::Ack)
             } else {
@@ -98,20 +109,28 @@ fn respond<D: SessionDriver>(
     }
 }
 
-fn existing<D: SessionDriver>(
-    session: &Session<D>,
-    number: u8,
+fn existing(
+    layout: &Layout,
+    output: &str,
+    target: &WorkspaceTarget,
 ) -> Result<WorkspaceNumber, ServerError> {
-    let model = session.workspaces.model();
-    WorkspaceNumber::new(number)
-        .filter(|number| model.contains(*number))
+    use halley_core::workspace::WorkspaceTarget as Target;
+    let wanted = match target {
+        WorkspaceTarget::Number(number) => WorkspaceNumber::new(*number).map(Target::Number),
+        WorkspaceTarget::Name(name) => Some(Target::Name(name.clone())),
+    };
+    wanted
+        .and_then(|wanted| layout.find(&wanted))
         .ok_or_else(|| {
+            let missing = match target {
+                WorkspaceTarget::Number(number) => {
+                    format!("{number}; they go from 1 to {}", layout.count())
+                }
+                WorkspaceTarget::Name(name) => format!("called {name:?}"),
+            };
             ServerError::new(
                 ServerErrorKind::InvalidRequest,
-                format!(
-                    "there is no workspace {number}; they go from 1 to {}",
-                    model.count()
-                ),
+                format!("{output} has no workspace {missing}"),
             )
         })
 }

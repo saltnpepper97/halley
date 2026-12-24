@@ -52,7 +52,7 @@ impl RuntimeSettings {
             effects: config.effects,
             background: config.background.clone(),
             field: config.field,
-            workspaces: config.workspaces,
+            workspaces: config.workspaces.clone(),
             decay: config.decay,
             alt_tab: config.alt_tab,
             bring: config.bring.clone(),
@@ -92,7 +92,7 @@ impl RuntimeSettings {
         self.effects = config.effects;
         self.background = config.background.clone();
         self.field = config.field;
-        self.workspaces = config.workspaces;
+        self.workspaces = config.workspaces.clone();
         self.decay = config.decay;
         self.alt_tab = config.alt_tab;
         self.bring = config.bring.clone();

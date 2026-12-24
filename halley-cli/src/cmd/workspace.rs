@@ -1,4 +1,4 @@
-use halley_api::WindowSelector;
+use halley_api::{WindowSelector, WorkspaceTarget};
 
 use super::{Action, window};
 
@@ -9,11 +9,11 @@ pub enum WorkspaceCommand {
         json: bool,
     },
     Switch {
-        number: u8,
+        target: WorkspaceTarget,
         output: Option<String>,
     },
     Move {
-        number: u8,
+        target: WorkspaceTarget,
         selector: Option<WindowSelector>,
         output: Option<String>,
     },
@@ -30,22 +30,28 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
             WorkspaceCommand::List { output, json }
         }
         "switch" | "move" => {
-            let number = args
+            let target = args
                 .get(1)
-                .and_then(|value| value.parse().ok())
-                .ok_or_else(|| format!("workspace {command} requires a workspace number"))?;
+                .filter(|value| !value.is_empty() && !value.starts_with('-'))
+                .map(|value| match value.parse() {
+                    Ok(number) => WorkspaceTarget::Number(number),
+                    Err(_) => WorkspaceTarget::Name(value.clone()),
+                })
+                .ok_or_else(|| {
+                    format!("workspace {command} requires a workspace number or name")
+                })?;
             let (selector, output, json) = window::parse_flags(&args[2..], command == "move")?;
             if json {
                 return Err("--json is supported only by workspace list".to_string());
             }
             if command == "move" {
                 WorkspaceCommand::Move {
-                    number,
+                    target,
                     selector,
                     output,
                 }
             } else {
-                WorkspaceCommand::Switch { number, output }
+                WorkspaceCommand::Switch { target, output }
             }
         }
         other => return Err(format!("unknown workspace command {other:?}")),
@@ -78,16 +84,23 @@ mod tests {
         assert_eq!(
             parsed("switch 3"),
             Ok(Action::Workspace(WorkspaceCommand::Switch {
-                number: 3,
+                target: WorkspaceTarget::Number(3),
                 output: None,
             }))
         );
         assert_eq!(
             parsed("move 10 app:firefox"),
             Ok(Action::Workspace(WorkspaceCommand::Move {
-                number: 10,
+                target: WorkspaceTarget::Number(10),
                 selector: Some(WindowSelector::App("firefox".into())),
                 output: None,
+            }))
+        );
+        assert_eq!(
+            parsed("switch web -o DP-1"),
+            Ok(Action::Workspace(WorkspaceCommand::Switch {
+                target: WorkspaceTarget::Name("web".into()),
+                output: Some("DP-1".into()),
             }))
         );
         assert_eq!(parsed(""), Ok(Action::WorkspaceHelp));
@@ -97,7 +110,7 @@ mod tests {
     fn rejects_incomplete_workspace_commands() {
         for line in [
             "switch",
-            "switch web",
+            "switch -o DP-1",
             "switch 1 latest",
             "move 2 --json",
             "make 3",

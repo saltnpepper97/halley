@@ -17,7 +17,8 @@ and reduces each committed batch of requests to one plan.
 |---|---|
 | Workspace group | One currently mapped output |
 | Workspace | One numbered workspace of that output, including empty ones |
-| Name | The workspace's number |
+| Id | The output and the number, such as `DP-1:3` |
+| Name | Its [name](workspaces.md#names) in the config, or else its number |
 | 1-D coordinate | The number, 0-based |
 | `active` | The output shows it |
 | `urgent` | An app on it asked for attention while it was hidden |
@@ -26,6 +27,10 @@ and reduces each committed batch of requests to one plan.
 Coordinates are sent as a single dense dimension: the workspace's
 number, minus one, as a native-endian `u32`. Clients should use
 them only to order the workspaces of a group.
+
+The id is the same in every session, so clients can store preferences against
+it. It does not change with the name. A name can change while Halley runs, when
+the config is reloaded, and two outputs can use the same one.
 
 ## Supported requests
 
@@ -91,7 +96,7 @@ only while its owning output is mapped.
 
 When an output disappears, its group and the handles of its workspaces are
 retired; its windows move to the same-numbered workspaces of a
-remaining output until it returns. Membership is removed before the group is removed.
+remaining output, or its last one, until it returns. Membership is removed before the group is removed.
 
 Output identity, not just the output name, is tracked. A monitor that
 disconnects and reconnects under the same name is a new output, so its
@@ -104,9 +109,6 @@ associates every object exactly once.
 
 ## Limitations
 
-* No persistent workspace identifiers are sent. The runtime `WorkspaceId` is not
-  evidence of stable identity across compositor restarts, and the protocol
-  reserves `id` for workspaces that clients may store preferences against.
 * Client-driven creation, removal, and reassignment are not supported.
 * Advertised behaviour is driven from the event-loop boundary in both the nested
   (`winit`) and hardware (`tty`) sessions, immediately before clients are

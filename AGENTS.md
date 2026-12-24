@@ -17,8 +17,12 @@ update this section in the same branch so it always describes Halley as it is.
 
 ### Workspaces
 - **Fixed set per monitor:** Every monitor has its own workspaces, numbered
-  from 1 to at most 10. They always exist; nothing creates, names or deletes
-  one. Switching on one monitor leaves the others alone.
+  from 1 to at most 10. They always exist; nothing creates, renames or deletes
+  one while Halley runs. Switching on one monitor leaves the others alone.
+- **A name is a label:** The config can name workspaces, and give a monitor its
+  own count and names. The number stays what orders them and what the number keys
+  mean. Bars get the name, the order and an id (`DP-1:3`) that never changes,
+  so names can change without a bar losing track.
 - **One Field each:** A workspace has its own windows, camera position and
   zoom, and comes back exactly as it was left, including fullscreen and
   maximized windows. Switching away pauses a fullscreen game without exiting
@@ -31,7 +35,7 @@ update this section in the same branch so it always describes Halley as it is.
   the workspaces that are showing, and Alt+Tab only the monitor in use unless
   `alt-tab.all-monitors` is set.
 - **Monitor removal:** Windows of a removed monitor go to the same-numbered
-  workspaces of a remaining one, and back when it returns unless they were
+  workspaces of a remaining one, or its last if it has fewer, and back when it returns unless they were
   moved since.
 
 ### Window behavior

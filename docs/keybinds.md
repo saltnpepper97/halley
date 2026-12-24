@@ -346,7 +346,8 @@ are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
 DIRECTION [UNITS]`, `resize-window-DIRECTION`, `window-transfer DIRECTION`,
 `pan-field DIRECTION`, and `monitor-focus DIRECTION` (or an output name), where
 `DIRECTION` is `left`, `right`, `up`, or `down`, plus `workspace-N` and
-`move-to-workspace-N` for [workspaces](workspaces.md) 1 to 10. Any other string runs as a
+`move-to-workspace-N` for [workspaces](workspaces.md) 1 to 10 or by
+[name](workspaces.md#names). Any other string runs as a
 shell command. The default `Mod+Arrow` `focus-DIRECTION` walks spatially among
 windows on the active output. It pans each target minimally into view.
 `window-move` shifts the focused or most-recent Field window by `field.move-step` (80 Field units), or

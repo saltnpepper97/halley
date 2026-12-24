@@ -1,6 +1,6 @@
 use std::fmt;
 
-use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
+use halley_core::workspace::{Layouts, MAX_WORKSPACES, WorkspaceNumber, WorkspaceTarget};
 use regex::Regex;
 use rune_cfg::RuneConfig;
 use rune_cfg::ast::{ObjectItem, Value};
@@ -58,7 +58,7 @@ pub struct WindowRule {
     pub compose: bool,
     pub match_all: bool,
     pub open_on_output: Option<String>,
-    pub open_on_workspace: Option<WorkspaceNumber>,
+    pub open_on_workspace: Option<WorkspaceTarget>,
     pub open_focused: Option<bool>,
     pub open_position: Option<(i32, i32)>,
     pub open_fullscreen: Option<bool>,
@@ -510,18 +510,41 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
     })
 }
 
-fn parse_workspace(value: &Value) -> Result<WorkspaceNumber, WindowRuleParseError> {
+fn parse_workspace(value: &Value) -> Result<WorkspaceTarget, WindowRuleParseError> {
     match value {
         Value::Number(v) if v.fract() == 0.0 && (1.0..=f64::from(MAX_WORKSPACES)).contains(v) => {
-            WorkspaceNumber::new(*v as u8)
+            WorkspaceNumber::new(*v as u8).map(WorkspaceTarget::Number)
         }
+        Value::String(name) => Some(name.trim())
+            .filter(|name| !name.is_empty() && name.parse::<f64>().is_err())
+            .map(|name| WorkspaceTarget::Name(name.to_string())),
         _ => None,
     }
     .ok_or_else(|| {
         WindowRuleParseError(format!(
-            "open-on-workspace must be a whole number from 1 through {MAX_WORKSPACES}"
+            "open-on-workspace must be a whole number from 1 through {MAX_WORKSPACES}, or a workspace's name in quotes"
         ))
     })
+}
+
+/// A rule can only name a workspace that some monitor has.
+pub(crate) fn check_workspaces(
+    rules: &[WindowRule],
+    layouts: &Layouts,
+) -> Result<(), WindowRuleParseError> {
+    let missing = rules
+        .iter()
+        .filter_map(|rule| rule.open_on_workspace.as_ref())
+        .find(|target| {
+            matches!(target, WorkspaceTarget::Name(_))
+                && !layouts.all().any(|layout| layout.find(target).is_some())
+        });
+    match missing {
+        Some(name) => Err(WindowRuleParseError(format!(
+            "open-on-workspace: no workspace is called {name}"
+        ))),
+        None => Ok(()),
+    }
 }
 
 fn parse_corner_radius(value: &Value) -> Result<i32, WindowRuleParseError> {
@@ -877,7 +900,7 @@ end
         };
         assert_eq!(
             parse("10").unwrap()[0].open_on_workspace,
-            WorkspaceNumber::new(10)
+            WorkspaceNumber::new(10).map(WorkspaceTarget::Number)
         );
         for invalid in ["0", "11", "1.5", "\"3\""] {
             assert!(parse(invalid).is_err(), "{invalid}");

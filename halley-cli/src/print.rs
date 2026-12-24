@@ -176,7 +176,17 @@ fn format_workspaces(workspaces: &[WorkspaceInfo]) -> String {
             1 => "1 window".to_string(),
             count => format!("{count} windows"),
         };
-        writeln!(formatted, "  {marker} {}  {windows}", workspace.number).unwrap();
+        let name = workspace
+            .name
+            .as_ref()
+            .map(|name| format!(" {name}"))
+            .unwrap_or_default();
+        writeln!(
+            formatted,
+            "  {marker} {}{name}  {windows}",
+            workspace.number
+        )
+        .unwrap();
     }
     formatted
 }
@@ -366,6 +376,7 @@ mod tests {
         let workspace = |output: &str, number, showing, windows, urgent| WorkspaceInfo {
             output: output.into(),
             number,
+            name: (number == 2).then(|| "web".to_string()),
             showing,
             windows,
             urgent,
@@ -376,7 +387,7 @@ mod tests {
                 workspace("DP-1", 2, false, 1, true),
                 workspace("DP-2", 1, true, 0, false),
             ]),
-            "DP-1\n  * 1  2 windows\n  ! 2  1 window\nDP-2\n  * 1  0 windows\n"
+            "DP-1\n  * 1  2 windows\n  ! 2 web  1 window\nDP-2\n  * 1  0 windows\n"
         );
     }
 

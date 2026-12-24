@@ -575,7 +575,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
             .register_mapped(&session.wayland.space, wl_surface.as_ref());
         if let Some(id) = session.windows.id_for_surface(wl_surface.as_ref()) {
             hidden =
-                crate::session::workspaces::settle_new_window(session, id, destination, first_map);
+                crate::session::workspaces::settle_new_window(session, id, &destination, first_map);
             if first_map && saved_maximize.is_none() {
                 crate::session::apply_initial_window_presentation(
                     session,

@@ -11,7 +11,7 @@ const GREEN: [u8; 3] = [0, 255, 0];
 
 pub(super) fn switch(fixture: &mut Fixture, output: &str, number: u8) {
     fixture.ack(Request::Workspace(WorkspaceRequest::Switch {
-        number,
+        target: number.into(),
         output: Some(output.into()),
     }));
 }
@@ -93,7 +93,7 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     assert_eq!((info.workspace, info.visible), (2, true));
     wait_for("green window drawn", || bounds(&mut fixture, GREEN));
     fixture.ack(Request::Workspace(WorkspaceRequest::Move {
-        number: 1,
+        target: 1.into(),
         selector: Some(WindowSelector::Id(info.id)),
         output: None,
     }));
@@ -166,9 +166,83 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     });
     assert!(matches!(
         fixture.request(Request::Workspace(WorkspaceRequest::Switch {
-            number: 11,
+            target: 11.into(),
             output: None,
         })),
         Response::ApiError(_)
     ));
+}
+
+#[test]
+#[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER; named workspaces on uneven monitors"]
+fn workspaces_have_names_and_each_monitor_its_own() {
+    let mut fixture = Fixture::with_two_outputs(
+        "animations:\n  enabled false\nend\nworkspaces:\n  count 5\n  names [\"web\", \"\", \"chat\"]\nend\nview:\n  output:\n    name \"winit-2\"\n    workspaces 2\n    workspace-names [\"games\"]\n  end\nend\n",
+    );
+    let list = |fixture: &mut Fixture, output: &str| {
+        let Response::Workspaces(all) =
+            fixture.request(Request::Workspace(WorkspaceRequest::List {
+                output: Some(output.into()),
+            }))
+        else {
+            panic!("missing workspaces")
+        };
+        all.into_iter()
+            .map(|workspace| {
+                workspace
+                    .name
+                    .unwrap_or_else(|| workspace.number.to_string())
+            })
+            .collect::<Vec<_>>()
+    };
+    let showing = |fixture: &mut Fixture, output: &str| {
+        let Response::Workspaces(all) =
+            fixture.request(Request::Workspace(WorkspaceRequest::List {
+                output: Some(output.into()),
+            }))
+        else {
+            panic!("missing workspaces")
+        };
+        all.iter()
+            .find(|workspace| workspace.showing)
+            .unwrap()
+            .number
+    };
+    let go = |fixture: &mut Fixture, output: &str, name: &str| {
+        fixture.request(Request::Workspace(WorkspaceRequest::Switch {
+            target: halley_ipc::WorkspaceTarget::Name(name.into()),
+            output: Some(output.into()),
+        }))
+    };
+    assert_eq!(list(&mut fixture, "winit"), ["web", "2", "chat", "4", "5"]);
+    assert_eq!(list(&mut fixture, "winit-2"), ["games", "2"]);
+
+    assert!(matches!(go(&mut fixture, "winit", "Chat"), Response::Ack));
+    assert_eq!(showing(&mut fixture, "winit"), 3);
+    assert!(matches!(
+        go(&mut fixture, "winit-2", "chat"),
+        Response::ApiError(_)
+    ));
+    assert_eq!(showing(&mut fixture, "winit-2"), 1);
+
+    // A window past the new last workspace moves to it on a reload, and new
+    // names show at once.
+    let (_queue, _client) =
+        native_window_named(&fixture, "red", "test.red", [u32::MAX, 0, 0, u32::MAX]);
+    let id = fixture.window("red").id;
+    fixture.send_to_workspace(id, 5);
+    assert_eq!(fixture.window("red").workspace, 5);
+    let path = fixture.path.join("halley.rune");
+    let config = std::fs::read_to_string(&path).unwrap();
+    let config = config
+        .replace("count 5", "count 4")
+        .replace("[\"web\", \"\", \"chat\"]", "[\"mail\"]");
+    std::fs::write(&path, config).unwrap();
+    fixture.ack(Request::ConfigReload);
+    wait_for("the new layout", || {
+        (list(&mut fixture, "winit") == ["mail", "2", "3", "4"]).then_some(())
+    });
+    assert_eq!(fixture.window("red").workspace, 4);
+    assert_eq!(showing(&mut fixture, "winit"), 3);
+    assert_eq!(list(&mut fixture, "winit-2"), ["games", "2"]);
 }

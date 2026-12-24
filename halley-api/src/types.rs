@@ -239,12 +239,42 @@ pub struct Snapshot {
     pub config_path: Option<PathBuf>,
 }
 
+/// A workspace of an output, by its number from 1 or by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkspaceTarget {
+    Number(u8),
+    Name(String),
+}
+
+impl From<u8> for WorkspaceTarget {
+    fn from(number: u8) -> Self {
+        Self::Number(number)
+    }
+}
+
+impl From<&str> for WorkspaceTarget {
+    fn from(name: &str) -> Self {
+        Self::Name(name.to_string())
+    }
+}
+
+impl From<WorkspaceTarget> for halley_ipc::WorkspaceTarget {
+    fn from(v: WorkspaceTarget) -> Self {
+        match v {
+            WorkspaceTarget::Number(number) => Self::Number(number),
+            WorkspaceTarget::Name(name) => Self::Name(name),
+        }
+    }
+}
+
 /// One of the numbered workspaces of an output.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceInfo {
     pub output: String,
     /// From 1, in the order of the output's workspaces.
     pub number: u8,
+    /// Its name in the config, if it has one.
+    pub name: Option<String>,
     /// Whether the output shows it now.
     pub showing: bool,
     pub windows: usize,
@@ -257,6 +287,7 @@ impl From<halley_ipc::WorkspaceInfo> for WorkspaceInfo {
         Self {
             output: v.output,
             number: v.number,
+            name: v.name,
             showing: v.showing,
             windows: v.windows,
             urgent: v.urgent,

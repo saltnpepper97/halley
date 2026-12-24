@@ -43,8 +43,8 @@ pub(super) enum SessionControl {
     CarryScatter,
     CarryDrawer,
     MonitorFocus(halley_config::MonitorTarget),
-    Workspace(halley_config::WorkspaceNumber),
-    MoveToWorkspace(halley_config::WorkspaceNumber),
+    Workspace(halley_config::WorkspaceTarget),
+    MoveToWorkspace(halley_config::WorkspaceTarget),
     Reload,
 }
 
@@ -98,8 +98,8 @@ pub(super) fn dispatch_action(
         }
         Action::CenterLastFocused => return SessionControl::CenterLastFocused,
         Action::MonitorFocus(direction) => return SessionControl::MonitorFocus(direction),
-        Action::Workspace(number) => return SessionControl::Workspace(number),
-        Action::MoveToWorkspace(number) => return SessionControl::MoveToWorkspace(number),
+        Action::Workspace(target) => return SessionControl::Workspace(target),
+        Action::MoveToWorkspace(target) => return SessionControl::MoveToWorkspace(target),
         Action::Reload => return SessionControl::Reload,
         Action::DecayBounceToggle => return SessionControl::DecayBounceToggle,
         Action::Bring => return SessionControl::Bring,

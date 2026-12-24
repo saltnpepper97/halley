@@ -99,16 +99,16 @@ fn main() -> ExitCode {
                 client.workspaces(output.as_deref())?,
                 json,
             )),
-            WorkspaceCommand::Switch { number, output } => {
-                client.switch_workspace(number, output.as_deref())?;
+            WorkspaceCommand::Switch { target, output } => {
+                client.switch_workspace(target, output.as_deref())?;
                 Ok(ExitCode::SUCCESS)
             }
             WorkspaceCommand::Move {
-                number,
+                target,
                 selector,
                 output,
             } => {
-                client.move_window_to_workspace(number, selector, output.as_deref())?;
+                client.move_window_to_workspace(target, selector, output.as_deref())?;
                 Ok(ExitCode::SUCCESS)
             }
         }),

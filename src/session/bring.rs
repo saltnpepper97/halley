@@ -252,11 +252,12 @@ fn place_name<D: SessionDriver>(
     let workspace = session.workspaces.of(record);
     let elsewhere = record.output != output.name();
     let hidden = workspace != session.workspaces.showing(&record.output);
+    let label = session.workspaces.on(&record.output).label(workspace);
     match (elsewhere, hidden) {
         (false, false) => None,
-        (false, true) => Some(workspace.to_string()),
+        (false, true) => Some(label),
         (true, false) => Some(record.output.clone()),
-        (true, true) => Some(format!("{} · {workspace}", record.output)),
+        (true, true) => Some(format!("{} · {label}", record.output)),
     }
 }
 

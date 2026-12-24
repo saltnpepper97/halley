@@ -100,12 +100,12 @@ rebuild companion tools with the compositor.
 ## Workspaces
 
 `Client::workspaces(output)` lists the [workspaces](workspaces.md) of one output
-or of all of them, with how many windows each holds, whether it is showing, and
-whether an app on it wants attention. `Client::switch_workspace(number, output)`
+or of all of them, with its number and name, how many windows it holds, whether it is showing, and
+whether an app on it wants attention. `Client::switch_workspace(target, output)`
 shows one, on the selected output when none is named, without moving focus to
-another monitor. `Client::move_window_to_workspace(number, selector, output)`
-sends a window to a workspace of the output it is on. A number that does not
-exist fails with `InvalidRequest`, and a locked session or a drag in progress
+another monitor. `Client::move_window_to_workspace(target, selector, output)`
+sends a window to a workspace of the output it is on. A target is a number or a
+name (`3` or `"web"`). One that does not exist on that output fails with `InvalidRequest`, and a locked session or a drag in progress
 with `Busy`.
 
 `WindowInfo::workspace` is the workspace a window is on; `visible` is `false`

@@ -58,7 +58,10 @@ pub use effects::{
 };
 pub use field::{CloseRestorePan, EdgePan, Field, PinBadgeCorner, Pins, ZoomFit};
 pub use font::Font;
-pub use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
+pub use halley_core::workspace::{
+    Layout as WorkspaceLayout, Layouts as WorkspaceLayouts, MAX_WORKSPACES, WorkspaceNumber,
+    WorkspaceTarget,
+};
 pub use input::{
     AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, FocusMode,
     GestureAction, GestureBinding, GestureHoldBinding, GestureModifier, GestureScope,
@@ -93,5 +96,5 @@ pub use terminal::{TERMINAL_PRIORITY, resolve_default_terminal, resolve_default_
 pub use tiling::Tiling;
 pub use trail::Trail;
 pub use view::{ViewConfig, ViewParseError, parse_view_checked};
-pub use workspaces::Workspaces;
+pub use workspaces::{OutputWorkspaces, Workspaces};
 pub use zoom::Zoom;

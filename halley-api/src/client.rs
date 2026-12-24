@@ -6,7 +6,7 @@ use crate::{
     CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction, DpmsCommand, Error,
     ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget, OutputInfo, Result,
     ServerInfo, Subscription, TrailDirection, TrailInfo, TrailTarget, WindowInfo,
-    WindowMoveDirection, WindowSelector, WorkspaceInfo,
+    WindowMoveDirection, WindowSelector, WorkspaceInfo, WorkspaceTarget,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -282,10 +282,14 @@ impl Client {
 
     /// Show a workspace on an output, or on the selected one. Focus stays on
     /// the output that has it.
-    pub fn switch_workspace(&self, number: u8, output: Option<&str>) -> Result<()> {
+    pub fn switch_workspace(
+        &self,
+        target: impl Into<WorkspaceTarget>,
+        output: Option<&str>,
+    ) -> Result<()> {
         self.ack(halley_ipc::Request::Workspace(
             halley_ipc::WorkspaceRequest::Switch {
-                number,
+                target: target.into().into(),
                 output: output.map(str::to_owned),
             },
         ))
@@ -294,13 +298,13 @@ impl Client {
     /// Move a window to a workspace of the output it is on.
     pub fn move_window_to_workspace(
         &self,
-        number: u8,
+        target: impl Into<WorkspaceTarget>,
         selector: Option<WindowSelector>,
         output: Option<&str>,
     ) -> Result<()> {
         self.ack(halley_ipc::Request::Workspace(
             halley_ipc::WorkspaceRequest::Move {
-                number,
+                target: target.into().into(),
                 selector: selector.map(selector_wire),
                 output: output.map(str::to_owned),
             },

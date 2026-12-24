@@ -116,11 +116,11 @@ Selectors:
 pub const WORKSPACE_HELP: &str = "\
 Usage:
   halleyctl workspace list [-o OUTPUT] [--json]
-  halleyctl workspace switch NUMBER [-o OUTPUT]
-  halleyctl workspace move NUMBER [SELECTOR] [-o OUTPUT]
+  halleyctl workspace switch NUMBER|NAME [-o OUTPUT]
+  halleyctl workspace move NUMBER|NAME [SELECTOR] [-o OUTPUT]
 
-Every monitor has its own workspaces, numbered from 1. Without -o, switch acts
-on the selected monitor. move takes the focused window unless SELECTOR names
+Every monitor has its own workspaces, numbered from 1. Names come from the
+config and work in place of the number. Without -o, switch acts on the selected monitor. move takes the focused window unless SELECTOR names
 another, and keeps it on its monitor.
 
 Selectors:

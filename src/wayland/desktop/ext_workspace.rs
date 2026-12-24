@@ -92,6 +92,8 @@ pub struct GroupSnapshot {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspaceSnapshot {
     pub id: WorkspaceId,
+    /// What clients may remember a workspace by between sessions.
+    pub stable_id: String,
     /// Name shown to clients.
     pub name: String,
     /// Published slot, 1-based. Also the source of the protocol coordinate.
@@ -722,6 +724,7 @@ where
                 continue;
             };
             manager.workspace(&handle);
+            handle.id(entry.stable_id.clone());
             handle.capabilities(WORKSPACE_CAPABILITIES);
             handle.name(entry.name.clone());
             handle.coordinates(coordinates(entry.order));

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
+use halley_core::workspace::{Layouts, MAX_WORKSPACES, WorkspaceNumber, WorkspaceTarget};
 use rune_cfg::ast::ObjectItem;
 use rune_cfg::{RuneConfig, Value};
 
@@ -311,13 +311,13 @@ fn parse_current(s: &str) -> Action {
         return Action::ResizeWindow(direction);
     }
     if let Some(number) = s.strip_prefix("workspace-").and_then(parse_workspace) {
-        return Action::Workspace(number);
+        return Action::Workspace(WorkspaceTarget::Number(number));
     }
     if let Some(number) = s
         .strip_prefix("move-to-workspace-")
         .and_then(parse_workspace)
     {
-        return Action::MoveToWorkspace(number);
+        return Action::MoveToWorkspace(WorkspaceTarget::Number(number));
     }
     match words.as_slice() {
         ["window-transfer", direction] if let Some(direction) = parse_direction(direction) => {
@@ -407,9 +407,29 @@ const ACTION_FAMILIES: &[&str] = &[
 
 const WORKSPACE_ACTIONS: &[&str] = &["workspace-", "move-to-workspace-"];
 
+/// Read `workspace-NAME` and `move-to-workspace-NAME` as actions when a
+/// workspace on any monitor has that name. Until the names are known they look
+/// like commands.
+pub(crate) fn use_workspace_name(action: &mut Action, layouts: &Layouts) {
+    let Action::Spawn(command) = action else {
+        return;
+    };
+    let words = dash_first_word(command.trim());
+    let named = |prefix: &str| {
+        let target = WorkspaceTarget::Name(words.strip_prefix(prefix)?.to_string());
+        let known = layouts.all().any(|layout| layout.find(&target).is_some());
+        known.then_some(target)
+    };
+    if let Some(target) = named("workspace-") {
+        *action = Action::Workspace(target);
+    } else if let Some(target) = named("move-to-workspace-") {
+        *action = Action::MoveToWorkspace(target);
+    }
+}
+
 /// A warning for a binding that runs a command which looks like a mistyped
 /// built-in action.
-pub(crate) fn mistyped_action(action: &Action) -> Option<Problem> {
+pub(crate) fn mistyped_action(action: &Action, layouts: &Layouts) -> Option<Problem> {
     let Action::Spawn(command) = action else {
         return None;
     };
@@ -425,15 +445,24 @@ pub(crate) fn mistyped_action(action: &Action) -> Option<Problem> {
     let hint = if numbered {
         format!("workspaces go from 1 to {MAX_WORKSPACES}")
     } else {
-        let numbers = WORKSPACE_ACTIONS
+        let labels = (1..=MAX_WORKSPACES)
+            .map(|number| number.to_string())
+            .chain(
+                layouts
+                    .all()
+                    .flat_map(|layout| layout.names().iter().cloned()),
+            )
+            .filter(|label| !label.is_empty())
+            .collect::<Vec<_>>();
+        let workspaces = WORKSPACE_ACTIONS
             .iter()
-            .flat_map(|prefix| (1..=MAX_WORKSPACES).map(move |number| format!("{prefix}{number}")));
+            .flat_map(|prefix| labels.iter().map(move |label| format!("{prefix}{label}")));
         let names = ACTIONS
             .iter()
             .map(|(name, _)| *name)
             .chain(ACTION_FAMILIES.iter().copied())
             .map(str::to_string)
-            .chain(numbers)
+            .chain(workspaces)
             .collect::<Vec<_>>();
         let names = names.iter().map(String::as_str);
         let meant = names

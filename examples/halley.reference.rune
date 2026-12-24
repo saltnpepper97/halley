@@ -62,6 +62,11 @@ view:
     # The side of the drawer of carried windows here, instead of `carry.side`.
     # carry-side "left"
 
+    # How many workspaces there are here and their names, instead of
+    # `workspaces.count` and `workspaces.names`.
+    # workspaces 5
+    # workspace-names ["games", "music"]
+
     # Uncomment and edit the complete hardware group to select a mode. Width
     # and height must be supplied together; offset, rate, transform, and VRR
     # are only valid when both are present.
@@ -515,7 +520,7 @@ rules:
   #   blur true
   #   game false  # Optional override; omit for automatic game detection.
   #   spawn-placement "cursor"
-  #   open-on-workspace 3
+  #   open-on-workspace 3  # Or a name in quotes.
   # end
   #
   # layer-rule:
@@ -614,8 +619,16 @@ end
 # own Field with its own windows, position and zoom. They always exist; nothing
 # creates or deletes one.
 workspaces:
-  # How many each monitor has, from 1 to 10.
+  # How many each monitor has, from 1 to 10. `workspaces` in a `view.output`
+  # block sets one monitor.
   count 10
+
+  # Names, from the first workspace on. Bars show them, and `workspace-web`,
+  # `move-to-workspace-web` and `open-on-workspace "web"` work too. "" or
+  # nothing leaves a workspace with its number. `workspace-names` in a
+  # `view.output` block sets one monitor.
+  # names ["web", "code", "chat"]
+  names []
 
   # Whether sending a window to another workspace also takes you there.
   follow-moved-window false

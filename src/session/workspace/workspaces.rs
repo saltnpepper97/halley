@@ -6,7 +6,7 @@
 //! shows, so a window that moves between monitors needs no bookkeeping here.
 
 use halley_core::field::{Vec2, WindowId};
-use halley_core::workspace::{WorkspaceNumber, Workspaces};
+use halley_core::workspace::{Layout, Layouts, WorkspaceNumber, WorkspaceTarget, Workspaces};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -21,15 +21,16 @@ pub(crate) struct WorkspacesState {
 }
 
 impl WorkspacesState {
-    pub(crate) fn new(count: u8) -> Self {
+    pub(crate) fn new(layouts: Layouts) -> Self {
         Self {
-            model: Workspaces::new(count),
+            model: Workspaces::new(layouts),
             popups: Vec::new(),
         }
     }
 
-    pub(crate) fn model(&self) -> &Workspaces {
-        &self.model
+    /// The workspaces a monitor has.
+    pub(crate) fn on(&self, output: &str) -> &Layout {
+        self.model.on(output)
     }
 
     /// The workspace a monitor shows.
@@ -113,7 +114,7 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
     let Some(output) = output_named(session, name) else {
         return false;
     };
-    if session.workspaces.showing(name) == to || !session.workspaces.model.contains(to) {
+    if session.workspaces.showing(name) == to || !session.workspaces.on(name).contains(to) {
         return false;
     }
     let now = crate::frame_clock::monotonic_now();
@@ -222,14 +223,17 @@ pub(crate) fn move_window<D: SessionDriver>(
     id: WindowId,
     to: WorkspaceNumber,
 ) -> bool {
-    if !switching_allowed(session) || !session.workspaces.model.contains(to) {
+    if !switching_allowed(session) {
         return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
     let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    if record.carried.is_some() || session.workspaces.of(&record) == to {
+    if record.carried.is_some()
+        || session.workspaces.of(&record) == to
+        || !session.workspaces.on(&record.output).contains(to)
+    {
         return false;
     }
     let had_focus = session.windows.focused() == Some(id);
@@ -378,40 +382,81 @@ fn view_offset<D: SessionDriver>(
     (delta.x.round() as i32, delta.y.round() as i32).into()
 }
 
-/// The workspace a window about to open must go to: the one it was on before
-/// it unmapped, its rule's, or its parent's when that is not showing. `None`
-/// leaves it on the workspace its monitor shows.
+/// Where a window about to open belongs, before its monitor is certain.
+#[derive(Clone, Debug)]
+pub(crate) enum Destination {
+    /// The workspace its monitor shows.
+    Showing,
+    /// The one it was on before it unmapped, or its parent's.
+    Workspace(WorkspaceNumber),
+    /// The one its rule asks for, on whichever monitor it opens.
+    Rule(WorkspaceTarget),
+    /// The drawer, with its parent.
+    Drawer,
+}
+
+impl Destination {
+    /// The workspace this means on `output`. A name that monitor does not have
+    /// means the one it shows.
+    pub(crate) fn on<D: SessionDriver>(
+        &self,
+        session: &Session<D>,
+        output: &str,
+    ) -> WorkspaceNumber {
+        let layout = session.workspaces.on(output);
+        match self {
+            Self::Showing => None,
+            Self::Workspace(number) => Some(layout.clamp(*number)),
+            Self::Rule(WorkspaceTarget::Number(number)) => Some(layout.clamp(*number)),
+            Self::Rule(name) => layout.find(name),
+            Self::Drawer => Some(layout.last()),
+        }
+        .unwrap_or_else(|| session.workspaces.showing(output))
+    }
+
+    pub(crate) fn is_showing(&self) -> bool {
+        matches!(self, Self::Showing)
+    }
+}
+
+/// The destination of a window about to open: the workspace it was on before it
+/// unmapped, its rule's, or its parent's when that is not showing.
 pub(crate) fn destination<D: SessionDriver>(
     session: &Session<D>,
     surface: &WlSurface,
     window: &smithay::desktop::Window,
     rule: &crate::window::rules::ResolvedWindowRule,
-) -> Option<WorkspaceNumber> {
+) -> Destination {
+    let parked = |record: &WindowRecord| {
+        record.parked.map_or(Destination::Showing, |parked| {
+            Destination::Workspace(parked.workspace)
+        })
+    };
     if let Some(record) = session
         .windows
         .id_for_surface(surface)
         .and_then(|id| session.windows.record(id))
     {
-        return record.parked.map(|parked| parked.workspace);
+        return parked(record);
     }
     // A dialog of a carried window goes to its parent, not to a workspace.
     if super::carry::carried_parent(session, window).is_some() {
-        return Some(session.workspaces.model.last());
+        return Destination::Drawer;
     }
-    rule.open_on_workspace
-        .map(|number| session.workspaces.model.clamp(number))
-        .or_else(|| {
-            let parent = crate::window::stacking::parent_window_from(
-                session.windows.records().map(|record| &record.window),
-                window,
-            )?;
-            session
-                .windows
-                .records()
-                .find(|record| record.window == parent)?
-                .parked
-                .map(|parked| parked.workspace)
-        })
+    if let Some(target) = &rule.open_on_workspace {
+        return Destination::Rule(target.clone());
+    }
+    crate::window::stacking::parent_window_from(
+        session.windows.records().map(|record| &record.window),
+        window,
+    )
+    .and_then(|parent| {
+        session
+            .windows
+            .records()
+            .find(|record| record.window == parent)
+    })
+    .map_or(Destination::Showing, parked)
 }
 
 /// Put a newly mapped window on its workspace. Returns whether that workspace
@@ -419,7 +464,7 @@ pub(crate) fn destination<D: SessionDriver>(
 pub(crate) fn settle_new_window<D: SessionDriver>(
     session: &mut Session<D>,
     id: WindowId,
-    destination: Option<WorkspaceNumber>,
+    destination: &Destination,
     first_map: bool,
 ) -> bool {
     if super::carry::keep_new_window(session, id, first_map) {
@@ -433,9 +478,10 @@ pub(crate) fn settle_new_window<D: SessionDriver>(
         return false;
     };
     let showing = session.workspaces.showing(&record.output);
-    let Some(workspace) = destination.filter(|workspace| *workspace != showing) else {
+    let workspace = destination.on(session, &record.output);
+    if workspace == showing {
         return false;
-    };
+    }
     // A new window was placed in the view on screen; a returning one has its
     // own place already.
     let delta = if first_map {
@@ -468,13 +514,12 @@ pub(crate) fn ask_for_attention<D: SessionDriver>(session: &mut Session<D>, id: 
     true
 }
 
-/// Apply a new number of workspaces. Windows on the ones that go away move to
-/// the last one left.
-pub(super) fn set_count<D: SessionDriver>(session: &mut Session<D>, count: u8) {
-    if session.workspaces.model.count() == count {
+/// Apply new counts and names. Windows on workspaces that go away move to the
+/// last one left on their monitor.
+pub(super) fn set_layouts<D: SessionDriver>(session: &mut Session<D>, layouts: &Layouts) {
+    if session.workspaces.model.layouts() == layouts {
         return;
     }
-    let last = Workspaces::new(count).last();
     let outputs = session
         .wayland
         .space
@@ -482,6 +527,7 @@ pub(super) fn set_count<D: SessionDriver>(session: &mut Session<D>, count: u8) {
         .map(Output::name)
         .collect::<Vec<_>>();
     for output in outputs {
+        let last = layouts.on(&output).last();
         if session.workspaces.showing(&output) > last {
             show(session, &output, last);
         }
@@ -489,25 +535,31 @@ pub(super) fn set_count<D: SessionDriver>(session: &mut Session<D>, count: u8) {
     let stranded = session
         .windows
         .records()
-        .filter(|record| record.carried.is_none() && session.workspaces.of(record) > last)
-        .map(|record| record.id)
+        .filter(|record| record.carried.is_none())
+        .filter_map(|record| {
+            let last = layouts.on(&record.output).last();
+            (session.workspaces.of(record) > last).then_some((record.id, last))
+        })
         .collect::<Vec<_>>();
-    for id in stranded {
+    for (id, last) in stranded {
         relocate(session, id, last);
     }
     for record in session.windows.records_mut() {
         if record.carried.is_some()
             && let Some(parked) = record.parked.as_mut()
         {
-            parked.workspace = parked.workspace.min(last);
+            parked.workspace = layouts.on(&record.output).clamp(parked.workspace);
         }
-    }
-    for record in session.windows.records_mut() {
         if let Some(home) = record.home.as_mut() {
-            home.workspace = home.workspace.min(last);
+            home.workspace = layouts.on(&home.output).clamp(home.workspace);
         }
     }
-    session.workspaces.model.set_count(count);
+    session.workspaces.model.set_layouts(layouts.clone());
+}
+
+/// Tell the user that the monitor in use lacks a workspace they asked for.
+pub(super) fn report_missing<D: SessionDriver>(session: &mut Session<D>, target: &WorkspaceTarget) {
+    session.show_message(&format!("This monitor has no workspace {target}"));
 }
 
 /// Move the windows of a monitor that went away to the same workspaces of
@@ -536,7 +588,8 @@ pub(super) fn leave_output<D: SessionDriver>(
                 fallback: fallback.name(),
             },
         };
-        change_output(session, id, origin, fallback);
+        let workspace = home.workspace;
+        change_output(session, id, workspace, origin, fallback);
         super::tiling::arrive(session, id);
         if let Some(record) = session.windows.record_mut(id) {
             record.home = Some(home);
@@ -554,18 +607,24 @@ pub(super) fn return_to_output<D: SessionDriver>(session: &mut Session<D>, outpu
         .records()
         .filter_map(|record| {
             let home = record.home.as_ref().filter(|home| home.output == name)?;
+            // The fallback may have fewer workspaces.
+            let refuge = session.workspaces.on(&home.fallback).clamp(home.workspace);
             let untouched =
-                record.output == home.fallback && session.workspaces.of(record) == home.workspace;
-            Some((record.id, untouched.then(|| home.fallback.clone())))
+                record.output == home.fallback && session.workspaces.of(record) == refuge;
+            Some((
+                record.id,
+                home.workspace,
+                untouched.then(|| home.fallback.clone()),
+            ))
         })
         .collect::<Vec<_>>();
-    for (id, fallback) in away {
+    for (id, workspace, fallback) in away {
         let origin = fallback
             .and_then(|fallback| output_named(session, &fallback))
             .and_then(|fallback| session.wayland.space.output_geometry(&fallback))
             .map(|geometry| geometry.loc);
         if let Some(origin) = origin {
-            change_output(session, id, origin, output);
+            change_output(session, id, workspace, origin, output);
             super::tiling::arrive(session, id);
         }
         if let Some(record) = session.windows.record_mut(id) {
@@ -574,11 +633,12 @@ pub(super) fn return_to_output<D: SessionDriver>(session: &mut Session<D>, outpu
     }
 }
 
-/// Take a window to the same workspace of another monitor, at the same place
-/// in its Field.
+/// Take a window to a workspace of another monitor, or the last one there, at
+/// the same place in its Field.
 fn change_output<D: SessionDriver>(
     session: &mut Session<D>,
     id: WindowId,
+    workspace: WorkspaceNumber,
     origin: Point<i32, Logical>,
     target: &Output,
 ) {
@@ -593,7 +653,7 @@ fn change_output<D: SessionDriver>(
     else {
         return;
     };
-    let workspace = session.workspaces.of(&record);
+    let workspace = session.workspaces.on(&target.name()).clamp(workspace);
     // Its maximized size belongs to the other monitor.
     if let Some(restore) = session.maximize.take_restore(&record.surface) {
         session.render.fullscreen_textures.remove(&record.surface);
@@ -603,6 +663,13 @@ fn change_output<D: SessionDriver>(
         }
     }
     parking::park(session, id, workspace);
+    if let Some(parked) = session
+        .windows
+        .record_mut(id)
+        .and_then(|record| record.parked.as_mut())
+    {
+        parked.workspace = workspace;
+    }
     crate::wayland::set_window_output(&record.window, target);
     let location = session
         .windows

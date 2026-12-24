@@ -29,7 +29,7 @@ impl Directory {
         };
         for output in session.wayland.space.outputs() {
             let name = output.name();
-            for number in session.workspaces.model().numbers() {
+            for number in session.workspaces.on(&name).numbers() {
                 directory
                     .entries
                     .push((id_for(&name, number), name.clone(), number));
@@ -84,13 +84,14 @@ pub(crate) fn snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
                     output: output.clone(),
                     workspaces: session
                         .workspaces
-                        .model()
+                        .on(&name)
                         .numbers()
                         .map(|number| {
                             let windows = session.workspaces.windows_on(session, &name, number);
                             WorkspaceSnapshot {
                                 id: id_for(&name, number),
-                                name: number.to_string(),
+                                stable_id: format!("{name}:{number}"),
+                                name: session.workspaces.on(&name).label(number),
                                 order: number.get(),
                                 active: number == showing,
                                 urgent: windows.urgent,
@@ -152,7 +153,7 @@ mod tests {
 
     #[test]
     fn ids_are_unique_per_monitor_and_number_and_stay_the_same() {
-        let workspaces = halley_core::workspace::Workspaces::new(MAX_WORKSPACES);
+        let workspaces = halley_core::workspace::Layout::default();
         let ids = ["DP-1", "DP-2", "HDMI-A-1"]
             .into_iter()
             .flat_map(|output| {

@@ -10,7 +10,7 @@ use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedWindowRule {
     pub open_on_output: Option<String>,
-    pub open_on_workspace: Option<halley_config::WorkspaceNumber>,
+    pub open_on_workspace: Option<halley_config::WorkspaceTarget>,
     pub open_focused: Option<bool>,
     pub open_position: Option<(i32, i32)>,
     pub open_fullscreen: bool,
@@ -158,8 +158,8 @@ impl WindowRulesState {
             if let Some(v) = &rule.open_on_output {
                 resolved.open_on_output = Some(v.clone());
             }
-            if let Some(v) = rule.open_on_workspace {
-                resolved.open_on_workspace = Some(v);
+            if let Some(v) = &rule.open_on_workspace {
+                resolved.open_on_workspace = Some(v.clone());
             }
             if rule.initial_size.0.is_some() {
                 resolved.initial_size.0 = rule.initial_size.0;

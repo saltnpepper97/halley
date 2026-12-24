@@ -195,6 +195,7 @@ fn workspace(v: crate::WorkspaceInfo) -> wire::WorkspaceInfo {
     wire::WorkspaceInfo {
         output: v.output,
         number: v.number,
+        name: v.name,
         showing: v.showing,
         windows: v.windows,
         urgent: v.urgent,
@@ -414,6 +415,7 @@ mod tests {
         let workspaces = vec![crate::WorkspaceInfo {
             output: "DP-1".into(),
             number: 3,
+            name: Some("web".into()),
             showing: false,
             windows: 1,
             urgent: true,

@@ -334,7 +334,10 @@ pub(super) fn way_back<D: SessionDriver>(
     let output =
         output_named(session, &origin.output).or_else(|| output_named(session, &record.output))?;
     let showing = session.workspaces.showing(&output.name())
-        == session.workspaces.model().clamp(origin.workspace);
+        == session
+            .workspaces
+            .on(&output.name())
+            .clamp(origin.workspace);
     Some((output, showing))
 }
 
@@ -361,7 +364,7 @@ pub(super) fn go_back<D: SessionDriver>(
         return;
     };
     let name = output.name();
-    let workspace = session.workspaces.model().clamp(origin.workspace);
+    let workspace = session.workspaces.on(&name).clamp(origin.workspace);
     let location = origin.location + origin_of(session, &output);
     if showing {
         let covered =

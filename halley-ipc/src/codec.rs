@@ -410,7 +410,7 @@ mod tests {
                 crate::ControlDirection::Left,
             )),
             Request::Workspace(crate::WorkspaceRequest::Move {
-                number: 4,
+                target: 4.into(),
                 selector: Some(crate::WindowSelector::Latest),
                 output: Some("DP-1".into()),
             }),

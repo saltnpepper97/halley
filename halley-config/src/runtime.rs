@@ -99,18 +99,31 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
     let ViewConfig {
         outputs,
         carry_sides,
+        workspaces,
     } = reader.section(parse_view_checked(config));
     let rules = reader.section(parse_rules(config));
+    let workspaces = parse_workspaces(&reader, workspaces);
+    let mut keybinds = reader.section(parse_keybinds(config));
+    for bind in &mut keybinds.binds {
+        crate::parse::use_workspace_name(&mut bind.action, &workspaces.layouts);
+        if let Some(problem) = crate::parse::mistyped_action(&bind.action, &workspaces.layouts) {
+            reader.warn(problem);
+        }
+    }
+    reader.section(crate::rules::check_workspaces(
+        &rules.windows,
+        &workspaces.layouts,
+    ));
     let runtime = RuntimeConfig {
         env: reader.section(parse_env(config)),
         autostart: reader.section(parse_autostart(config)),
-        keybinds: reader.section(parse_keybinds(config)),
+        keybinds,
         decorations: parse_decorations(&reader),
         background: parse_background(&reader),
         window_rules: rules.windows,
         layer_rules: rules.layers,
         field: parse_field(&reader),
-        workspaces: parse_workspaces(&reader),
+        workspaces,
         screenshot: parse_screenshot(&reader),
         cursor: parse_cursor(&reader),
         input: reader.section(parse_input(config)),
@@ -127,11 +140,6 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         debug: parse_debug(&reader),
         outputs,
     };
-    for bind in &runtime.keybinds.binds {
-        if let Some(problem) = crate::parse::mistyped_action(&bind.action) {
-            reader.warn(problem);
-        }
-    }
     Ok((runtime, reader.finish(config.document())))
 }
 

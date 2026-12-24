@@ -292,7 +292,7 @@ impl Fixture {
     /// Workspace 1 is the one showing at first.
     fn send_to_workspace(&mut self, id: u64, number: u8) {
         self.ack(Request::Workspace(halley_ipc::WorkspaceRequest::Move {
-            number,
+            target: number.into(),
             selector: Some(WindowSelector::Id(id)),
             output: None,
         }));

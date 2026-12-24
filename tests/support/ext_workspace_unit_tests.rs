@@ -160,6 +160,7 @@ fn state_reports_showing_urgent_and_empty_workspaces() {
     let state = |active, urgent, hidden| {
         WorkspaceSnapshot {
             id: workspace(1),
+            stable_id: "DP-1:1".to_string(),
             name: "1".to_string(),
             order: 1,
             active,

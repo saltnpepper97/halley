@@ -297,18 +297,19 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
         }
         let destination = rule_window
             .as_ref()
-            .and_then(|window| super::workspaces::destination(self, &root, window, &rule));
+            .map(|window| super::workspaces::destination(self, &root, window, &rule))
+            .unwrap_or(super::workspaces::Destination::Showing);
         if let Some(window) = &rule_window
             && let Some(toplevel) = window.toplevel()
             && !toplevel.is_initial_configure_sent()
-            && let Some(size) = super::tiling::opening_size(self, window, &rule, destination)
+            && let Some(size) = super::tiling::opening_size(self, window, &rule, &destination)
         {
             toplevel.with_pending_state(|pending| pending.size = Some(size));
             super::resizing::set_tiled(toplevel, true);
             self.tilings.offered.insert(root.clone());
         }
         let opening_focus = rule.open_focused;
-        if destination.is_some() {
+        if !destination.is_showing() {
             // Whether it may take focus depends on where it lands.
             rule.open_focused = Some(false);
         }
@@ -345,10 +346,10 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 self.windows.register_mapped(&self.wayland.space, &mapped);
                 let id = self.windows.id_for_surface(&mapped);
                 let hidden = id.is_some_and(|id| {
-                    super::workspaces::settle_new_window(self, id, destination, first_map)
+                    super::workspaces::settle_new_window(self, id, &destination, first_map)
                 });
                 if let Some(id) = id.filter(|_| !hidden)
-                    && destination.is_some()
+                    && !destination.is_showing()
                 {
                     super::focus_opened_window(self, id, opening_focus, &rule);
                 }

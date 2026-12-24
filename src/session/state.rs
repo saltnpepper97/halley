@@ -413,7 +413,7 @@ impl<D: SessionDriver> Session<D> {
                 "config: debug.disable-explicit-sync changed; restart Halley to apply it"
             );
         }
-        super::workspaces::set_count(self, config.workspaces.count);
+        super::workspaces::set_layouts(self, &config.workspaces.layouts);
         if self.settings.decay != config.decay {
             super::decay::wake(self);
         }

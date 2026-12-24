@@ -451,6 +451,19 @@ pub enum ControlRequest {
     ShowBasics,
 }
 
+/// A workspace of an output, by its number from 1 or by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkspaceTarget {
+    Number(u8),
+    Name(String),
+}
+
+impl From<u8> for WorkspaceTarget {
+    fn from(number: u8) -> Self {
+        Self::Number(number)
+    }
+}
+
 /// Workspaces are numbered from 1 on each output. Without an output, a
 /// request means the selected one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -459,12 +472,12 @@ pub enum WorkspaceRequest {
         output: Option<String>,
     },
     Switch {
-        number: u8,
+        target: WorkspaceTarget,
         output: Option<String>,
     },
     /// Move a window to a workspace of the output it is on.
     Move {
-        number: u8,
+        target: WorkspaceTarget,
         selector: Option<WindowSelector>,
         output: Option<String>,
     },
@@ -474,6 +487,8 @@ pub enum WorkspaceRequest {
 pub struct WorkspaceInfo {
     pub output: String,
     pub number: u8,
+    /// Its name in the config, if it has one.
+    pub name: Option<String>,
     /// Whether its output shows it now.
     pub showing: bool,
     pub windows: usize,

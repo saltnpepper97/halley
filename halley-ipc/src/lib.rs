@@ -24,7 +24,7 @@ pub use types::{
     StateSnapshot, SubscribeRequest, TrailEntryInfo, TrailListResponse, TrailRequest, TrailTarget,
     VersionInfo, WindowInfo, WindowKind, WindowListResponse, WindowMoveDirection,
     WindowOutputGroup, WindowProtocolFamily, WindowRelationInfo, WindowRequest, WindowRole,
-    WindowSelector, WorkspaceInfo, WorkspaceRequest,
+    WindowSelector, WorkspaceInfo, WorkspaceRequest, WorkspaceTarget,
 };
 
 fn runtime_dir_from(base: impl AsRef<Path>) -> PathBuf {

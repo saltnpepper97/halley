@@ -356,7 +356,7 @@ pub(super) fn opening_size<D: SessionDriver>(
     session: &Session<D>,
     window: &smithay::desktop::Window,
     rule: &crate::window::rules::ResolvedWindowRule,
-    destination: Option<halley_core::workspace::WorkspaceNumber>,
+    destination: &super::workspaces::Destination,
 ) -> Option<Size<i32, Logical>> {
     if session.tilings.is_empty() || !suits_a_tile(session, window) {
         return None;
@@ -368,10 +368,7 @@ pub(super) fn opening_size<D: SessionDriver>(
         Some(name) => name.clone(),
         None => crate::wayland::focus::selected_output(&session.wayland)?.name(),
     };
-    let place = (
-        output.clone(),
-        destination.unwrap_or_else(|| session.workspaces.showing(&output)),
-    );
+    let place = (output.clone(), destination.on(session, &output));
     if !in_sight(session, &place) || under_fullscreen(session, &place) {
         return None;
     }
@@ -929,7 +926,7 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
     hold_view(session, &name);
     if !session.tilings.at_rest() {
         session.windows.sync_from_space(&session.wayland.space);
-        for workspace in session.workspaces.model().numbers() {
+        for workspace in session.workspaces.on(&name).numbers() {
             let place = (name.clone(), workspace);
             leave_out_the_departed(session, &place);
         }

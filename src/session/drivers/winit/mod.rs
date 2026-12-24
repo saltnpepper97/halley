@@ -392,7 +392,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             crate::window::recovery::PresentationCloseSizeRecovery::default(),
         cameras,
         workspaces: crate::session::workspaces::WorkspacesState::new(
-            runtime_config.workspaces.count,
+            runtime_config.workspaces.layouts.clone(),
         ),
         decay: super::decay::DecayState::default(),
         capture: crate::capture::CaptureState::default(),

@@ -1,4 +1,4 @@
-use halley_core::workspace::WorkspaceNumber;
+use halley_core::workspace::WorkspaceTarget;
 
 /// The base `mod` key a keybind chord is built on. Generic and physical-side
 /// variants are retained so `mod "lsuper"` remains distinct from `super`.
@@ -130,9 +130,9 @@ pub enum Action {
     },
     TransferWindow(Direction),
     /// Show a workspace on the current monitor.
-    Workspace(WorkspaceNumber),
+    Workspace(WorkspaceTarget),
     /// Send the focused window to a workspace on its own monitor.
-    MoveToWorkspace(WorkspaceNumber),
+    MoveToWorkspace(WorkspaceTarget),
     PanField(Direction),
     /// Resize the focused Field window by one placement step. Left and up
     /// shrink; right and down grow.

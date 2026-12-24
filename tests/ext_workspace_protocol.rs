@@ -123,6 +123,7 @@ impl Model {
                             .enumerate()
                             .map(|(index, workspace)| ext_workspace::WorkspaceSnapshot {
                                 id: WorkspaceId::new(workspace.id),
+                                stable_id: format!("{name}:{}", index + 1),
                                 name: workspace.name.clone(),
                                 order: u8::try_from(index + 1).expect("slot fits in u8"),
                                 active: workspace.active,
@@ -720,7 +721,7 @@ impl ClientDispatch<chandle::ExtWorkspaceHandleV1, ()> for ClientState {
             }
             chandle::Event::Capabilities { .. } => "workspace_capabilities".to_string(),
             chandle::Event::State { .. } => "state".to_string(),
-            chandle::Event::Id { .. } => "id".to_string(),
+            chandle::Event::Id { id } => format!("id={id}"),
             chandle::Event::Removed => "removed".to_string(),
             _ => return,
         };
@@ -1277,10 +1278,9 @@ fn initial_bind_advertises_every_group_workspace_and_capability() {
     // before the group that claims it.
     for workspace in &f.state.workspaces {
         let events = events_of(&f, workspace.id().protocol_id());
-        assert_eq!(
-            events.first().map(String::as_str),
-            Some("workspace_capabilities")
-        );
+        // The id must come right after the object, before anything else.
+        assert!(events[0].starts_with("id=DP-"), "{events:?}");
+        assert!(events.contains(&"workspace_capabilities".to_string()));
         assert!(events.iter().any(|event| event.starts_with("name=")));
         assert!(events.iter().any(|event| event.starts_with("coordinates=")));
         assert!(events.contains(&"state".to_string()));

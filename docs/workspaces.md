@@ -1,7 +1,7 @@
 # Workspaces
 
 Every monitor has its own workspaces, numbered from 1 to 10. They always exist:
-nothing creates, names or deletes one. Switching on one monitor leaves the
+nothing creates or deletes one, and you can [name](#names) them. Switching on one monitor leaves the
 others alone.
 
 Each workspace is its own [Field](field.md), with its own windows, position and
@@ -25,14 +25,70 @@ drag, or while choosing what to capture.
 ```rune
 workspaces:
   count 10
+  names []
   follow-moved-window false
 end
 ```
 
 - `count` is how many workspaces each monitor has, from 1 to 10. Lowering it
   moves the windows on the ones that go away to the last one left.
+- `names` are their [names](#names).
 - `follow-moved-window true` takes you along when you send a window to another
   workspace.
+
+### Names
+
+```rune
+workspaces:
+  count 5
+  names ["web", "code", "chat"]
+end
+```
+
+Names go to the workspaces in order from the first one. Here 4 and 5 keep their
+numbers. Use `""` to skip one: `["web", "", "chat"]`.
+
+A name is a label for a number. `Super+1` still shows the first workspace, and
+the order never changes. Taskbars show the name, and so does
+[Bring](bring.md). It also works in place of the number:
+
+```rune
+keybinds:
+  "$var.mod+w" "workspace-web"
+  "$var.mod+shift+w" "move-to-workspace-web"
+end
+
+rules:
+  window-rule:
+    app-id "discord"
+    open-on-workspace "chat"
+  end
+end
+```
+
+Capitals do not matter there. A name can have spaces but cannot be a number, and
+a monitor cannot have the same name twice. Changes apply as soon as you save the
+config.
+
+### One monitor
+
+A `view.output` block can give a monitor its own number of workspaces, its own
+names, or both. It can have only a name and one of these:
+
+```rune
+view:
+  output:
+    name "DP-2"
+    workspaces 3
+    workspace-names ["music", "chat"]
+  end
+end
+```
+
+What it leaves out comes from `workspaces:`. A key for a workspace that the
+current monitor does not have says so and does nothing.
+
+### Animation
 
 The slide between workspaces has its own block:
 
@@ -65,7 +121,8 @@ end
 ```
 
 Such a window opens there without taking you along. Combine it with
-`open-on-output` to choose the monitor too.
+`open-on-output` to choose the monitor too. If the name is only on another
+monitor, the window opens on the workspace you are looking at.
 
 ## What covers only the visible workspaces
 
@@ -93,7 +150,7 @@ Clicking the window in a taskbar does take you to it.
 ## When a monitor is disabled
 
 Disabling a monitor moves its windows to the same-numbered workspaces of a
-remaining one. They go back when it returns, except any you moved elsewhere in
+remaining one, or to its last one if it has fewer. They go back when it returns, except any you moved elsewhere in
 the meantime. A maximized window returns to its normal size when it changes
 monitor.
 
@@ -104,12 +161,26 @@ session.
 ## Taskbars and scripts
 
 Taskbars see and switch workspaces through
-[`ext-workspace-v1`](ext-workspace-v1.md). From a terminal:
+[`ext-workspace-v1`](ext-workspace-v1.md), which gives them each workspace's
+name, order and a fixed id such as `DP-1:3`. In Waybar that is the
+`ext/workspaces` module:
+
+```json
+"ext/workspaces": {
+  "format": "{name}",
+  "sort-by-coordinates": true,
+  "on-click": "activate"
+}
+```
+
+In Quickshell it is `WindowManager` in the `Quickshell.WindowManager` module.
+
+From a terminal:
 
 ```sh
 halleyctl workspace list [-o OUTPUT] [--json]
-halleyctl workspace switch NUMBER [-o OUTPUT]
-halleyctl workspace move NUMBER [SELECTOR] [-o OUTPUT]
+halleyctl workspace switch NUMBER|NAME [-o OUTPUT]
+halleyctl workspace move NUMBER|NAME [SELECTOR] [-o OUTPUT]
 ```
 
 `switch` acts on the current monitor unless you name one, and never takes focus
