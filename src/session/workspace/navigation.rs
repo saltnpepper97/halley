@@ -1,15 +1,15 @@
 use halley_core::field::Vec2;
-use halley_core::world::PortalDir;
+use halley_core::focus::Direction;
 use smithay::utils::{IsAlive, SERIAL_COUNTER};
 
 use super::{Session, SessionDriver};
 
-fn portal_direction(direction: halley_config::Direction) -> PortalDir {
+fn focus_direction(direction: halley_config::Direction) -> Direction {
     match direction {
-        halley_config::Direction::Left => PortalDir::W,
-        halley_config::Direction::Right => PortalDir::E,
-        halley_config::Direction::Up => PortalDir::N,
-        halley_config::Direction::Down => PortalDir::S,
+        halley_config::Direction::Left => Direction::Left,
+        halley_config::Direction::Right => Direction::Right,
+        halley_config::Direction::Up => Direction::Up,
+        halley_config::Direction::Down => Direction::Down,
     }
 }
 
@@ -160,7 +160,7 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
     else {
         return false;
     };
-    let direction = portal_direction(direction);
+    let direction = focus_direction(direction);
     let target = session
         .windows
         .field()
@@ -273,17 +273,17 @@ mod tests {
     #[test]
     fn maps_config_directions_to_field_directions() {
         assert_eq!(
-            portal_direction(halley_config::Direction::Left),
-            PortalDir::W
+            focus_direction(halley_config::Direction::Left),
+            Direction::Left
         );
         assert_eq!(
-            portal_direction(halley_config::Direction::Right),
-            PortalDir::E
+            focus_direction(halley_config::Direction::Right),
+            Direction::Right
         );
-        assert_eq!(portal_direction(halley_config::Direction::Up), PortalDir::N);
+        assert_eq!(focus_direction(halley_config::Direction::Up), Direction::Up);
         assert_eq!(
-            portal_direction(halley_config::Direction::Down),
-            PortalDir::S
+            focus_direction(halley_config::Direction::Down),
+            Direction::Down
         );
     }
 

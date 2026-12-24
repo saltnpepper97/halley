@@ -215,23 +215,6 @@ impl Join {
         Some(self.frames()[index])
     }
 
-    /// The strip between the two windows.
-    pub fn divider(&self) -> Frame {
-        let outer = self.outer;
-        match self.axis {
-            Axis::Horizontal => Frame {
-                x: outer.x + self.split,
-                w: self.gap,
-                ..outer
-            },
-            Axis::Vertical => Frame {
-                y: outer.y + self.split,
-                h: self.gap,
-                ..outer
-            },
-        }
-    }
-
     pub fn moved_to(self, x: i32, y: i32) -> Self {
         Self {
             outer: Frame { x, y, ..self.outer },

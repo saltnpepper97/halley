@@ -92,9 +92,6 @@ impl DeviceSettings {
     }
 }
 
-/// Backward-compatible name for the original mouse-only public type.
-pub type MouseSettings = DeviceSettings;
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeviceOverride {
     pub name: String,

@@ -152,10 +152,6 @@ impl CursorManager {
         self.prepared(icon, output_scale).next_frame_in(time)
     }
 
-    pub fn default_is_animated(&self, output_scale: i32) -> bool {
-        self.is_animated(CursorIcon::Default, output_scale)
-    }
-
     pub fn set_image(&mut self, image: CursorImageStatus) -> Option<WlSurface> {
         if self.image == image {
             return None;
@@ -226,10 +222,6 @@ impl CursorManager {
                 RenderCursor::Named(self.default_frame(output_scale, time))
             }
         }
-    }
-
-    pub fn current_is_animated(&self, output_scale: i32) -> bool {
-        self.current_is_animated_with_override(output_scale, None)
     }
 
     pub fn current_is_animated_with_override(

@@ -1,4 +1,4 @@
-use crate::field::{Field, Vec2, WindowId};
+use crate::field::Vec2;
 use crate::viewport::Viewport;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,45 +52,6 @@ impl Bearing {
     }
 }
 
-/// Bearings for all experience-visible windows that are off-screen.
-/// Returns (WindowId, Bearing).
-pub fn bearings_for_visible_windows(field: &Field, vp: &Viewport) -> Vec<(WindowId, Bearing)> {
-    field
-        .windows()
-        .keys()
-        .copied()
-        .filter(|&id| field.is_visible(id))
-        .filter_map(|id| {
-            let n = field.window(id)?;
-            let b = bearing_to_point(vp, n.pos)?;
-            Some((id, b))
-        })
-        .collect()
-}
-
-/// Bearings for all experience-visible *anchor* windows that are off-screen.
-/// Returns (WindowId, Bearing).
-///
-/// Anchors do NOT bypass visibility rules. If a window is
-/// explicitly hidden or detached, it is not in the experience layer and
-/// should not appear in Bearings.
-pub fn bearings_for_anchors(field: &Field, vp: &Viewport) -> Vec<(WindowId, Bearing)> {
-    field
-        .windows()
-        .iter()
-        .filter_map(|(&id, n)| {
-            if !field.is_visible(id) {
-                return None;
-            }
-            if !n.anchor {
-                return None;
-            }
-            let b = bearing_to_point(vp, n.pos)?;
-            Some((id, b))
-        })
-        .collect()
-}
-
 /// Returns the bearing direction from the viewport center to `point`,
 /// but only if the point is off-screen.
 pub fn bearing_to_point(vp: &Viewport, point: Vec2) -> Option<Bearing> {
@@ -137,62 +98,5 @@ mod tests {
                 "({x}, {y})"
             );
         }
-    }
-
-    #[test]
-    fn bearings_skip_hidden_windows() {
-        use crate::field::{Field, Vec2};
-
-        let mut field = Field::new();
-        let a = field.spawn_surface("A", Vec2 { x: 1000.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let b = field.spawn_surface("B", Vec2 { x: -1000.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(field.set_hidden(b, true));
-
-        let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
-
-        let bs = bearings_for_visible_windows(&field, &vp);
-
-        assert_eq!(bs.len(), 1);
-        assert_eq!(bs[0].0, a);
-        assert_eq!(bs[0].1, Bearing::E);
-    }
-
-    #[test]
-    fn bearings_for_anchors_only_includes_anchors() {
-        use crate::field::{Field, Vec2};
-
-        let mut field = Field::new();
-        let a = field.spawn_surface("A", Vec2 { x: 1000.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let b = field.spawn_surface("B", Vec2 { x: -1000.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(field.set_anchor(b, true));
-
-        let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
-
-        let bs = bearings_for_anchors(&field, &vp);
-
-        assert_eq!(bs.len(), 1);
-        assert_eq!(bs[0].0, b);
-        assert_eq!(bs[0].1, Bearing::W);
-
-        // ensure non-anchor isn't included
-        assert_ne!(a, b);
-    }
-
-    #[test]
-    fn bearings_for_anchors_skips_hidden_anchors() {
-        use crate::field::{Field, Vec2};
-
-        let mut field = Field::new();
-        let a = field.spawn_surface("A", Vec2 { x: 1000.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-
-        assert!(field.set_anchor(a, true));
-        assert!(field.set_hidden(a, true));
-
-        let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
-
-        let bs = bearings_for_anchors(&field, &vp);
-        assert!(bs.is_empty());
     }
 }

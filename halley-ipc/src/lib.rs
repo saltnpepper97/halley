@@ -115,13 +115,6 @@ impl Connection {
     }
 }
 
-/// Connects to the running compositor, sends one descriptor-free request,
-/// and returns the descriptor-free response used by `halleyctl`.
-pub fn send_request(req: &Request) -> Result<Response, CodecError> {
-    let path = default_socket_path()?;
-    send_request_to(&path, req)
-}
-
 pub fn send_request_to(path: &Path, req: &Request) -> Result<Response, CodecError> {
     let mut connection = Connection::connect_to(path)?;
     let envelope = connection.request(req, &[])?;

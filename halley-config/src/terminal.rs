@@ -31,19 +31,13 @@ pub const TERMINAL_PRIORITY: &[&str] = &[
 ///
 /// Takes the availability check as an injectable closure so the
 /// priority-order logic is unit-testable without touching the real
-/// filesystem/PATH - see `resolve_default_terminal_from_path` for the real
+/// filesystem/PATH - see `resolve_default_terminal_in_path` for the real
 /// version.
 pub fn resolve_default_terminal(is_available: impl Fn(&str) -> bool) -> Option<String> {
     TERMINAL_PRIORITY
         .iter()
         .find(|name| is_available(name))
         .map(|name| name.to_string())
-}
-
-/// Real-PATH-scanning version of `resolve_default_terminal`.
-pub fn resolve_default_terminal_from_path() -> Option<String> {
-    let path = std::env::var_os("PATH");
-    resolve_default_terminal_in_path(path.as_deref())
 }
 
 /// PATH-injectable terminal resolution for compositor-managed launch

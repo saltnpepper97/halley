@@ -113,28 +113,6 @@ impl Camera {
         };
     }
 
-    /// Instant (non-inertial) zoom: jump the target size directly by
-    /// `steps` multiplicative zoom-steps, no velocity involved (the
-    /// non-smooth branch of the old `zoom_by_steps`).
-    pub fn zoom_instant_by_steps(
-        &mut self,
-        steps: f32,
-        zoom_step_cfg: f32,
-        zoom_min: f32,
-        zoom_max: f32,
-    ) {
-        let steps = steps.clamp(-4.0, 4.0);
-        if steps.abs() < f32::EPSILON {
-            return;
-        }
-        let factor = zoom_step(zoom_step_cfg).powf(steps);
-        let new_size = Vec2 {
-            x: self.target_view_size.x / factor,
-            y: self.target_view_size.y / factor,
-        };
-        self.set_target_view_size(new_size, zoom_min, zoom_max);
-    }
-
     /// Inertial/lens zoom: inject velocity in log space (the smooth branch
     /// of the old `zoom_by_steps`). Repeating in the same direction stacks
     /// velocity (an accelerating ramp); the opposite direction bleeds it off
@@ -177,16 +155,6 @@ impl Camera {
     /// `passive` parameter here; both of the old wl-side wrapper functions
     /// become thin callers of this same method.
     pub fn tick(&mut self, dt: f32, tuning: CameraTickTuning) -> bool {
-        if !tuning.physics_enabled {
-            let changed =
-                self.center != self.target_center || self.view_size != self.target_view_size;
-            self.center = self.target_center;
-            self.view_size = self.target_view_size;
-            self.zoom_log_vel = 0.0;
-            self.pan_vel = Vec2 { x: 0.0, y: 0.0 };
-            return changed;
-        }
-
         if !tuning.zoom_enabled {
             self.target_view_size = self.base_size;
             self.zoom_log_vel = 0.0;
@@ -330,7 +298,6 @@ impl Camera {
 /// the method does not reach into external config directly.
 #[derive(Clone, Copy, Debug)]
 pub struct CameraTickTuning {
-    pub physics_enabled: bool,
     pub zoom_enabled: bool,
     pub zoom_smooth: bool,
     /// Raw configured zoom smoothing rate - `tick` clamps it internally via
@@ -456,21 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn zoom_instant_by_steps_shrinks_target_when_zooming_in() {
-        let mut cam = Camera::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 800.0, y: 600.0 });
-        cam.zoom_instant_by_steps(1.0, 1.1, 0.1, 4.0);
-        assert!(cam.target_view_size.x < 800.0);
-        assert!(cam.target_view_size.y < 600.0);
-    }
-
-    #[test]
-    fn zoom_instant_by_steps_ignores_near_zero_steps() {
-        let mut cam = Camera::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 800.0, y: 600.0 });
-        cam.zoom_instant_by_steps(0.0, 1.1, 0.1, 4.0);
-        assert_eq!(cam.target_view_size, Vec2 { x: 800.0, y: 600.0 });
-    }
-
-    #[test]
     fn zoom_inject_velocity_stacks_in_same_direction() {
         let mut cam = Camera::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 800.0, y: 600.0 });
         cam.zoom_inject_velocity(1.0, 1.1, 8.0);
@@ -497,7 +449,6 @@ mod tests {
 
     fn default_tick_tuning() -> CameraTickTuning {
         CameraTickTuning {
-            physics_enabled: true,
             zoom_enabled: true,
             zoom_smooth: true,
             smooth_rate: 10.0,
@@ -505,29 +456,6 @@ mod tests {
             zoom_min: 0.1,
             zoom_max: 4.0,
         }
-    }
-
-    #[test]
-    fn tick_with_physics_disabled_snaps_instantly() {
-        let mut cam = Camera::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 800.0, y: 600.0 });
-        cam.target_center = Vec2 { x: 100.0, y: 50.0 };
-        cam.target_view_size = Vec2 { x: 400.0, y: 300.0 };
-        cam.pan_vel = Vec2 { x: 999.0, y: 999.0 };
-        cam.zoom_log_vel = 5.0;
-
-        let mut tuning = default_tick_tuning();
-        tuning.physics_enabled = false;
-
-        let changed = cam.tick(1.0 / 60.0, tuning);
-
-        assert!(changed);
-        assert_eq!(cam.center, cam.target_center);
-        assert_eq!(cam.view_size, cam.target_view_size);
-        assert_eq!(cam.pan_vel, Vec2 { x: 0.0, y: 0.0 });
-        assert_eq!(cam.zoom_log_vel, 0.0);
-
-        // Already at rest at the target: no further change.
-        assert!(!cam.tick(1.0 / 60.0, tuning));
     }
 
     #[test]

@@ -18,21 +18,10 @@ pub fn config_path() -> Option<PathBuf> {
     Some(base.join("halley").join("halley.rune"))
 }
 
-/// If no config file exists yet at `config_path()`, write `DEFAULT_CONFIG`
-/// there (creating parent directories as needed). Returns `Ok(true)` if a
-/// file was actually written, `Ok(false)` if one already existed or the
-/// path couldn't be resolved. Never overwrites an existing config - a
-/// user's edits are never at risk from this.
-pub fn bootstrap_default_config() -> io::Result<bool> {
-    let Some(path) = config_path() else {
-        return Ok(false);
-    };
-    bootstrap_default_config_at(&path)
-}
-
-/// Same as `bootstrap_default_config`, but against an explicit path - the
-/// actual logic, factored out so it's testable against a temp directory
-/// instead of the real `$HOME`.
+/// If no config file exists yet at `path`, write `DEFAULT_CONFIG` there
+/// (creating parent directories as needed). Returns whether a file was written.
+/// Never overwrites an existing config - a user's edits are never at risk from
+/// this.
 pub fn bootstrap_default_config_at(path: &Path) -> io::Result<bool> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;

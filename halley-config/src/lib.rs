@@ -42,9 +42,7 @@ pub use animations::{
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bearings::Bearings;
-pub use bootstrap::{
-    DEFAULT_CONFIG, bootstrap_default_config, bootstrap_default_config_at, config_path,
-};
+pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};
 pub use bring::Bring;
 pub use carry::{Carry, CarrySide};
 pub use chord::parse_chord;
@@ -64,8 +62,8 @@ pub use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
 pub use input::{
     AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, FocusMode,
     GestureAction, GestureBinding, GestureHoldBinding, GestureModifier, GestureScope,
-    GestureSettings, GestureSwipeDirection, Input, InputParseError, KeyboardConfig, MouseSettings,
-    ScrollMethod, ScrollPanMode, TapButtonMap, parse_input,
+    GestureSettings, GestureSwipeDirection, Input, InputParseError, KeyboardConfig, ScrollMethod,
+    ScrollPanMode, TapButtonMap, parse_input,
 };
 pub use join::Join;
 pub use keybinds::{
@@ -91,11 +89,8 @@ pub use runtime::{
     parse_runtime_config,
 };
 pub use screenshot::Screenshot;
-pub use terminal::{
-    TERMINAL_PRIORITY, resolve_default_terminal, resolve_default_terminal_from_path,
-    resolve_default_terminal_in_path,
-};
+pub use terminal::{TERMINAL_PRIORITY, resolve_default_terminal, resolve_default_terminal_in_path};
 pub use trail::Trail;
-pub use view::{ViewConfig, ViewParseError, parse_view, parse_view_checked};
+pub use view::{ViewConfig, ViewParseError, parse_view_checked};
 pub use workspaces::Workspaces;
 pub use zoom::Zoom;

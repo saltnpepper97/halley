@@ -86,20 +86,6 @@ impl Trail {
         None
     }
 
-    pub fn window_at_index(&self, index: usize) -> Option<WindowId> {
-        let mut current = 0usize;
-        let mut it = self.head;
-        while let Some(id) = it {
-            let entry = self.entries.get(&id)?;
-            if current == index {
-                return Some(entry.window);
-            }
-            current += 1;
-            it = entry.next;
-        }
-        None
-    }
-
     pub fn seek_to_index(&mut self, index: usize) -> Option<WindowId> {
         let mut current = 0usize;
         let mut it = self.head;

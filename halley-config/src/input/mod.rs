@@ -8,8 +8,8 @@ mod devices;
 mod gestures;
 
 pub use devices::{
-    AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, MouseSettings,
-    ScrollMethod, TapButtonMap,
+    AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, ScrollMethod,
+    TapButtonMap,
 };
 pub use gestures::{
     GestureAction, GestureBinding, GestureHoldBinding, GestureModifier, GestureScope,

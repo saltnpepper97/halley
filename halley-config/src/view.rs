@@ -32,10 +32,6 @@ impl From<ViewParseError> for crate::problem::Problem {
     }
 }
 
-pub fn parse_view(config: &RuneConfig) -> ViewConfig {
-    parse_view_checked(config).unwrap_or_default()
-}
-
 /// Parses the single canonical `view` section. Repeated `output` entries are
 /// preserved in file order even though rune-cfg dotted paths resolve only the
 /// first matching key.

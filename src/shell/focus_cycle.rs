@@ -151,7 +151,7 @@ impl FocusCycleState {
         now: Duration,
     ) -> bool {
         if self.session.is_none() {
-            let candidates = halley_core::focus::focus_cycle_candidates_where(
+            let candidates = halley_core::focus::focus_cycle_candidates(
                 windows.field(),
                 windows.last_focus_ms(),
                 windows.focused(),

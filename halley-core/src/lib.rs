@@ -6,4 +6,3 @@ pub mod join;
 pub mod trail;
 pub mod viewport;
 pub mod workspace;
-pub mod world;

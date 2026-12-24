@@ -103,12 +103,8 @@ pub struct FieldWindow {
 
     pub intrinsic_size: Vec2,
 
-    /// Pinned in place (movement constraint). This was previously called `anchored`.
+    /// Pinned in place (movement constraint).
     pub pinned: bool,
-
-    /// Routing marker: important window that should always be surfaced in navigation
-    /// (Bearings/Lift). Does NOT bypass visibility rules.
-    pub anchor: bool,
 
     /// Semantic visibility / participation flags.
     pub visibility: Visibility,
@@ -128,7 +124,6 @@ impl Field {
             pos,
             intrinsic_size: size,
             pinned: false,
-            anchor: false,
             visibility: Visibility::NONE,
         }
     }
@@ -181,36 +176,6 @@ impl Field {
         true
     }
 
-    /// Back-compat alias: previously `anchor()` meant "pinned in place".
-    /// Prefer `set_pinned()`. (We keep this to avoid churn in other modules.)
-    pub fn anchor(&mut self, id: WindowId, on: bool) -> bool {
-        self.set_pinned(id, on)
-    }
-
-    /// Set/unset routing anchor marker.
-    pub fn set_anchor(&mut self, id: WindowId, on: bool) -> bool {
-        let Some(n) = self.window_mut(id) else {
-            return false;
-        };
-        n.anchor = on;
-        true
-    }
-
-    pub fn is_anchor(&self, id: WindowId) -> bool {
-        self.window(id).is_some_and(|n| n.anchor)
-    }
-
-    /// Return all experience-visible anchors (stable order).
-    pub fn anchors(&self) -> Vec<WindowId> {
-        let mut out: Vec<WindowId> = self
-            .windows
-            .iter()
-            .filter_map(|(&id, n)| (self.is_visible(id) && n.anchor).then_some(id))
-            .collect();
-        out.sort_by_key(|id| id.as_u64());
-        out
-    }
-
     /// Carry a window to a new position (respects pinning).
     pub fn carry(&mut self, id: WindowId, to: Vec2) -> bool {
         let Some(n) = self.window_mut(id) else {
@@ -252,15 +217,6 @@ impl Field {
             .keys()
             .copied()
             .filter(|&id| self.is_visible(id))
-            .filter(|&id| self.bounds(id).is_some_and(|b| b.intersects(view)))
-            .collect()
-    }
-
-    /// Return all windows that intersect the view rect (includes hidden windows).
-    pub fn in_view_all(&self, view: Rect) -> Vec<WindowId> {
-        self.windows
-            .keys()
-            .copied()
             .filter(|&id| self.bounds(id).is_some_and(|b| b.intersects(view)))
             .collect()
     }
@@ -329,7 +285,7 @@ mod tests {
             max: Vec2 { x: 20.0, y: 20.0 },
         };
 
-        let ids = f.in_view_all(view);
+        let ids = f.in_view(view);
         assert_eq!(ids, vec![a]);
     }
 

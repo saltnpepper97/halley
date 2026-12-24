@@ -70,18 +70,6 @@ impl FullscreenManager {
         })
     }
 
-    pub fn covers_any_top(
-        &self,
-        wayland: &WaylandState,
-        focused: Option<&WlSurface>,
-        now: Duration,
-    ) -> bool {
-        wayland
-            .space
-            .outputs()
-            .any(|output| self.covers_top(focused, output, now))
-    }
-
     pub fn is_animating_on_output(&self, output: &Output, now: Duration) -> bool {
         self.windows.values().any(|entry| {
             !entry.offstage
@@ -115,11 +103,6 @@ impl FullscreenManager {
         self.windows
             .values()
             .any(|entry| entry_presents_immersive(entry, &output.name()))
-    }
-
-    pub fn has_stable_fullscreen_on_output(&self, output: &Output, now: Duration) -> bool {
-        self.stable_fullscreen_surface_on_output(output, now)
-            .is_some()
     }
 
     pub fn stable_fullscreen_surface_on_output(

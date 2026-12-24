@@ -54,13 +54,6 @@ impl View {
             .find(|window| window.rect.to_f64().contains(point))
             .map(|window| window.id)
     }
-
-    pub fn rect(&self, id: WindowId) -> Option<LocalRect> {
-        self.windows
-            .iter()
-            .find(|window| window.id == id && window.main)
-            .map(|window| window.rect)
-    }
 }
 
 /// A press on a candidate, and the side it has been dragged towards.
