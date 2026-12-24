@@ -104,6 +104,7 @@ end
 | `landing-gap` | 0 to 512 | 16 | Space between a brought window and the one beside it |
 | `forget-distance` | 0.0 to 100.0 | 0.5 | How far a brought window can be moved before it forgets where it came from, as a share of its own size |
 | `duration-ms` | 0 to 2000 | 260 | How long windows take to move |
+| `motion`, `curve`, `damping-ratio`, `stiffness` | | `ease-out-cubic` | How they move, as for [every animation](animations.md#your-own-curves) |
 
 The dimming behind the pictures is `overlays.backdrop`. With
 `animations.enabled false`, everything moves at once.

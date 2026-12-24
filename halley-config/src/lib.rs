@@ -17,6 +17,7 @@ pub mod font;
 pub mod input;
 pub mod keybinds;
 pub mod launch;
+mod motion;
 pub mod output;
 pub mod overlays;
 pub mod parse;
@@ -34,10 +35,9 @@ pub mod workspaces;
 pub mod zoom;
 
 pub use animations::{
-    AltTabAnimation, AnimationCurve, AnimationMotion, Animations, EasingMotion,
-    FullscreenAnimation, MaximizeAnimation, OverlayAnimation, SmoothResizeAnimation, SpringMotion,
-    WindowCloseAnimation, WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation,
-    WindowOpenAnimationType, WindowResizeAnimation, WorkspaceAnimation,
+    AltTabAnimation, Animations, FullscreenAnimation, MaximizeAnimation, OverlayAnimation,
+    SmoothResizeAnimation, WindowCloseAnimation, WindowCloseAnimationType, WindowMoveAnimation,
+    WindowOpenAnimation, WindowOpenAnimationType, WindowResizeAnimation, WorkspaceAnimation,
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};
@@ -68,6 +68,7 @@ pub use keybinds::{
     Modifiers, MonitorTarget, TrailDirection,
 };
 pub use launch::{Autostart, LaunchConfigError, parse_autostart, parse_env};
+pub use motion::{AnimationCurve, AnimationMotion, CubicBezier, EasingMotion, SpringMotion};
 pub use output::{OutputConfig, Vrr};
 pub use overlays::{
     Backdrop, DEFAULT_ERROR_DURATION_MS, DEFAULT_SUCCESS_DURATION_MS,

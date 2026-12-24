@@ -80,9 +80,8 @@ fn held<D: SessionDriver>(session: &Session<D>) -> Option<WindowId> {
 
 /// How windows get to a new place because of tiling.
 fn glide<D: SessionDriver>(session: &Session<D>) -> Option<halley_config::AnimationMotion> {
-    let duration = session.settings.tiling.duration_ms;
-    (session.settings.animations.enabled && duration > 0)
-        .then(|| crate::animation::motion(duration, true))
+    let motion = session.settings.tiling.motion;
+    (session.settings.animations.enabled && !motion.is_immediate()).then_some(motion)
 }
 
 fn gap<D: SessionDriver>(session: &Session<D>) -> i32 {

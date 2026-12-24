@@ -78,6 +78,8 @@ mod steam_close;
 mod tiling;
 #[path = "support/commit_timing_nested.rs"]
 mod timing_nested;
+#[path = "support/window_animations.rs"]
+mod window_animations;
 #[path = "support/window_movement.rs"]
 mod window_movement;
 #[path = "support/workspaces.rs"]

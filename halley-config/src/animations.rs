@@ -1,98 +1,26 @@
+use crate::motion::{
+    AnimationCurve, AnimationMotion, EasingMotion, MotionStyle, SpringMotion, check_own_curves,
+};
 use crate::reader::Reader;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum AnimationCurve {
-    #[default]
-    Linear,
-    EaseInOutCubic,
-    EaseOutQuad,
-    EaseOutCubic,
-    EaseOutExpo,
-    Elastic,
-}
-
-const CURVES: &[(&str, AnimationCurve)] = &[
-    ("linear", AnimationCurve::Linear),
-    ("ease-in-out-cubic", AnimationCurve::EaseInOutCubic),
-    ("ease-out-quad", AnimationCurve::EaseOutQuad),
-    ("ease-out-cubic", AnimationCurve::EaseOutCubic),
-    ("ease-out-expo", AnimationCurve::EaseOutExpo),
-    ("elastic", AnimationCurve::Elastic),
-];
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EasingMotion {
-    pub duration_ms: u32,
-    pub curve: AnimationCurve,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpringMotion {
-    pub damping_ratio: f64,
-    pub stiffness: f64,
-}
-
-impl Default for SpringMotion {
-    fn default() -> Self {
-        Self {
-            damping_ratio: 1.0,
-            stiffness: 800.0,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum AnimationMotion {
-    Easing(EasingMotion),
-    Spring(SpringMotion),
-}
-
-impl AnimationMotion {
-    /// The motion settings in the block at `path`. Without `motion`, the
-    /// default's kind stays and its own settings still apply.
-    fn parse(config: &Reader, path: &str, default: Self) -> Self {
-        let (easing, spring) = match default {
-            Self::Easing(easing) => (easing, SpringMotion::default()),
-            Self::Spring(spring) => (
-                EasingMotion {
-                    duration_ms: 250,
-                    curve: AnimationCurve::EaseOutCubic,
-                },
-                spring,
-            ),
-        };
-        let key = |name: &str| format!("{path}.{name}");
-        // Read both kinds, so that settings for the one not in use are still
-        // known and checked.
-        let easing = Self::Easing(EasingMotion {
-            duration_ms: config.get(&key("duration-ms"), easing.duration_ms),
-            curve: config.choice(&key("curve"), easing.curve, CURVES),
-        });
-        let spring = Self::Spring(SpringMotion {
-            damping_ratio: config.ranged(&key("damping-ratio"), spring.damping_ratio, 0.1..=10.0),
-            stiffness: config.ranged(&key("stiffness"), spring.stiffness, 1.0..=100_000.0),
-        });
-        let use_spring = config.choice(
-            &key("motion"),
-            matches!(default, Self::Spring(_)),
-            &[("easing", false), ("spring", true)],
-        );
-        if use_spring { spring } else { easing }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowOpenAnimationType {
     #[default]
+    Rise,
     CenterOut,
     Fade,
     Launch,
+    Unfold,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowOpenAnimation {
     pub enabled: bool,
     pub animation_type: WindowOpenAnimationType,
+    /// The size `rise` starts at, as a share of the window's.
+    pub scale: f64,
+    /// How far below its place `rise` starts, in screen pixels.
+    pub distance: u32,
     pub motion: AnimationMotion,
     /// Optional fragment-shader path. Relative paths resolve from the
     /// directory that contains `halley.rune`. Empty or omitted means the
@@ -105,10 +33,9 @@ impl Default for WindowOpenAnimation {
         Self {
             enabled: true,
             animation_type: WindowOpenAnimationType::default(),
-            motion: AnimationMotion::Easing(EasingMotion {
-                duration_ms: 300,
-                curve: AnimationCurve::Linear,
-            }),
+            scale: 0.96,
+            distance: 14,
+            motion: AnimationMotion::easing(240, AnimationCurve::SETTLE),
             custom_shader: None,
         }
     }
@@ -117,16 +44,22 @@ impl Default for WindowOpenAnimation {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowCloseAnimationType {
     #[default]
+    Sink,
     Shrink,
     Fade,
     Retract,
+    Fold,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WindowCloseAnimation {
     pub enabled: bool,
     pub animation_type: WindowCloseAnimationType,
-    pub duration_ms: u32,
+    /// The size `sink` ends at, as a share of the window's.
+    pub scale: f64,
+    /// How far `sink` goes down, in screen pixels.
+    pub distance: u32,
+    pub motion: AnimationMotion,
     /// Optional fragment-shader path. Relative paths resolve from the
     /// directory that contains `halley.rune`. Empty or omitted means the
     /// configured `type` draws the pixels.
@@ -138,7 +71,9 @@ impl Default for WindowCloseAnimation {
         Self {
             enabled: true,
             animation_type: WindowCloseAnimationType::default(),
-            duration_ms: 270,
+            scale: 0.96,
+            distance: 14,
+            motion: AnimationMotion::easing(140, AnimationCurve::EaseOutCubic),
             custom_shader: None,
         }
     }
@@ -245,14 +180,14 @@ impl Default for WorkspaceAnimation {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayAnimation {
     pub enabled: bool,
-    pub duration_ms: u32,
+    pub motion: AnimationMotion,
 }
 
 impl Default for OverlayAnimation {
     fn default() -> Self {
         Self {
             enabled: true,
-            duration_ms: 180,
+            motion: AnimationMotion::easing(180, AnimationCurve::EaseInOutCubic),
         }
     }
 }
@@ -260,18 +195,18 @@ impl Default for OverlayAnimation {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AltTabAnimation {
     pub enabled: bool,
-    pub open_duration_ms: u32,
-    pub step_duration_ms: u32,
-    pub close_duration_ms: u32,
+    pub open: AnimationMotion,
+    pub step: AnimationMotion,
+    pub close: AnimationMotion,
 }
 
 impl Default for AltTabAnimation {
     fn default() -> Self {
         Self {
             enabled: true,
-            open_duration_ms: 140,
-            step_duration_ms: 130,
-            close_duration_ms: 120,
+            open: AnimationMotion::easing(140, AnimationCurve::EaseOutCubic),
+            step: AnimationMotion::easing(130, AnimationCurve::EaseInOutCubic),
+            close: AnimationMotion::easing(120, AnimationCurve::EaseInOutCubic),
         }
     }
 }
@@ -320,7 +255,14 @@ impl Default for Animations {
 
 pub(crate) fn parse_animations(config: &Reader) -> Animations {
     let defaults = Animations::default();
-    let duration = |key: &str, default| config.ranged(key, default, 0..=2_000);
+    check_own_curves(config);
+    let open_shader = optional_shader_path(config, "animations.window-open.custom-shader");
+    let mut open_motion = defaults.window_open.motion;
+    if open_shader.is_some() {
+        // Shaders shape their own motion and expect time to pass evenly.
+        open_motion = AnimationMotion::easing(300, AnimationCurve::Linear);
+    }
+    let alt_tab = MotionStyle::read(config, "animations.alt-tab");
     Animations {
         enabled: config.get("animations.enabled", defaults.enabled),
         window_open: WindowOpenAnimation {
@@ -332,17 +274,25 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                 "animations.window-open.type",
                 defaults.window_open.animation_type,
                 &[
+                    ("rise", WindowOpenAnimationType::Rise),
+                    ("unfold", WindowOpenAnimationType::Unfold),
                     ("center-out", WindowOpenAnimationType::CenterOut),
                     ("fade", WindowOpenAnimationType::Fade),
                     ("launch", WindowOpenAnimationType::Launch),
                 ],
             ),
-            motion: AnimationMotion::parse(
-                config,
-                "animations.window-open",
-                defaults.window_open.motion,
+            motion: AnimationMotion::parse(config, "animations.window-open", open_motion),
+            scale: config.ranged(
+                "animations.window-open.scale",
+                defaults.window_open.scale,
+                0.0..=1.0,
             ),
-            custom_shader: optional_shader_path(config, "animations.window-open.custom-shader"),
+            distance: config.ranged(
+                "animations.window-open.distance",
+                defaults.window_open.distance,
+                0..=2000,
+            ),
+            custom_shader: open_shader,
         },
         window_close: WindowCloseAnimation {
             enabled: config.get(
@@ -353,14 +303,27 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                 "animations.window-close.type",
                 defaults.window_close.animation_type,
                 &[
+                    ("sink", WindowCloseAnimationType::Sink),
+                    ("fold", WindowCloseAnimationType::Fold),
                     ("shrink", WindowCloseAnimationType::Shrink),
                     ("fade", WindowCloseAnimationType::Fade),
                     ("retract", WindowCloseAnimationType::Retract),
                 ],
             ),
-            duration_ms: config.get(
-                "animations.window-close.duration-ms",
-                defaults.window_close.duration_ms,
+            motion: AnimationMotion::parse(
+                config,
+                "animations.window-close",
+                defaults.window_close.motion,
+            ),
+            scale: config.ranged(
+                "animations.window-close.scale",
+                defaults.window_close.scale,
+                0.0..=1.0,
+            ),
+            distance: config.ranged(
+                "animations.window-close.distance",
+                defaults.window_close.distance,
+                0..=2000,
             ),
             custom_shader: optional_shader_path(config, "animations.window-close.custom-shader"),
         },
@@ -419,24 +382,22 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
         },
         overlay: OverlayAnimation {
             enabled: config.get("animations.overlay.enabled", defaults.overlay.enabled),
-            duration_ms: duration(
-                "animations.overlay.duration-ms",
-                defaults.overlay.duration_ms,
+            motion: MotionStyle::read(config, "animations.overlay").motion(
+                config,
+                "duration-ms",
+                0..=2000,
+                defaults.overlay.motion,
             ),
         },
         alt_tab: AltTabAnimation {
             enabled: config.get("animations.alt-tab.enabled", defaults.alt_tab.enabled),
-            open_duration_ms: duration(
-                "animations.alt-tab.open-duration-ms",
-                defaults.alt_tab.open_duration_ms,
-            ),
-            step_duration_ms: duration(
-                "animations.alt-tab.step-duration-ms",
-                defaults.alt_tab.step_duration_ms,
-            ),
-            close_duration_ms: duration(
-                "animations.alt-tab.close-duration-ms",
-                defaults.alt_tab.close_duration_ms,
+            open: alt_tab.motion(config, "open-duration-ms", 0..=2000, defaults.alt_tab.open),
+            step: alt_tab.motion(config, "step-duration-ms", 0..=2000, defaults.alt_tab.step),
+            close: alt_tab.motion(
+                config,
+                "close-duration-ms",
+                0..=2000,
+                defaults.alt_tab.close,
             ),
         },
     }

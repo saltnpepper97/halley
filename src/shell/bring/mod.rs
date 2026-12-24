@@ -12,7 +12,7 @@ use halley_config::{AnimationMotion, Direction};
 use halley_core::field::WindowId;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
-use crate::animation::{MotionTimeline, RectGlide, motion, scaled};
+use crate::animation::{MotionTimeline, RectGlide, scaled};
 
 pub(crate) mod layout;
 
@@ -65,7 +65,13 @@ struct Fade {
 impl Fade {
     fn new() -> Self {
         Self {
-            timeline: MotionTimeline::between(motion(0, false), Duration::ZERO, 0.0, 0.0, 0.0),
+            timeline: MotionTimeline::between(
+                AnimationMotion::IMMEDIATE,
+                Duration::ZERO,
+                0.0,
+                0.0,
+                0.0,
+            ),
             target: 0.0,
         }
     }

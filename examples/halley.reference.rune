@@ -679,6 +679,9 @@ bring:
   forget-distance 0.5
 
   duration-ms 260
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
 end
 
 # Windows that share the monitor without overlapping, on the workspaces where
@@ -718,6 +721,9 @@ tiling:
   # handle-colour "#d65d26"
 
   duration-ms 220
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
 end
 
 # Pick windows up, go somewhere else and put them down there. Carried windows
@@ -762,6 +768,9 @@ carry:
   # before they come out.
   duration-ms 280
   open-duration-ms 140
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
   launch-pause-ms 260
 
   # How long a drawer that opened by itself stays open after a window came out,
@@ -777,6 +786,13 @@ end
 animations:
   # Master switch for every animation below.
   enabled true
+
+  # Curves of your own, to use by name for any `curve` below, as in CSS: two
+  # control points, [x1, y1, x2, y2]. x is time, from 0 to 1. y above 1 goes past
+  # the end and comes back. https://cubic-bezier.com draws them.
+  # curves:
+  #   bouncy [0.34, 1.56, 0.64, 1.0]
+  # end
 
   # CLI and keyboard Field movement. Pointer dragging remains direct.
   window-move:
@@ -808,23 +824,31 @@ animations:
     enabled true
 
     # Visual style:
+    #   "rise"       - come up slightly into place while fading in.
+    #   "unfold"     - open from a line across the middle.
     #   "center-out" - scale the window outward from its final center.
     #   "fade"       - keep the final geometry and fade from transparent to
     #                  opaque.
     #   "launch"     - travel along a short arc from the launcher, cursor,
     #                  focused window, or output center. The travel distance
     #                  is capped and the window settles after a tiny overshoot.
-    type "center-out"
+    type "rise"
+
+    # Where "rise" starts: the share of the window's size, and how far below its
+    # place in screen pixels.
+    scale 0.96
+    distance 14
 
     # duration-ms is the complete time from the first frame through the
     # settled final frame. Curves redistribute progress inside that time:
     # "linear" advances evenly; "ease-out-quad", "ease-out-cubic", and
     # "ease-out-expo" cover increasingly more distance near the beginning;
-    # "elastic" crosses the destination, then settles back. Launch applies
+    # "settle" and "elastic" cross the destination, then settle back. A curve
+    # can also be one of your own, or four numbers right here. Launch applies
     # the curve once to travel while keeping its opacity and scale phases
     # anchored to the configured duration.
-    duration-ms 300
-    curve "linear"
+    duration-ms 240
+    curve "settle"
 
     # Optional fragment shader; an empty/omitted path keeps the built-in type.
     # Paths are relative to the root config directory. Copy the shader there
@@ -846,17 +870,25 @@ animations:
     enabled true
 
     # Close counterparts:
+    #   "sink"    - reverse "rise": go down slightly while fading out.
+    #   "fold"    - reverse "unfold" into a line.
     #   "shrink"  - reverse "center-out" into the window's center.
     #   "fade"    - reverse "fade" without changing geometry.
     #   "retract" - reverse "launch" along the same restrained arc toward its
     #               remembered launch origin (or the current fallback origin).
-    type "shrink"
+    type "sink"
+
+    # Where "sink" ends, like "rise" above.
+    scale 0.96
+    distance 14
 
     # Optional close shader, independent of the opening shader.
     # custom-shader "shaders/close-wave.frag"
 
-    # Close animations use the original ease-in-out cubic timing internally.
-    duration-ms 270
+    # Or use motion "spring", as for opening.
+    motion "easing"
+    duration-ms 140
+    curve "ease-out-cubic"
   end
 
   fullscreen:
@@ -912,15 +944,20 @@ animations:
   # also stops the zoom indicator fading.
   overlay:
     enabled true
+    motion "easing"
     duration-ms 180
+    curve "ease-in-out-cubic"
   end
 
-  # The Alt+Tab rail opening, moving to the next window, and closing.
+  # The Alt+Tab rail opening, moving to the next window, and closing. `motion`
+  # and `curve` apply to all three. Without `curve`, opening slows down towards
+  # the end and the others also start slowly.
   alt-tab:
     enabled true
     open-duration-ms 140
     step-duration-ms 130
     close-duration-ms 120
+    # curve "settle"
   end
 end
 

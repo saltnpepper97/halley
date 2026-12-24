@@ -159,7 +159,13 @@ pub(crate) struct Thumbnail {
 }
 
 fn resting(value: f64) -> MotionTimeline {
-    MotionTimeline::between(motion(0, false), Duration::ZERO, value, value, 0.0)
+    MotionTimeline::between(
+        AnimationMotion::IMMEDIATE,
+        Duration::ZERO,
+        value,
+        value,
+        0.0,
+    )
 }
 
 impl Default for Strip {
@@ -325,8 +331,8 @@ impl Strip {
             animate,
             now,
         } = with;
-        let carry = motion(config.duration_ms, animate);
-        let quick = motion(config.open_duration_ms, animate);
+        let carry = motion(config.motion, animate);
+        let quick = motion(config.open_motion, animate);
         if cover != self.cover {
             // What covers the monitor hides the drawer itself. One that was only
             // open for a moment does not come back after it.
@@ -460,7 +466,7 @@ impl Strip {
             self.handle_opacity = MotionTimeline::between(
                 quick,
                 now,
-                self.handle_opacity.value_at(now),
+                self.handle_opacity.value_at(now).clamp(0.0, 1.0),
                 f64::from(opacity),
                 0.0,
             );
@@ -499,7 +505,7 @@ impl Strip {
                     id: item.unit.id,
                     rect,
                     alpha: 1.0,
-                    frame: item.frame.value_at(now) as f32,
+                    frame: item.frame.value_at(now).clamp(0.0, 1.0) as f32,
                     active: self.emphasised == Some(item.unit.id) || item.unit.urgent,
                 }
             })
@@ -514,7 +520,7 @@ impl Strip {
         thumbnails.extend(self.leaving.iter().map(|leaving| Thumbnail {
             id: leaving.id,
             rect: leaving.glide.rect_at(now),
-            alpha: leaving.fade.value_at(now) as f32,
+            alpha: leaving.fade.value_at(now).clamp(0.0, 1.0) as f32,
             frame: 1.0,
             active: false,
         }));
@@ -523,7 +529,7 @@ impl Strip {
 
     /// The handle and its opacity, if it can be seen.
     pub(crate) fn handle(&self, now: Duration) -> Option<(Rectangle<i32, Physical>, f32)> {
-        let opacity = self.handle_opacity.value_at(now) as f32;
+        let opacity = self.handle_opacity.value_at(now).clamp(0.0, 1.0) as f32;
         let mut handle = self.handle;
         handle.loc.x += self.shake_offset(now);
         (opacity > 0.002).then_some((handle, opacity))

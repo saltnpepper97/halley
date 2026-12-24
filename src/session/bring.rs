@@ -27,7 +27,7 @@ const LINE_PADDING: i32 = 14;
 
 fn bring_motion<D: SessionDriver>(session: &Session<D>) -> AnimationMotion {
     crate::animation::motion(
-        session.settings.bring.duration_ms,
+        session.settings.bring.motion,
         session.settings.animations.enabled,
     )
 }
@@ -669,7 +669,7 @@ fn fetch<D: SessionDriver>(
     // The picture and the window under it take the same way down.
     let now = crate::frame_clock::monotonic_now();
     let landed = session.windows.record(id).and_then(|record| {
-        let duration = Duration::from_millis(u64::from(session.settings.bring.duration_ms));
+        let duration = crate::animation::MotionTimeline::new(motion, now).duration();
         travel::seen_rect(session, record, output, now + duration)
     });
     if let Some(to) = landed {

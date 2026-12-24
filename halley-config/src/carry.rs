@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::motion::{AnimationCurve, AnimationMotion, MotionStyle};
 use crate::reader::Reader;
 
 /// The side of a monitor its drawer of carried windows is on.
@@ -46,9 +47,9 @@ pub struct Carry {
     /// is off.
     pub attention_seconds: u32,
     /// Picking up, putting down and tidying the drawer.
-    pub duration_ms: u32,
+    pub motion: AnimationMotion,
     /// Opening and hiding the drawer.
-    pub open_duration_ms: u32,
+    pub open_motion: AnimationMotion,
     /// How long a drawer that was hidden shows windows before they come out.
     pub launch_pause_ms: u32,
     /// How long a drawer that opened by itself stays open after the last window
@@ -79,8 +80,8 @@ impl Default for Carry {
             handle_active_opacity: 0.95,
             handle_reach: 48,
             attention_seconds: 6,
-            duration_ms: 280,
-            open_duration_ms: 140,
+            motion: AnimationMotion::easing(280, AnimationCurve::EaseOutCubic),
+            open_motion: AnimationMotion::easing(140, AnimationCurve::EaseOutCubic),
             launch_pause_ms: 260,
             linger_ms: 1500,
             scatter_gap: 10,
@@ -96,6 +97,7 @@ impl Carry {
 
 pub(crate) fn parse_carry(config: &Reader, sides: BTreeMap<String, CarrySide>) -> Carry {
     let defaults = Carry::default();
+    let style = MotionStyle::read(config, "carry");
     let color = |key| {
         config.parsed(
             key,
@@ -134,12 +136,8 @@ pub(crate) fn parse_carry(config: &Reader, sides: BTreeMap<String, CarrySide>) -
             defaults.attention_seconds,
             1..=600,
         ),
-        duration_ms: config.ranged("carry.duration-ms", defaults.duration_ms, 0..=2000),
-        open_duration_ms: config.ranged(
-            "carry.open-duration-ms",
-            defaults.open_duration_ms,
-            0..=2000,
-        ),
+        motion: style.motion(config, "duration-ms", 0..=2000, defaults.motion),
+        open_motion: style.motion(config, "open-duration-ms", 0..=2000, defaults.open_motion),
         launch_pause_ms: config.ranged("carry.launch-pause-ms", defaults.launch_pause_ms, 0..=5000),
         linger_ms: config.ranged("carry.linger-ms", defaults.linger_ms, 0..=30_000),
         scatter_gap: config.ranged("carry.scatter-gap", defaults.scatter_gap, 0..=256),
@@ -213,8 +211,8 @@ end
                 handle_active_opacity: 0.8,
                 handle_reach: 30,
                 attention_seconds: 3,
-                duration_ms: 100,
-                open_duration_ms: 50,
+                motion: AnimationMotion::easing(100, AnimationCurve::EaseOutCubic),
+                open_motion: AnimationMotion::easing(50, AnimationCurve::EaseOutCubic),
                 launch_pause_ms: 0,
                 linger_ms: 700,
                 scatter_gap: 4,

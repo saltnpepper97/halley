@@ -1,3 +1,4 @@
+use crate::motion::{AnimationCurve, AnimationMotion, MotionStyle};
 use crate::reader::Reader;
 
 /// Windows that share a monitor's space without overlapping, for as long as
@@ -30,7 +31,7 @@ pub struct Tiling {
     pub handle_width: i32,
     /// `None` uses the border colour of focused windows.
     pub handle_color: Option<[f32; 3]>,
-    pub duration_ms: u32,
+    pub motion: AnimationMotion,
 }
 
 impl Default for Tiling {
@@ -49,7 +50,7 @@ impl Default for Tiling {
             handle_length: 48,
             handle_width: 4,
             handle_color: None,
-            duration_ms: 220,
+            motion: AnimationMotion::easing(220, AnimationCurve::EaseOutCubic),
         }
     }
 }
@@ -77,7 +78,12 @@ pub(crate) fn parse_tiling(config: &Reader) -> Tiling {
         handle_length: config.ranged("tiling.handle-length", defaults.handle_length, 0..=1000),
         handle_width: config.ranged("tiling.handle-width", defaults.handle_width, 1..=64),
         handle_color: color("tiling.handle-colour"),
-        duration_ms: config.ranged("tiling.duration-ms", defaults.duration_ms, 0..=2000),
+        motion: MotionStyle::read(config, "tiling").motion(
+            config,
+            "duration-ms",
+            0..=2000,
+            defaults.motion,
+        ),
     }
 }
 
@@ -135,7 +141,7 @@ end
                 handle_length: 60,
                 handle_width: 6,
                 handle_color: Some([0.0; 3]),
-                duration_ms: 100,
+                motion: AnimationMotion::easing(100, AnimationCurve::EaseOutCubic),
             }
         );
     }

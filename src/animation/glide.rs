@@ -20,18 +20,13 @@ const STILL: VisualRect = VisualRect {
     height: 0.0,
 };
 
-/// Reaches its target at once.
-const AT_ONCE: AnimationMotion = AnimationMotion::Easing(halley_config::EasingMotion {
-    duration_ms: 0,
-    curve: halley_config::AnimationCurve::Linear,
-});
-
-/// How Halley moves things the user takes from one place to another.
-pub(crate) fn motion(duration_ms: u32, animate: bool) -> AnimationMotion {
-    AnimationMotion::Easing(halley_config::EasingMotion {
-        duration_ms: if animate { duration_ms } else { 0 },
-        curve: halley_config::AnimationCurve::EaseOutCubic,
-    })
+/// How something moves, or that it does not while animations are off.
+pub(crate) fn motion(motion: AnimationMotion, animate: bool) -> AnimationMotion {
+    if animate {
+        motion
+    } else {
+        AnimationMotion::IMMEDIATE
+    }
 }
 
 /// A rectangle grown or shrunk about its middle.
@@ -52,7 +47,7 @@ impl RectGlide {
     pub(crate) fn resting(rect: Rectangle<i32, Physical>) -> Self {
         Self {
             transition: RectTransition::between(
-                AT_ONCE,
+                AnimationMotion::IMMEDIATE,
                 Duration::ZERO,
                 rect.into(),
                 rect.into(),

@@ -2,11 +2,16 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
+use halley_config::AnimationMotion;
+
+use crate::animation::MotionTimeline;
+
 /// How long cards take to appear and go away. Each card keeps the length it
 /// started with, so a reload never makes one jump.
 #[derive(Clone, Copy, Debug)]
 struct Fades {
-    transition: Duration,
+    motion: AnimationMotion,
+    transition: MotionTimeline,
     /// Whether the zoom indicator, which has its own length, fades at all.
     enabled: bool,
 }
@@ -14,15 +19,29 @@ struct Fades {
 impl Fades {
     fn new(animations: &halley_config::Animations) -> Self {
         let enabled = animations.enabled && animations.overlay.enabled;
-        let duration_ms = if enabled {
-            animations.overlay.duration_ms
+        let motion = if enabled {
+            animations.overlay.motion
         } else {
-            0
+            AnimationMotion::IMMEDIATE
         };
         Self {
-            transition: Duration::from_millis(u64::from(duration_ms)),
+            motion,
+            transition: MotionTimeline::new(motion, Duration::ZERO),
             enabled,
         }
+    }
+}
+
+impl Fades {
+    /// The same fade in another time.
+    fn lasting(self, duration_ms: u64) -> MotionTimeline {
+        let motion = if self.enabled {
+            self.motion
+                .lasting(u32::try_from(duration_ms).unwrap_or(u32::MAX))
+        } else {
+            AnimationMotion::IMMEDIATE
+        };
+        MotionTimeline::new(motion, Duration::ZERO)
     }
 }
 
@@ -55,7 +74,7 @@ struct Notification {
     hovered: bool,
     hovered_action: Option<super::screenshot::ScreenshotAction>,
     hold_duration: Duration,
-    transition: Duration,
+    transition: MotionTimeline,
 }
 
 impl Notification {
@@ -73,7 +92,8 @@ impl Notification {
     }
 
     fn finished(&self, now: Duration) -> bool {
-        let end = self.dismissed.map(|(at, _)| at).unwrap_or(self.expires_at) + self.transition;
+        let end = self.dismissed.map(|(at, _)| at).unwrap_or(self.expires_at)
+            + self.transition.duration();
         (!self.hovered || self.dismissed.is_some()) && now >= end
     }
 
@@ -81,7 +101,7 @@ impl Notification {
         if self.finished(now) {
             return false;
         }
-        now < self.shown_at + self.transition
+        now < self.shown_at + self.transition.duration()
             || self.dismissed.is_some()
             || (!self.hovered && now >= self.expires_at)
     }
@@ -93,28 +113,27 @@ struct ZoomIndicator {
     shown_at: Duration,
     enter_from: f32,
     expires_at: Duration,
-    fade_duration: Duration,
+    fade: MotionTimeline,
     expiry_notified: bool,
 }
 
 impl ZoomIndicator {
     fn mix(&self, now: Duration) -> f32 {
         if now >= self.expires_at {
-            return 1.0
-                - transition_progress(now.saturating_sub(self.expires_at), self.fade_duration);
+            return 1.0 - transition_progress(now.saturating_sub(self.expires_at), self.fade);
         }
         self.enter_from
             + (1.0 - self.enter_from)
-                * transition_progress(now.saturating_sub(self.shown_at), self.fade_duration)
+                * transition_progress(now.saturating_sub(self.shown_at), self.fade)
     }
 
     fn finished(&self, now: Duration) -> bool {
-        now >= self.expires_at + self.fade_duration
+        now >= self.expires_at + self.fade.duration()
     }
 
     fn animating(&self, now: Duration) -> bool {
         !self.finished(now)
-            && (self.enter_from < 0.999 && now < self.shown_at + self.fade_duration
+            && (self.enter_from < 0.999 && now < self.shown_at + self.fade.duration()
                 || now >= self.expires_at)
     }
 }
@@ -125,7 +144,7 @@ struct BasicsCard {
     rows: Vec<crate::render::overlays::basics::BasicsRow>,
     shown_at: Duration,
     dismissed: Option<(Duration, f32)>,
-    transition: Duration,
+    transition: MotionTimeline,
 }
 
 impl BasicsCard {
@@ -139,7 +158,7 @@ impl BasicsCard {
 
     fn finished(&self, now: Duration) -> bool {
         self.dismissed
-            .is_some_and(|(at, _)| now >= at + self.transition)
+            .is_some_and(|(at, _)| now >= at + self.transition.duration())
     }
 }
 
@@ -514,11 +533,7 @@ impl OverlayManager {
                 shown_at,
                 enter_from,
                 expires_at: now + Duration::from_millis(config.hold_duration_ms),
-                fade_duration: if self.fades.enabled {
-                    Duration::from_millis(config.fade_duration_ms)
-                } else {
-                    Duration::ZERO
-                },
+                fade: self.fades.lasting(config.fade_duration_ms),
                 expiry_notified: false,
             },
         );
@@ -629,16 +644,8 @@ impl OverlayManager {
     }
 }
 
-fn transition_progress(elapsed: Duration, duration: Duration) -> f32 {
-    if elapsed >= duration {
-        return 1.0;
-    }
-    let t = elapsed.as_secs_f32() / duration.as_secs_f32();
-    if t < 0.5 {
-        4.0 * t * t * t
-    } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
-    }
+fn transition_progress(elapsed: Duration, transition: MotionTimeline) -> f32 {
+    transition.value_at(elapsed).clamp(0.0, 1.0) as f32
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ fragment-shader path.
 
 `type` still chooses the geometry timeline. The shader, when it compiles,
 replaces scale and fade. `launch` and `retract` still travel; in-place types
-(`center-out`, `fade`, `shrink`) keep the real window rectangle.
+(all others) keep the real window rectangle.
 
 ```rune
 animations:
@@ -26,7 +26,8 @@ end
 
 Relative paths resolve from the directory that contains `halley.rune`. `~/`
 expands through the current home directory. Halley recompiles when the path or
-file mtime changes. A read or compile failure is logged once and the
+file mtime changes. Without `curve`, a custom opening shader gets even time over
+300 ms. A closing shader always gets even time. A read or compile failure is logged once and the
 configured `type` draws instead.
 
 The repository includes a [wave opening shader](../examples/shaders/open-wave.frag)

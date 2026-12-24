@@ -119,6 +119,7 @@ end
 | `handle-width` | 1 to 64 | 4 | Its width |
 | `handle-colour` | hex colour | focused border | Its colour |
 | `duration-ms` | 0 to 2000 | 220 | How long windows take to move into place |
+| `motion`, `curve`, `damping-ratio`, `stiffness` | | `ease-out-cubic` | How they move, as for [every animation](animations.md#your-own-curves) |
 
 An app that needs more room than `min-width` and `min-height` gets it. With
 `animations.enabled false`, everything moves at once.

@@ -66,15 +66,15 @@ animations:
   enabled true
 
   window-open:
-    # "center-out", "fade", or "launch" (an arc from where it was launched).
-    type "center-out"
-    duration-ms 300
+    # "rise", "unfold", "center-out", "fade", or "launch" (from its launcher).
+    type "rise"
+    duration-ms 240
   end
 
   window-close:
-    # "shrink", "fade", or "retract".
-    type "shrink"
-    duration-ms 270
+    # "sink", "fold", "shrink", "fade", or "retract".
+    type "sink"
+    duration-ms 140
   end
 
   fullscreen:

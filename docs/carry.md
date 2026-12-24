@@ -124,6 +124,7 @@ end
 | `attention-seconds` | 1 to 600 | 6 | How long a handle that is off shows for attention |
 | `duration-ms` | 0 to 2000 | 280 | How long windows take to move in, out and around |
 | `open-duration-ms` | 0 to 2000 | 140 | How long the drawer takes to open and hide |
+| `motion`, `curve`, `damping-ratio`, `stiffness` | | `ease-out-cubic` | How they move, as for [every animation](animations.md#your-own-curves) |
 | `launch-pause-ms` | 0 to 5000 | 260 | How long a drawer that was hidden shows the windows leaving it before they come out |
 | `linger-ms` | 0 to 30000 | 1500 | How long a drawer that opened by itself stays open after a window came out |
 | `scatter-gap` | 0 to 256 | 10 | Extra space between windows put down together |

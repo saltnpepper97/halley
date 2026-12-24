@@ -27,7 +27,7 @@ use crate::window::records::WindowRecord;
 
 fn carry_motion<D: SessionDriver>(session: &Session<D>) -> halley_config::AnimationMotion {
     motion(
-        session.settings.carry.duration_ms,
+        session.settings.carry.motion,
         session.settings.animations.enabled,
     )
 }
@@ -508,7 +508,7 @@ fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called)
     }
     let now = crate::frame_clock::monotonic_now();
     let config = &session.settings.carry;
-    let opening = Duration::from_millis(u64::from(config.open_duration_ms));
+    let opening = crate::animation::MotionTimeline::new(config.open_motion, now).duration();
     let pause = Duration::from_millis(u64::from(config.launch_pause_ms));
     let linger = Duration::from_millis(u64::from(config.linger_ms));
     let carry = &mut session.shell.carry;

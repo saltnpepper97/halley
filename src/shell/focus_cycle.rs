@@ -1,16 +1,29 @@
 use std::time::Duration;
 
-use halley_config::FocusCycleDirection;
+use halley_config::{AnimationMotion, FocusCycleDirection};
 use halley_core::field::WindowId;
+
+use crate::animation::MotionTimeline;
 
 pub const VISIBLE_RADIUS: i32 = 2;
 
 /// How long each part of the rail's motion takes; zero skips it.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Timing {
-    open: Duration,
-    step: Duration,
-    close: Duration,
+    open: MotionTimeline,
+    step: MotionTimeline,
+    close: MotionTimeline,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        let immediate = MotionTimeline::new(AnimationMotion::IMMEDIATE, Duration::ZERO);
+        Self {
+            open: immediate,
+            step: immediate,
+            close: immediate,
+        }
+    }
 }
 
 impl Timing {
@@ -19,21 +32,17 @@ impl Timing {
         if !animations.enabled || !config.enabled {
             return Self::default();
         }
-        let duration = |ms: u32| Duration::from_millis(u64::from(ms));
+        let from_zero = |motion| MotionTimeline::new(motion, Duration::ZERO);
         Self {
-            open: duration(config.open_duration_ms),
-            step: duration(config.step_duration_ms),
-            close: duration(config.close_duration_ms),
+            open: from_zero(config.open),
+            step: from_zero(config.step),
+            close: from_zero(config.close),
         }
     }
 }
 
-fn progress(elapsed: Duration, duration: Duration) -> f32 {
-    if elapsed >= duration {
-        1.0
-    } else {
-        elapsed.as_secs_f32() / duration.as_secs_f32()
-    }
+fn progress(elapsed: Duration, motion: MotionTimeline) -> f32 {
+    motion.value_at(elapsed).clamp(0.0, 1.0) as f32
 }
 
 #[derive(Clone, Debug)]
@@ -71,24 +80,20 @@ impl Session {
     }
 
     pub fn open_progress(&self, now: Duration) -> f32 {
-        let t = progress(now.saturating_sub(self.opened_at), self.timing.open);
-        1.0 - (1.0 - t).powi(3)
+        progress(now.saturating_sub(self.opened_at), self.timing.open)
     }
 
     pub fn close_progress(&self, now: Duration) -> f32 {
         self.closing_started_at
-            .map(|started| {
-                ease_in_out_cubic(progress(now.saturating_sub(started), self.timing.close))
-            })
+            .map(|started| progress(now.saturating_sub(started), self.timing.close))
             .unwrap_or(0.0)
     }
 
     pub fn visual_index(&self, now: Duration) -> f32 {
-        let t = ease_in_out_cubic(progress(
-            now.saturating_sub(self.step_started_at),
-            self.timing.step,
-        ));
-        if t >= 1.0 {
+        let elapsed = now.saturating_sub(self.step_started_at);
+        // It may go past the window and back.
+        let t = self.timing.step.value_at(elapsed) as f32;
+        if self.timing.step.is_finished_at(elapsed) {
             self.preview_index as f32
         } else {
             self.step_from_visual_index
@@ -222,14 +227,14 @@ impl FocusCycleState {
         };
         if session
             .closing_started_at
-            .is_some_and(|started| now.saturating_sub(started) >= session.timing.close)
+            .is_some_and(|started| now.saturating_sub(started) >= session.timing.close.duration())
         {
             self.session = None;
             return false;
         }
-        session.open_progress(now) < 1.0
-            || session.close_progress(now) > 0.0
-            || now.saturating_sub(session.step_started_at) < session.timing.step
+        now.saturating_sub(session.opened_at) < session.timing.open.duration()
+            || session.closing_started_at.is_some()
+            || now.saturating_sub(session.step_started_at) < session.timing.step.duration()
     }
 
     fn refresh(&mut self, windows: &crate::window::records::WindowRecords, now: Duration) {
@@ -261,14 +266,6 @@ fn is_candidate(windows: &crate::window::records::WindowRecords, id: WindowId) -
         .record(id)
         .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
         .is_some_and(|_| halley_core::focus::is_focus_cycle_candidate(windows.field(), id))
-}
-
-fn ease_in_out_cubic(value: f32) -> f32 {
-    if value < 0.5 {
-        4.0 * value * value * value
-    } else {
-        1.0 - (-2.0 * value + 2.0).powi(3) * 0.5
-    }
 }
 
 pub fn start_or_step<D: crate::session::SessionDriver>(

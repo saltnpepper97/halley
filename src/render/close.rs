@@ -288,8 +288,8 @@ impl WindowCloseAnimations {
                         &active.captured.texture,
                         active.captured.id.clone(),
                         shader_geo,
-                        visual.linear_progress as f32,
-                        visual.linear_progress.clamp(0.0, 1.0) as f32,
+                        visual.shader_progress as f32,
+                        visual.shader_progress.clamp(0.0, 1.0) as f32,
                         active.random_seed,
                         metadata.start_alpha,
                     )
@@ -377,7 +377,7 @@ fn closing_render(
 }
 
 fn close_enabled(config: &Animations) -> bool {
-    config.enabled && config.window_close.enabled && config.window_close.duration_ms > 0
+    config.enabled && config.window_close.enabled && !config.window_close.motion.is_immediate()
 }
 
 fn destination_for(
@@ -434,7 +434,7 @@ mod tests {
         animations.window_close.enabled = false;
         assert!(!close_enabled(&animations));
         animations.window_close.enabled = true;
-        animations.window_close.duration_ms = 0;
+        animations.window_close.motion = halley_config::AnimationMotion::IMMEDIATE;
         assert!(!close_enabled(&animations));
     }
 

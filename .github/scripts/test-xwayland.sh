@@ -86,6 +86,8 @@ cases=(
     tiling::new_and_brought_windows_take_tiles_while_there_is_room
     tiling::windows_partly_out_of_view_are_tiled_and_others_come_when_chosen
     tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it
+    window_animations::windows_rise_and_sink
+    window_animations::windows_unfold_and_fold
     decay::typing_decays_unused_windows_and_the_mouse_brings_them_back
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)

@@ -258,7 +258,7 @@ fn taking_one_out_moves_the_others_together_smoothly() {
 #[test]
 fn a_window_sent_out_of_sight_fades_away() {
     let mut drawer = Drawer::with(2);
-    let carry = motion(drawer.config.duration_ms, true);
+    let carry = drawer.config.motion;
     drawer.strip.dismiss(WindowId::new(1), carry, drawer.now);
     drawer.units.remove(0);
     drawer.after(100);

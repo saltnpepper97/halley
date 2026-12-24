@@ -1,3 +1,4 @@
+use crate::motion::{AnimationCurve, AnimationMotion, MotionStyle};
 use crate::reader::Reader;
 
 /// Fetching windows that are out of sight to where the user is working.
@@ -29,7 +30,7 @@ pub struct Bring {
     /// How far a brought window can be moved before it forgets where it came
     /// from, as a share of its own size.
     pub forget_distance: f32,
-    pub duration_ms: u32,
+    pub motion: AnimationMotion,
 }
 
 impl Default for Bring {
@@ -48,7 +49,7 @@ impl Default for Bring {
             in_view: 0.35,
             landing_gap: 16,
             forget_distance: 0.5,
-            duration_ms: 260,
+            motion: AnimationMotion::easing(260, AnimationCurve::EaseOutCubic),
         }
     }
 }
@@ -80,7 +81,12 @@ pub(crate) fn parse_bring(config: &Reader) -> Bring {
             defaults.forget_distance,
             0.0..=100.0,
         ),
-        duration_ms: config.ranged("bring.duration-ms", defaults.duration_ms, 0..=2000),
+        motion: MotionStyle::read(config, "bring").motion(
+            config,
+            "duration-ms",
+            0..=2000,
+            defaults.motion,
+        ),
     }
 }
 
@@ -138,7 +144,7 @@ end
                 in_view: 0.5,
                 landing_gap: 8,
                 forget_distance: 1.5,
-                duration_ms: 100,
+                motion: AnimationMotion::easing(100, AnimationCurve::EaseOutCubic),
             }
         );
     }

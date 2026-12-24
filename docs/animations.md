@@ -4,6 +4,40 @@
 `enabled` field, so an individual effect can be disabled without changing the
 others.
 
+## Your own curves
+
+Name a curve once under `animations.curves` and use it for any `curve`, also
+those in `tiling:`, `bring:` and `carry:`:
+
+```rune
+animations:
+  curves:
+    bouncy [0.34, 1.56, 0.64, 1.0]
+  end
+
+  window-move:
+    duration-ms 300
+    curve "bouncy"
+  end
+
+  window-resize:
+    curve [0.2, 0.8, 0.2, 1.0]
+  end
+end
+```
+
+The four numbers are the two control points `x1, y1, x2, y2`, the same as in CSS
+and Hyprland, and [cubic-bezier.com](https://cubic-bezier.com) draws them. `x` is
+time and stays from 0 to 1. A `y` above 1 goes past the end and comes back. The
+names of built-in curves are taken.
+
+Everything that takes a `curve` also takes `motion "spring"` with
+`damping-ratio` and `stiffness`. A spring takes as long as it needs, so
+`duration-ms` does not apply to it. [Decay](decay.md) has several parts that
+belong together, so only its durations can be set.
+
+## Moving and resizing
+
 Ordinary CLI and keyboard window movement has an independent block. Fresh
 bootstrap and both shipped examples include these settings. Existing configs
 that omit the block get the same defaults in memory without rewriting the file:
@@ -74,8 +108,9 @@ end
 ```
 
 Available curves are `linear`, `ease-in-out-cubic`, `ease-out-quad`,
-`ease-out-cubic`, `ease-out-expo`, and `elastic`. The elastic curve overshoots
-before settling. `duration-ms` is always the complete timeline from the first
+`ease-out-cubic`, `ease-out-expo`, `settle` and `elastic`. The last two go past
+the end before settling, `settle` only slightly. You can also use
+[your own](#your-own-curves). `duration-ms` is always the complete timeline from the first
 animated frame through the settled final frame. Curves redistribute progress
 inside that time: ease-out curves cover more distance near the beginning,
 `ease-in-out-cubic` accelerates and then decelerates symmetrically, and
@@ -83,6 +118,11 @@ inside that time: ease-out curves cover more distance near the beginning,
 
 Window opening separates visual style from motion:
 
+- `type "rise"`, the default, brings the window up slightly into its place while
+  it fades in. It starts at `scale` of its size, 0.96 by default, and `distance`
+  screen pixels lower, 14 by default.
+- `type "unfold"` opens the window from a line across its middle. Its contents
+  stay in place and are never stretched.
 - `type "center-out"` scales the window outward from its final center.
 - `type "fade"` keeps the final geometry and animates opacity.
 - `type "launch"` moves from a meaningful origin to the final geometry along
@@ -122,12 +162,15 @@ cancel their own confirmation first:
 animations:
   window-close:
     enabled true
-    type "shrink"
-    duration-ms 270
+    type "sink"
+    duration-ms 140
+    curve "ease-out-cubic"
   end
 end
 ```
 
+`type "sink"`, the default, is `rise` backward, with a `scale` and `distance` of
+its own. `type "fold"` closes the window into a line, like `unfold` backward.
 `type "shrink"` collapses the snapshot into its center without fading.
 `type "fade"` keeps the final geometry and fades to transparent.
 `type "retract"` is the close counterpart to `launch`: it follows the launch
@@ -137,9 +180,8 @@ actual launch origin for its lifetime; if none was recorded, retract uses the
 same cursor, focused-window, then output-center fallback chain as launch.
 Travel remains capped at 320 pixels.
 
-The intended open/close pairs are `center-out`/`shrink`, `fade`/`fade`, and
-`launch`/`retract`. Built-in close styles retain the original ease-in-out cubic
-timing. Closing snapshots preserve the window's current opening opacity and
+The intended open/close pairs are `rise`/`sink`, `unfold`/`fold`,
+`center-out`/`shrink`, `fade`/`fade`, and `launch`/`retract`. Closing snapshots preserve the window's current opening opacity and
 track camera motion while they finish. Layer-shell surfaces and X11
 override-redirect popups are not window-close animation targets.
 
@@ -189,7 +231,8 @@ end
 
 Halley's own notices and cards fade in and out over
 `animations.overlay.duration-ms`. The Alt+Tab rail has a time for opening, for
-moving to the next window and for closing. All take 0 to 2000 milliseconds, and
+moving to the next window and for closing, and one `curve` or spring for all
+three. All times take 0 to 2000 milliseconds, and
 turning a block off, like a time of zero, makes the change immediate:
 
 ```rune

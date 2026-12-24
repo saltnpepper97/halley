@@ -73,6 +73,12 @@ All notable changes to this project will be documented in this file.
   darker.
 - Animate resizing a window with the keyboard, set up by the new
   `animations.window-resize` block.
+- Add your own animation curves, four numbers as in CSS and Hyprland, named under
+  `animations.curves` or written in place. A `settle` curve is built in. Closing
+  windows, notices, Alt+Tab, Tiling, Bring and Carry now take a curve or a spring
+  like the other animations.
+- Add `rise` and `unfold` for opening windows, and `sink` and `fold` for closing
+  them.
 - Add `animations.overlay` and `animations.alt-tab` for the timing of notices,
   cards and the Alt+Tab rail. They now also follow `animations.enabled`, which
   they ignored before.
@@ -84,6 +90,9 @@ All notable changes to this project will be documented in this file.
   user configurations are not rewritten.
 
 ### Changed
+- Windows rise into place and sink away by default instead of growing out of and
+  shrinking into their middle, quicker than before. Opening without a `curve` set
+  now settles instead of moving evenly. `center-out` and `shrink` are still there.
 - Report configuration mistakes instead of ignoring them. A value Halley cannot
   use, such as `blur flase`, an unknown choice or a malformed colour, is now an
   error everywhere, so a config that loaded with such a value before is

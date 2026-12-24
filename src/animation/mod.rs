@@ -15,6 +15,7 @@ mod glide;
 mod launch;
 mod motion;
 mod movement;
+mod rise;
 
 pub(crate) use decay::scale_in_frame;
 pub use decay::{DecayReturn, DecayTarget, DecayVisual};
@@ -26,6 +27,7 @@ struct WindowOpenTimeline {
     motion: MotionTimeline,
     motion_config: AnimationMotion,
     animation_type: WindowOpenAnimationType,
+    rise: rise::Rise,
     launch_origin: Option<Point<f64, Physical>>,
     geometry: Option<RectTransition>,
     shader_pixels: bool,
@@ -47,11 +49,18 @@ impl WindowOpenTimeline {
                 }
                 WindowOpenAnimationType::Fade => (1.0, progress.clamp(0.0, 1.0) as f32),
                 WindowOpenAnimationType::Launch => (1.0, launch::alpha(sample.linear_progress)),
+                WindowOpenAnimationType::Rise => (1.0, rise::alpha(self.motion_config, sample)),
+                // Its shader did not load.
+                WindowOpenAnimationType::Unfold => (1.0, 1.0),
             }
         };
         let destination = self
             .geometry
             .map(|geometry| geometry.rect_at(now).round())
+            .or_else(|| {
+                let rises = self.animation_type == WindowOpenAnimationType::Rise && !shader_pixels;
+                rises.then(|| self.rise.rect(bounds, raw_progress).round())
+            })
             .or_else(|| {
                 let traveling = self.animation_type == WindowOpenAnimationType::Launch
                     && !self.motion.is_finished_at(now);
@@ -104,6 +113,13 @@ impl WindowOpenTimeline {
                     )
                 }
             }
+            None if self.animation_type == WindowOpenAnimationType::Rise && !self.shader_pixels => {
+                (
+                    self.rise.rect(current_bounds, self.motion.value_at(now)),
+                    self.rise
+                        .velocity(current_bounds, self.motion.velocity_at(now)),
+                )
+            }
             None => {
                 let scale = self.scale_at(now);
                 let scale_velocity = self.scale_velocity_at(now);
@@ -129,8 +145,7 @@ impl WindowOpenTimeline {
         let motion = self.motion.value_at(now).clamp(0.0, MAX_OVERSHOOT_SCALE);
         match self.animation_type {
             WindowOpenAnimationType::CenterOut => motion,
-            WindowOpenAnimationType::Fade => 1.0,
-            WindowOpenAnimationType::Launch => 1.0,
+            _ => 1.0,
         }
     }
 
@@ -145,7 +160,7 @@ impl WindowOpenTimeline {
         let velocity = self.motion.velocity_at(now);
         match self.animation_type {
             WindowOpenAnimationType::CenterOut => velocity,
-            WindowOpenAnimationType::Fade | WindowOpenAnimationType::Launch => 0.0,
+            _ => 0.0,
         }
     }
 }
@@ -361,9 +376,11 @@ impl WindowAnimations {
             motion: MotionTimeline::new(config.motion, now),
             motion_config: config.motion,
             animation_type: config.animation_type,
+            rise: rise::Rise::new(config.scale, config.distance),
             launch_origin,
             geometry: None,
-            shader_pixels: config.custom_shader.is_some(),
+            shader_pixels: config.custom_shader.is_some()
+                || config.animation_type == WindowOpenAnimationType::Unfold,
             random_seed: animation_seed(),
         });
         true
@@ -539,11 +556,30 @@ mod tests {
             motion: MotionTimeline::new(motion_config, Duration::from_secs(1)),
             motion_config,
             animation_type,
+            rise: rise::Rise::new(0.9, 20),
             launch_origin: None,
             geometry: None,
             shader_pixels: false,
             random_seed: 0.0,
         }
+    }
+
+    #[test]
+    fn a_rising_window_that_moves_goes_on_from_where_it_is() {
+        let mut rising = timeline(WindowOpenAnimationType::Rise, AnimationCurve::Linear);
+        let bounds = rect(400, 200);
+        let half = Duration::from_millis(1150);
+        let seen = rising
+            .visual_at(half, bounds)
+            .transform_rect(bounds, bounds);
+        assert_eq!(seen, Rectangle::new((10, 15).into(), (380, 190).into()));
+        let target = Rectangle::new((1000, 0).into(), (800, 600).into());
+        rising.retarget(half, bounds, target);
+        let same = rising.visual_at(half, target);
+        assert_eq!(same.transform_rect(target, target), seen);
+        let end = rising.visual_at(Duration::from_secs(3), target);
+        assert_eq!(end.transform_rect(target, target), target);
+        assert_eq!(end.alpha(), 1.0);
     }
 
     fn launch_timeline(origin: Point<f64, Physical>) -> WindowOpenTimeline {

@@ -4,6 +4,8 @@
 //! change starts from what is on screen at that moment, so an animation can be
 //! interrupted at any point without a jump.
 
+use halley_config::CubicBezier;
+
 use super::*;
 
 /// Parts of the settling animation, as fractions of its duration.
@@ -24,36 +26,6 @@ const BOUNCE_SETTLE: CubicBezier = CubicBezier(0.35, 0.0, 0.46, 1.0);
 /// scale the window regains.
 const BOUNCE_PEAK: f64 = 0.665;
 const BOUNCE_AMOUNT: f64 = 0.028;
-
-/// An easing curve from (0, 0) to (1, 1) with two control points, as in CSS.
-#[derive(Clone, Copy, Debug)]
-struct CubicBezier(f64, f64, f64, f64);
-
-impl CubicBezier {
-    fn ease(self, x: f64) -> f64 {
-        if x <= 0.0 {
-            return 0.0;
-        }
-        if x >= 1.0 {
-            return 1.0;
-        }
-        let axis = |a: f64, b: f64, t: f64| {
-            let u = 1.0 - t;
-            3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
-        };
-        // x always grows with t, so halving the range always closes in on it.
-        let (mut low, mut high) = (0.0, 1.0);
-        for _ in 0..40 {
-            let middle = (low + high) / 2.0;
-            if axis(self.0, self.2, middle) < x {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
-        axis(self.1, self.3, (low + high) / 2.0)
-    }
-}
 
 fn mix(from: f64, to: f64, amount: f64) -> f64 {
     from + (to - from) * amount

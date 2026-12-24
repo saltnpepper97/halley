@@ -100,7 +100,7 @@ pub(crate) fn start_shortcut_close<D: SessionDriver>(
     let animations = &session.settings.animations;
     let animated = animations.enabled
         && animations.window_close.enabled
-        && animations.window_close.duration_ms > 0;
+        && !animations.window_close.motion.is_immediate();
     // Capture failure keeps the ordinary close path. Disabled animations still
     // receive immediate, reversible visual dismissal.
     if animated && !captured {

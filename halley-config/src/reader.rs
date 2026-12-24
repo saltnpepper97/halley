@@ -96,7 +96,7 @@ number_setting!(
 );
 
 /// `snake_case` and `kebab-case` name the same setting.
-fn normal(key: &str) -> String {
+pub(crate) fn normal(key: &str) -> String {
     key.replace('_', "-")
 }
 
@@ -226,6 +226,29 @@ impl Reader {
         if self.value(key).is_some() {
             self.error_setting(key, reason.to_string());
         }
+    }
+
+    /// The names users chose themselves inside the block at `path`. Reading
+    /// each is up to the caller.
+    pub fn names_of(&self, path: &str) -> Vec<String> {
+        let Some(Value::Object(items)) = self.value(path) else {
+            return Vec::new();
+        };
+        if items.is_empty() {
+            self.known.borrow_mut().insert(path.to_string());
+        }
+        items
+            .iter()
+            .filter_map(|item| match item {
+                ObjectItem::Assign(key, _) => Some(normal(key)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A value that is checked elsewhere.
+    pub fn peek(&self, path: &str) -> Option<&Value> {
+        self.value(path)
     }
 
     /// The result of a section that checks itself.
@@ -538,7 +561,7 @@ end
             errors,
             [
                 "animations.fullscreen is a block, written `fullscreen:` with its settings and `end`, got false",
-                "animations.window-open.curve must be \"linear\", \"ease-in-out-cubic\", \"ease-out-quad\", \"ease-out-cubic\", \"ease-out-expo\" or \"elastic\", got \"bouncy\"",
+                "animations.window-open.curve must be \"linear\", \"ease-in-out-cubic\", \"ease-out-quad\", \"ease-out-cubic\", \"ease-out-expo\", \"elastic\", \"settle\" or four numbers [x1, y1, x2, y2] with both x from 0 to 1, got \"bouncy\"",
                 "decorations.border.colour-focused must be a hex colour such as \"#d65d26\", got \"#12345\"",
                 "decorations.border.size must be a whole number, got 2.5",
                 "field.gap must be a number, got \"20\"",

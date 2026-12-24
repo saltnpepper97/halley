@@ -4,6 +4,10 @@ use super::*;
 const NOW: Duration = Duration::from_secs(10);
 const LATER: Duration = Duration::from_secs(20);
 
+fn over(duration_ms: u32) -> AnimationMotion {
+    AnimationMotion::easing(duration_ms, halley_config::AnimationCurve::EaseOutCubic)
+}
+
 fn room() -> Room {
     Room {
         rect: Rectangle::new((100, 50).into(), (1700, 900).into()),
@@ -32,8 +36,8 @@ fn opened(titles: &[&str]) -> BringState {
         .zip(1..)
         .map(|(title, id)| candidate(id, title))
         .collect();
-    state.open("one".into(), windows, motion(200, true), NOW);
-    state.arrange(room(), motion(200, true), NOW);
+    state.open("one".into(), windows, over(200), NOW);
+    state.arrange(room(), over(200), NOW);
     state
 }
 
@@ -142,7 +146,7 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     let mut state = opened(&["Notes", "Spotify Premium", "Terminal"]);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
     state.type_text("SPO");
-    state.arrange(room(), motion(200, true), NOW);
+    state.arrange(room(), over(200), NOW);
     assert_eq!(state.chosen(), [WindowId::new(2)]);
     assert_eq!(ids(&state, LATER), [2]);
     // Words can run together, since Space is taken.
@@ -153,12 +157,12 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     state.type_text("app3");
     assert_eq!(state.chosen(), [WindowId::new(3)], "the app's name");
     state.type_text("zzz");
-    state.arrange(room(), motion(200, true), NOW);
+    state.arrange(room(), over(200), NOW);
     assert!(state.chosen().is_empty());
     assert!(!state.shade("one", LATER).unwrap().1.found);
     state.erase();
     state.clear();
-    state.arrange(room(), motion(200, true), LATER);
+    state.arrange(room(), over(200), LATER);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
 }
 
@@ -183,16 +187,16 @@ fn pictures_start_where_the_window_is_and_go_back_there() {
     assert!(room().rect.contains_rect(slot));
 
     // Opened again on the way out, they turn round where they are.
-    state.close(&[], motion(200, true), LATER);
+    state.close(&[], over(200), LATER);
     assert!(!state.is_open());
     let halfway = LATER + Duration::from_millis(60);
     let shown = state.pictures("one", halfway)[0].rect;
     let id = state.pictures("one", halfway)[0].window.id;
     let windows = vec![candidate(1, "a"), candidate(2, "b")];
-    state.open("one".into(), windows, motion(200, true), halfway);
+    state.open("one".into(), windows, over(200), halfway);
     assert_eq!(state.rect(id, halfway), Some(shown));
 
-    state.close(&[], motion(200, true), LATER + LATER);
+    state.close(&[], over(200), LATER + LATER);
     assert!(state.visible("one"));
     assert!(state.tick("one", LATER * 3), "one more frame without it");
     assert!(!state.visible("one"));
@@ -205,8 +209,8 @@ fn a_chosen_picture_follows_its_window_down() {
     let id = WindowId::new(2);
     let slot = state.rect(id, LATER).unwrap();
     let place = Rectangle::new((40, 40).into(), (1200, 800).into());
-    state.close(&[id], motion(200, true), LATER);
-    state.land(id, place, motion(200, true), LATER);
+    state.close(&[id], over(200), LATER);
+    state.land(id, place, over(200), LATER);
     let front = |state: &BringState, now| {
         let pictures = state.pictures("one", now);
         (pictures[0].window.id, pictures[0].rect)

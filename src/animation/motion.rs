@@ -156,6 +156,7 @@ pub fn apply_curve(curve: AnimationCurve, progress: f64) -> f64 {
     let progress = progress.clamp(0.0, 1.0);
     match curve {
         AnimationCurve::Linear => progress,
+        AnimationCurve::Bezier(bezier) => bezier.ease(progress),
         AnimationCurve::EaseInOutCubic if progress < 0.5 => 4.0 * progress * progress * progress,
         AnimationCurve::EaseInOutCubic => 1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0,
         AnimationCurve::EaseOutQuad => 1.0 - (1.0 - progress).powi(2),
