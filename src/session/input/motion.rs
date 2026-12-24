@@ -247,13 +247,14 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                 };
                 if output_changed {
                     if let Some(id) = id {
-                        crate::nodes::set_output(session, id, &output);
+                        crate::session::placement::set_output(session, id, &output);
                     } else {
                         wayland::set_window_output(&window, &output);
                     }
                 }
                 if let Some(id) = id {
-                    let _ = crate::nodes::move_window_center(session, id, desired_center);
+                    let _ =
+                        crate::session::placement::move_window_center(session, id, desired_center);
                 } else {
                     session
                         .wayland

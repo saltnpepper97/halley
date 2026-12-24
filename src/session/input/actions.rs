@@ -89,7 +89,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::Continue => {}
         super::dispatch::SessionControl::Quit => session.show_exit_confirmation(),
         super::dispatch::SessionControl::CloseFocusedWindow => {
-            crate::nodes::close_focused_on_output(session, action_output.as_deref());
+            crate::session::closing::close_focused_on_output(session, action_output.as_deref());
         }
         super::dispatch::SessionControl::ToggleFullscreen => {
             super::super::toggle_focused_fullscreen(session, action_output.as_deref())
@@ -118,18 +118,22 @@ pub(crate) fn dispatch<D: SessionDriver>(
             }
         }
         super::dispatch::SessionControl::TransferWindow(direction) => {
-            if let Err(error) = crate::nodes::transfer_window(session, direction) {
+            if let Err(error) = crate::session::placement::transfer_window(session, direction) {
                 eventline::debug!("window transfer: {error}");
             }
         }
         super::dispatch::SessionControl::PanField(direction) => {
-            if let Err(error) = crate::nodes::pan_field(session, direction) {
+            if let Err(error) = crate::session::reveal::pan_field(session, direction) {
                 eventline::debug!("pan field: {error}");
             }
         }
         super::dispatch::SessionControl::MoveNode(direction) => {
             if let Some(output) = action_output {
-                crate::nodes::move_selected_direction(session, direction, Some(&output));
+                crate::session::placement::move_selected_direction(
+                    session,
+                    direction,
+                    Some(&output),
+                );
             }
         }
         super::dispatch::SessionControl::MoveNodeBy {
@@ -137,12 +141,21 @@ pub(crate) fn dispatch<D: SessionDriver>(
             distance,
         } => {
             if let Some(output) = action_output {
-                crate::nodes::ipc::move_selected_by(session, direction, distance, Some(&output));
+                crate::session::placement::move_selected_by(
+                    session,
+                    direction,
+                    distance,
+                    Some(&output),
+                );
             }
         }
         super::dispatch::SessionControl::ResizeWindow(direction) => {
             if let Some(output) = action_output {
-                crate::nodes::resize_selected_direction(session, direction, Some(&output));
+                crate::session::placement::resize_selected_direction(
+                    session,
+                    direction,
+                    Some(&output),
+                );
             }
         }
         super::dispatch::SessionControl::CenterLastFocused => {

@@ -1,3 +1,4 @@
+use halley_core::field::NodeId;
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -488,6 +489,81 @@ fn output_for_window(
         .outputs()
         .find(|output| crate::wayland::window_is_on_output(window, output, primary))
         .cloned()
+}
+
+pub(crate) fn close_focused_on_output<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: Option<&str>,
+) {
+    let belongs_to_output = |id: NodeId| {
+        session.nodes.record(id).is_some_and(|record| {
+            !crate::window::closing::pending(&record.window)
+                && output.is_none_or(|output| record.output == output)
+        })
+    };
+
+    // The live client focus is authoritative; logical focus covers a window that
+    // is losing its client surface.
+    let client_focused = session
+        .wayland
+        .focused_window
+        .as_ref()
+        .and_then(|surface| session.nodes.id_for_surface(surface))
+        .filter(|id| belongs_to_output(*id));
+    let logical_focused = session.nodes.focused().filter(|id| belongs_to_output(*id));
+    let output_focused = output
+        .and_then(|output| session.nodes.focused_on_output(output))
+        .filter(|id| belongs_to_output(*id));
+    let Some(id) = preferred_close_candidate(client_focused, logical_focused, output_focused)
+    else {
+        return;
+    };
+    let _ = close(session, id);
+}
+
+/// Requests closure for a managed node through the compositor's single close
+/// path.
+pub(crate) fn close<D: SessionDriver>(session: &mut Session<D>, id: NodeId) -> bool {
+    let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) else {
+        return false;
+    };
+    super::request_window_close(session, &window);
+    true
+}
+
+fn preferred_close_candidate(
+    client_focused: Option<NodeId>,
+    logical_focused: Option<NodeId>,
+    output_focused: Option<NodeId>,
+) -> Option<NodeId> {
+    client_focused.or(logical_focused).or(output_focused)
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::preferred_close_candidate;
+    use halley_core::field::NodeId;
+
+    #[test]
+    fn live_client_focus_wins_over_stale_logical_focus() {
+        let live_focus = NodeId::new(1);
+        let stale_logical = NodeId::new(2);
+        let output_history = NodeId::new(3);
+
+        assert_eq!(
+            preferred_close_candidate(Some(live_focus), Some(stale_logical), Some(output_history),),
+            Some(live_focus)
+        );
+    }
+
+    #[test]
+    fn logical_node_focus_is_used_when_no_client_surface_is_focused() {
+        let node = NodeId::new(4);
+        assert_eq!(
+            preferred_close_candidate(None, Some(node), Some(NodeId::new(5))),
+            Some(node)
+        );
+    }
 }
 
 #[cfg(test)]

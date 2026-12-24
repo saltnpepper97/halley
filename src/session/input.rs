@@ -615,7 +615,7 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
         return None;
     }
 
-    let _ = crate::nodes::move_window_center(session, id, placement.center);
+    let _ = crate::session::placement::move_window_center(session, id, placement.center);
     if ready && dt > 0.0 {
         let speed = edge_pan_settings.speed / crate::presentation::camera::scale(&camera).max(0.05);
         if let Some(camera) = session.cameras.get_mut(&edge_pan.output) {

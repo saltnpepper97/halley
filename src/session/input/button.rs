@@ -463,7 +463,7 @@ fn bearing_press<D: SessionDriver>(
         )
     {
         wayland::focus::select_output(&mut session.wayland, &output);
-        if crate::nodes::focus_or_reveal_node(session, target, serial, true) {
+        if crate::session::reveal::focus_or_reveal_node(session, target, serial, true) {
             session.interactions.suppressed_buttons.suppress(button);
             intercepted = true;
         }

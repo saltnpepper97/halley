@@ -169,8 +169,12 @@ pub(crate) fn navigate<D: SessionDriver>(
 
 fn focus_target<D: SessionDriver>(session: &mut Session<D>, id: NodeId) -> Result<(), String> {
     session.trail.recording_suspended = true;
-    let focused =
-        crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), true);
+    let focused = crate::session::reveal::focus_or_reveal_node(
+        session,
+        id,
+        SERIAL_COUNTER.next_serial(),
+        true,
+    );
     session.trail.recording_suspended = false;
     focused
         .then_some(())
@@ -224,10 +228,12 @@ fn list<D: SessionDriver>(
         .enumerate()
         .filter(|(_, id)| !elsewhere(session, *id))
         .filter_map(|(index, id)| {
-            crate::nodes::ipc::node_info(session, id).map(|node| halley_ipc::TrailEntryInfo {
-                index,
-                cursor: cursor_index == Some(index),
-                node,
+            crate::session::nodes_ipc::node_info(session, id).map(|node| {
+                halley_ipc::TrailEntryInfo {
+                    index,
+                    cursor: cursor_index == Some(index),
+                    node,
+                }
             })
         })
         .collect();
@@ -250,7 +256,7 @@ fn goto<D: SessionDriver>(
     let id = match target {
         halley_ipc::TrailTarget::Index(index) => session.trail.seek_index(&output, index),
         halley_ipc::TrailTarget::Selector(selector) => {
-            match crate::nodes::ipc::resolve(session, Some(&selector), Some(&output)) {
+            match crate::session::resolve_node(session, Some(&selector), Some(&output)) {
                 Ok(id) if session.trail.seek_node(&output, id) => Some(id),
                 Ok(_) => None,
                 Err(error) => return halley_ipc::Response::Error(error),

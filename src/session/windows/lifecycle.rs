@@ -426,7 +426,7 @@ fn apply_close_focus<D: SessionDriver>(
         if let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) {
             super::focus_window_after_close(session, &window, serial);
         }
-        crate::nodes::pan_after_close_restore(session, id, focus.pan);
+        crate::session::reveal::pan_after_close_restore(session, id, focus.pan);
     } else {
         crate::window::clear_focus(&mut session.wayland);
         session

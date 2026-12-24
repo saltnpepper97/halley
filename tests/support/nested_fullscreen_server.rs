@@ -28,7 +28,7 @@ mod input;
 mod ipc;
 #[path = "../../src/logging.rs"]
 mod logging;
-#[path = "../../src/nodes/mod.rs"]
+#[path = "../../src/nodes.rs"]
 mod nodes;
 #[path = "../../src/presentation/mod.rs"]
 mod presentation;

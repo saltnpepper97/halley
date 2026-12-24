@@ -83,7 +83,7 @@ fn respond<D: SessionDriver>(
             output,
         } => {
             let number = existing(session, number)?;
-            let id = crate::nodes::ipc::resolve(session, selector.as_ref(), output.as_deref())
+            let id = crate::session::resolve_node(session, selector.as_ref(), output.as_deref())
                 .map_err(crate::ipc::categorize)?;
             let there = session
                 .nodes

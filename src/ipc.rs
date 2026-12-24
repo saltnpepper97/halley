@@ -711,7 +711,7 @@ pub fn handle_request<D: crate::session::SessionDriver>(
             }
         }
         halley_ipc::Request::Node(request) => {
-            typed_api_response(crate::nodes::handle_request(app, request))
+            typed_api_response(crate::session::nodes_ipc::handle_request(app, request))
         }
         halley_ipc::Request::Bearings(request) => match request {
             halley_ipc::BearingsRequest::Show => {
@@ -841,13 +841,13 @@ fn handle_control_request<D: crate::session::SessionDriver>(
     };
     let action = match request {
         halley_ipc::ControlRequest::WindowTransfer(value) => {
-            return match crate::nodes::transfer_window(session, direction(value)) {
+            return match crate::session::placement::transfer_window(session, direction(value)) {
                 Ok(()) => halley_ipc::Response::Ack,
                 Err(message) => api_error(halley_ipc::ServerErrorKind::InvalidRequest, message),
             };
         }
         halley_ipc::ControlRequest::PanField(value) => {
-            return match crate::nodes::pan_field(session, direction(value)) {
+            return match crate::session::reveal::pan_field(session, direction(value)) {
                 Ok(()) => halley_ipc::Response::Ack,
                 Err(message) => api_error(halley_ipc::ServerErrorKind::InvalidRequest, message),
             };
@@ -939,15 +939,17 @@ pub(crate) fn categorize(message: String) -> halley_ipc::ServerError {
 fn api_snapshot<D: crate::session::SessionDriver>(
     app: &mut crate::session::Session<D>,
 ) -> halley_ipc::StateSnapshot {
-    let nodes =
-        match crate::nodes::handle_request(app, halley_ipc::NodeRequest::List { output: None }) {
-            halley_ipc::Response::NodeList(list) => list
-                .outputs
-                .into_iter()
-                .flat_map(|group| group.nodes)
-                .collect(),
-            _ => Vec::new(),
-        };
+    let nodes = match crate::session::nodes_ipc::handle_request(
+        app,
+        halley_ipc::NodeRequest::List { output: None },
+    ) {
+        halley_ipc::Response::NodeList(list) => list
+            .outputs
+            .into_iter()
+            .flat_map(|group| group.nodes)
+            .collect(),
+        _ => Vec::new(),
+    };
     halley_ipc::StateSnapshot {
         sequence: 0,
         outputs: app.driver.output_info(),

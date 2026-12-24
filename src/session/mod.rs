@@ -46,6 +46,8 @@ mod lifecycle;
 mod navigation;
 #[path = "workspace/node_controls.rs"]
 mod node_controls;
+#[path = "workspace/nodes_ipc.rs"]
+pub(crate) mod nodes_ipc;
 #[path = "windows/opening.rs"]
 pub(crate) mod opening;
 #[path = "display/output.rs"]
@@ -56,6 +58,8 @@ mod output_power;
 mod output_rebase;
 #[path = "windows/parking.rs"]
 pub(crate) mod parking;
+#[path = "windows/placement.rs"]
+pub(crate) mod placement;
 #[path = "input/pointer/mod.rs"]
 pub(crate) mod pointer;
 #[path = "protocol/handlers.rs"]
@@ -64,6 +68,8 @@ mod protocol;
 mod protocol_setup;
 #[path = "display/render_completion.rs"]
 mod render_completion;
+#[path = "workspace/reveal.rs"]
+pub(crate) mod reveal;
 #[path = "capture/screenshot.rs"]
 mod screenshot;
 #[path = "startup/shutdown.rs"]
@@ -218,7 +224,7 @@ pub(crate) fn activate_titlebar_control<D: SessionDriver>(
                 .window
                 .wl_surface()
                 .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-                .is_some_and(|id| crate::nodes::close(session, id));
+                .is_some_and(|id| crate::session::closing::close(session, id));
             if !closed {
                 request_window_close(session, &target.window);
             }

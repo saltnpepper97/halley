@@ -314,7 +314,7 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         };
     }
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-    crate::nodes::focus_or_reveal_node(session, id, serial, false);
+    crate::session::reveal::focus_or_reveal_node(session, id, serial, false);
     session.request_redraw();
 }
 

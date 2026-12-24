@@ -94,9 +94,14 @@ pub(crate) fn activate_node<D: SessionDriver>(
     };
     crate::wayland::focus::select_output(&mut session.wayland, &output);
     if center {
-        crate::nodes::focus_and_center_node(session, id, SERIAL_COUNTER.next_serial())
+        crate::session::reveal::focus_and_center_node(session, id, SERIAL_COUNTER.next_serial())
     } else {
-        crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), true)
+        crate::session::reveal::focus_or_reveal_node(
+            session,
+            id,
+            SERIAL_COUNTER.next_serial(),
+            true,
+        )
     }
 }
 
@@ -175,7 +180,12 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
         .map(|(_, _, id)| id);
 
     target.is_some_and(|id| {
-        crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), true)
+        crate::session::reveal::focus_or_reveal_node(
+            session,
+            id,
+            SERIAL_COUNTER.next_serial(),
+            true,
+        )
     })
 }
 
