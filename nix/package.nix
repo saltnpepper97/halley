@@ -37,7 +37,7 @@ rustPlatform.buildRustPackage {
   cargoLock = {
     lockFile = ../Cargo.lock;
     # Both crates use the same unmodified upstream checkout; one hash covers it.
-    outputHashes."smithay-0.7.0" = "sha256-YD7P5iZAr+0XdeURhq6DkRkFws6Dpn0zSU5Y9qvsyZQ=";
+    outputHashes."smithay-0.7.0" = "sha256-xIE9E7KtlZttOfSjlSUK/Jqmqh8nBnwmfk4JCt9Tyho=";
   };
 
   nativeBuildInputs = [
