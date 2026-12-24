@@ -155,7 +155,6 @@ pub fn elements(
     node_renderer: &mut crate::render::node::NodeRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     overlay_config: &halley_config::Overlays,
-    decorations: &halley_config::Decorations,
     pins: &halley_config::Pins,
     pin_renderer: &mut crate::render::pin::PinRenderer,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
@@ -619,6 +618,7 @@ fn build_layout(group: Group, center: f32, screen_w: i32, screen_h: i32) -> Layo
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn measure_size(
     renderer: &mut GlesRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,

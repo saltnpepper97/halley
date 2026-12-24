@@ -163,7 +163,7 @@ fn local_menu_opens_on_the_preferred_output() {
         capture.overlay(),
         CaptureOverlay::Menu {
             output_name: "DP-2",
-            selected: 0,
+            selection: choice_bar::BarSelection { selected: 0, .. },
             window_available: true,
             ..
         }

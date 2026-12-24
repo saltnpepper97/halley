@@ -5,7 +5,8 @@ use smithay::backend::renderer::element::{Kind, render_elements};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Logical, Physical, Rectangle};
 
-use super::capture_assets::{CaptureIcon, DISPLAY_SIZE};
+pub use super::capture_assets::CaptureIcon;
+use super::capture_assets::DISPLAY_SIZE;
 
 render_elements! {
     pub CaptureOverlayElement<=GlesRenderer>;
@@ -13,16 +14,16 @@ render_elements! {
     Card=crate::render::node::LabelRenderElement,
 }
 
-pub fn menu_elements(
+/// Draws a bar of choices, each an icon and whether it can be chosen.
+pub fn choice_bar_elements(
     renderer: &mut GlesRenderer,
     node_renderer: &mut crate::render::node::NodeRenderer,
     output: Rectangle<i32, Logical>,
-    selected: usize,
-    hovered: Option<usize>,
-    window_available: bool,
+    layout: &crate::capture::choice_bar::ChoiceBar,
+    choices: &[(CaptureIcon, bool)],
+    selection: crate::capture::choice_bar::BarSelection,
     visuals: crate::render::overlays::shell::OverlayVisuals,
 ) -> Result<Vec<CaptureOverlayElement>, Box<dyn Error>> {
-    let layout = crate::capture::menu::layout(output);
     let localize = |rectangle: Rectangle<i32, Logical>| {
         Rectangle::<i32, Physical>::new(
             (rectangle.loc - output.loc).to_physical(1),
@@ -42,10 +43,10 @@ pub fn menu_elements(
         )?,
     ));
 
-    for (index, item) in layout.items.into_iter().enumerate() {
-        let disabled = index == 2 && !window_available;
-        let active = !disabled && (selected == index || hovered == Some(index));
-        let item = localize(item);
+    for (index, (item, (icon, enabled))) in layout.items.iter().zip(choices).enumerate() {
+        let disabled = !enabled;
+        let active = !disabled && (selection.selected == index || selection.hovered == Some(index));
+        let item = localize(*item);
         let fill = if disabled {
             visuals.key_fill.mix(visuals.fill, 0.55)
         } else if active {
@@ -99,14 +100,7 @@ pub fn menu_elements(
         } else {
             visuals.subtext.bytes()
         };
-        let icon = super::capture_assets::buffer(
-            icon_rgb,
-            [
-                CaptureIcon::Region,
-                CaptureIcon::Monitor,
-                CaptureIcon::Window,
-            ][index],
-        )?;
+        let icon = super::capture_assets::buffer(icon_rgb, *icon)?;
         let icon = MemoryRenderBufferRenderElement::from_buffer(
             renderer,
             location,

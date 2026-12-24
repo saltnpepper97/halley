@@ -4,6 +4,7 @@ mod window_geometry;
 pub(crate) use window_geometry::WindowCaptureContext;
 mod requests;
 pub use requests::*;
+pub mod choice_bar;
 pub mod encoder;
 pub mod menu;
 pub mod picker;
@@ -110,14 +111,12 @@ pub enum CaptureOverlay<'a> {
     Highlight(Rectangle<i32, Logical>),
     Menu {
         output_name: &'a str,
-        selected: usize,
-        hovered: Option<usize>,
+        selection: choice_bar::BarSelection,
         window_available: bool,
     },
     SourceMenu {
         output_name: &'a str,
-        selected: usize,
-        hovered: Option<usize>,
+        selection: choice_bar::BarSelection,
         monitor_available: bool,
         window_available: bool,
     },
@@ -155,7 +154,7 @@ impl CaptureState {
     ) {
         (
             self.source_chooser.phase(),
-            self.source_chooser.selected(),
+            self.source_chooser.selection().selected,
             self.source_chooser.selected_source(),
         )
     }
@@ -220,8 +219,7 @@ impl CaptureState {
                 };
                 CaptureOverlay::Menu {
                     output_name: menu.output_name(),
-                    selected: menu.selected(),
-                    hovered: menu.hovered(),
+                    selection: menu.selection(),
                     window_available: menu.window_available(),
                 }
             }
@@ -237,8 +235,7 @@ impl CaptureState {
             None if self.source_chooser.phase() == Some(SourcePhase::Menu) => {
                 CaptureOverlay::SourceMenu {
                     output_name: self.source_chooser.output_name(),
-                    selected: self.source_chooser.selected(),
-                    hovered: self.source_chooser.hovered(),
+                    selection: self.source_chooser.selection(),
                     monitor_available: self.source_chooser.monitor_available(),
                     window_available: self.source_chooser.window_available(),
                 }

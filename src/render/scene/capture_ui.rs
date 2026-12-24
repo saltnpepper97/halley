@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::overlays::capture::CaptureIcon;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn capture_overlay_elements(
@@ -42,46 +43,40 @@ pub(super) fn capture_overlay_elements(
         }
         crate::capture::CaptureOverlay::Menu {
             output_name,
-            selected,
-            hovered,
+            selection,
             window_available,
-        } if output.name() == output_name => Ok(crate::render::overlays::capture::menu_elements(
+        } if output.name() == output_name => choice_bar(
             renderer,
             node_renderer,
             output_geometry,
-            selected,
-            hovered,
-            window_available,
+            &crate::capture::menu::layout(output_geometry),
+            &[
+                (CaptureIcon::Region, true),
+                (CaptureIcon::Monitor, true),
+                (CaptureIcon::Window, window_available),
+            ],
+            selection,
             visuals,
-        )?
-        .into_iter()
-        .rev()
-        .map(SceneElement::CaptureOverlay)
-        .collect()),
+        ),
         crate::capture::CaptureOverlay::Menu { .. } => Ok(Vec::new()),
         crate::capture::CaptureOverlay::SourceMenu {
             output_name,
-            selected,
-            hovered,
+            selection,
             monitor_available,
             window_available,
         } if output.name() == output_name => {
-            let mut elements = Vec::new();
-            elements.extend(
-                crate::render::overlays::source_chooser::menu_elements(
-                    renderer,
-                    node_renderer,
-                    output_geometry,
-                    selected,
-                    hovered,
-                    monitor_available,
-                    window_available,
-                    visuals,
-                )?
-                .into_iter()
-                .rev()
-                .map(SceneElement::SourceChooser),
-            );
+            let mut elements = choice_bar(
+                renderer,
+                node_renderer,
+                output_geometry,
+                &crate::capture::source_chooser::layout(output_geometry),
+                &[
+                    (CaptureIcon::Monitor, monitor_available),
+                    (CaptureIcon::Window, window_available),
+                ],
+                selection,
+                visuals,
+            )?;
             elements.push(source_chooser_backdrop(
                 output_geometry,
                 node_renderer,
@@ -95,6 +90,31 @@ pub(super) fn capture_overlay_elements(
             visuals.backdrop(1.0),
         )]),
     }
+}
+
+/// The bar's elements, front to back.
+fn choice_bar(
+    renderer: &mut GlesRenderer,
+    node_renderer: &mut crate::render::node::NodeRenderer,
+    output: Rectangle<i32, Logical>,
+    layout: &crate::capture::choice_bar::ChoiceBar,
+    choices: &[(CaptureIcon, bool)],
+    selection: crate::capture::choice_bar::BarSelection,
+    visuals: crate::render::overlays::shell::OverlayVisuals,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    Ok(crate::render::overlays::capture::choice_bar_elements(
+        renderer,
+        node_renderer,
+        output,
+        layout,
+        choices,
+        selection,
+        visuals,
+    )?
+    .into_iter()
+    .rev()
+    .map(SceneElement::CaptureOverlay)
+    .collect())
 }
 
 fn source_chooser_backdrop(

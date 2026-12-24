@@ -80,7 +80,6 @@ render_elements! {
     >,
     ScreenshotPreview=smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement<GlesRenderer>,
     CaptureOverlay=super::overlays::capture::CaptureOverlayElement,
-    SourceChooser=super::overlays::source_chooser::SourceChooserElement,
     Border=SolidColorRenderElement,
     Sliding=super::workspace_slide::SlidingElement,
     DisplayScaled=super::display_scale::DisplayScaledElement,
@@ -272,7 +271,6 @@ fn build_logical(
         request.resources.node_renderer,
         request.resources.ui_text,
         request.overlays.overlay_config,
-        request.visuals.decorations,
         request.visuals.pins,
         request.resources.pin_renderer,
     )?;
