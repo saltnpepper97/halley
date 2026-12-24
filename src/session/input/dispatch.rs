@@ -19,7 +19,6 @@ pub(super) enum SessionControl {
     TogglePinsHidden,
     ZoomFit,
     FocusCycle(halley_config::FocusCycleDirection),
-    Trail(halley_config::TrailDirection),
     FocusDirection(halley_config::Direction),
     MoveWindow(halley_config::Direction),
     MoveWindowBy {
@@ -76,7 +75,6 @@ pub(super) fn dispatch_action(
         Action::TogglePinsHidden => return SessionControl::TogglePinsHidden,
         Action::ZoomFit => return SessionControl::ZoomFit,
         Action::FocusCycle(direction) => return SessionControl::FocusCycle(direction),
-        Action::Trail(direction) => return SessionControl::Trail(direction),
         Action::FocusDirection(direction) => return SessionControl::FocusDirection(direction),
         Action::TransferWindow(direction) => return SessionControl::TransferWindow(direction),
         Action::PanField(direction) => return SessionControl::PanField(direction),

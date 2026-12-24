@@ -63,12 +63,6 @@ pub enum Direction {
     Down,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrailDirection {
-    Previous,
-    Next,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MonitorTarget {
     Direction(Direction),
@@ -121,7 +115,6 @@ pub enum Action {
     /// Open the drawer and select in it with the keyboard, or hide it.
     CarryDrawer,
     FocusCycle(FocusCycleDirection),
-    Trail(TrailDirection),
     FocusDirection(Direction),
     /// Move the focused or most-recent Field window by one placement step.
     MoveWindow(Direction),
@@ -175,7 +168,6 @@ impl Action {
         matches!(
             self,
             Self::FocusCycle(_)
-                | Self::Trail(_)
                 | Self::FocusDirection(_)
                 | Self::MoveWindow(_)
                 | Self::MoveWindowBy { .. }

@@ -383,7 +383,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             system_color_scheme,
         ),
         windows: crate::window::records::WindowRecords::new(),
-        trail: crate::trail::TrailState::new(runtime_config.trail),
         api_subscriptions: crate::ipc::ApiSubscriptions::default(),
         window_rules: crate::window::rules::WindowRulesState::new(
             runtime_config.window_rules.clone(),

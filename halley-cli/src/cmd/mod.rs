@@ -1,7 +1,6 @@
 mod capture;
 mod control;
 pub mod portal;
-mod trail;
 mod window;
 mod workspace;
 
@@ -11,7 +10,6 @@ use halley_api::DpmsCommand;
 use halley_api::{CaptureTarget, MonitorTarget};
 
 pub use portal::PortalCommand;
-pub use trail::TrailCommand;
 pub use window::WindowCommand;
 pub use workspace::WorkspaceCommand;
 
@@ -34,11 +32,6 @@ pub enum Action {
         output: WindowOutput,
     },
     WindowHelp,
-    Trail {
-        request: TrailCommand,
-        output: TrailOutput,
-    },
-    TrailHelp,
     Workspace(WorkspaceCommand),
     WorkspaceHelp,
     MonitorFocus(MonitorTarget),
@@ -68,12 +61,6 @@ pub enum WindowOutput {
     Ack,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrailOutput {
-    List { json: bool },
-    Ack,
-}
-
 pub fn parse(args: &[String]) -> Result<Action, String> {
     let action = match args.first().map(String::as_str) {
         None | Some("--help") | Some("-h") => Action::Help,
@@ -89,7 +76,6 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("dpms") => return parse_dpms(&args[1..]),
         // `node` is what this command was called up to 0.9.
         Some("window" | "node") => return window::parse(&args[1..]),
-        Some("trail") => return trail::parse(&args[1..]),
         Some("workspace") => return workspace::parse(&args[1..]),
         Some("pan") => return control::parse_pan(&args[1..]),
         Some("monitor") => return control::parse_monitor(&args[1..]),

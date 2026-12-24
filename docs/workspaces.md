@@ -126,10 +126,8 @@ monitor, the window opens on the workspace you are looking at.
 
 ## What covers only the visible workspaces
 
-[Alt+Tab](alt-tab.md), [zoom to fit](zoom-fit.md),
-directional focus and Trail see the workspaces that are showing, one on each
-monitor. Trail remembers windows on the others and offers them again once their
-workspace shows.
+[Alt+Tab](alt-tab.md), [zoom to fit](zoom-fit.md) and
+directional focus see the workspaces that are showing, one on each monitor.
 
 ## Fullscreen and maximized windows
 

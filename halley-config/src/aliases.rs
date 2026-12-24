@@ -83,6 +83,7 @@ const RETIRED: &[&str] = &[
     "placement",
     "stacking",
     "tile",
+    "trail",
     "zoom.filter",
     "zoom.max",
     "zoom.sharpen",
@@ -357,6 +358,10 @@ clusters:
 end
 tile:
   max-stack 2
+end
+trail:
+  history-length 32
+  wrap true
 end
 stacking:
   max-visible 3

@@ -21,12 +21,11 @@ use crate::problem::Problem;
 use crate::reader::{Findings, Reader};
 use crate::screenshot::parse_screenshot;
 use crate::tiling::parse_tiling;
-use crate::trail::parse_trail;
 use crate::workspaces::parse_workspaces;
 use crate::{
     Animations, Autostart, Background, Browse, Carry, ConfigDiagnostic, Cursor, Debug, Decay,
     Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
-    Screenshot, Tiling, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env,
+    Screenshot, Tiling, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env,
     parse_input, parse_keybinds, parse_rules, parse_view_checked,
 };
 
@@ -48,7 +47,6 @@ pub struct RuntimeConfig {
     pub cursor: Cursor,
     pub input: Input,
     pub animations: Animations,
-    pub trail: Trail,
     pub alt_tab: crate::AltTab,
     pub decay: Decay,
     pub browse: Browse,
@@ -128,7 +126,6 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         cursor: parse_cursor(&reader),
         input: reader.section(parse_input(config)),
         animations: parse_animations(&reader),
-        trail: parse_trail(&reader),
         alt_tab: parse_alt_tab(&reader),
         decay: parse_decay(&reader),
         browse: parse_browse(&reader),
@@ -298,7 +295,6 @@ end
         .expect("valid Rune config");
 
         let runtime = parse_runtime_config(&config).unwrap();
-        assert_eq!(runtime.trail, crate::Trail::default());
         assert_eq!(runtime.background, crate::Background::default());
         assert_eq!(runtime.screenshot, crate::Screenshot::default());
         assert_eq!(runtime.cursor, crate::Cursor::default());

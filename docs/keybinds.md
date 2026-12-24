@@ -39,7 +39,6 @@ bound to `Super+Alt+Shift+Arrow`.
 | Focus | `Alt+Tab` / `Alt+Shift+Tab` | Recent-work navigation: cycle the focus carousel forward/backward |
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
 | Focus | `Super+H` | Center the last-focused Field window |
-| Trail | `Super+,` / `Super+.` | Previous/next Trail entry |
 | Browse | `Super+B` / `Super+Shift+B` | [Browse](browse.md) windows out of sight, or send a brought one back |
 | Carry | `Super+C` / `Super+Shift+C` | [Carry](carry.md) the focused window, or put the last one down |
 | Carry | `Super+Ctrl+C` | Open the drawer |
@@ -340,7 +339,7 @@ The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,
 `tile-toggle`, `drop-behind`, `tile-rotate`, `tile-even`, `tile-move DIRECTION`
 (see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
-`trail-prev`, `trail-next`, `center-last-focused`, `default-terminal`, `reload`,
+`center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
 `drag-pan`. Parameterized actions also include `focus-DIRECTION`, `window-move
@@ -469,7 +468,6 @@ written with `_` in place of `-` in its first word, so `close_focused` is
 | `toggle-maximize` | `maximize-focused` |
 | `toggle-pin`, `pin-toggle` | `toggle-focused-pin` |
 | `overview`, `apogee` | `zoom-fit` |
-| `trail-previous` | `trail-prev` |
 | `field-jump` | `drag-pan` |
 | `reload-config` | `reload` |
 | `open-terminal` | `default-terminal` |

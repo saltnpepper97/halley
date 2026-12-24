@@ -109,10 +109,10 @@ mod tests {
 
     #[test]
     fn a_setting_is_found_by_its_whole_path() {
-        let source = "# blur\neffects:\n  blur: # soft\n    radius 3\n  end\nend\ntrail:\n  if x exists:\n    some_setting 9\n  endif\n  blur flase\nend\n";
+        let source = "# blur\neffects:\n  blur: # soft\n    radius 3\n  end\nend\nfield:\n  if x exists:\n    some_setting 9\n  endif\n  blur flase\nend\n";
         let line = |path: &str| Problem::setting(path, String::new()).line_in(source);
-        assert_eq!(line("trail.blur"), Some(11));
-        assert_eq!(line("trail.some-setting"), Some(9));
+        assert_eq!(line("field.blur"), Some(11));
+        assert_eq!(line("field.some-setting"), Some(9));
         assert_eq!(line("effects.blur.radius"), Some(4));
         assert_eq!(line("effects.radius"), None);
     }

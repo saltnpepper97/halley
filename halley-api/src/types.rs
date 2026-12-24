@@ -67,12 +67,6 @@ pub enum WindowSelector {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TrailDirection {
-    Previous,
-    Next,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Direction {
     Left,
     Right,
@@ -133,26 +127,6 @@ pub enum CaptureTarget {
 pub enum CaptureOutcome {
     Saved(PathBuf),
     Cancelled,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TrailTarget {
-    Index(usize),
-    Selector(WindowSelector),
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TrailEntry {
-    pub index: usize,
-    pub cursor: bool,
-    pub window: WindowInfo,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TrailInfo {
-    pub output: String,
-    pub cursor_index: Option<usize>,
-    pub entries: Vec<TrailEntry>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -358,24 +332,6 @@ impl From<halley_ipc::WindowInfo> for WindowInfo {
             y: v.pos_y,
             width: v.width,
             height: v.height,
-        }
-    }
-}
-
-impl From<halley_ipc::TrailListResponse> for TrailInfo {
-    fn from(v: halley_ipc::TrailListResponse) -> Self {
-        Self {
-            output: v.output,
-            cursor_index: v.cursor_index,
-            entries: v
-                .entries
-                .into_iter()
-                .map(|entry| TrailEntry {
-                    index: entry.index,
-                    cursor: entry.cursor,
-                    window: entry.window.into(),
-                })
-                .collect(),
         }
     }
 }

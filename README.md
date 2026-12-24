@@ -103,7 +103,6 @@ Finding a window again comes down to four questions:
 - **What's next to this?** `Super+Arrow` moves focus to the nearest window in
   that direction.
 - **What was I just using?** `Alt+Tab` / `Alt+Shift+Tab` cycles recent windows.
-  Trail walks this monitor's focus history with `Super+,` and `Super+.`, and
   `Super+H` centers the last-focused window.
 - **What's out there?** `Super+O` zooms out until you can see every window on
   every monitor; click one to zoom back in on it.
@@ -118,8 +117,7 @@ Finding a window again comes down to four questions:
 |---|---|
 | **Field** | An infinite, zoomable 2D canvas with an independent camera on each monitor. |
 | **Workspace** | One of ten numbered Fields on each monitor, each with its own windows, position and zoom. |
-| **Pin** | Keeps a window fixed in place on the Field. |
-| **Trail** | Per-monitor focus history you can walk backward and forward. |
+| **Pin** | Keeps a window in its place on the monitor, whatever the view does. |
 
 ---
 

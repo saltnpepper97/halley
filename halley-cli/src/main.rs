@@ -5,7 +5,7 @@ mod print;
 
 use std::process::ExitCode;
 
-use cmd::{Action, TrailCommand, WindowCommand, WorkspaceCommand};
+use cmd::{Action, WindowCommand, WorkspaceCommand};
 use halley_api::{CaptureOptions, CaptureOutcome, Client};
 
 fn main() -> ExitCode {
@@ -80,20 +80,6 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::WindowHelp) => show(help::WINDOW_HELP),
-        Ok(Action::Trail { request, output }) => with_client(|client| match request {
-            TrailCommand::Navigate { direction, output } => {
-                client.navigate_trail(direction, output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-            TrailCommand::List { output: connector } => {
-                Ok(print::trail(client.trail(connector.as_deref())?, output))
-            }
-            TrailCommand::Goto { target, output } => {
-                client.goto_trail(target, output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-        }),
-        Ok(Action::TrailHelp) => show(help::TRAIL_HELP),
         Ok(Action::Workspace(command)) => with_client(|client| match command {
             WorkspaceCommand::List { output, json } => Ok(print::workspaces(
                 client.workspaces(output.as_deref())?,
@@ -186,7 +172,7 @@ mod tests {
         assert!(commands.contains("capture"));
         assert!(commands.contains("dpms"));
         assert!(commands.contains("window"));
-        assert!(commands.contains("trail"));
+        assert!(!commands.contains("trail"));
         assert!(commands.contains("monitor"));
         assert!(commands.contains("portal"));
         assert!(!commands.contains("gamescope"));

@@ -16,7 +16,6 @@ fn action_hides_cursor_for_keyboard_navigation(action: &halley_config::Action) -
     matches!(
         action,
         halley_config::Action::FocusCycle(_)
-            | halley_config::Action::Trail(_)
             | halley_config::Action::FocusDirection(_)
             | halley_config::Action::CenterLastFocused
             | halley_config::Action::MonitorFocus(_)
@@ -111,12 +110,6 @@ pub(crate) fn dispatch<D: SessionDriver>(
         }
         super::dispatch::SessionControl::FocusCycle(direction) => {
             crate::shell::focus_cycle::start_or_step(session, direction);
-        }
-        super::dispatch::SessionControl::Trail(direction) => {
-            if let Err(error) = crate::trail::navigate(session, direction, action_output.as_deref())
-            {
-                tracing::debug!("trail: {error}");
-            }
         }
         super::dispatch::SessionControl::FocusDirection(direction) => {
             if let Some(output) = action_output {
@@ -297,7 +290,7 @@ mod tests {
     #[test]
     fn only_navigation_actions_hide_the_cursor() {
         assert!(action_hides_cursor_for_keyboard_navigation(
-            &halley_config::Action::Trail(halley_config::TrailDirection::Previous)
+            &halley_config::Action::CenterLastFocused
         ));
         assert!(action_hides_cursor_for_keyboard_navigation(
             &halley_config::Action::MonitorFocus(halley_config::MonitorTarget::Direction(

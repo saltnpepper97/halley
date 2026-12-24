@@ -5,8 +5,8 @@ use std::time::Duration;
 use crate::{
     CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction, DpmsCommand, Error,
     ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget, OutputInfo, Result,
-    ServerInfo, Subscription, TrailDirection, TrailInfo, TrailTarget, WindowInfo,
-    WindowMoveDirection, WindowSelector, WorkspaceInfo, WorkspaceTarget,
+    ServerInfo, Subscription, WindowInfo, WindowMoveDirection, WindowSelector, WorkspaceInfo,
+    WorkspaceTarget,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -238,36 +238,6 @@ impl Client {
             },
         ))
     }
-    pub fn navigate_trail(&self, direction: TrailDirection, output: Option<&str>) -> Result<()> {
-        let output = output.map(str::to_owned);
-        self.ack(halley_ipc::Request::Trail(match direction {
-            TrailDirection::Previous => halley_ipc::TrailRequest::Previous { output },
-            TrailDirection::Next => halley_ipc::TrailRequest::Next { output },
-        }))
-    }
-
-    pub fn trail(&self, output: Option<&str>) -> Result<TrailInfo> {
-        match self.request(halley_ipc::Request::Trail(halley_ipc::TrailRequest::List {
-            output: output.map(str::to_owned),
-        }))? {
-            halley_ipc::Response::TrailList(info) => Ok(info.into()),
-            other => Err(unexpected("trail list", other)),
-        }
-    }
-
-    pub fn goto_trail(&self, target: TrailTarget, output: Option<&str>) -> Result<()> {
-        let target = match target {
-            TrailTarget::Index(index) => halley_ipc::TrailTarget::Index(index),
-            TrailTarget::Selector(selector) => {
-                halley_ipc::TrailTarget::Selector(selector_wire(selector))
-            }
-        };
-        self.ack(halley_ipc::Request::Trail(halley_ipc::TrailRequest::Goto {
-            target,
-            output: output.map(str::to_owned),
-        }))
-    }
-
     /// The workspaces of one output, or of all of them.
     pub fn workspaces(&self, output: Option<&str>) -> Result<Vec<WorkspaceInfo>> {
         match self.request(halley_ipc::Request::Workspace(

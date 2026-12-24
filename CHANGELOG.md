@@ -243,6 +243,11 @@ All notable changes to this project will be documented in this file.
   workspace N; a key bound to any other cluster action does nothing. The API
   no longer has cluster types, so `HALLEY_API_VERSION` is now 2 and
   tools built on `halley-api` need an update.
+- Remove Trail, the walk through recent windows, because Alt+Tab does the same
+  and shows where you are going. This takes out `trail:`, `trail-prev`,
+  `trail-next`, `halleyctl trail` and the Trail calls in `halley-api`, and frees
+  `Mod+,` and `Mod+.`. Configs that still have them load normally, and the keys do
+  nothing.
 - Remove Arrange (`Mod+A`), its `undo-arrange` action and the
   `animations.arrange` settings. Configs that still have them load normally: a
   key or gesture bound to either action does nothing.

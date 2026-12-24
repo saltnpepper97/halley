@@ -1034,7 +1034,7 @@ end
             r#"
 input:
   gestures:
-    swipe-left-5 "trail-prev"
+    swipe-left-5 "cycle-focus-backward"
     swipe-right-5 "monitor focus DP-1"
     zoom-fit-swipe-up-3 "toggle-focused-pin"
     apogee-swipe-down-3 "zoom-fit-close"
@@ -1050,8 +1050,8 @@ end
             binding.direction == GestureSwipeDirection::Left
                 && binding.fingers == 5
                 && binding.action
-                    == GestureAction::Compositor(crate::Action::Trail(
-                        crate::TrailDirection::Previous,
+                    == GestureAction::Compositor(crate::Action::FocusCycle(
+                        crate::FocusCycleDirection::Backward,
                     ))
         }));
         assert!(input.gestures.swipe_bindings.iter().any(|binding| {

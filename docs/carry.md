@@ -25,7 +25,7 @@ bottom, and then thumbnails shrink to fit.
 
 The drawer stays in place while you pan, zoom and switch workspaces. There is one
 for all monitors, and it is on the one you are using: focus another monitor and
-it goes there, open or hidden as you left it. Alt+Tab, zoom to fit, the Trail and Decay leave
+it goes there, open or hidden as you left it. Alt+Tab, zoom to fit and Decay leave
 carried windows alone.
 
 ## Putting down

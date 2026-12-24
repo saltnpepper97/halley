@@ -40,8 +40,6 @@ mod session;
 mod shell;
 #[path = "../../src/titlebar.rs"]
 mod titlebar;
-#[path = "../../src/trail.rs"]
-mod trail;
 #[path = "../../src/wayland/dispatch.rs"]
 mod upstream_protocols;
 #[path = "../../src/wayland/mod.rs"]

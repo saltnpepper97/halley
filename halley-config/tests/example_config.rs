@@ -1,5 +1,5 @@
 use halley_config::{
-    Action, Direction, ModifierKey, MonitorTarget, OverlayColorMode, TrailDirection, parse_keybinds,
+    Action, Direction, ModifierKey, MonitorTarget, OverlayColorMode, parse_keybinds,
 };
 use rune_cfg::RuneConfig;
 
@@ -26,7 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 80);
+    assert_eq!(keybinds.binds.len(), 78);
 
     let drag_pan = keybinds
         .binds
@@ -259,13 +259,6 @@ fn split_example_config_parses_end_to_end() {
             .keybinds
             .binds
             .iter()
-            .any(|binding| binding.action == Action::Trail(TrailDirection::Previous))
-    );
-    assert!(
-        runtime
-            .keybinds
-            .binds
-            .iter()
             .any(|binding| binding.action == Action::Reload)
     );
 }
@@ -443,7 +436,7 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 76);
+    assert_eq!(keybinds.binds.len(), 74);
     let moves = keybinds
         .binds
         .iter()

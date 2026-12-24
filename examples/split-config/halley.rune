@@ -57,9 +57,6 @@ keybinds:
   # "$var.mod+shift+k" "pan-field up" with scope "field"
   # "$var.mod+shift+l" "pan-field right" with scope "field"
 
-  "$var.mod+comma" "trail-prev"
-  "$var.mod+period" "trail-next"
-
   "$var.mod+alt+left" "monitor-focus left"
   "$var.mod+alt+right" "monitor-focus right"
   "$var.mod+alt+up" "monitor-focus up"

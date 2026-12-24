@@ -529,8 +529,8 @@ mod tests {
     fn every_bad_value_is_reported_at_once() {
         let findings = check(
             r##"
-trail:
-  wrap flase
+tiling:
+  lock-view flase
 end
 animations:
   window-open:
@@ -567,7 +567,7 @@ end
                 "field.gap must be a number, got \"20\"",
                 "field.zoom.max is not supported; Halley's zoom is always smooth and stops at 100%",
                 "input.repeat-rate must be between 0 and 1000",
-                "trail.wrap must be true or false, got flase",
+                "tiling.lock-view must be true or false, got flase",
             ]
         );
     }
@@ -612,15 +612,15 @@ end
     #[test]
     fn retired_and_repeated_settings_warn() {
         let findings = check(
-            "physics:\n  enabled true\nend\ntrail:\n  wrap true\n  wrap false\nend\ntrail:\n  wrap false\nend\n",
+            "physics:\n  enabled true\nend\nalt-tab:\n  all-monitors true\n  all-monitors false\nend\nalt-tab:\n  all-monitors false\nend\n",
         );
         assert!(findings.errors.is_empty());
         assert_eq!(
             messages(&findings.warnings),
             [
                 "physics is no longer used and can be deleted",
-                "trail.wrap is set more than once; only the first counts",
-                "trail is set more than once; only the first counts",
+                "alt-tab.all-monitors is set more than once; only the first counts",
+                "alt-tab is set more than once; only the first counts",
             ]
         );
     }

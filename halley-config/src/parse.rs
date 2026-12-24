@@ -113,7 +113,6 @@ pub(crate) const ACTION_ALIASES: &[(OldSpelling, &str)] = {
         (Name("pin-toggle"), "toggle-focused-pin"),
         (Name("overview"), "zoom-fit"),
         (Name("apogee"), "zoom-fit"),
-        (Name("trail-previous"), "trail-prev"),
         (Name("field-jump"), "drag-pan"),
         (Name("reload-config"), "reload"),
         (Name("open-terminal"), "default-terminal"),
@@ -221,6 +220,9 @@ const RETIRED_ACTIONS: &[&str] = &[
     "cluster-layout cycle",
     "cluster-toggle-float",
     "toggle-state",
+    "trail-next",
+    "trail-prev",
+    "trail-previous",
 ];
 
 /// Retired actions that ended in a direction, in every accepted spelling.
@@ -373,8 +375,6 @@ const ACTIONS: &[(&str, Action)] = &[
         "cycle-focus-backward",
         Action::FocusCycle(crate::FocusCycleDirection::Backward),
     ),
-    ("trail-prev", Action::Trail(crate::TrailDirection::Previous)),
-    ("trail-next", Action::Trail(crate::TrailDirection::Next)),
     ("center-last-focused", Action::CenterLastFocused),
     ("move-window", Action::PointerMoveWindow),
     ("resize-window", Action::PointerResizeWindow),
@@ -883,6 +883,8 @@ keybinds:
   "$var.mod+n" "toggle-state"
   "$var.mod+z" "bearings-show"
   "$var.mod+shift+z" "bearings_toggle"
+  "$var.mod+comma" "trail-prev"
+  "$var.mod+period" "trail_next"
   "$var.mod+t" "default-terminal"
 end
 "#,

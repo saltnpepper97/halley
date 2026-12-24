@@ -30,7 +30,6 @@ pub mod screenshot;
 mod suggest;
 pub mod terminal;
 pub mod tiling;
-pub mod trail;
 pub mod view;
 pub mod workspaces;
 pub mod zoom;
@@ -71,7 +70,7 @@ pub use input::{
 };
 pub use keybinds::{
     Action, BindingScope, Direction, FocusCycleDirection, Keybind, Keybinds, ModifierKey,
-    Modifiers, MonitorTarget, TrailDirection,
+    Modifiers, MonitorTarget,
 };
 pub use launch::{Autostart, LaunchConfigError, parse_autostart, parse_env};
 pub use motion::{AnimationCurve, AnimationMotion, CubicBezier, EasingMotion, SpringMotion};
@@ -95,7 +94,6 @@ pub use runtime::{
 pub use screenshot::Screenshot;
 pub use terminal::{TERMINAL_PRIORITY, resolve_default_terminal, resolve_default_terminal_in_path};
 pub use tiling::Tiling;
-pub use trail::Trail;
 pub use view::{ViewConfig, ViewParseError, parse_view_checked};
 pub use workspaces::{OutputWorkspaces, Workspaces};
 pub use zoom::Zoom;

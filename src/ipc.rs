@@ -764,7 +764,6 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                     capabilities: vec![
                         "commands-v1".into(),
                         "subscriptions-v1".into(),
-                        "trail-v1".into(),
                         "control-v1".into(),
                         "local-capture-v1".into(),
                         "direct-capture-v1".into(),
@@ -783,8 +782,11 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                 "no configuration file is being watched",
             )),
         },
-        halley_ipc::Request::Trail(request) => {
-            typed_api_response(crate::trail::handle_request(app, request))
+        halley_ipc::Request::Unused => {
+            halley_ipc::Response::ApiError(halley_ipc::ServerError::new(
+                halley_ipc::ServerErrorKind::Unsupported,
+                "this request is no longer supported",
+            ))
         }
         halley_ipc::Request::LocalCapture(request) => {
             crate::capture::request_local_capture(app, request, reply);

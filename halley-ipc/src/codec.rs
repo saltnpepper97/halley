@@ -376,10 +376,6 @@ mod tests {
                 output: Some("DP-1".to_string()),
             },
             Request::CaptureCapabilities,
-            Request::Trail(crate::TrailRequest::Goto {
-                target: crate::TrailTarget::Index(2),
-                output: Some("DP-1".to_string()),
-            }),
             Request::LocalCapture(crate::LocalCaptureRequest {
                 mode: crate::LocalCaptureMode::Window,
                 output: Some("DP-2".to_string()),

@@ -8,7 +8,6 @@ Commands:
   capture        Capture a screen, window, or region
   dpms           Control tty output power state
   window         List, inspect, focus, move, or close windows
-  trail          Navigate or inspect this monitor's recent-work focus history
   workspace      List or switch workspaces, or move a window to one
   pan            Pan the selected Field: left|right|up|down
   monitor        Focus a monitor or transfer the selected Field window
@@ -95,22 +94,6 @@ Markers:
   * focused window
   + latest window
   - other window
-";
-
-pub const TRAIL_HELP: &str = "\
-Usage:
-  halleyctl trail prev [-o OUTPUT]
-  halleyctl trail next [-o OUTPUT]
-  halleyctl trail list [-o OUTPUT] [--json]
-  halleyctl trail goto INDEX|SELECTOR [-o OUTPUT]
-
-Trail walks each monitor's recent Field focus history: prev and next move through
-it, list prints it, and goto selects an entry directly. It exposes the same
-recent work that Alt+Tab cycles as a carousel, with explicit backward/forward
-control and scripting.
-
-Selectors:
-  focused, latest, ID, id:ID, title:TEXT, app:APP_ID
 ";
 
 pub const WORKSPACE_HELP: &str = "\

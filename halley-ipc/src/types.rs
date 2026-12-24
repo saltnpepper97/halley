@@ -46,7 +46,8 @@ pub enum Request {
     /// Turn this connection into a dedicated event stream.
     Subscribe(SubscribeRequest),
     ConfigReload,
-    Trail(TrailRequest),
+    /// Free position, kept so the ones below do not move.
+    Unused,
     LocalCapture(LocalCaptureRequest),
     Control(ControlRequest),
     Capture(CaptureRequest),
@@ -70,9 +71,9 @@ pub enum Response {
     WindowInfo(WindowInfo),
     Workspaces(Vec<WorkspaceInfo>),
     ConfigPath(Option<String>),
-    TrailList(TrailListResponse),
-    /// Free position, kept so the ones below do not move.
+    /// Free positions, kept so the ones below do not move.
     Unused,
+    AlsoUnused,
     CaptureCapabilities(CaptureCapabilities),
     Hello(ServerInfo),
     Subscribed(StateSnapshot),
@@ -346,43 +347,6 @@ pub struct WindowOutputGroup {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowListResponse {
     pub outputs: Vec<WindowOutputGroup>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TrailRequest {
-    Previous {
-        output: Option<String>,
-    },
-    Next {
-        output: Option<String>,
-    },
-    List {
-        output: Option<String>,
-    },
-    Goto {
-        target: TrailTarget,
-        output: Option<String>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TrailTarget {
-    Index(usize),
-    Selector(WindowSelector),
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TrailEntryInfo {
-    pub index: usize,
-    pub cursor: bool,
-    pub window: WindowInfo,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TrailListResponse {
-    pub output: String,
-    pub cursor_index: Option<usize>,
-    pub entries: Vec<TrailEntryInfo>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -176,8 +176,8 @@ input:
     swipe-threshold-px 120.0
     swipe-up-4 "zoom-fit-open"
     zoom-fit-swipe-down-4 "zoom-fit-close"
-    # swipe-left-4 "trail-prev"
-    # swipe-right-4 "trail-next"
+    # swipe-left-4 "cycle-focus"
+    # swipe-right-4 "cycle-focus-backward"
     # hold-3 "maximize-focused"
   end
 
@@ -608,13 +608,6 @@ debug:
 
   # Show a live per-output FPS chip. This keeps each unlocked output repainting.
   overlay-fps false
-end
-
-# Browser-like per-monitor window focus history. Navigating the trail minimally
-# reveals windows without disturbing the forward history.
-trail:
-  history-length 32
-  wrap true
 end
 
 # Alt+Tab goes through the windows in front of you, last used first. Browse finds
@@ -1110,10 +1103,6 @@ keybinds:
   "$var.mod+shift+8" "move-to-workspace-8"
   "$var.mod+shift+9" "move-to-workspace-9"
   "$var.mod+shift+0" "move-to-workspace-10"
-
-  # Walk backward and forward through this monitor's Field focus history.
-  "$var.mod+comma" "trail-prev"
-  "$var.mod+period" "trail-next"
 
   # Optional keyboard camera panning. These actions repeat while held.
   # "$var.mod+shift+h" "pan-field left" with scope "field"

@@ -136,7 +136,6 @@ pub struct Session<D: SessionDriver> {
     pub settings: super::RuntimeSettings,
     pub windows: crate::window::records::WindowRecords,
     pub(crate) tilings: crate::window::tilings::Tilings,
-    pub(crate) trail: crate::trail::TrailState,
     pub(crate) api_subscriptions: crate::ipc::ApiSubscriptions,
     pub window_rules: crate::window::rules::WindowRulesState,
     pub(super) presentation_close_size_recovery:
@@ -400,7 +399,6 @@ impl<D: SessionDriver> Session<D> {
             || window_rules_redraw
             || cursor_changed
             || cursor_visibility_changed;
-        self.trail.reload(config.trail);
         let zoom_indicator_redraw = self
             .shell
             .overlays

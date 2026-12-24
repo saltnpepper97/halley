@@ -84,7 +84,7 @@ animations:
 end
 
 # Everything else keeps its default, documented at the link above: wallpaper,
-# effects, overlays, field, tiling, trail, workspaces, rules, view and debug.
+# effects, overlays, field, tiling, workspaces, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.
@@ -111,8 +111,6 @@ keybinds:
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   "$var.mod+h" "center-last-focused"
-  "$var.mod+comma" "trail-prev"
-  "$var.mod+period" "trail-next"
 
   # Focus the nearest window in a direction.
   "$var.mod+left" "focus-left"

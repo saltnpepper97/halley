@@ -55,6 +55,9 @@ because windows no longer collapse into nodes. A config that still has
 them loads normally; `halleyctl config verify` points them out so they can be
 deleted.
 
+`trail:` is no longer read either, because [Alt+Tab](alt-tab.md) does what Trail
+did.
+
 ## Removed settings
 
 These are no longer read. A config that still has them loads normally;
@@ -82,6 +85,7 @@ The name is never run as a shell command.
 
 - `toggle-state`: windows no longer collapse into nodes.
 - `arrange-visible`, `undo-arrange`: Arrange is gone.
+- `trail-prev`, `trail-next`: Trail is gone.
 - `bearings-show`, `bearings-toggle`: Bearings is gone.
 - `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
   `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`

@@ -716,7 +716,6 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         wayland::xdg_shell::toplevel_destroyed(&mut self.wayland, &surface);
         super::finish_window_unmap(self, preparation);
         if let Some(record) = self.windows.remove_surface(surface.wl_surface()) {
-            self.forget_trail_window(record.id);
             self.render.overlay_previews.remove(record.id);
         }
         super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());

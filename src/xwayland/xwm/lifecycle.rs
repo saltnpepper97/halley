@@ -100,7 +100,6 @@ pub(super) fn forget_window<D: SessionDriver>(
         );
         crate::session::finish_window_unmap(session, preparation);
         if let Some(record) = session.windows.remove_surface(&wl_surface) {
-            session.forget_trail_window(record.id);
             session.render.overlay_previews.remove(record.id);
         }
     } else {

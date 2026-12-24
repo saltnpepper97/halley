@@ -20,8 +20,3 @@ field:
     smooth-rate 12.5
   end
 end
-
-trail:
-  history-length 32
-  wrap true
-end

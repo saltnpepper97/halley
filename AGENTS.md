@@ -31,7 +31,7 @@ update this section in the same branch so it always describes Halley as it is.
   along unless `follow-moved-window` is set. An app asking for attention on a
   hidden workspace is marked urgent and never switches to it; only the user
   choosing that window does.
-- **Visible only:** Alt+Tab, zoom to fit, Trail and directional focus cover only
+- **Visible only:** Alt+Tab, zoom to fit and directional focus cover only
   the workspaces that are showing, and Alt+Tab only the monitor in use unless
   `alt-tab.all-monitors` is set.
 - **Monitor removal:** Windows of a removed monitor go to the same-numbered
@@ -182,7 +182,7 @@ it; Halley currently needs a revision newer than Smithay 0.7 for blur support.
   spelling keeps working, or a retired setting is accepted and ignored, and
   `docs/older-spellings.md` says which. Halley never rewrites a user's config.
 - Compatibility to remove eventually, once the user agrees configs have moved
-  on: accepting and ignoring retired sections and settings (`apogee:`,
+  on: accepting and ignoring retired sections and settings (`apogee:`, `trail:`,
   `clusters:`, `node:`, `physics:`, the two old `decay:` delays and the rest listed in
   `docs/older-spellings.md`), and the older names `halleyctl node` and
   `node-move`. Keep them until then so existing configs don't

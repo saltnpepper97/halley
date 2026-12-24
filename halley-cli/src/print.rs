@@ -3,11 +3,11 @@ use std::fmt::Write;
 use std::process::ExitCode;
 
 use halley_api::{
-    ModeInfo, OutputInfo, TrailInfo, WindowInfo, WindowProtocolFamily, WindowRole, WorkspaceInfo,
+    ModeInfo, OutputInfo, WindowInfo, WindowProtocolFamily, WindowRole, WorkspaceInfo,
 };
 use serde::Serialize;
 
-use crate::cmd::{TrailOutput, WindowOutput};
+use crate::cmd::WindowOutput;
 
 pub fn window_list(windows: Vec<WindowInfo>, output: WindowOutput) -> ExitCode {
     let WindowOutput::List { json } = output else {
@@ -28,17 +28,6 @@ pub fn window_info(window: WindowInfo, output: WindowOutput) -> ExitCode {
         return print_json(&window, "window info");
     }
     print!("{}", format_window_info(&window));
-    ExitCode::SUCCESS
-}
-
-pub fn trail(info: TrailInfo, output: TrailOutput) -> ExitCode {
-    let TrailOutput::List { json } = output else {
-        return invalid_output("trail list");
-    };
-    if json {
-        return print_json(&info, "trail list");
-    }
-    print!("{}", format_trail(&info));
     ExitCode::SUCCESS
 }
 
@@ -135,24 +124,6 @@ fn format_window_list(windows: &[WindowInfo]) -> String {
             writeln!(formatted, "    {marker} {}  {}", window.id, window.title).unwrap();
             format_window_fields(&mut formatted, window, 6);
         }
-    }
-    formatted
-}
-
-fn format_trail(info: &TrailInfo) -> String {
-    if info.entries.is_empty() {
-        return format!("{}\n  No trail entries.\n", info.output);
-    }
-    let mut formatted = String::new();
-    writeln!(formatted, "{}", info.output).unwrap();
-    for entry in &info.entries {
-        let marker = if entry.cursor { "*" } else { "-" };
-        writeln!(
-            formatted,
-            "  {marker} {}: {}  {}",
-            entry.index, entry.window.id, entry.window.title
-        )
-        .unwrap();
     }
     formatted
 }
