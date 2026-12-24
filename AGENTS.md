@@ -61,6 +61,8 @@ update this section in the same branch so it always describes Halley as it is.
 - **Opens by choice:** The drawer opens by a click, a pull or a key, never by
   hovering. An empty one shows nothing at all. It hides itself for maximized
   and fullscreen windows.
+- **Fullscreen and maximized stay:** A window put down lands on top of one that
+  covers the monitor, which stays as it is.
 - **Units:** A window and its dialogs are carried as one.
 - **Launching:** A carried window comes out by itself only with proof that the
   user launched it (an activation token tied to input). Otherwise it only asks
@@ -75,8 +77,8 @@ update this section in the same branch so it always describes Halley as it is.
   nothing is closed or rearranged in it.
 - **An ordinary window:** A brought window stays for as long as the user likes.
   Nothing times out, pulls it back or asks whether to keep it.
-- **Fullscreen stays:** A brought window lands on top of a fullscreen one, game
-  or not, which neither pauses nor leaves fullscreen.
+- **Fullscreen and maximized stay:** A brought window lands on top of one that
+  covers the monitor, game or not, which neither pauses nor steps back.
 - **The way back:** It can be sent back exactly where it was until the user makes
   it at home: moved well away from where it landed, sent to another workspace or
   monitor, or carried. Resizing, focusing and a nudge do not count.

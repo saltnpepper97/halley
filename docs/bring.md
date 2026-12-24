@@ -45,8 +45,8 @@ A window lands beside the one you are using if there is room, or else near the
 middle. Its dialogs come with it. A window that was maximized or fullscreen
 comes as an ordinary one.
 
-If you are using a fullscreen window, it stays fullscreen, and what you bring
-lands on top of it. A maximized window steps back.
+If you are using a fullscreen or maximized window, it stays that way, and what
+you bring lands on top of it.
 
 Pinned windows cannot be moved, so choosing one goes to it instead. A pinned
 window marked with others is left where it is.

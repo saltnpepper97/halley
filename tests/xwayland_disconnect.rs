@@ -161,14 +161,12 @@ impl Fixture {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let config = path.join("halley.rune");
         let bindings = if two_outputs {
-            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n  \"Pause\" \"tiling\"\n  \"Prior\" \"tile-toggle\"\n  \"Next\" \"tile-rotate\"\n  \"Delete\" \"tile-even\"\n  \"alt+x\" \"drop-behind\"\n  \"alt+right\" \"tile-move right\"\n  \"alt+left\" \"tile-move left\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"$var.mod+click-right\" \"resize-window\"\n"
+            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F4\" \"maximize-focused\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n  \"Pause\" \"tiling\"\n  \"Prior\" \"tile-toggle\"\n  \"Next\" \"tile-rotate\"\n  \"Delete\" \"tile-even\"\n  \"alt+x\" \"drop-behind\"\n  \"alt+right\" \"tile-move right\"\n  \"alt+left\" \"tile-move left\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"$var.mod+click-right\" \"resize-window\"\n"
         } else {
             ""
         };
         let bindings = if output_layout.is_some() {
-            format!(
-                "{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n"
-            )
+            format!("{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n")
         } else {
             bindings.to_string()
         };

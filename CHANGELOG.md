@@ -32,17 +32,18 @@ All notable changes to this project will be documented in this file.
   `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
 - Add Bring: fetch windows that are out of sight without leaving where you are.
   A mosaic of live pictures shows windows out of view, on other workspaces and
-  monitors, and in the drawer. Pick one, type to find it, or mark several, and
-  they land beside the window you are using, or on top of a fullscreen one, which
-  stays fullscreen. Another key sends a brought window
-  back exactly where it was, until you move it well away or send it elsewhere.
-  The new `bring:` section sets
-  it up. See `docs/bring.md`.
+  monitors, and in the drawer. Pick one, mark several, or type to search: what
+  matches is highlighted, and a card says when nothing does. They land beside
+  the window you are using, or on top of a fullscreen or maximized one, which
+  stays as it is. Another key sends a brought window back exactly where it was,
+  until you move it well away or send it elsewhere. The new `bring:` section
+  sets it up. See `docs/bring.md`.
 - Add Carry: pick windows up into a drawer at the side of the monitor, travel to
   another workspace or part of the Field with them as small live pictures, and
   put them down there with a click, a drag or the keyboard. Right-click sends
   one back where it came from, and everything can be put down at once, spread
-  out. A new titlebar button picks a window up, launching an app you are
+  out. A fullscreen or maximized window stays as it is, with what you put down on
+  top. A new titlebar button picks a window up, launching an app you are
   carrying brings it out, and the drawer hides itself for maximized and
   fullscreen windows. The new `carry:` section,
   `carry-side` in a `view.output` block and

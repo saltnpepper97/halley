@@ -13,6 +13,7 @@ const BACK: u32 = 110; // Insert
 const CARRY: u32 = 59; // F1
 const DROP: u32 = 60; // F2
 const FULLSCREEN: u32 = 68; // F10
+const MAXIMIZE: u32 = 62; // F4
 const ENTER: u32 = 28;
 const ESCAPE: u32 = 1;
 const SPACE: u32 = 57;
@@ -220,5 +221,25 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     assert!(
         bounds(&mut fixture, RED).unwrap()[2] > 1000,
         "still fullscreen"
+    );
+
+    // The same on top of a maximized window.
+    for (key, large) in [(FULLSCREEN, false), (MAXIMIZE, true)] {
+        tap(&input, key);
+        wait_for("its new size", || {
+            queue.roundtrip(&mut red).unwrap();
+            ((bounds(&mut fixture, RED)?[2] > 1000) == large).then_some(())
+        });
+        settle();
+    }
+    tap(&input, BRING);
+    tap(&input, ENTER);
+    queue.roundtrip(&mut red).unwrap();
+    settle();
+    assert!(fixture.window("green").focused);
+    assert!(bounds(&mut fixture, GREEN).is_some(), "on top");
+    assert!(
+        bounds(&mut fixture, RED).unwrap()[2] > 1000,
+        "still maximized"
     );
 }

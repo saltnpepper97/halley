@@ -18,7 +18,7 @@ use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::travel::{
     self, LocalRect, allowed, body, family, frame_corner, header, make_room, members, origin_of,
-    output_named, settle, unit_of, view,
+    output_named, settle, unit_of,
 };
 use super::{Session, SessionDriver, parking, workspaces};
 use crate::animation::motion;
@@ -389,11 +389,14 @@ fn drop_in_view<D: SessionDriver>(
     session.windows.sync_from_space(&session.wayland.space);
     workspaces::dismiss_popup(session);
     make_room(session, output, unit);
-    let (Some(view), Some(record)) = (view(session, output), session.windows.record(unit)) else {
+    let (Some(view), Some(record)) = (
+        travel::landing_view(session, output),
+        session.windows.record(unit),
+    ) else {
         return false;
     };
     let size = travel::floating_size(session, record);
-    let taken = travel::frames_on(session, &output.name())
+    let taken = travel::frames_to_join(session, output)
         .into_iter()
         .map(|(_, frame)| frame)
         .collect::<Vec<_>>();
@@ -402,7 +405,7 @@ fn drop_in_view<D: SessionDriver>(
     let Some(root) = put_down(session, unit, output, spot) else {
         return false;
     };
-    super::tiling::arrive(session, unit);
+    travel::arrive(session, output, unit);
     crate::wayland::focus::select_output(&mut session.wayland, output);
     super::focus_window(session, &root.window, SERIAL_COUNTER.next_serial());
     settle(session);
@@ -443,7 +446,7 @@ fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     session.windows.sync_from_space(&session.wayland.space);
     workspaces::dismiss_popup(session);
     make_room(session, &output, last);
-    let Some(view) = view(session, &output) else {
+    let Some(view) = travel::landing_view(session, &output) else {
         return;
     };
     let sizes = units
@@ -462,7 +465,7 @@ fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     let mut top = None;
     for (unit, place) in units.iter().zip(places) {
         top = put_down(session, unit.id, &output, place).or(top);
-        super::tiling::arrive(session, unit.id);
+        travel::arrive(session, &output, unit.id);
     }
     crate::wayland::focus::select_output(&mut session.wayland, &output);
     if let Some(top) = top {
@@ -504,6 +507,13 @@ pub(super) fn call<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> 
 /// that it shows where they come from. Asking again hurries it along.
 fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called) {
     if !allowed(session) || units_on(session, drawer).is_empty() {
+        return;
+    }
+    // The drawer stays hidden there, so there is nothing to wait for.
+    if output_named(session, drawer)
+        .is_some_and(|output| travel::covering_on(session, &output).is_some())
+    {
+        bring_out(session, drawer, what);
         return;
     }
     let now = crate::frame_clock::monotonic_now();

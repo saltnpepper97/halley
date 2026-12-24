@@ -52,8 +52,8 @@ first so you see where the windows come from. It stays open for a moment in case
 you want more out, then hides again. Pressing the key again while it is still
 moving brings the windows out sooner.
 
-Putting a window down while something covers the monitor uncovers it: a game
-pauses, and other fullscreen or maximized windows step back.
+A fullscreen or maximized window stays as it is, and what you put down lands on
+top of it. The drawer stays hidden there, so the window comes out at once.
 
 ## The handle
 

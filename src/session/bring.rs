@@ -16,7 +16,7 @@ use smithay::wayland::seat::WaylandFocus;
 
 use super::travel::{
     self, LocalRect, allowed, body, family, make_room, members, origin_of, output_named, settle,
-    unit_of, view,
+    unit_of,
 };
 use super::{Session, SessionDriver, workspaces};
 use crate::shell::bring::{Candidate, layout, search};
@@ -536,16 +536,9 @@ fn land<D: SessionDriver>(
     output: &Output,
     pictures: Vec<(WindowId, Option<LocalRect>)>,
 ) {
-    // Everything is measured before anything covering the monitor steps back,
+    // Everything is measured before anything on its way in or out makes way,
     // because apps take a moment to get their old size again.
-    // Windows come down on top of a fullscreen one, which stays as it is.
-    let fullscreen = travel::fullscreen_on(session, output);
-    let view = if fullscreen.is_some() {
-        travel::live_view(session, output)
-    } else {
-        view(session, output)
-    };
-    let Some(view) = view else {
+    let Some(view) = travel::landing_view(session, output) else {
         return;
     };
     let coming = pictures
@@ -553,11 +546,7 @@ fn land<D: SessionDriver>(
         .filter_map(|(id, _)| family(session, *id))
         .flat_map(|(_, family)| family)
         .collect::<Vec<_>>();
-    let mut frames = travel::frames_on(session, &output.name());
-    if let Some(under) = frames.iter().position(|(id, _)| Some(*id) == fullscreen) {
-        frames.drain(..=under);
-    }
-    let (in_use, others): (Vec<_>, Vec<_>) = frames
+    let (in_use, others): (Vec<_>, Vec<_>) = travel::frames_to_join(session, output)
         .into_iter()
         .filter(|(id, _)| !coming.contains(id))
         .partition(|(id, _)| Some(*id) == session.windows.focused());
@@ -576,9 +565,7 @@ fn land<D: SessionDriver>(
         let Some(record) = session.windows.record(id).cloned() else {
             continue;
         };
-        if fullscreen.is_none() {
-            make_room(session, output, id);
-        }
+        make_room(session, output, id);
         let size = travel::floating_size(session, &record);
         let config = &session.settings.bring;
         let gap = config.landing_gap;
@@ -665,12 +652,7 @@ fn fetch<D: SessionDriver>(
             landed,
         });
     }
-    if travel::fullscreen_on(session, output).is_some() {
-        // A tile would be out of sight.
-        super::tiling::arrive_floating(session, id);
-    } else {
-        super::tiling::arrive(session, id);
-    }
+    travel::arrive(session, output, id);
     // The picture and the window under it take the same way down.
     let now = crate::frame_clock::monotonic_now();
     let landed = session.windows.record(id).and_then(|record| {

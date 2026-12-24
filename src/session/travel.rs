@@ -365,7 +365,7 @@ pub(super) fn go_back<D: SessionDriver>(
     let location = origin.location + origin_of(session, &output);
     if showing {
         let covered =
-            !origin.fullscreen && !origin.maximized && fullscreen_on(session, &output).is_some();
+            !origin.fullscreen && !origin.maximized && covering_on(session, &output).is_some();
         let (left, _, top, _) = crate::titlebar::frame_extents(
             &record.window,
             &session.settings.decorations,
@@ -381,7 +381,8 @@ pub(super) fn go_back<D: SessionDriver>(
         );
         super::tiling::arrive(session, unit);
         if covered {
-            // It was under the fullscreen window, or belongs there now.
+            // It was under the window that covers the monitor, or belongs there
+            // now.
             let under = members(session, unit)
                 .into_iter()
                 .filter_map(|id| Some(session.windows.record(id)?.surface.clone()))
@@ -477,13 +478,67 @@ pub(super) fn fullscreen_on<D: SessionDriver>(
     session.windows.id_for_surface(surface)
 }
 
-/// Make sure something put down on a monitor can be seen: a game pauses,
-/// other fullscreen and maximized windows step back.
+/// The fullscreen or maximized window that covers a monitor. Windows come down
+/// on top of it, and it stays as it is.
+pub(super) fn covering_on<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+) -> Option<WindowId> {
+    fullscreen_on(session, output).or_else(|| {
+        let name = output.name();
+        let surface = session
+            .maximize
+            .surface_on(&name, session.workspaces.showing(&name))
+            .filter(|surface| session.maximize.contains(surface))?;
+        session.windows.id_for_surface(surface)
+    })
+}
+
+/// The part of the Field on which something put down on a monitor is seen.
+pub(super) fn landing_view<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+) -> Option<Rectangle<i32, Logical>> {
+    if covering_on(session, output).is_some() {
+        live_view(session, output)
+    } else {
+        view(session, output)
+    }
+}
+
+/// The frames a window put down on a monitor has to share it with, from back to
+/// front.
+pub(super) fn frames_to_join<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+) -> Vec<(WindowId, Rectangle<i32, Logical>)> {
+    let covering = covering_on(session, output);
+    let mut frames = frames_on(session, &output.name());
+    if let Some(under) = frames.iter().position(|(id, _)| Some(*id) == covering) {
+        frames.drain(..=under);
+    }
+    frames
+}
+
+/// Take a unit that was put down into the tiles, unless they cannot be seen.
+pub(super) fn arrive<D: SessionDriver>(session: &mut Session<D>, output: &Output, unit: WindowId) {
+    if covering_on(session, output).is_some() {
+        super::tiling::arrive_floating(session, unit);
+    } else {
+        super::tiling::arrive(session, unit);
+    }
+}
+
+/// Make sure something put down on a monitor can be seen. A window that covers
+/// it stays, but one on its way in or out makes way.
 pub(super) fn make_room<D: SessionDriver>(
     session: &mut Session<D>,
     output: &Output,
     unit: WindowId,
 ) {
+    if covering_on(session, output).is_some() {
+        return;
+    }
     let Some(surface) = session
         .windows
         .record(unit)

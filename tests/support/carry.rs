@@ -12,6 +12,7 @@ const CARRY: u32 = 59; // F1
 const DROP: u32 = 60; // F2
 const DRAWER: u32 = 61; // F3
 const SCATTER: u32 = 64; // F6
+const MAXIMIZE: u32 = 62; // F4
 const FULLSCREEN: u32 = 68; // F10
 const ENTER: u32 = 28;
 const BACKSPACE: u32 = 14;
@@ -200,4 +201,58 @@ fn carried_windows_travel_come_down_and_go_back_where_they_were() {
         queue.roundtrip(&mut red).unwrap();
         (bounds(&mut fixture, RED)?[2] > 1000).then_some(())
     });
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; carry with real clients"]
+fn carried_windows_come_down_on_what_covers_the_monitor() {
+    let mut fixture = Fixture::with_two_outputs("");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    let green = fixture.window("green").id;
+    place(&mut fixture, green, false);
+    let (mut queue, mut red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    red.resize_for_configures = true;
+    let id = fixture.window("red").id;
+    place(&mut fixture, id, false);
+
+    for cover in [MAXIMIZE, FULLSCREEN] {
+        request_native_focus(&mut fixture, green);
+        tap(&input, CARRY);
+        request_native_focus(&mut fixture, id);
+        settle();
+        let own = bounds(&mut fixture, RED).expect("drawn");
+        tap(&input, cover);
+        let covers = |fixture: &mut Fixture| bounds(fixture, RED).is_some_and(|it| it[2] > 1000);
+        wait_for("it to cover the monitor", || {
+            queue.roundtrip(&mut red).unwrap();
+            covers(&mut fixture).then_some(())
+        });
+        settle();
+
+        tap(&input, DROP);
+        queue.roundtrip(&mut red).unwrap();
+        settle();
+        queue.roundtrip(&mut red).unwrap();
+        let landed = bounds(&mut fixture, GREEN).expect("on top");
+        assert!(fixture.window("green").focused);
+        assert!(covers(&mut fixture), "it stays as it was");
+
+        // Once it is a window again, both are there.
+        request_native_focus(&mut fixture, id);
+        tap(&input, cover);
+        wait_for("it to be a window again", || {
+            queue.roundtrip(&mut red).unwrap();
+            (!covers(&mut fixture)).then_some(())
+        });
+        settle();
+        request_native_focus(&mut fixture, green);
+        settle();
+        assert_eq!(bounds(&mut fixture, GREEN), Some(landed));
+        request_native_focus(&mut fixture, id);
+        settle();
+        assert_eq!(bounds(&mut fixture, RED), Some(own));
+    }
 }
