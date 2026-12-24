@@ -11,8 +11,10 @@ pub struct ShellState {
 
 impl ShellState {
     pub fn new(config: &halley_config::RuntimeConfig) -> Self {
+        let mut overlays = super::overlay::OverlayManager::default();
+        overlays.set_animations(&config.animations);
         Self {
-            overlays: super::overlay::OverlayManager::default(),
+            overlays,
             bearings: super::bearings::BearingsState::new(config.bearings),
             focus_cycle: super::focus_cycle::FocusCycleState::default(),
         }

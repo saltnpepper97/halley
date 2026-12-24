@@ -3,10 +3,38 @@ use std::time::Duration;
 use halley_config::FocusCycleDirection;
 use halley_core::field::NodeId;
 
-pub const OPEN_MS: u64 = 140;
-pub const STEP_MS: u64 = 130;
-pub const CLOSE_MS: u64 = 120;
 pub const VISIBLE_RADIUS: i32 = 2;
+
+/// How long each part of the rail's motion takes; zero skips it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Timing {
+    open: Duration,
+    step: Duration,
+    close: Duration,
+}
+
+impl Timing {
+    pub fn new(animations: &halley_config::Animations) -> Self {
+        let config = animations.alt_tab;
+        if !animations.enabled || !config.enabled {
+            return Self::default();
+        }
+        let duration = |ms: u32| Duration::from_millis(u64::from(ms));
+        Self {
+            open: duration(config.open_duration_ms),
+            step: duration(config.step_duration_ms),
+            close: duration(config.close_duration_ms),
+        }
+    }
+}
+
+fn progress(elapsed: Duration, duration: Duration) -> f32 {
+    if elapsed >= duration {
+        1.0
+    } else {
+        elapsed.as_secs_f32() / duration.as_secs_f32()
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Session {
@@ -18,6 +46,7 @@ pub struct Session {
     pub step_started_at: Duration,
     pub closing_started_at: Option<Duration>,
     pub origin_focus: Option<NodeId>,
+    pub timing: Timing,
 }
 
 impl Session {
@@ -42,26 +71,23 @@ impl Session {
     }
 
     pub fn open_progress(&self, now: Duration) -> f32 {
-        let t = now.saturating_sub(self.opened_at).as_secs_f32() * 1_000.0 / OPEN_MS as f32;
-        1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
+        let t = progress(now.saturating_sub(self.opened_at), self.timing.open);
+        1.0 - (1.0 - t).powi(3)
     }
 
     pub fn close_progress(&self, now: Duration) -> f32 {
         self.closing_started_at
             .map(|started| {
-                ease_in_out_cubic(
-                    (now.saturating_sub(started).as_secs_f32() * 1_000.0 / CLOSE_MS as f32)
-                        .clamp(0.0, 1.0),
-                )
+                ease_in_out_cubic(progress(now.saturating_sub(started), self.timing.close))
             })
             .unwrap_or(0.0)
     }
 
     pub fn visual_index(&self, now: Duration) -> f32 {
-        let t = ease_in_out_cubic(
-            (now.saturating_sub(self.step_started_at).as_secs_f32() * 1_000.0 / STEP_MS as f32)
-                .clamp(0.0, 1.0),
-        );
+        let t = ease_in_out_cubic(progress(
+            now.saturating_sub(self.step_started_at),
+            self.timing.step,
+        ));
         if t >= 1.0 {
             self.preview_index as f32
         } else {
@@ -121,6 +147,7 @@ impl FocusCycleState {
         &mut self,
         nodes: &crate::nodes::NodesState,
         direction: FocusCycleDirection,
+        timing: Timing,
         now: Duration,
     ) -> bool {
         if self.session.is_none() {
@@ -142,6 +169,7 @@ impl FocusCycleState {
                 step_started_at: now,
                 closing_started_at: None,
                 origin_focus: nodes.focused(),
+                timing,
             });
         }
         self.refresh(nodes, now);
@@ -194,14 +222,14 @@ impl FocusCycleState {
         };
         if session
             .closing_started_at
-            .is_some_and(|started| now.saturating_sub(started) >= Duration::from_millis(CLOSE_MS))
+            .is_some_and(|started| now.saturating_sub(started) >= session.timing.close)
         {
             self.session = None;
             return false;
         }
         session.open_progress(now) < 1.0
             || session.close_progress(now) > 0.0
-            || now.saturating_sub(session.step_started_at) < Duration::from_millis(STEP_MS)
+            || now.saturating_sub(session.step_started_at) < session.timing.step
     }
 
     fn refresh(&mut self, nodes: &crate::nodes::NodesState, now: Duration) {
@@ -250,6 +278,7 @@ pub fn start_or_step<D: crate::session::SessionDriver>(
     let changed = session.shell.focus_cycle.start_or_step(
         &session.nodes,
         direction,
+        Timing::new(&session.settings.animations),
         crate::frame_clock::monotonic_now(),
     );
     if changed {
@@ -319,7 +348,7 @@ pub fn commit<D: crate::session::SessionDriver>(
 
 #[cfg(test)]
 mod tests {
-    use super::{FocusCycleState, Session};
+    use super::{FocusCycleState, Session, Timing};
     use halley_core::field::NodeId;
     use std::time::Duration;
 
@@ -334,6 +363,7 @@ mod tests {
             step_started_at: Duration::ZERO,
             closing_started_at: None,
             origin_focus: Some(NodeId::new(1)),
+            timing: Timing::default(),
         };
         let slots = session.visible_slots(2);
         assert_eq!(slots.len(), 2);
@@ -353,6 +383,7 @@ mod tests {
                 step_started_at: Duration::ZERO,
                 closing_started_at: None,
                 origin_focus: Some(NodeId::new(1)),
+                timing: Timing::default(),
             }),
         };
 
@@ -361,5 +392,31 @@ mod tests {
         assert!(state.contains_preview(NodeId::new(6)));
         assert!(!state.contains_preview(NodeId::new(1)));
         assert!(!state.contains_preview(NodeId::new(7)));
+    }
+
+    #[test]
+    fn turning_animations_off_opens_steps_and_closes_at_once() {
+        let mut animations = halley_config::Animations::default();
+        let session = |timing| Session {
+            candidates: vec![NodeId::new(1), NodeId::new(2)],
+            preview_index: 1,
+            opened_at: Duration::ZERO,
+            step_from_visual_index: 0.0,
+            step_to_visual_index: 1.0,
+            step_started_at: Duration::ZERO,
+            closing_started_at: Some(Duration::ZERO),
+            origin_focus: None,
+            timing,
+        };
+        assert_eq!(
+            session(Timing::new(&animations)).open_progress(Duration::ZERO),
+            0.0
+        );
+
+        animations.enabled = false;
+        let session = session(Timing::new(&animations));
+        assert_eq!(session.open_progress(Duration::ZERO), 1.0);
+        assert_eq!(session.visual_index(Duration::ZERO), 1.0);
+        assert_eq!(session.close_progress(Duration::ZERO), 1.0);
     }
 }

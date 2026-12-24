@@ -2,7 +2,35 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
-const TRANSITION_DURATION: Duration = Duration::from_millis(180);
+/// How long cards take to appear and go away. Each card keeps the length it
+/// started with, so a reload never makes one jump.
+#[derive(Clone, Copy, Debug)]
+struct Fades {
+    transition: Duration,
+    /// Whether the zoom indicator, which has its own length, fades at all.
+    enabled: bool,
+}
+
+impl Fades {
+    fn new(animations: &halley_config::Animations) -> Self {
+        let enabled = animations.enabled && animations.overlay.enabled;
+        let duration_ms = if enabled {
+            animations.overlay.duration_ms
+        } else {
+            0
+        };
+        Self {
+            transition: Duration::from_millis(u64::from(duration_ms)),
+            enabled,
+        }
+    }
+}
+
+impl Default for Fades {
+    fn default() -> Self {
+        Self::new(&halley_config::Animations::default())
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NotificationKind {
@@ -24,22 +52,25 @@ struct Notification {
     hovered: bool,
     hovered_action: Option<super::screenshot::ScreenshotAction>,
     hold_duration: Duration,
+    transition: Duration,
 }
 
 impl Notification {
     fn mix(&self, now: Duration) -> f32 {
         if let Some((dismissed_at, from)) = self.dismissed {
-            return from * (1.0 - transition_progress(now.saturating_sub(dismissed_at)));
+            return from
+                * (1.0 - transition_progress(now.saturating_sub(dismissed_at), self.transition));
         }
         if !self.hovered && now >= self.expires_at {
-            return 1.0 - transition_progress(now.saturating_sub(self.expires_at));
+            return 1.0 - transition_progress(now.saturating_sub(self.expires_at), self.transition);
         }
         self.enter_from
-            + (1.0 - self.enter_from) * transition_progress(now.saturating_sub(self.shown_at))
+            + (1.0 - self.enter_from)
+                * transition_progress(now.saturating_sub(self.shown_at), self.transition)
     }
 
     fn finished(&self, now: Duration) -> bool {
-        let end = self.dismissed.map(|(at, _)| at).unwrap_or(self.expires_at) + TRANSITION_DURATION;
+        let end = self.dismissed.map(|(at, _)| at).unwrap_or(self.expires_at) + self.transition;
         (!self.hovered || self.dismissed.is_some()) && now >= end
     }
 
@@ -47,7 +78,7 @@ impl Notification {
         if self.finished(now) {
             return false;
         }
-        now < self.shown_at + TRANSITION_DURATION
+        now < self.shown_at + self.transition
             || self.dismissed.is_some()
             || (!self.hovered && now >= self.expires_at)
     }
@@ -67,11 +98,11 @@ impl ZoomIndicator {
     fn mix(&self, now: Duration) -> f32 {
         if now >= self.expires_at {
             return 1.0
-                - transition_progress_for(now.saturating_sub(self.expires_at), self.fade_duration);
+                - transition_progress(now.saturating_sub(self.expires_at), self.fade_duration);
         }
         self.enter_from
             + (1.0 - self.enter_from)
-                * transition_progress_for(now.saturating_sub(self.shown_at), self.fade_duration)
+                * transition_progress(now.saturating_sub(self.shown_at), self.fade_duration)
     }
 
     fn finished(&self, now: Duration) -> bool {
@@ -91,24 +122,27 @@ struct BasicsCard {
     rows: Vec<crate::render::overlays::basics::BasicsRow>,
     shown_at: Duration,
     dismissed: Option<(Duration, f32)>,
+    transition: Duration,
 }
 
 impl BasicsCard {
     fn mix(&self, now: Duration) -> f32 {
         if let Some((dismissed_at, from)) = self.dismissed {
-            return from * (1.0 - transition_progress(now.saturating_sub(dismissed_at)));
+            return from
+                * (1.0 - transition_progress(now.saturating_sub(dismissed_at), self.transition));
         }
-        transition_progress(now.saturating_sub(self.shown_at))
+        transition_progress(now.saturating_sub(self.shown_at), self.transition)
     }
 
     fn finished(&self, now: Duration) -> bool {
         self.dismissed
-            .is_some_and(|(at, _)| now >= at + TRANSITION_DURATION)
+            .is_some_and(|(at, _)| now >= at + self.transition)
     }
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct OverlayManager {
+    fades: Fades,
     exit: bool,
     basics: Option<BasicsCard>,
     notification: Option<Notification>,
@@ -147,6 +181,10 @@ pub struct OverlaySnapshot {
 }
 
 impl OverlayManager {
+    pub fn set_animations(&mut self, animations: &halley_config::Animations) {
+        self.fades = Fades::new(animations);
+    }
+
     pub fn confirmation_modal_active(&self) -> bool {
         self.exit
     }
@@ -191,6 +229,7 @@ impl OverlayManager {
             rows,
             shown_at: now,
             dismissed: None,
+            transition: self.fades.transition,
         });
         true
     }
@@ -375,6 +414,7 @@ impl OverlayManager {
             hovered: false,
             hovered_action: None,
             hold_duration: Duration::from_millis(duration_ms.max(1)),
+            transition: self.fades.transition,
         });
     }
 
@@ -408,7 +448,11 @@ impl OverlayManager {
                 shown_at,
                 enter_from,
                 expires_at: now + Duration::from_millis(config.hold_duration_ms),
-                fade_duration: Duration::from_millis(config.fade_duration_ms),
+                fade_duration: if self.fades.enabled {
+                    Duration::from_millis(config.fade_duration_ms)
+                } else {
+                    Duration::ZERO
+                },
                 expiry_notified: false,
             },
         );
@@ -517,12 +561,11 @@ impl OverlayManager {
     }
 }
 
-fn transition_progress(elapsed: Duration) -> f32 {
-    transition_progress_for(elapsed, TRANSITION_DURATION)
-}
-
-fn transition_progress_for(elapsed: Duration, duration: Duration) -> f32 {
-    let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
+fn transition_progress(elapsed: Duration, duration: Duration) -> f32 {
+    if elapsed >= duration {
+        return 1.0;
+    }
+    let t = elapsed.as_secs_f32() / duration.as_secs_f32();
     if t < 0.5 {
         4.0 * t * t * t
     } else {
@@ -533,6 +576,24 @@ fn transition_progress_for(elapsed: Duration, duration: Duration) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cards_appear_and_go_at_once_without_animations() {
+        let mut overlays = OverlayManager::default();
+        overlays.set_animations(&halley_config::Animations {
+            enabled: false,
+            ..Default::default()
+        });
+        let shown = Duration::from_secs(1);
+        overlays.show_error("DP-1".into(), "message", 500, shown);
+        overlays.show_zoom_indicator("DP-1", 0.5, &halley_config::ZoomIndicator::default(), shown);
+        let snapshot = overlays.snapshot("DP-1", shown);
+        assert_eq!(snapshot.notification.unwrap().mix, 1.0);
+        assert_eq!(snapshot.zoom_indicator.unwrap().mix, 1.0);
+
+        let snapshot = overlays.snapshot("DP-1", shown + Duration::from_secs(1));
+        assert!(snapshot.notification.is_none() && snapshot.zoom_indicator.is_none());
+    }
 
     #[test]
     fn every_local_overlay_animates_only_on_its_own_output() {

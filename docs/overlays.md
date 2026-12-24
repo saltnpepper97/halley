@@ -18,11 +18,25 @@ overlay continues to use the global typography without private tiers.
 overlays:
   background-colour "auto"
   text-colour "auto"
-  error-colour "#fb4934"
-  border-colour "#d65d26"
+  error-colour "auto"
+  border-colour "auto"
   radius 8
   borders true
   border-size 3
+
+  palette:
+    accent "#d65d26"
+    error "#fb4934"
+    light-background "#ebf2fa"
+    light-text "#141a1f"
+    dark-background "#262e38"
+    dark-text "#f0f5fa"
+  end
+
+  backdrop:
+    colour "#05080d"
+    opacity 0.62
+  end
 
   notifications:
     position "top-center"
@@ -54,7 +68,7 @@ end
 `background-colour`, `text-colour`, `error-colour`, and `border-colour` accept
 `auto`, `system`, `light`, `dark`, or a `#rgb`, `#rgba`, `#rrggbb`, or
 `#rrggbbaa` colour. American `color` spellings are accepted as aliases. `auto`
-is Halley's deterministic built-in palette; it deliberately does not inspect
+uses `palette:` and deliberately does not inspect
 the desktop theme. `system` explicitly follows the XDG Settings portal's
 `org.freedesktop.appearance` `color-scheme` preference, updates live, and falls
 back to `auto` when the portal reports no preference or is unavailable.
@@ -62,7 +76,16 @@ back to `auto` when the portal reports no preference or is unavailable.
 `borders false` removes overlay borders. `border-size` sets their width in
 pixels and is clamped from `0` to `64`; it is independent of
 `decorations.border.size`. `border-colour` is also independent of window
-styling and defaults to Halley's orange `#d65d26`.
+styling.
+
+`palette:` holds the colours behind those modes, so one change there restyles
+every overlay and the pin badge. `light` uses `light-background` and
+`light-text`, and `dark` the other two. `auto` uses the light background, and for
+text whichever of the two text colours reads on the background in use. `auto`
+borders use `accent`, and `auto` errors use `error`. `backdrop:` is what covers the
+desktop behind the exit confirmation, the screenshot and source pickers, and
+Alt+Tab; `opacity` is from `0.0` to `1.0`. Palette and backdrop colours are
+`#rgb` or `#rrggbb`.
 Alt+Tab title bands and monitor badges remain
 borderless regardless of this setting, matching old
 Halley's label chrome.
@@ -108,7 +131,8 @@ hold, so it does not begin fading while a longer zoom sequence is still moving.
 `enabled false` disables and clears the indicator. `position` accepts the same
 six values as notifications. Once input and camera motion have both stopped,
 the final value remains fully visible for the positive `hold-duration-ms`, then
-fades over the positive `fade-duration-ms`.
+fades over the positive `fade-duration-ms`. It disappears without fading when
+[`animations.overlay`](animations.md) or `animations.enabled` is off.
 
 `background false` draws only the text. Because there is no card surface in
 that mode, its border, blur, and shadow are removed too. `opacity` multiplies

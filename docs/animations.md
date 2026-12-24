@@ -181,3 +181,24 @@ animations:
   end
 end
 ```
+
+Halley's own notices and cards fade in and out over
+`animations.overlay.duration-ms`. The Alt+Tab rail has a time for opening, for
+moving to the next window and for closing. All take 0 to 2000 milliseconds, and
+turning a block off, like a time of zero, makes the change immediate:
+
+```rune
+animations:
+  overlay:
+    enabled true
+    duration-ms 180
+  end
+
+  alt-tab:
+    enabled true
+    open-duration-ms 140
+    step-duration-ms 130
+    close-duration-ms 120
+  end
+end
+```

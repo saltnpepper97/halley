@@ -52,4 +52,5 @@ app-icon/title band, and a monitor badge.
 The selected preview is refreshed live while neighboring cards keep frozen GPU
 stills, avoiding a full-rail redraw or CPU copy. Card title bands use the shared
 [`overlays:`](overlays.md) shape, palette and border settings and the exact
-configured [`font:`](fonts.md) size.
+configured [`font:`](fonts.md) size. [`animations.alt-tab`](animations.md) sets how
+fast the rail opens, steps and closes.

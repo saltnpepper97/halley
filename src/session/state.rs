@@ -420,6 +420,7 @@ impl<D: SessionDriver> Session<D> {
                 &self.settings.font,
             );
         }
+        self.shell.overlays.set_animations(&config.animations);
         self.window_animations.reload(config.animations.clone());
         self.render
             .window_close_animations

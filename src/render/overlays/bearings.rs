@@ -24,7 +24,6 @@ const GROUP_GAP: i32 = 10;
 const MAX_LABEL_CHARS: usize = 24;
 const MIN_DISTANCE_ALPHA: f32 = 0.34;
 const DISTANCE_HIDE_MULTIPLIER: f32 = 1.5;
-const TEXT_RGB: [u8; 3] = [238, 242, 249];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Lane {
@@ -135,6 +134,7 @@ struct LayoutContext<'a> {
     output_name: &'a str,
     output_geometry: Rectangle<i32, Logical>,
     config: halley_config::Bearings,
+    text_rgb: [u8; 3],
     mix: f32,
     nodes: &'a crate::nodes::NodesState,
     fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
@@ -175,6 +175,7 @@ pub fn elements(
             output_name: &output_name,
             output_geometry,
             config: bearings.config,
+            text_rgb: overlay_visuals.text.bytes(),
             mix,
             nodes,
             fullscreen,
@@ -267,7 +268,6 @@ pub fn elements(
                 layout.alpha,
                 pins,
                 overlay_config,
-                decorations,
             ) {
                 foreground.push(SceneElement::Closing(pin));
             }
@@ -337,6 +337,7 @@ fn collect_layouts(
         output_name,
         output_geometry,
         config,
+        text_rgb,
         mix,
         nodes,
         fullscreen,
@@ -386,6 +387,7 @@ fn collect_layouts(
             renderer,
             ui_text,
             &label,
+            text_rgb,
             show_icon,
             config.show_icons,
             distance_text.as_deref(),
@@ -419,7 +421,7 @@ fn collect_layouts(
         let count = remaining.partition_point(|candidate| candidate.lane == lane);
         let tail = remaining.split_off(count);
         let lane_candidates = std::mem::replace(&mut remaining, tail);
-        let groups = group_candidates(renderer, ui_text, config, mix, lane_candidates)?;
+        let groups = group_candidates(renderer, ui_text, config, text_rgb, mix, lane_candidates)?;
         layouts.extend(layout_groups(lane, groups, screen_w, screen_h));
     }
     Ok(layouts)
@@ -436,6 +438,7 @@ fn group_candidates(
     renderer: &mut GlesRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     config: halley_config::Bearings,
+    text_rgb: [u8; 3],
     mix: f32,
     candidates: Vec<Candidate>,
 ) -> Result<Vec<Group>, Box<dyn Error>> {
@@ -444,15 +447,21 @@ fn group_candidates(
     for candidate in candidates {
         if let Some(previous) = current.last()
             && starts_new_group(previous, &candidate)
-            && let Some(group) =
-                finalize_group(renderer, ui_text, config, mix, std::mem::take(&mut current))?
+            && let Some(group) = finalize_group(
+                renderer,
+                ui_text,
+                config,
+                text_rgb,
+                mix,
+                std::mem::take(&mut current),
+            )?
         {
             groups.push(group);
         }
         current.push(candidate);
     }
     if !current.is_empty()
-        && let Some(group) = finalize_group(renderer, ui_text, config, mix, current)?
+        && let Some(group) = finalize_group(renderer, ui_text, config, text_rgb, mix, current)?
     {
         groups.push(group);
     }
@@ -468,6 +477,7 @@ fn finalize_group(
     renderer: &mut GlesRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     config: halley_config::Bearings,
+    text_rgb: [u8; 3],
     mix: f32,
     members: Vec<Candidate>,
 ) -> Result<Option<Group>, Box<dyn Error>> {
@@ -505,6 +515,7 @@ fn finalize_group(
         renderer,
         ui_text,
         &label,
+        text_rgb,
         show_icon,
         show_icon,
         distance_text.as_deref(),
@@ -612,13 +623,14 @@ fn measure_size(
     renderer: &mut GlesRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     label: &str,
+    text_rgb: [u8; 3],
     show_icon: bool,
     reserve_icon_for_crowding: bool,
     distance: Option<&str>,
     pinned: bool,
 ) -> Result<Size, Box<dyn Error>> {
     let label_size = ui_text
-        .measure(renderer, label, TEXT_RGB)?
+        .measure(renderer, label, text_rgb)?
         .unwrap_or((0, 0).into());
     let chip_w = (CHIP_PAD_X * 2
         + label_size.w
@@ -636,7 +648,7 @@ fn measure_size(
     let chip_h = (CHIP_PAD_Y * 2 + label_size.h.max(if show_icon { ICON_SIZE } else { 0 })).max(24);
     let distance_size = match distance {
         Some(distance) => ui_text
-            .measure(renderer, distance, TEXT_RGB)?
+            .measure(renderer, distance, text_rgb)?
             .unwrap_or((0, 0).into()),
         None => (0, 0).into(),
     };
@@ -889,8 +901,15 @@ mod tests {
                 }
             })
             .collect::<Vec<_>>();
-        let groups =
-            group_candidates(&mut renderer, &mut text, config, 1.0, candidates.clone()).unwrap();
+        let groups = group_candidates(
+            &mut renderer,
+            &mut text,
+            config,
+            [255; 3],
+            1.0,
+            candidates.clone(),
+        )
+        .unwrap();
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].label, "4 windows");
         assert_eq!(groups[0].target, candidates[0].target);
@@ -902,6 +921,7 @@ mod tests {
                 &mut renderer,
                 &mut text,
                 config,
+                [255; 3],
                 1.0,
                 vec![candidates[3].clone()]
             )
@@ -912,15 +932,29 @@ mod tests {
             candidate.distance += 2_000.0;
         }
         assert!(
-            group_candidates(&mut renderer, &mut text, config, 1.0, candidates.clone())
-                .unwrap()
-                .is_empty()
+            group_candidates(
+                &mut renderer,
+                &mut text,
+                config,
+                [255; 3],
+                1.0,
+                candidates.clone()
+            )
+            .unwrap()
+            .is_empty()
         );
 
         // Preserve the existing explicit exemption for pinned targets.
         candidates[3].pinned = true;
-        let groups =
-            group_candidates(&mut renderer, &mut text, config, 1.0, candidates.clone()).unwrap();
+        let groups = group_candidates(
+            &mut renderer,
+            &mut text,
+            config,
+            [255; 3],
+            1.0,
+            candidates.clone(),
+        )
+        .unwrap();
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].label, "4 windows");
         assert_eq!(groups[0].alpha, 1.0);
@@ -929,7 +963,7 @@ mod tests {
             ..config
         };
         assert!(
-            group_candidates(&mut renderer, &mut text, config, 1.0, candidates)
+            group_candidates(&mut renderer, &mut text, config, [255; 3], 1.0, candidates)
                 .unwrap()
                 .is_empty()
         );

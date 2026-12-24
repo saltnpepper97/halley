@@ -32,10 +32,10 @@ pub mod workspaces;
 pub mod zoom;
 
 pub use animations::{
-    AnimationCurve, AnimationMotion, Animations, EasingMotion, FullscreenAnimation,
-    MaximizeAnimation, SmoothResizeAnimation, SpringMotion, WindowCloseAnimation,
-    WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
-    WorkspaceAnimation,
+    AltTabAnimation, AnimationCurve, AnimationMotion, Animations, EasingMotion,
+    FullscreenAnimation, MaximizeAnimation, OverlayAnimation, SmoothResizeAnimation, SpringMotion,
+    WindowCloseAnimation, WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation,
+    WindowOpenAnimationType, WorkspaceAnimation,
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bearings::Bearings;
@@ -69,9 +69,9 @@ pub use keybinds::{
 pub use launch::{Autostart, LaunchConfigError, parse_autostart, parse_env};
 pub use output::{OutputConfig, Vrr};
 pub use overlays::{
-    DEFAULT_ERROR_DURATION_MS, DEFAULT_SUCCESS_DURATION_MS,
+    Backdrop, DEFAULT_ERROR_DURATION_MS, DEFAULT_SUCCESS_DURATION_MS,
     DEFAULT_ZOOM_INDICATOR_FADE_DURATION_MS, DEFAULT_ZOOM_INDICATOR_HOLD_DURATION_MS,
-    NotificationPosition, Notifications, OverlayColorMode, Overlays, SystemColorScheme,
+    NotificationPosition, Notifications, OverlayColorMode, Overlays, Palette, SystemColorScheme,
     ZoomIndicator,
 };
 pub use parse::{ParseError, parse_keybinds};

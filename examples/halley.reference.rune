@@ -339,11 +339,29 @@ end
 overlays:
   background-colour "auto"
   text-colour "auto"
-  error-colour "#fb4934"
-  border-colour "#d65d26"
+  error-colour "auto"
+  border-colour "auto"
   radius 8
   borders true
   border-size 3
+
+  # The colours behind "auto", "light" and "dark" everywhere in Halley's own
+  # interface. "auto" borders use the accent, and "auto" text picks whichever
+  # text colour reads on the background.
+  palette:
+    accent "#d65d26"
+    error "#fb4934"
+    light-background "#ebf2fa"
+    light-text "#141a1f"
+    dark-background "#262e38"
+    dark-text "#f0f5fa"
+  end
+
+  # What covers the desktop behind dialogs, the screenshot tools and Alt+Tab.
+  backdrop:
+    colour "#05080d"
+    opacity 0.62
+  end
 
   notifications:
     position "top-center"
@@ -621,8 +639,7 @@ end
 # Animation settings are reloaded for future motion. Existing window-open and
 # window-close animations keep the parameters with which they started.
 animations:
-  # Master switch for window-open, window-close, window-move, fullscreen,
-  # maximize, smooth resize, node, and workspace animations.
+  # Master switch for every animation below.
   enabled true
 
   # CLI and keyboard Field movement. Pointer dragging remains direct.
@@ -746,6 +763,21 @@ animations:
     duration-ms 220
     curve "ease-out-cubic"
     # Or use motion "spring" with damping-ratio 1.0 and stiffness 800.0.
+  end
+
+  # Halley's own notices and cards appearing and going away. Turning it off
+  # also stops the zoom indicator fading.
+  overlay:
+    enabled true
+    duration-ms 180
+  end
+
+  # The Alt+Tab rail opening, moving to the next window, and closing.
+  alt-tab:
+    enabled true
+    open-duration-ms 140
+    step-duration-ms 130
+    close-duration-ms 120
   end
 end
 

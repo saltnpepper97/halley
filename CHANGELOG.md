@@ -30,6 +30,14 @@ All notable changes to this project will be documented in this file.
   `field.resize-step`, `field.min-window-width` and `field.min-window-height`,
   the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms` and
   `input.drag-threshold`.
+- Add `overlays.palette`, the colours behind `auto`, `light` and `dark` in all
+  of Halley's own interface, and `overlays.backdrop`, what covers the desktop
+  behind dialogs, the screenshot tools and Alt+Tab. The source picker and
+  Alt+Tab now use the same backdrop strength as the rest, so they are slightly
+  darker.
+- Add `animations.overlay` and `animations.alt-tab` for the timing of notices,
+  cards and the Alt+Tab rail. They now also follow `animations.enabled`, which
+  they ignored before.
 - Add the optional `halley-surface-dismissal-v1` Wayland interface for clients
   watching their own layer surfaces. Outside left presses are one-shot
   notifications; the client owns dismissal and the click keeps its normal target.

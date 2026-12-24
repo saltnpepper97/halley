@@ -4,6 +4,8 @@ use smithay::backend::renderer::Color32F;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Buffer, Logical, Physical, Rectangle};
 
+use halley_config::OverlayColorMode;
+
 use crate::render::draw::DrawContext;
 use crate::render::node::{LabelRenderElement, NodeRenderer, OverlayCardStyle};
 use crate::render::scene::SceneElement;
@@ -54,54 +56,28 @@ pub struct OverlayVisuals {
     pub border: OverlayRgb,
     pub border_px: f32,
     pub radius: f32,
+    pub backdrop: OverlayRgb,
 }
+
 impl OverlayVisuals {
+    /// What covers the desktop behind a modal, at `mix` of its full strength.
+    pub fn backdrop(&self, mix: f32) -> Color32F {
+        let OverlayRgb { r, g, b, a } = self.backdrop;
+        Color32F::new(r, g, b, a * mix)
+    }
+
     pub(crate) fn label_chrome(mut self) -> Self {
         self.border_px = 0.0;
         self
     }
 }
 
-pub const fn backdrop_dim(alpha: f32) -> Color32F {
-    Color32F::new(0.02, 0.03, 0.05, alpha)
-}
-
-const LIGHT_FILL: OverlayRgb = OverlayRgb {
-    r: 0.92,
-    g: 0.95,
-    b: 0.98,
-    a: 1.0,
-};
-const DARK_FILL: OverlayRgb = OverlayRgb {
-    r: 0.15,
-    g: 0.18,
-    b: 0.22,
-    a: 1.0,
-};
-const LIGHT_TEXT: OverlayRgb = OverlayRgb {
-    r: 0.08,
-    g: 0.10,
-    b: 0.12,
-    a: 1.0,
-};
-const DARK_TEXT: OverlayRgb = OverlayRgb {
-    r: 0.94,
-    g: 0.96,
-    b: 0.98,
-    a: 1.0,
-};
-const HALLEY_ACCENT: OverlayRgb = OverlayRgb {
-    r: 0xd6 as f32 / 255.0,
-    g: 0x5d as f32 / 255.0,
-    b: 0x26 as f32 / 255.0,
-    a: 1.0,
-};
-
 pub fn resolve_visuals(config: &halley_config::Overlays) -> OverlayVisuals {
-    let fill = resolve_fill(config.background_color);
-    let text = resolve_text(config.text_color, fill);
-    let error = resolve_error(config.error_color);
-    let border = resolve_border(config.border_color);
+    let palette = &config.palette;
+    let fill = resolve_fill(palette, config.background_color);
+    let text = resolve_text(palette, config.text_color, fill);
+    let error = resolve_plain(config.error_color, palette.error);
+    let border = resolve_plain(config.border_color, palette.accent);
     OverlayVisuals {
         fill,
         text,
@@ -115,56 +91,54 @@ pub fn resolve_visuals(config: &halley_config::Overlays) -> OverlayVisuals {
             0.0
         },
         radius: config.radius_px.max(0) as f32,
-    }
-}
-
-fn resolve_fill(mode: halley_config::OverlayColorMode) -> OverlayRgb {
-    match mode {
-        halley_config::OverlayColorMode::Auto
-        | halley_config::OverlayColorMode::System
-        | halley_config::OverlayColorMode::Light => LIGHT_FILL,
-        halley_config::OverlayColorMode::Dark => DARK_FILL,
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
-    }
-}
-
-fn resolve_text(mode: halley_config::OverlayColorMode, fill: OverlayRgb) -> OverlayRgb {
-    match mode {
-        halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System => {
-            if fill.luminance() < 0.45 {
-                DARK_TEXT
-            } else {
-                LIGHT_TEXT
-            }
-        }
-        halley_config::OverlayColorMode::Light => LIGHT_TEXT,
-        halley_config::OverlayColorMode::Dark => DARK_TEXT,
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
-    }
-}
-
-fn resolve_error(mode: halley_config::OverlayColorMode) -> OverlayRgb {
-    match mode {
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
-        halley_config::OverlayColorMode::Auto
-        | halley_config::OverlayColorMode::System
-        | halley_config::OverlayColorMode::Light
-        | halley_config::OverlayColorMode::Dark => OverlayRgb {
-            r: 0xfb as f32 / 255.0,
-            g: 0x49 as f32 / 255.0,
-            b: 0x34 as f32 / 255.0,
-            a: 1.0,
+        backdrop: OverlayRgb {
+            a: config.backdrop.opacity,
+            ..config.backdrop.color.into()
         },
     }
 }
 
-fn resolve_border(mode: halley_config::OverlayColorMode) -> OverlayRgb {
+impl From<[f32; 3]> for OverlayRgb {
+    fn from([r, g, b]: [f32; 3]) -> Self {
+        Self { r, g, b, a: 1.0 }
+    }
+}
+
+pub fn resolve_fill(palette: &halley_config::Palette, mode: OverlayColorMode) -> OverlayRgb {
     match mode {
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
-        halley_config::OverlayColorMode::Auto
-        | halley_config::OverlayColorMode::System
-        | halley_config::OverlayColorMode::Light
-        | halley_config::OverlayColorMode::Dark => HALLEY_ACCENT,
+        OverlayColorMode::Auto | OverlayColorMode::System | OverlayColorMode::Light => {
+            palette.light_background.into()
+        }
+        OverlayColorMode::Dark => palette.dark_background.into(),
+        OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
+    }
+}
+
+/// Text on `fill`. The automatic modes pick whichever text reads on it.
+pub fn resolve_text(
+    palette: &halley_config::Palette,
+    mode: OverlayColorMode,
+    fill: OverlayRgb,
+) -> OverlayRgb {
+    match mode {
+        OverlayColorMode::Auto | OverlayColorMode::System => {
+            if fill.luminance() < 0.45 {
+                palette.dark_text.into()
+            } else {
+                palette.light_text.into()
+            }
+        }
+        OverlayColorMode::Light => palette.light_text.into(),
+        OverlayColorMode::Dark => palette.dark_text.into(),
+        OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
+    }
+}
+
+/// A colour that is the same on light and dark.
+fn resolve_plain(mode: OverlayColorMode, auto: [f32; 3]) -> OverlayRgb {
+    match mode {
+        OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
+        _ => auto.into(),
     }
 }
 
@@ -250,8 +224,7 @@ pub fn elements(
     if config.zoom_indicator.enabled
         && let Some(zoom_indicator) = snapshot.zoom_indicator
     {
-        let zoom_visuals =
-            resolve_zoom_indicator_visuals(config.zoom_indicator, visuals, config.border_size_px);
+        let zoom_visuals = resolve_zoom_indicator_visuals(config, visuals);
         zoom_indicator_elements(
             ctx,
             screen,
@@ -406,7 +379,7 @@ fn shortcut_card_elements(
         0.97 * mix,
     )?));
     if dim {
-        let color = backdrop_dim(0.62 * mix);
+        let color = visuals.backdrop(mix);
         elements.push(SceneElement::Border(crate::render::solid_color_element(
             ctx.node
                 .active_slot_id(crate::render::node::NodeSlot::ShellBackdrop),
@@ -530,22 +503,23 @@ fn zoom_indicator_elements(
 }
 
 fn resolve_zoom_indicator_visuals(
-    config: halley_config::ZoomIndicator,
+    overlays: &halley_config::Overlays,
     mut visuals: OverlayVisuals,
-    border_size_px: i32,
 ) -> OverlayVisuals {
+    let config = overlays.zoom_indicator;
+    let palette = &overlays.palette;
     if let Some(mode) = config.background_color {
-        visuals.fill = resolve_fill(mode);
+        visuals.fill = resolve_fill(palette, mode);
     }
     if let Some(mode) = config.text_color {
-        visuals.text = resolve_text(mode, visuals.fill);
+        visuals.text = resolve_text(palette, mode, visuals.fill);
     }
     if let Some(mode) = config.border_color {
-        visuals.border = resolve_border(mode);
+        visuals.border = resolve_plain(mode, palette.accent);
     }
     if let Some(borders) = config.borders {
         visuals.border_px = if borders {
-            border_size_px.max(0) as f32
+            overlays.border_size_px.max(0) as f32
         } else {
             0.0
         };
@@ -630,7 +604,27 @@ mod tests {
             background_color: halley_config::OverlayColorMode::Dark,
             ..halley_config::Overlays::default()
         };
-        assert_eq!(resolve_visuals(&config).text, DARK_TEXT);
+        assert_eq!(
+            resolve_visuals(&config).text,
+            config.palette.dark_text.into()
+        );
+    }
+
+    #[test]
+    fn automatic_colours_come_from_the_palette() {
+        let mut config = halley_config::Overlays::default();
+        config.palette.accent = [0.1, 0.2, 0.3];
+        config.palette.light_background = [0.0, 0.0, 0.0];
+        config.palette.dark_text = [0.5, 0.6, 0.7];
+
+        let visuals = resolve_visuals(&config);
+        assert_eq!(visuals.border, [0.1, 0.2, 0.3].into());
+        assert_eq!(visuals.fill, [0.0, 0.0, 0.0].into());
+        assert_eq!(
+            visuals.text,
+            [0.5, 0.6, 0.7].into(),
+            "text follows how dark the background really is"
+        );
     }
 
     #[test]
@@ -651,7 +645,7 @@ mod tests {
     #[test]
     fn zoom_indicator_visual_overrides_are_independent() {
         let shared = resolve_visuals(&halley_config::Overlays::default());
-        let config = halley_config::ZoomIndicator {
+        let zoom_indicator = halley_config::ZoomIndicator {
             background_color: Some(halley_config::OverlayColorMode::Dark),
             text_color: Some(halley_config::OverlayColorMode::Auto),
             borders: Some(false),
@@ -659,32 +653,32 @@ mod tests {
             ..halley_config::ZoomIndicator::default()
         };
 
-        let visuals = resolve_zoom_indicator_visuals(
-            config,
-            shared,
-            halley_config::Overlays::default().border_size_px,
-        );
-        assert_eq!(visuals.fill, DARK_FILL);
-        assert_eq!(visuals.text, DARK_TEXT);
+        let config = halley_config::Overlays {
+            zoom_indicator,
+            ..Default::default()
+        };
+        let visuals = resolve_zoom_indicator_visuals(&config, shared);
+        assert_eq!(visuals.fill, config.palette.dark_background.into());
+        assert_eq!(visuals.text, config.palette.dark_text.into());
         assert_eq!(visuals.border_px, 0.0);
         assert_eq!(visuals.radius, 20.0);
     }
 
     #[test]
     fn zoom_indicator_border_override_uses_overlay_border_size() {
-        let shared_config = halley_config::Overlays {
+        let config = halley_config::Overlays {
             borders: false,
             border_size_px: 7,
-            ..halley_config::Overlays::default()
+            zoom_indicator: halley_config::ZoomIndicator {
+                borders: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
         };
-        let shared = resolve_visuals(&shared_config);
-        let zoom = halley_config::ZoomIndicator {
-            borders: Some(true),
-            ..halley_config::ZoomIndicator::default()
-        };
+        let shared = resolve_visuals(&config);
 
         assert_eq!(
-            resolve_zoom_indicator_visuals(zoom, shared, shared_config.border_size_px).border_px,
+            resolve_zoom_indicator_visuals(&config, shared).border_px,
             7.0
         );
     }

@@ -221,6 +221,41 @@ impl Default for WorkspaceAnimation {
     }
 }
 
+/// Halley's own cards and dialogs appearing and going away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayAnimation {
+    pub enabled: bool,
+    pub duration_ms: u32,
+}
+
+impl Default for OverlayAnimation {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            duration_ms: 180,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AltTabAnimation {
+    pub enabled: bool,
+    pub open_duration_ms: u32,
+    pub step_duration_ms: u32,
+    pub close_duration_ms: u32,
+}
+
+impl Default for AltTabAnimation {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            open_duration_ms: 140,
+            step_duration_ms: 130,
+            close_duration_ms: 120,
+        }
+    }
+}
+
 impl Default for FullscreenAnimation {
     fn default() -> Self {
         Self {
@@ -240,6 +275,8 @@ pub struct Animations {
     pub maximize: MaximizeAnimation,
     pub smooth_resize: SmoothResizeAnimation,
     pub workspace: WorkspaceAnimation,
+    pub overlay: OverlayAnimation,
+    pub alt_tab: AltTabAnimation,
 }
 
 impl Default for Animations {
@@ -253,12 +290,15 @@ impl Default for Animations {
             maximize: MaximizeAnimation::default(),
             smooth_resize: SmoothResizeAnimation::default(),
             workspace: WorkspaceAnimation::default(),
+            overlay: OverlayAnimation::default(),
+            alt_tab: AltTabAnimation::default(),
         }
     }
 }
 
 pub(crate) fn parse_animations(config: &Reader) -> Animations {
     let defaults = Animations::default();
+    let duration = |key: &str, default| config.ranged(key, default, 0..=2_000);
     Animations {
         enabled: config.get("animations.enabled", defaults.enabled),
         window_open: WindowOpenAnimation {
@@ -342,6 +382,28 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                 config,
                 "animations.workspace",
                 defaults.workspace.motion,
+            ),
+        },
+        overlay: OverlayAnimation {
+            enabled: config.get("animations.overlay.enabled", defaults.overlay.enabled),
+            duration_ms: duration(
+                "animations.overlay.duration-ms",
+                defaults.overlay.duration_ms,
+            ),
+        },
+        alt_tab: AltTabAnimation {
+            enabled: config.get("animations.alt-tab.enabled", defaults.alt_tab.enabled),
+            open_duration_ms: duration(
+                "animations.alt-tab.open-duration-ms",
+                defaults.alt_tab.open_duration_ms,
+            ),
+            step_duration_ms: duration(
+                "animations.alt-tab.step-duration-ms",
+                defaults.alt_tab.step_duration_ms,
+            ),
+            close_duration_ms: duration(
+                "animations.alt-tab.close-duration-ms",
+                defaults.alt_tab.close_duration_ms,
             ),
         },
     }

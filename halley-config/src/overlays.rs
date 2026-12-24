@@ -120,8 +120,55 @@ impl Default for ZoomIndicator {
     }
 }
 
+/// The colours behind the `auto`, `light` and `dark` modes, shared by every
+/// part of Halley's own interface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub accent: [f32; 3],
+    pub error: [f32; 3],
+    pub light_background: [f32; 3],
+    pub light_text: [f32; 3],
+    pub dark_background: [f32; 3],
+    pub dark_text: [f32; 3],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            accent: rgb8(0xd6, 0x5d, 0x26),
+            error: rgb8(0xfb, 0x49, 0x34),
+            light_background: rgb8(0xeb, 0xf2, 0xfa),
+            light_text: rgb8(0x14, 0x1a, 0x1f),
+            dark_background: rgb8(0x26, 0x2e, 0x38),
+            dark_text: rgb8(0xf0, 0xf5, 0xfa),
+        }
+    }
+}
+
+/// What covers the desktop behind a dialog, the screenshot tools and Alt+Tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backdrop {
+    pub color: [f32; 3],
+    pub opacity: f32,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self {
+            color: rgb8(0x05, 0x08, 0x0d),
+            opacity: 0.62,
+        }
+    }
+}
+
+fn rgb8(r: u8, g: u8, b: u8) -> [f32; 3] {
+    [r, g, b].map(|channel| f32::from(channel) / 255.0)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Overlays {
+    pub palette: Palette,
+    pub backdrop: Backdrop,
     pub background_color: OverlayColorMode,
     pub text_color: OverlayColorMode,
     pub error_color: OverlayColorMode,
@@ -136,20 +183,12 @@ pub struct Overlays {
 impl Default for Overlays {
     fn default() -> Self {
         Self {
+            palette: Palette::default(),
+            backdrop: Backdrop::default(),
             background_color: OverlayColorMode::Auto,
             text_color: OverlayColorMode::Auto,
-            error_color: OverlayColorMode::Fixed {
-                r: 0xfb as f32 / 255.0,
-                g: 0x49 as f32 / 255.0,
-                b: 0x34 as f32 / 255.0,
-                a: 1.0,
-            },
-            border_color: OverlayColorMode::Fixed {
-                r: 0xd6 as f32 / 255.0,
-                g: 0x5d as f32 / 255.0,
-                b: 0x26 as f32 / 255.0,
-                a: 1.0,
-            },
+            error_color: OverlayColorMode::Auto,
+            border_color: OverlayColorMode::Auto,
             radius_px: 8,
             borders: true,
             border_size_px: 3,
@@ -188,6 +227,15 @@ impl Overlays {
 pub(crate) fn parse_overlays(config: &Reader) -> Overlays {
     let defaults = Overlays::default();
     Overlays {
+        palette: parse_palette(config, defaults.palette),
+        backdrop: Backdrop {
+            color: config.rgb("overlays.backdrop.colour", defaults.backdrop.color),
+            opacity: config.ranged(
+                "overlays.backdrop.opacity",
+                defaults.backdrop.opacity,
+                0.0..=1.0,
+            ),
+        },
         background_color: color(config, "overlays.background-colour")
             .unwrap_or(defaults.background_color),
         text_color: color(config, "overlays.text-colour").unwrap_or(defaults.text_color),
@@ -198,6 +246,18 @@ pub(crate) fn parse_overlays(config: &Reader) -> Overlays {
         border_size_px: config.ranged("overlays.border-size", defaults.border_size_px, 0..=64),
         notifications: parse_notifications(config, defaults.notifications),
         zoom_indicator: parse_zoom_indicator(config, defaults.zoom_indicator),
+    }
+}
+
+fn parse_palette(config: &Reader, defaults: Palette) -> Palette {
+    let color = |name: &str, default| config.rgb(&format!("overlays.palette.{name}"), default);
+    Palette {
+        accent: color("accent", defaults.accent),
+        error: color("error", defaults.error),
+        light_background: color("light-background", defaults.light_background),
+        light_text: color("light-text", defaults.light_text),
+        dark_background: color("dark-background", defaults.dark_background),
+        dark_text: color("dark-text", defaults.dark_text),
     }
 }
 

@@ -437,7 +437,7 @@ pub(super) fn focus_cycle_elements(
     {
         elements.push(SceneElement::UiText(text.element));
     }
-    let backdrop_color = smithay::backend::renderer::Color32F::new(0.02, 0.03, 0.05, 0.55 * alpha);
+    let backdrop_color = overlay_visuals.backdrop(alpha);
     elements.push(SceneElement::Border(crate::render::solid_color_element(
         node_renderer.active_slot_id(crate::render::node::NodeSlot::FocusCycleBackdrop),
         Rectangle::from_size(screen),

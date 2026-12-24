@@ -718,7 +718,6 @@ pub(super) fn live_window_elements(
             titlebar_alpha,
             context.pins,
             context.overlays,
-            context.decorations,
         )
     {
         elements.insert(0, SceneElement::Closing(pin));

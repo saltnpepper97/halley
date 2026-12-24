@@ -82,12 +82,17 @@ pub(super) fn capture_overlay_elements(
                 .rev()
                 .map(SceneElement::SourceChooser),
             );
-            elements.push(source_chooser_backdrop(output_geometry, node_renderer));
+            elements.push(source_chooser_backdrop(
+                output_geometry,
+                node_renderer,
+                visuals.backdrop(1.0),
+            ));
             Ok(elements)
         }
         crate::capture::CaptureOverlay::SourceMenu { .. } => Ok(vec![source_chooser_backdrop(
             output_geometry,
             node_renderer,
+            visuals.backdrop(1.0),
         )]),
     }
 }
@@ -95,11 +100,12 @@ pub(super) fn capture_overlay_elements(
 fn source_chooser_backdrop(
     output: Rectangle<i32, Logical>,
     node_renderer: &mut crate::render::node::NodeRenderer,
+    backdrop: smithay::backend::renderer::Color32F,
 ) -> SceneElement {
     SceneElement::Border(crate::render::solid_color_element(
         node_renderer.active_slot_id(crate::render::node::NodeSlot::SourceChooserBackdrop),
         Rectangle::from_size(output.size.to_physical(1)),
-        crate::render::overlays::shell::backdrop_dim(0.45),
+        backdrop,
     ))
 }
 
@@ -199,7 +205,7 @@ fn capture_picker_elements(
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
     use crate::render::node::NodeSlot;
 
-    let dim_color = crate::render::overlays::shell::backdrop_dim(0.62);
+    let dim_color = visuals.backdrop(1.0);
     let accent = (
         visuals.border.r,
         visuals.border.g,
@@ -264,15 +270,4 @@ fn capture_picker_elements(
         }
     }
     Ok(elements)
-}
-
-#[cfg(test)]
-mod dim_tests {
-    #[test]
-    fn screenshot_backdrop_uses_the_shell_dim_color() {
-        assert_eq!(
-            crate::render::overlays::shell::backdrop_dim(0.62).components(),
-            [0.02, 0.03, 0.05, 0.62]
-        );
-    }
 }

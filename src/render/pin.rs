@@ -8,7 +8,7 @@ use smithay::backend::renderer::{ContextId, ImportMem, Renderer};
 use smithay::utils::{Physical, Rectangle};
 
 use super::ids::OutputElementIds;
-use super::overlays::shell::{OverlayRgb, resolve_visuals};
+use super::overlays::shell::{resolve_fill, resolve_text, resolve_visuals};
 use super::window_texture::WindowTexture;
 
 const RASTER_SIZE: u32 = 64;
@@ -45,12 +45,11 @@ impl PinRenderer {
         alpha: f32,
         pins: &halley_config::Pins,
         overlays: &halley_config::Overlays,
-        decorations: &halley_config::Decorations,
     ) -> Option<TextureRenderElement<GlesTexture>> {
         if destination.size.w <= 0 || destination.size.h <= 0 || alpha <= 0.0 {
             return None;
         }
-        if let Err(err) = self.ensure(renderer, pins, overlays, decorations) {
+        if let Err(err) = self.ensure(renderer, pins, overlays) {
             if !self.failed {
                 eventline::warn!("pins: failed to prepare bundled pin badge: {err}");
                 self.failed = true;
@@ -68,10 +67,9 @@ impl PinRenderer {
         renderer: &mut GlesRenderer,
         pins: &halley_config::Pins,
         overlays: &halley_config::Overlays,
-        decorations: &halley_config::Decorations,
     ) -> Result<(), Box<dyn Error>> {
         let context = renderer.context_id();
-        let palette = pin_palette(pins, overlays, decorations);
+        let palette = pin_palette(pins, overlays);
         if self.context.as_ref() == Some(&context)
             && self.palette == Some(palette)
             && self.texture.is_some()
@@ -152,73 +150,22 @@ pub fn window_titlebar_badge_rect(
 fn pin_palette(
     pins: &halley_config::Pins,
     overlays: &halley_config::Overlays,
-    _decorations: &halley_config::Decorations,
 ) -> ([u8; 3], [u8; 3]) {
-    let overlay = resolve_visuals(overlays);
-    let fill = resolve_fill(pins.background_color, overlay.fill);
-    let glyph = match pins.color {
-        halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System => {
-            if matches!(
-                pins.background_color,
-                halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System
-            ) {
-                overlay.text
-            } else {
-                contrast_text(fill)
-            }
-        }
-        halley_config::OverlayColorMode::Light => OverlayRgb {
-            r: 0.08,
-            g: 0.10,
-            b: 0.12,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Dark => OverlayRgb {
-            r: 0.94,
-            g: 0.96,
-            b: 0.98,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
+    use halley_config::OverlayColorMode::{Auto, System};
+
+    let shared = resolve_visuals(overlays);
+    let own_fill = !matches!(pins.background_color, Auto | System);
+    let fill = if own_fill {
+        resolve_fill(&overlays.palette, pins.background_color)
+    } else {
+        shared.fill
+    };
+    let glyph = if !own_fill && matches!(pins.color, Auto | System) {
+        shared.text
+    } else {
+        resolve_text(&overlays.palette, pins.color, fill)
     };
     (glyph.bytes(), fill.bytes())
-}
-
-fn resolve_fill(mode: halley_config::OverlayColorMode, auto: OverlayRgb) -> OverlayRgb {
-    match mode {
-        halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System => auto,
-        halley_config::OverlayColorMode::Light => OverlayRgb {
-            r: 0.92,
-            g: 0.95,
-            b: 0.98,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Dark => OverlayRgb {
-            r: 0.15,
-            g: 0.18,
-            b: 0.22,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
-    }
-}
-
-fn contrast_text(fill: OverlayRgb) -> OverlayRgb {
-    if fill.r * 0.2126 + fill.g * 0.7152 + fill.b * 0.0722 < 0.45 {
-        OverlayRgb {
-            r: 0.94,
-            g: 0.96,
-            b: 0.98,
-            a: 1.0,
-        }
-    } else {
-        OverlayRgb {
-            r: 0.08,
-            g: 0.10,
-            b: 0.12,
-            a: 1.0,
-        }
-    }
 }
 
 fn raster_badge(glyph: [u8; 3], fill: [u8; 3]) -> Option<Vec<u8>> {
