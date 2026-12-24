@@ -2,6 +2,7 @@
 //! what is on screen.
 
 use halley_config::AnimationMotion;
+use smithay::utils::Logical;
 
 use super::*;
 
@@ -95,11 +96,16 @@ impl RectGlide {
 pub(super) struct Landing {
     from: Rectangle<i32, Physical>,
     motion: MotionTimeline,
+    /// Where in the Field it goes, for as long as the window itself is not
+    /// there yet.
+    ahead: Option<Rectangle<i32, Logical>>,
+    /// Whether the window is still to follow.
+    waiting: bool,
 }
 
 impl Landing {
     pub(super) fn finished(self, now: Duration) -> bool {
-        self.motion.is_finished_at(now)
+        !self.waiting && self.motion.is_finished_at(now)
     }
 
     fn rect(self, now: Duration, place: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
@@ -129,8 +135,56 @@ impl WindowAnimations {
         self.moving.remove(&surface);
         let motion = MotionTimeline::new(motion, now);
         if !motion.is_finished_at(now) {
-            self.landing.insert(surface, Landing { from, motion });
+            self.landing.insert(
+                surface,
+                Landing {
+                    from,
+                    motion,
+                    ahead: None,
+                    waiting: false,
+                },
+            );
         }
+    }
+
+    /// Start `surface` on its way to `to` in the Field before the window is
+    /// there, or has the size it will have. It must be told when it has
+    /// [`arrived`](Self::arrived).
+    pub(crate) fn land_ahead(
+        &mut self,
+        surface: WlSurface,
+        now: Duration,
+        from: Rectangle<i32, Physical>,
+        to: Rectangle<i32, Logical>,
+        motion: AnimationMotion,
+    ) {
+        self.opening.remove(&surface);
+        self.moving.remove(&surface);
+        self.landing.insert(
+            surface,
+            Landing {
+                from,
+                motion: MotionTimeline::new(motion, now),
+                ahead: Some(to),
+                waiting: true,
+            },
+        );
+    }
+
+    /// The window is where it was going. One that does not have its new size
+    /// yet keeps the picture of it until the motion ends.
+    pub(crate) fn arrived(&mut self, surface: &WlSurface, right_size: bool) {
+        if let Some(landing) = self.landing.get_mut(surface) {
+            landing.waiting = false;
+            if right_size {
+                landing.ahead = None;
+            }
+        }
+    }
+
+    /// Where a window that is on its way ahead of itself goes.
+    pub(crate) fn landing_ahead(&self, surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
+        self.landing.get(surface)?.ahead
     }
 
     pub(crate) fn landing_visual(
@@ -180,12 +234,20 @@ mod tests {
         let landing = Landing {
             from: rect(1000, 0, 100, 100),
             motion: MotionTimeline::new(MOTION, Duration::ZERO),
+            ahead: None,
+            waiting: false,
         };
         assert_eq!(
             landing.rect(Duration::ZERO, rect(0, 0, 800, 600)),
             rect(1000, 0, 100, 100)
         );
         let end = Duration::from_millis(200);
+        assert!(landing.finished(end));
+        let waiting = Landing {
+            waiting: true,
+            ..landing
+        };
+        assert!(!waiting.finished(end), "the window is not there yet");
         assert_eq!(
             landing.rect(end, rect(40, 50, 800, 600)),
             rect(40, 50, 800, 600)

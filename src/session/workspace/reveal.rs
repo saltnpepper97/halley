@@ -174,6 +174,9 @@ fn focus_navigation_window<D: SessionDriver>(
     if !record.shown() {
         return false;
     }
+    if super::tiling::out_of_reach(session, &record) && super::bring::come_here(session, id) {
+        return true;
+    }
     let presented = session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface);
     let target_geometry = session
@@ -271,6 +274,9 @@ pub(crate) fn focus_or_reveal_window<D: SessionDriver>(
     if !record.shown() {
         return false;
     }
+    if super::tiling::out_of_reach(session, &record) && super::bring::come_here(session, id) {
+        return true;
+    }
 
     super::focus_window(session, &record.window, serial);
     let Some(output) = session
@@ -325,7 +331,7 @@ pub(crate) fn pan_field<D: SessionDriver>(
         y: camera.target_center.y + delta.y,
     };
     if !session.cameras.center_field_on(&output.name(), target) {
-        return Err("camera is locked by fullscreen or maximize".into());
+        return Err("camera is locked by fullscreen, maximize or tiling".into());
     }
     session.request_redraw();
     Ok(())

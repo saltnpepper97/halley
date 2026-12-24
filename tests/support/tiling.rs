@@ -19,6 +19,7 @@ const DROP: u32 = 60; // F2
 const BRING: u32 = 87; // F11
 const BACK: u32 = 110; // Insert
 const ENTER: u32 = 28;
+const ZOOM_OUT: u32 = 102; // Home
 const X: u32 = 45;
 const MOVE_RIGHT: u32 = 106;
 const MOD: u32 = 56; // Alt
@@ -175,12 +176,29 @@ fn windows_share_the_monitor_and_get_their_own_places_back() {
     assert!(left[2] > own.0[2]);
     assert!(desk.fixture.window("red").tiled && desk.fixture.window("green").tiled);
 
-    // The key makes the focused one bigger, and evens them out again.
+    // The key moves the gap that way, whichever side of it is focused.
     desk.tap(WIDER);
     let (wider, narrower) = desk.both();
     assert!(wider[2] > left[2] && narrower[2] < right[2]);
     assert_eq!(beside(wider, narrower), gap);
-    desk.tap(EVEN);
+    let green = desk.fixture.window("green").id;
+    desk.focus(green);
+    desk.tap(WIDER);
+    assert!(desk.rect(RED)[2] > wider[2]);
+    desk.focus(red);
+
+    // Tiles set off before the apps have answered.
+    let before = desk.both();
+    desk.input.key(EVEN, true);
+    desk.input.key(EVEN, false);
+    thread::sleep(Duration::from_millis(60));
+    let after = desk.both();
+    assert!(after.0[2] < before.0[2] && after.1[0] < before.1[0]);
+    desk.settle();
+    assert_eq!(desk.both(), (left, right));
+
+    // The view stays on them.
+    desk.tap(ZOOM_OUT);
     assert_eq!(desk.both(), (left, right));
 
     // So does the mouse, with the gap.
@@ -289,4 +307,46 @@ fn new_and_brought_windows_take_tiles_while_there_is_room() {
     assert!(!desk.fixture.window("white").tiled, "there is no room");
     desk.chord(X);
     assert_eq!((desk.rect(RED), desk.rect(BLUE)), before);
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn windows_partly_out_of_view_are_tiled_and_others_come_when_chosen() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    let green = desk.open("green", [0, full, 0, full]);
+    let own = desk.rect(GREEN);
+    let at = (own[0] + own[2] - 10, own[1] + own[3] / 2);
+    let pan = |desk: &mut Desk, times: u32| {
+        for _ in 0..times {
+            desk.fixture
+                .ack(Request::Control(halley_ipc::ControlRequest::PanField(
+                    halley_ipc::ControlDirection::Right,
+                )));
+        }
+        desk.settle();
+        desk.settle();
+    };
+    // Mostly past the left edge of the monitor.
+    desk.pull(at, (40, at.1), true);
+    desk.open("red", [full, 0, 0, full]);
+    let strip = desk.rect(GREEN)[2];
+    assert!(strip < own[2] / 3, "{strip} shows");
+    desk.tap(TILING);
+    let (red, green_tile) = desk.both();
+    beside(green_tile, red);
+    desk.tap(TILING);
+    desk.settle();
+    assert_eq!(desk.rect(GREEN)[2], strip);
+
+    pan(&mut desk, 8);
+    desk.open("blue", [0, 0, full, full]);
+    assert!(!desk.drawn(GREEN));
+    desk.tap(TILING);
+    assert!(!desk.fixture.window("green").tiled);
+    let alone = desk.rect(BLUE);
+    desk.focus(green);
+    desk.settle();
+    assert!(desk.fixture.window("green").tiled && desk.drawn(GREEN));
+    assert!(desk.rect(BLUE)[2] < alone[2]);
 }

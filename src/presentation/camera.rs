@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use halley_core::camera::Camera;
 use halley_core::field::Vec2;
@@ -79,6 +79,7 @@ struct ParkedView {
     camera: Camera,
     fullscreen: Option<FullscreenCameraRestore>,
     field_maximize: Option<FieldMaximizeCameraRestore>,
+    held: bool,
 }
 
 impl ParkedView {
@@ -125,6 +126,8 @@ pub struct OutputCameras {
     fullscreen: HashMap<String, FullscreenCameraRestore>,
     field_maximize: HashMap<String, FieldMaximizeCameraRestore>,
     pending_field_center: HashMap<String, Vec2>,
+    /// Outputs whose view stays where it is until it is let go.
+    held: HashSet<String>,
     parked: HashMap<PresentationScope, ParkedView>,
 }
 
@@ -218,6 +221,7 @@ impl OutputCameras {
                 camera,
                 fullscreen,
                 field_maximize,
+                held: self.held.remove(output_name),
             },
         );
     }
@@ -230,6 +234,7 @@ impl OutputCameras {
             return false;
         };
         self.cameras.insert(output_name.to_string(), view.camera);
+        self.hold(output_name, view.held);
         if let Some(restore) = view.fullscreen {
             self.fullscreen.insert(output_name.to_string(), restore);
         }
@@ -311,15 +316,28 @@ impl OutputCameras {
     }
 
     pub fn get_mut(&mut self, output_name: &str) -> Option<&mut Camera> {
-        if self.is_locked(output_name) {
+        if self.is_presenting(output_name) || self.is_held(output_name) {
             return None;
         }
         self.cameras.get_mut(output_name)
     }
 
+    /// Keep an output's view where it is or is going, or let go of it.
+    pub fn hold(&mut self, output_name: &str, hold: bool) {
+        if !hold {
+            self.held.remove(output_name);
+        } else if !self.is_held(output_name) {
+            self.held.insert(output_name.to_string());
+        }
+    }
+
+    pub fn is_held(&self, output_name: &str) -> bool {
+        self.held.contains(output_name)
+    }
+
     /// Whether fullscreen or Field maximize currently owns this output's
     /// camera and therefore rejects mutation.
-    fn is_locked(&self, output_name: &str) -> bool {
+    pub fn is_presenting(&self, output_name: &str) -> bool {
         self.fullscreen.contains_key(output_name) || self.field_maximize.contains_key(output_name)
     }
 
@@ -329,6 +347,10 @@ impl OutputCameras {
     /// camera, so a compositor pan grab can refuse to begin (and leave the
     /// press to the client) instead of swallowing a click it cannot honor.
     pub fn is_pannable(&self, output_name: &str) -> bool {
+        !self.is_held(output_name) && self.may_move(output_name)
+    }
+
+    fn may_move(&self, output_name: &str) -> bool {
         self.cameras.contains_key(output_name)
             && allows_pan(self.fullscreen.get(output_name))
             && !self.field_maximize.contains_key(output_name)
@@ -366,9 +388,7 @@ impl OutputCameras {
     /// Queue an exact Field center without disturbing fullscreen or maximize
     /// camera ownership.
     pub fn center_field_on(&mut self, output_name: &str, center: Vec2) -> bool {
-        if !allows_pan(self.fullscreen.get(output_name))
-            || self.field_maximize.contains_key(output_name)
-        {
+        if !self.is_pannable(output_name) {
             return false;
         }
         let Some(camera) = self.cameras.get_mut(output_name) else {
@@ -401,6 +421,9 @@ impl OutputCameras {
     /// Navigation has already requested presentation exit. Maximize keeps its
     /// camera until its exit finishes; begin the queued pan when it releases.
     pub fn queue_field_center(&mut self, output_name: &str, center: Vec2) {
+        if self.is_held(output_name) {
+            return;
+        }
         if self.field_maximize.contains_key(output_name) {
             self.pending_field_center
                 .insert(output_name.to_string(), center);
@@ -417,7 +440,10 @@ impl OutputCameras {
     /// still owns its zoom (see [`crate::input::zoom::tick_camera`]).
     pub fn get_mut_for_tick(&mut self, output_name: &str) -> Option<(&mut Camera, bool)> {
         let returning = self.fullscreen.contains_key(output_name);
-        self.get_mut_for_pan(output_name)
+        // A held view still gets to where it was going.
+        self.may_move(output_name)
+            .then(|| self.cameras.get_mut(output_name))
+            .flatten()
             .map(|camera| (camera, returning))
     }
 
@@ -428,6 +454,7 @@ impl OutputCameras {
             fullscreen,
             field_maximize,
             pending_field_center: _,
+            held: _,
             parked: _,
         } = self;
         cameras.iter_mut().filter_map(move |(name, camera)| {
@@ -946,6 +973,29 @@ mod tests {
         assert_eq!(camera.center, original.center);
         assert_eq!(camera.target_center, destination);
         assert_eq!(camera.view_size, original.view_size);
+    }
+
+    #[test]
+    fn a_held_view_only_finishes_what_it_was_doing() {
+        let mut cameras = OutputCameras::default();
+        cameras.insert("DP-1".into(), (1000, 800).into());
+        let on_its_way = Vec2 { x: 700.0, y: 400.0 };
+        assert!(cameras.center_field_on("DP-1", on_its_way));
+        cameras.hold("DP-1", true);
+        assert!(!cameras.center_field_on("DP-1", Vec2 { x: 0.0, y: 0.0 }));
+        assert!(!cameras.is_pannable("DP-1") && !cameras.is_presenting("DP-1"));
+        assert!(cameras.get_mut("DP-1").is_none() && cameras.get_mut_for_pan("DP-1").is_none());
+        let (camera, _) = cameras.get_mut_for_tick("DP-1").unwrap();
+        assert_eq!(camera.target_center, on_its_way);
+
+        // It belongs to the workspace.
+        let number = |n| WorkspaceNumber::new(n).unwrap();
+        cameras.switch_workspace("DP-1", number(1), number(2));
+        assert!(cameras.is_pannable("DP-1"));
+        cameras.switch_workspace("DP-1", number(2), number(1));
+        assert!(cameras.is_held("DP-1"));
+        cameras.hold("DP-1", false);
+        assert!(cameras.is_pannable("DP-1"));
     }
 
     #[test]

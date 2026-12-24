@@ -8,8 +8,9 @@ is.
 ## On and off
 
 `Mod+G` tiles the windows you can see. Windows on the left stay on the left, and
-those above stay above. Windows that were mostly covered are left alone and wait
-out of sight behind the tiles. With only one window in view, it fills the space.
+those above stay above. A little of a window is enough, whether other windows or
+the edge of the monitor hide the rest. Windows you could hardly see wait out of
+sight behind the tiles. With only one window in view, it fills the space.
 
 `Mod+G` again turns tiling off. Every window goes back to the size and place it
 had, and those that waited behind are visible again.
@@ -32,8 +33,14 @@ there moves.
 These always float: dialogs, pop-ups, [pinned](field.md) windows and windows of
 one fixed size. The `tile` [window rule](window-rules.md) decides for an app.
 
-If you pan away from the tiles, they stay where they are, and windows you open
-there float.
+## The view stays put
+
+While a workspace is tiled, its view does not pan or zoom, so the tiles always
+fill the monitor. `Mod+H` and zoom to fit do nothing there. If you choose a
+window that is out of view, such as with Alt+Tab, it comes to you.
+
+With `lock-view false`, the view moves as anywhere else. The tiles stay at their
+place, and windows you open away from them float.
 
 ## Floating windows
 
@@ -71,7 +78,7 @@ the gap nearest to the mouse. Double-click a gap to give all tiles equal shares.
 | `Mod+E` | `tile-rotate` | Turn the split around the focused tile by a quarter |
 | `Mod+Ctrl+R` | `tile-even` | Give all tiles equal shares |
 | `Mod+Shift+Arrow` | `tile-move DIRECTION` | Trade places with the tile on that side, or take that whole side |
-| `Mod+Ctrl+Arrow` | `resize-window-DIRECTION` | Right and down make a tile bigger, left and up smaller |
+| `Mod+Ctrl+Arrow` | `resize-window-DIRECTION` | Move the gap beside the tile that way |
 
 `tile-rotate`, `tile-even` and `tile-move` only work while the focused window is
 a tile. Their keys can do something else the rest of the time: `Mod+Shift+Arrow`
@@ -83,7 +90,6 @@ for tiles.
 
 - **Fullscreen and maximize** cover the tiles, and the window returns to its
   tile afterwards.
-- **Zooming out** keeps the tiles together as one block.
 - **[Decay](decay.md)** shrinks the tiles you are not using, as it does other
   windows. Their real size and place do not change.
 - **A different monitor size** scales the tiles. Those that no longer fit float.
@@ -103,7 +109,8 @@ end
 | `max-tiles` | 1 to 20 | 6 | The most tiles on a workspace |
 | `min-width` | 1 to 10000 | 480 | A new tile never makes any tile narrower than this |
 | `min-height` | 1 to 10000 | 300 | Or lower than this |
-| `visible` | 0.0 to 1.0 | 0.5 | How much of a window must show for it to be tiled when you turn tiling on |
+| `visible` | 0.0 to 1.0 | 0.15 | How much of a window must show for it to be tiled when you turn tiling on |
+| `lock-view` | `true`, `false` | `true` | Whether the view stays on the tiles |
 | `edge-distance` | 0 to 400 | 24 | How close to the edge of the monitor a tile takes that whole side, in screen pixels |
 | `outline-width` | 0 to 16 | 3 | Outline of where a dragged tile goes |
 | `outline-colour` | hex colour | focused border | Its colour |

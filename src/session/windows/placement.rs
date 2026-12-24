@@ -135,7 +135,8 @@ pub(crate) fn transfer_window<D: SessionDriver>(
         .ok_or("no monitor in that direction")?;
     let center = session
         .cameras
-        .get_mut(&target.name())
+        .get(&target.name())
+        .filter(|_| !session.cameras.is_presenting(&target.name()))
         .ok_or("destination camera unavailable")?
         .center;
     let geometry = session

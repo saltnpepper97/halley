@@ -84,6 +84,7 @@ cases=(
     carry::carried_windows_travel_come_down_and_go_back_where_they_were
     tiling::windows_share_the_monitor_and_get_their_own_places_back
     tiling::new_and_brought_windows_take_tiles_while_there_is_room
+    tiling::windows_partly_out_of_view_are_tiled_and_others_come_when_chosen
     decay::typing_decays_unused_windows_and_the_mouse_brings_them_back
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)

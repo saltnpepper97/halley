@@ -504,22 +504,48 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
         .map(|id| (*id, session.shell.bring.rect(*id, now)))
         .collect::<Vec<_>>();
     put_away(session, &chosen);
+    land(session, &output, pictures);
+}
 
+/// Bring one window to where the user is on its own monitor, because the view
+/// cannot go to it.
+pub(super) fn come_here<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
+    let Some((root, _)) = family(session, id) else {
+        return false;
+    };
+    let output = session
+        .windows
+        .record(root)
+        .and_then(|record| output_named(session, &record.output));
+    let Some(output) = output.filter(|_| allowed(session) && !pinned(session, root)) else {
+        return false;
+    };
+    session.windows.sync_from_space(&session.wayland.space);
+    land(session, &output, vec![(root, None)]);
+    true
+}
+
+/// Put windows down where the user is, each growing out of its picture.
+fn land<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    pictures: Vec<(WindowId, Option<LocalRect>)>,
+) {
     // Everything is measured before anything covering the monitor steps back,
     // because apps take a moment to get their old size again.
     // Windows come down on top of a fullscreen one, which stays as it is.
-    let fullscreen = travel::fullscreen_on(session, &output);
+    let fullscreen = travel::fullscreen_on(session, output);
     let view = if fullscreen.is_some() {
-        travel::live_view(session, &output)
+        travel::live_view(session, output)
     } else {
-        view(session, &output)
+        view(session, output)
     };
     let Some(view) = view else {
         return;
     };
-    let coming = chosen
+    let coming = pictures
         .iter()
-        .filter_map(|id| family(session, *id))
+        .filter_map(|(id, _)| family(session, *id))
         .flat_map(|(_, family)| family)
         .collect::<Vec<_>>();
     let mut frames = travel::frames_on(session, &output.name());
@@ -546,7 +572,7 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
             continue;
         };
         if fullscreen.is_none() {
-            make_room(session, &output, id);
+            make_room(session, output, id);
         }
         let size = travel::floating_size(session, &record);
         let config = &session.settings.bring;
@@ -560,13 +586,13 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
                 .collect::<Vec<_>>();
             travel::middle(session, &record, size, view, &taken, gap)
         });
-        if fetch(session, id, &output, spot, picture) {
+        if fetch(session, id, output, spot, picture) {
             fresh.push(Rectangle::new(spot, size));
             last = Some(record.window);
         }
     }
     if let Some(last) = last {
-        crate::wayland::focus::select_output(&mut session.wayland, &output);
+        crate::wayland::focus::select_output(&mut session.wayland, output);
         super::focus_window(session, &last, SERIAL_COUNTER.next_serial());
     }
     settle(session);

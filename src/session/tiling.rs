@@ -441,6 +441,23 @@ pub(super) fn closed<D: SessionDriver>(
     change::forget(session, surface);
 }
 
+/// Keep a monitor's view on its tiles, or let go of it.
+fn hold_view<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    let hold = session.settings.tiling.lock_view
+        && session.tilings.get(&showing(session, output)).is_some();
+    session.cameras.hold(output, hold);
+}
+
+/// Whether a window is somewhere the view cannot go, because it stays on the
+/// tiles.
+pub(super) fn out_of_reach<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> bool {
+    session.cameras.is_held(&record.output)
+        && record.shown()
+        && travel::output_named(session, &record.output)
+            .and_then(|output| travel::view(session, &output))
+            .is_some_and(|view| !travel::frame_at_rest(session, record).overlaps(view))
+}
+
 /// Turn tiling on for the workspace a monitor shows, or off again.
 pub(super) fn toggle<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     if !travel::allowed(session) {
@@ -551,6 +568,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     for id in buried {
         put_behind(session, id, false);
     }
+    hold_view(session, &name);
     // Last, because until now it counted as covering the others.
     if let Some(surface) = maximized {
         super::set_surface_field_maximized(session, &surface, false);
@@ -562,6 +580,7 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     let Some(tiling) = session.tilings.stop(place) else {
         return;
     };
+    hold_view(session, &place.0);
     let behind = session
         .windows
         .records()
@@ -862,7 +881,8 @@ pub(super) fn move_focused<D: SessionDriver>(session: &mut Session<D>, output: &
     }
 }
 
-/// Make a tile bigger or smaller by a step: right and down grow it.
+/// Move the gap beside a tile a step in a direction. Between two others, it is
+/// the one on the right or below.
 pub(super) fn resize_by_step<D: SessionDriver>(
     session: &mut Session<D>,
     id: WindowId,
@@ -882,14 +902,14 @@ pub(super) fn resize_by_step<D: SessionDriver>(
     } else {
         (toward.opposite(), toward)
     };
-    let grow = if toward.after() { step } else { -step };
+    let travel = if toward.after() { step } else { -step };
     rearrange(session, &place, |layout, room| {
         if layout.has_gap(id, after) {
-            Some(layout.gap_moved(id, after, grow, room))
+            Some(layout.gap_moved(id, after, travel, room))
         } else {
             layout
                 .has_gap(id, before)
-                .then(|| layout.gap_moved(id, before, -grow, room))
+                .then(|| layout.gap_moved(id, before, travel, room))
         }
     })
 }
@@ -898,6 +918,7 @@ pub(super) fn resize_by_step<D: SessionDriver>(
 /// them.
 pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Output, now: Duration) {
     let name = output.name();
+    hold_view(session, &name);
     if !session.tilings.at_rest() {
         session.windows.sync_from_space(&session.wayland.space);
         for workspace in session.workspaces.model().numbers() {
@@ -982,7 +1003,12 @@ fn float_what_no_longer_fits<D: SessionDriver>(session: &mut Session<D>, place: 
 }
 
 fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
-    if session.tile_changes.under_way(place) {
+    let resizing = matches!(
+        session.interactions.grab(),
+        crate::input::grab::Grab::ResizeWindow(_)
+    );
+    let under_way = session.tile_changes.under_way(place);
+    if under_way && resizing {
         return;
     }
     let (Some(tiling), Some(room)) = (session.tilings.get(place), room_at(session, place, None))
@@ -991,6 +1017,7 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     };
     let mut placed = HashMap::new();
     let mut targets = Vec::new();
+    let mut changed = false;
     for (id, frame) in tiling.layout.frames(&room) {
         // One that is busy elsewhere is put in place when it comes back.
         let Some(record) = session
@@ -1001,15 +1028,17 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
             continue;
         };
         let client = client_rect(session, record, frame);
-        if tiling.placed.get(&id) != Some(&client) || record.geometry.loc != client.loc {
+        let new = tiling.placed.get(&id) != Some(&client);
+        changed |= new;
+        if new || record.geometry.loc != client.loc {
             targets.push(Target { id, client });
         }
         placed.insert(id, client);
     }
-    let resizing = matches!(
-        session.interactions.grab(),
-        crate::input::grab::Grab::ResizeWindow(_)
-    );
+    // They are on their way there already.
+    if under_way && !changed {
+        return;
+    }
     if let Some(tiling) = session.tilings.get_mut(place) {
         tiling.placed = placed;
     }

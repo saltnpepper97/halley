@@ -122,7 +122,9 @@ fn field_window_is_eligible_on_output<D: SessionDriver>(
         .windows
         .record(id)
         .filter(|record| {
-            record.behind.is_none() && !crate::window::closing::pending(&record.window)
+            record.behind.is_none()
+                && !super::tiling::out_of_reach(session, record)
+                && !crate::window::closing::pending(&record.window)
         })
         .map(|record| (record.output.as_str(), record.shown()));
     directional_field_window_is_eligible(
@@ -141,7 +143,7 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
 ) -> bool {
     // Directional Field focus must not punch through another presentation's
     // camera ownership (fullscreen or maximize).
-    if session.cameras.get_mut(output_name).is_none() {
+    if session.cameras.get(output_name).is_none() || session.cameras.is_presenting(output_name) {
         return false;
     }
     let current = session

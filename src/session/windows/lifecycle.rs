@@ -101,14 +101,14 @@ fn remember_presentation_close_size<D: SessionDriver>(
     }
 }
 
-fn select_focus_successor(
-    wayland: &WaylandState,
-    windows: &crate::window::records::WindowRecords,
+fn select_focus_successor<D: SessionDriver>(
+    session: &Session<D>,
     closing: &WlSurface,
     closing_output: Option<&str>,
 ) -> Option<WlSurface> {
+    let windows = &session.windows;
     select_ordered_successor(
-        wayland.managed_windows.top_to_bottom().cloned(),
+        session.wayland.managed_windows.top_to_bottom().cloned(),
         closing,
         closing_output,
         |surface| {
@@ -116,6 +116,7 @@ fn select_focus_successor(
                 .id_for_surface(surface)
                 .and_then(|id| windows.record(id))
                 .filter(|record| record.shown() && record.behind.is_none())
+                .filter(|record| !super::tiling::out_of_reach(session, record))
                 .filter(|record| !crate::window::closing::pending(&record.window))
                 .map(|record| Some(record.output.clone()))
         },
@@ -262,14 +263,8 @@ fn capture_close_focus<D: SessionDriver>(
             .field
             .close_restore_focus
             .then(|| {
-                parent_focus_successor(session, &parents).or_else(|| {
-                    select_focus_successor(
-                        &session.wayland,
-                        &session.windows,
-                        surface,
-                        output.as_deref(),
-                    )
-                })
+                parent_focus_successor(session, &parents)
+                    .or_else(|| select_focus_successor(session, surface, output.as_deref()))
             })
             .flatten();
         FocusSuccession {
@@ -411,14 +406,8 @@ fn apply_close_focus<D: SessionDriver>(
         return;
     }
 
-    let revalidated = parent_focus_successor(session, &focus.parents).or_else(|| {
-        select_focus_successor(
-            &session.wayland,
-            &session.windows,
-            surface,
-            focus.output.as_deref(),
-        )
-    });
+    let revalidated = parent_focus_successor(session, &focus.parents)
+        .or_else(|| select_focus_successor(session, surface, focus.output.as_deref()));
     if revalidated != focus.preferred {
         tracing::debug!("focus: successor changed while window teardown completed");
     }

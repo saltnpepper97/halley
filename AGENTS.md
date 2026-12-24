@@ -100,8 +100,10 @@ update this section in the same branch so it always describes Halley as it is.
   minimized, and focusing one brings it out.
 - **The outline is the truth:** A dragged tile lands exactly where it shows.
 - **Together:** Tiles that change size show it in the same frame.
-- **Fields still work:** Tiles stay at their place in the Field while the user
-  pans and zooms.
+- **At once:** Tiles set off the moment the user lets go or presses a key, and
+  never wait for apps first.
+- **The view stays on the tiles:** A tiled workspace does not pan or zoom, unless
+  `lock-view` is off. A window out of view comes to the user when chosen.
 
 ### Decay
 - **Only a picture:** Decay never changes a window's size, place, order or

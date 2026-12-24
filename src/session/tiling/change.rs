@@ -4,6 +4,9 @@
 //! answer first are held back until all have, and then every window shows its
 //! new size in the same frame, so tiles never overlap or come apart. An app
 //! that does not answer is waited for only briefly.
+//!
+//! What the user sees does not wait: the windows set off at once with the
+//! contents they have, and get their new ones on the way.
 
 use std::time::Duration;
 
@@ -65,12 +68,11 @@ pub(super) struct Target {
 
 struct Change {
     place: Place,
-    targets: Vec<Target>,
+    moves: Vec<Target>,
     waiting: Vec<(WlSurface, Serial)>,
     /// New contents held back until everyone is ready.
     held: Vec<(Client, Barrier)>,
     alarm: Option<RegistrationToken>,
-    glide: bool,
 }
 
 /// Put windows of one place somewhere else. A change still under way there is
@@ -81,20 +83,27 @@ pub(super) fn start<D: SessionDriver>(
     targets: Vec<Target>,
     glide: bool,
 ) {
+    let now = crate::frame_clock::monotonic_now();
+    let moves = with_dialogs(session, &targets);
+    let from = moves
+        .iter()
+        .filter(|_| glide)
+        .filter_map(|go| Some((*go, on_screen(session, go.id, now)?)))
+        .collect::<Vec<_>>();
     if let Some(change) = session.tile_changes.take(place) {
         finish(session, change);
     }
+    set_off(session, from, now);
     let waiting = targets
         .iter()
         .filter_map(|target| ask(session, *target))
         .collect::<Vec<_>>();
     let mut change = Change {
         place: place.clone(),
-        targets,
+        moves,
         waiting,
         held: Vec::new(),
         alarm: None,
-        glide,
     };
     if change.waiting.is_empty() {
         finish(session, change);
@@ -226,22 +235,79 @@ pub(super) fn forget<D: SessionDriver>(session: &mut Session<D>, surface: &WlSur
     }
 }
 
-fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
-    let now = crate::frame_clock::monotonic_now();
-    for target in &change.targets {
-        // It may have left, or been taken hold of, since it was asked.
-        let Some(record) = session
-            .windows
-            .record(target.id)
-            .filter(|record| {
-                super::place_of(session, record).as_ref() == Some(&change.place)
-                    && super::at_ease(session, record)
-            })
-            .cloned()
-        else {
+/// The windows that go somewhere, with their dialogs, which keep their place
+/// over them.
+fn with_dialogs<D: SessionDriver>(session: &Session<D>, targets: &[Target]) -> Vec<Target> {
+    let middle = |rect: Rectangle<i32, Logical>| rect.loc + rect.size.downscale(2).to_point();
+    let own =
+        |record: &WindowRecord| Rectangle::new(record.geometry.loc, record.window.geometry().size);
+    let mut moves = Vec::new();
+    for target in targets {
+        let Some(record) = session.windows.record(target.id) else {
             continue;
         };
-        settle(session, &record, target.client, change.glide, now);
+        moves.push(*target);
+        let shift = middle(target.client) - middle(own(record));
+        let dialogs = travel::family(session, target.id)
+            .filter(|(root, _)| *root == target.id)
+            .map(|(_, family)| family)
+            .unwrap_or_default();
+        for id in dialogs.into_iter().filter(|id| *id != target.id) {
+            if let Some(dialog) = session.windows.record(id) {
+                let mut client = own(dialog);
+                client.loc += shift;
+                moves.push(Target { id, client });
+            }
+        }
+    }
+    moves
+}
+
+/// Show windows on their way from where they are on screen.
+fn set_off<D: SessionDriver>(
+    session: &mut Session<D>,
+    from: Vec<(Target, LocalRect)>,
+    now: Duration,
+) {
+    let config = &session.settings.tiling;
+    if !session.settings.animations.enabled || config.duration_ms == 0 {
+        return;
+    }
+    let motion = crate::animation::motion(config.duration_ms, true);
+    for (go, from) in from {
+        let Some(record) = session.windows.record(go.id) else {
+            continue;
+        };
+        let same =
+            record.geometry.loc == go.client.loc && record.window.geometry().size == go.client.size;
+        if !same && !session.window_animations.is_opening(&record.surface, now) {
+            let surface = record.surface.clone();
+            session
+                .window_animations
+                .land_ahead(surface, now, from, go.client, motion);
+        }
+    }
+}
+
+fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
+    for go in &change.moves {
+        let Some(record) = session.windows.record(go.id).cloned() else {
+            continue;
+        };
+        // It may have left, or been taken hold of, since it was asked.
+        if super::place_of(session, &record).as_ref() == Some(&change.place)
+            && super::at_ease(session, &record)
+        {
+            put(session, &record, go.client);
+            let late = crate::xwayland::is_x11(&record.window)
+                || change
+                    .waiting
+                    .iter()
+                    .any(|(surface, _)| *surface == record.surface);
+            session.window_animations.arrived(&record.surface, !late);
+        } else {
+            session.window_animations.arrived(&record.surface, true);
+        }
     }
     for (_, barrier) in &change.held {
         barrier.signal();
@@ -255,82 +321,36 @@ fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
     session.request_redraw();
 }
 
-/// Put a window where it belongs, with its dialogs.
-fn settle<D: SessionDriver>(
+/// Put a window where it belongs.
+fn put<D: SessionDriver>(
     session: &mut Session<D>,
     record: &WindowRecord,
     target: Rectangle<i32, Logical>,
-    glide: bool,
-    now: Duration,
 ) {
-    let middle = |rect: Rectangle<i32, Logical>| rect.loc + rect.size.downscale(2).to_point();
-    let own = Rectangle::new(record.geometry.loc, record.window.geometry().size);
-    let shift = middle(target) - middle(own);
-    let dialogs = travel::family(session, record.id)
-        .filter(|(root, _)| *root == record.id)
-        .map(|(_, family)| family)
-        .unwrap_or_default();
-    move_to(session, record, target, glide, now);
-    for id in dialogs.into_iter().filter(|id| *id != record.id) {
-        let Some(dialog) = session
-            .windows
-            .record(id)
-            .filter(|dialog| super::at_ease(session, dialog))
-            .cloned()
-        else {
-            continue;
-        };
-        let place = Rectangle::new(dialog.geometry.loc + shift, dialog.window.geometry().size);
-        move_to(session, &dialog, place, glide, now);
+    if crate::xwayland::is_x11(&record.window) {
+        session.xwayland.forget_opening_placement(&record.window);
+        crate::xwayland::configure_window(session, &record.window, target);
     }
-}
-
-fn move_to<D: SessionDriver>(
-    session: &mut Session<D>,
-    record: &WindowRecord,
-    target: Rectangle<i32, Logical>,
-    glide: bool,
-    now: Duration,
-) {
     if !record.shown() {
-        if crate::xwayland::is_x11(&record.window) {
-            crate::xwayland::configure_window(session, &record.window, target);
-        }
         session
             .windows
             .place_offstage(record.id, &record.output, target.loc);
         return;
-    }
-    let same = record.geometry.loc == target.loc && record.window.geometry().size == target.size;
-    let from = (glide && !same && !session.window_animations.is_opening(&record.surface, now))
-        .then(|| on_screen(session, record, now))
-        .flatten();
-    if crate::xwayland::is_x11(&record.window) {
-        session.xwayland.forget_opening_placement(&record.window);
-        crate::xwayland::configure_window(session, &record.window, target);
     }
     session
         .wayland
         .space
         .relocate_element(&record.window, target.loc);
     session.windows.sync_from_space(&session.wayland.space);
-    if let Some(from) = from {
-        let motion = crate::animation::motion(
-            session.settings.tiling.duration_ms,
-            session.settings.animations.enabled,
-        );
-        session
-            .window_animations
-            .land(record.surface.clone(), now, from, motion);
-    }
 }
 
 /// Where a window's contents are on its monitor now, at their full size.
 fn on_screen<D: SessionDriver>(
     session: &Session<D>,
-    record: &WindowRecord,
+    id: WindowId,
     now: Duration,
 ) -> Option<LocalRect> {
+    let record = session.windows.record(id).filter(|record| record.shown())?;
     let output = travel::output_named(session, &record.output)?;
     super::super::presented_window_rect(session, &record.window, &output, now)
 }
