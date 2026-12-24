@@ -1,3 +1,4 @@
+use super::field::Reach;
 use super::layout::{Room, at_the_edge, beside, mosaic, neighbour, share_in_view};
 use super::*;
 
@@ -25,6 +26,8 @@ fn candidate(id: u64, title: &str) -> Candidate {
         title: title.into(),
         app: Some(format!("org.example.App{id}")),
         place: None,
+        pinned: false,
+        carried: false,
         size: (1200, 800).into(),
         from: Rectangle::new((-1200, 100).into(), (1200, 800).into()),
     }
@@ -146,23 +149,23 @@ fn a_covered_window_is_out_of_sight() {
 fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     let mut state = opened(&["Notes", "Spotify Premium", "Terminal"]);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
-    state.type_text("SPO");
+    state.edit(Edit::Insert("SPO".into()));
     state.arrange(room(), over(200), SWELLED, NOW);
     assert_eq!(state.chosen(), [WindowId::new(2)]);
     assert_eq!(ids(&state, LATER), [2]);
     // Words can run together, since Space is taken.
-    state.clear();
-    state.type_text("spotifyprem");
+    state.edit(Edit::Delete(Reach::Start));
+    state.edit(Edit::Insert("spotifyprem".into()));
     assert_eq!(state.chosen(), [WindowId::new(2)]);
-    state.clear();
-    state.type_text("app3");
+    state.edit(Edit::Delete(Reach::Start));
+    state.edit(Edit::Insert("app3".into()));
     assert_eq!(state.chosen(), [WindowId::new(3)], "the app's name");
-    state.type_text("zzz");
+    state.edit(Edit::Insert("zzz".into()));
     state.arrange(room(), over(200), SWELLED, NOW);
     assert!(state.chosen().is_empty());
     assert_eq!(state.shade("one", LATER).unwrap().1.found, 0);
-    state.erase();
-    state.clear();
+    state.edit(Edit::Delete(Reach::Back));
+    state.edit(Edit::Delete(Reach::Start));
     state.arrange(room(), over(200), SWELLED, LATER);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
 }
@@ -172,11 +175,40 @@ fn marked_windows_come_together_in_the_order_they_were_marked() {
     let mut state = opened(&["a", "b", "c"]);
     state.cycle(false);
     state.mark();
-    state.type_text("a");
+    state.edit(Edit::Insert("a".into()));
     state.mark();
     assert_eq!(state.chosen(), [WindowId::new(3), WindowId::new(1)]);
     state.mark();
     assert_eq!(state.chosen(), [WindowId::new(3)]);
+}
+
+#[test]
+fn the_keys_say_what_they_would_do() {
+    let mut state = BrowseState::default();
+    let mut windows = vec![candidate(1, "a"), candidate(2, "b"), candidate(3, "c")];
+    windows[1].pinned = true;
+    windows[2].carried = true;
+    state.open("one".into(), windows, over(200), NOW);
+    let mut choice = || {
+        state.arrange(room(), over(200), SWELLED, NOW);
+        let choice = state.shade("one", NOW).unwrap().1.choice;
+        state.mark();
+        state.cycle(true);
+        (choice.marked, choice.brings, choice.goes, choice.here)
+    };
+    assert_eq!(choice(), (0, 1, true, Some(false)));
+    assert_eq!(choice(), (1, 1, true, Some(false)), "one is marked");
+    // The pinned one stays, and nobody goes to two places.
+    assert_eq!(choice(), (2, 1, false, Some(false)));
+    assert_eq!(choice(), (3, 2, false, Some(true)));
+
+    // One in the drawer is already here.
+    let mut state = BrowseState::default();
+    let mut window = candidate(1, "a");
+    window.carried = true;
+    state.open("one".into(), vec![window], over(200), NOW);
+    state.arrange(room(), over(200), SWELLED, NOW);
+    assert!(!state.shade("one", NOW).unwrap().1.choice.goes);
 }
 
 #[test]
@@ -240,7 +272,7 @@ fn the_field_swells_while_typing_and_says_when_nothing_is_found() {
     };
     assert_eq!(line(&state, LATER), (2, 2, 0.0, 0.0));
 
-    state.type_text("mx");
+    state.edit(Edit::Insert("mx".into()));
     let at = |ms| LATER + Duration::from_millis(ms);
     state.arrange(room(), over(200), SWELLED, LATER);
     assert_eq!(line(&state, at(200)), (0, 2, 1.0, 1.0));
@@ -248,7 +280,7 @@ fn the_field_swells_while_typing_and_says_when_nothing_is_found() {
     state.arrange(room(), over(200), SWELLED, at(400));
     assert!(state.tick("one", at(400)), "it still has to shrink");
 
-    state.erase();
+    state.edit(Edit::Delete(Reach::Back));
     state.arrange(room(), over(200), SWELLED, at(450));
     state.arrange(room(), over(200), SWELLED, at(949));
     assert_eq!(line(&state, at(949)), (2, 2, 1.0, 0.0));

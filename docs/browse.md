@@ -26,10 +26,25 @@ already selected, so `Mod+B`, `Enter` brings it straight here.
 | Letters | Show only windows with that in their title or app name |
 | Arrows, `Tab` | Select another window |
 | `Enter` | Bring the selected window, or all marked ones |
-| `Space` | Mark the selected window, to bring several together |
-| `Shift+Enter` | Go to the selected window instead |
-| `Backspace` | Delete a letter; with `Ctrl`, all of them |
-| `Esc` | Bring nothing |
+| `Space` | Mark or unmark the selected window, to bring several together |
+| `Shift+Enter` | Go to the window instead, if only one is chosen |
+| `Esc` | Leave everything as it was |
+
+Marking is only for several windows: with one, `Enter` or a click is enough. The
+bar at the bottom counts the marked ones and shows the keys that do something
+right now.
+
+The search is edited like any other text field. Holding a key repeats it, at
+`input.repeat-delay` and `input.repeat-rate`.
+
+| Key | What it does |
+|---|---|
+| `Backspace`, `Delete` | Delete a letter; with `Ctrl`, a word |
+| `Ctrl+A` | Select all of it |
+| `Home`, `End` | Go to the beginning or the end; with `Shift`, selecting |
+| `Ctrl+Left`, `Ctrl+Right` | Go a word back or on; with `Shift`, selecting |
+| `Shift+Left`, `Shift+Right` | Select a letter |
+| `Ctrl+U` | Delete everything before the caret |
 
 The search at the top grows a little while you type and counts what is left. What
 matches stands out in the titles, and an app's name is added when it is the name

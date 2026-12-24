@@ -6,6 +6,7 @@ use halley_config::Direction;
 use super::*;
 use crate::input::buttons::BTN_RIGHT;
 use crate::session::browse::{self, Key};
+use crate::shell::browse::field::{Edit, Reach};
 
 pub(super) fn handle_pointer<D: SessionDriver, B: InputBackend>(
     session: &mut Session<D>,
@@ -45,7 +46,21 @@ pub(super) fn key(
     if other_modifier {
         return None;
     }
+    let word = |letter, word| if ctrl { word } else { letter };
     Some(match sym? {
+        // Alone, the arrows select windows.
+        Keysym::Left if ctrl || shift => {
+            Key::Edit(Edit::Move(word(Reach::Back, Reach::WordBack), shift))
+        }
+        Keysym::Right if ctrl || shift => {
+            Key::Edit(Edit::Move(word(Reach::Forward, Reach::WordForward), shift))
+        }
+        Keysym::Home => Key::Edit(Edit::Move(Reach::Start, shift)),
+        Keysym::End => Key::Edit(Edit::Move(Reach::End, shift)),
+        Keysym::a if ctrl => Key::Edit(Edit::SelectAll),
+        Keysym::u if ctrl => Key::Edit(Edit::Delete(Reach::Start)),
+        Keysym::BackSpace => Key::Edit(Edit::Delete(word(Reach::Back, Reach::WordBack))),
+        Keysym::Delete => Key::Edit(Edit::Delete(word(Reach::Forward, Reach::WordForward))),
         Keysym::Up => Key::Move(Direction::Up),
         Keysym::Down => Key::Move(Direction::Down),
         Keysym::Left => Key::Move(Direction::Left),
@@ -55,14 +70,12 @@ pub(super) fn key(
         Keysym::Return | Keysym::KP_Enter if shift => Key::Visit,
         Keysym::Return | Keysym::KP_Enter => Key::Take,
         Keysym::Escape => Key::Leave,
-        Keysym::BackSpace if ctrl => Key::Clear,
-        Keysym::BackSpace => Key::Erase,
         Keysym::space => Key::Mark,
         _ if ctrl => return None,
-        _ => Key::Type(
+        _ => Key::Edit(Edit::Insert(
             text.filter(|text| !text.is_control() && !text.is_whitespace())?
                 .to_string(),
-        ),
+        )),
     })
 }
 
@@ -73,7 +86,10 @@ mod tests {
     #[test]
     fn letters_filter_and_the_rest_chooses() {
         let plain = |sym, text| key(Some(sym), text, false, false, false);
-        assert_eq!(plain(Keysym::s, Some('s')), Some(Key::Type("s".into())));
+        assert_eq!(
+            plain(Keysym::s, Some('s')),
+            Some(Key::Edit(Edit::Insert("s".into())))
+        );
         assert_eq!(plain(Keysym::space, Some(' ')), Some(Key::Mark));
         assert_eq!(plain(Keysym::Return, Some('\r')), Some(Key::Take));
         assert_eq!(plain(Keysym::F5, None), None);
@@ -83,9 +99,14 @@ mod tests {
         );
         assert_eq!(
             key(Some(Keysym::BackSpace), None, false, true, false),
-            Some(Key::Clear)
+            Some(Key::Edit(Edit::Delete(Reach::WordBack)))
         );
         assert_eq!(key(Some(Keysym::b), Some('b'), false, false, true), None);
-        assert_eq!(key(Some(Keysym::u), Some('u'), false, true, false), None);
+        assert_eq!(key(Some(Keysym::k), Some('k'), false, true, false), None);
+        assert_eq!(
+            key(Some(Keysym::Left), None, true, true, false),
+            Some(Key::Edit(Edit::Move(Reach::WordBack, true)))
+        );
+        assert_eq!(plain(Keysym::Left, None), Some(Key::Move(Direction::Left)));
     }
 }

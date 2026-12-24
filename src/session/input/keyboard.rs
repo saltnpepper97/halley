@@ -328,7 +328,7 @@ pub(super) fn handle<D, B>(
             );
             session.key_repeat.start(
                 keycode,
-                bind,
+                super::repeat::Held::Bind(bind),
                 session.settings.input.repeat_delay,
                 session.settings.input.repeat_rate,
             );
@@ -349,6 +349,13 @@ pub(super) fn handle<D, B>(
         }
         Some(KeyboardOutcome::Browse(key)) => {
             session.interactions.suppressed_keys.suppress(keycode);
+            let modifiers = session.keyboard_handle().modifier_state();
+            session.key_repeat.start(
+                keycode,
+                super::repeat::Held::Browse(key.clone(), (modifiers.shift, modifiers.ctrl)),
+                session.settings.input.repeat_delay,
+                session.settings.input.repeat_rate,
+            );
             crate::session::browse::key(session, key);
         }
         Some(KeyboardOutcome::BrowseIntercept) => {

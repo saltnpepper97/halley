@@ -13,7 +13,9 @@ use halley_core::field::WindowId;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
 use crate::animation::{MotionTimeline, RectGlide, scaled};
+use field::{Edit, Field};
 
+pub(crate) mod field;
 pub(crate) mod layout;
 pub(crate) mod search;
 
@@ -32,6 +34,10 @@ pub(crate) struct Candidate {
     pub app: Option<String>,
     /// Where it is, when that is not simply out of view here.
     pub place: Option<String>,
+    /// It stays where it is, so it can only be gone to.
+    pub pinned: bool,
+    /// It is with the user already, so there is nowhere to go to.
+    pub carried: bool,
     pub size: Size<i32, Logical>,
     /// Where it comes in from, and goes back to when it is not chosen.
     pub from: Rect,
@@ -124,7 +130,8 @@ struct Leaving {
 /// What covers the desktop behind the mosaic, and the line above it.
 struct Shade {
     fade: Fade,
-    query: String,
+    search: Field,
+    choice: Choice,
     found: usize,
     total: usize,
     /// How far the search field has swelled because of typing.
@@ -138,7 +145,7 @@ struct Shade {
 struct Mosaic {
     output: String,
     cards: Vec<Card>,
-    query: String,
+    search: Field,
     selected: Option<WindowId>,
     marks: u32,
     /// Where the pictures that match belong, in order.
@@ -149,7 +156,44 @@ impl Mosaic {
     fn matching(&self) -> impl Iterator<Item = &Card> {
         self.cards
             .iter()
-            .filter(|card| card.window.matches(&self.query))
+            .filter(|card| card.window.matches(self.search.text()))
+    }
+
+    /// The windows to act on: the marked ones, or else the selected one.
+    fn chosen(&self) -> Vec<&Card> {
+        let mut marked = self
+            .cards
+            .iter()
+            .filter(|card| card.marked.is_some())
+            .collect::<Vec<_>>();
+        marked.sort_unstable_by_key(|card| card.marked);
+        if marked.is_empty() {
+            marked.extend(
+                self.cards
+                    .iter()
+                    .find(|card| Some(card.window.id) == self.selected),
+            );
+        }
+        marked
+    }
+
+    fn choice(&self) -> Choice {
+        let chosen = self.chosen();
+        let one = chosen.len() == 1;
+        Choice {
+            marked: self
+                .cards
+                .iter()
+                .filter(|card| card.marked.is_some())
+                .count(),
+            brings: chosen.iter().filter(|card| !card.window.pinned).count(),
+            goes: one && !chosen[0].window.carried,
+            here: self
+                .cards
+                .iter()
+                .find(|card| Some(card.window.id) == self.selected)
+                .map(|card| card.marked.is_some()),
+        }
     }
 
     fn select_first(&mut self) {
@@ -175,10 +219,25 @@ pub(crate) struct Picture<'a> {
     pub marked: bool,
 }
 
-/// The line above the mosaic.
+/// What the keys would do now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Choice {
+    /// How many windows are marked.
+    pub marked: usize,
+    /// How many would be brought here.
+    pub brings: usize,
+    /// Whether there is one window to go to.
+    pub goes: bool,
+    /// Whether the selected window is marked, if there is one.
+    pub here: Option<bool>,
+}
+
+/// The line above the mosaic, and what the keys below it do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Line<'a> {
     pub query: &'a str,
+    pub search: &'a Field,
+    pub choice: Choice,
     /// How many windows match, of how many.
     pub found: usize,
     pub total: usize,
@@ -230,7 +289,8 @@ impl BrowseState {
             .collect::<Vec<_>>();
         let shade = self.shades.entry(output.clone()).or_insert_with(|| Shade {
             fade: Fade::new(),
-            query: String::new(),
+            search: Field::default(),
+            choice: Choice::default(),
             found: 0,
             total: 0,
             swell: Fade::new(),
@@ -238,12 +298,12 @@ impl BrowseState {
             nothing: Fade::new(),
             missed: String::new(),
         });
-        shade.query.clear();
+        shade.search.clear();
         shade.fade.go_to(1.0, motion, now);
         let mut mosaic = Mosaic {
             output,
             cards,
-            query: String::new(),
+            search: Field::default(),
             selected: None,
             marks: 0,
             slots: Vec::new(),
@@ -363,9 +423,11 @@ impl BrowseState {
             }
         }
         if let Some(shade) = self.shades.get_mut(&mosaic.output) {
-            if shade.query != mosaic.query {
+            shade.choice = mosaic.choice();
+            let typed = shade.search.text() != mosaic.search.text();
+            shade.search.clone_from(&mosaic.search);
+            if typed {
                 shade.typed_at = now;
-                shade.query.clone_from(&mosaic.query);
                 shade.swell.go_to(1.0, motion, now);
             } else if now.saturating_sub(shade.typed_at) >= swelled {
                 shade.swell.go_to(0.0, motion, now);
@@ -373,7 +435,7 @@ impl BrowseState {
             shade.found = mosaic.slots.len();
             shade.total = mosaic.cards.len();
             if shade.found == 0 {
-                shade.missed.clone_from(&mosaic.query);
+                shade.missed = mosaic.search.text().to_string();
             }
             let nothing = if shade.found == 0 { 1.0 } else { 0.0 };
             shade.nothing.go_to(nothing, motion, now);
@@ -421,7 +483,9 @@ impl BrowseState {
         Some((
             shade.fade.at(now),
             Line {
-                query: &shade.query,
+                query: shade.search.text(),
+                search: &shade.search,
+                choice: shade.choice,
                 found: shade.found,
                 total: shade.total,
                 swell: shade.swell.unbounded(now),
@@ -506,42 +570,18 @@ impl BrowseState {
         changed
     }
 
-    /// The windows to act on: the marked ones, or else the selected one.
+    /// The windows to act on: the marked ones in that order, or else the
+    /// selected one.
     pub(crate) fn chosen(&self) -> Vec<WindowId> {
-        let Some(mosaic) = self.open.as_ref() else {
-            return Vec::new();
-        };
-        let mut marked = mosaic
-            .cards
-            .iter()
-            .filter_map(|card| Some((card.marked?, card.window.id)))
-            .collect::<Vec<_>>();
-        marked.sort_unstable_by_key(|(order, _)| *order);
-        if marked.is_empty() {
-            return mosaic.selected.into_iter().collect();
-        }
-        marked.into_iter().map(|(_, id)| id).collect()
+        let chosen = self.open.iter().flat_map(Mosaic::chosen);
+        chosen.map(|card| card.window.id).collect()
     }
 
-    pub(crate) fn type_text(&mut self, text: &str) {
-        self.edit(|query| query.push_str(text));
-    }
-
-    pub(crate) fn erase(&mut self) {
-        self.edit(|query| {
-            query.pop();
-        });
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.edit(String::clear);
-    }
-
-    fn edit(&mut self, change: impl FnOnce(&mut String)) {
+    pub(crate) fn edit(&mut self, edit: Edit) {
         if let Some(mosaic) = self.open.as_mut() {
-            let before = mosaic.query.clone();
-            change(&mut mosaic.query);
-            if mosaic.query != before {
+            let before = mosaic.search.text().to_string();
+            mosaic.search.edit(edit);
+            if mosaic.search.text() != before {
                 mosaic.select_first();
             }
         }
@@ -600,7 +640,7 @@ impl BrowseState {
             None => Some(order),
         };
         mosaic.marks += 1;
-        mosaic.query.clear();
+        mosaic.search.clear();
     }
 }
 

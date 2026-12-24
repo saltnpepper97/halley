@@ -38,8 +38,9 @@ All notable changes to this project will be documented in this file.
   `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
 - Add Browse: see windows that are out of sight, bring them here or go to one.
   A mosaic of live pictures shows windows out of view, on other workspaces and
-  monitors, and in the drawer. Pick one, mark several, or type to search: what
-  matches is highlighted, and a card says when nothing does. They land beside
+  monitors, and in the drawer. Pick one, mark several with `Space`, or type to search: what
+  matches is highlighted, and a card says when nothing does. A bar counts the
+  marked ones and shows the keys that do something right now. They land beside
   the window you are using, or on top of a fullscreen or maximized one, which
   stays as it is. Another key sends a brought window back exactly where it was,
   until you move it well away or send it elsewhere. The new `browse:` section

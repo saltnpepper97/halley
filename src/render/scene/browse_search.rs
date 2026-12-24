@@ -20,6 +20,8 @@ const TRY_AGAIN: &str = "Backspace to change it, Esc to close";
 /// Space between the icon, the text and the count.
 const GAP: i32 = 12;
 const CARET_WIDTH: i32 = 2;
+/// How strongly the accent marks selected text.
+const SELECTION: f32 = 0.4;
 /// Most of the monitor's width the field takes for a long search.
 const WIDEST: f32 = 0.7;
 const NOTE_PADDING: (i32, i32) = (36, 28);
@@ -132,14 +134,16 @@ fn field(
         .text
         .measure_at_size(renderer, "n", text_rgb, size)?
         .map_or(8, |size| size.w.max(1));
+    let room = ((widest - around) / letter - 1).max(3) as usize;
+    let seen = line.search.window(room);
     let text = if line.query.is_empty() {
-        PROMPT.to_string()
+        PROMPT
     } else {
-        search::tail(line.query, ((widest - around) / letter - 1).max(3) as usize)
+        &line.query[seen.clone()]
     };
     let text_size = renderers
         .text
-        .measure_at_size(renderer, &text, text_rgb, size)?
+        .measure_at_size(renderer, text, text_rgb, size)?
         .map_or((0, 0), |size| (size.w, size.h));
     let width = (around + text_size.0).clamp(config.search_width.min(widest), widest);
     let place = Rectangle::<i32, Physical>::new(
@@ -166,7 +170,7 @@ fn field(
     if let Some(text) = renderers.text.element_scaled_at_size(
         renderer,
         swell.rect(text_place),
-        &text,
+        text,
         text_rgb,
         strength,
         size,
@@ -199,11 +203,24 @@ fn field(
         )),
         strength,
     )?);
-    // Where the next letter goes: before the hint, or after what was typed.
+    // How far into the field a place in the search is.
+    let mut reach = |renderer: &mut GlesRenderer, at: usize| -> Result<i32, Box<dyn Error>> {
+        let before = &line.query[seen.start..at.clamp(seen.start, seen.end)];
+        let width = renderers
+            .text
+            .measure_at_size(renderer, before, text_rgb, size)?;
+        Ok(width.map_or(0, |size| size.w))
+    };
+    let selected = line.search.selection();
+    let selected = (
+        reach(renderer, selected.start)?,
+        reach(renderer, selected.end)?,
+    );
+    // Where the next letter goes: before the hint, or in what was typed.
     let caret_x = if line.query.is_empty() {
         text_x - CARET_WIDTH * 2
     } else {
-        text_x + text_size.0 + CARET_WIDTH
+        text_x + reach(renderer, line.search.caret())?
     };
     let caret_height = i32::from(size) * 5 / 4;
     let caret = OverlayRgb::from(palette.accent);
@@ -218,6 +235,21 @@ fn field(
         caret,
         strength,
     )?));
+
+    if selected.1 > selected.0 {
+        let fill = visuals.fill.mix(caret, SELECTION);
+        elements.push(SceneElement::UiCard(card_element(
+            renderer,
+            renderers.ui,
+            swell.rect(Rectangle::new(
+                (text_x + selected.0, centered(caret_height)).into(),
+                (selected.1 - selected.0, caret_height).into(),
+            )),
+            visuals.outlined(fill, 0, 3),
+            fill,
+            strength,
+        )?));
+    }
 
     let border = visuals.border_px.round() as i32;
     let radius = visuals.radius.round() as i32;

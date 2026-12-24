@@ -8,9 +8,37 @@ use crate::render::overlays::preview::OverlayPreviewRenderers;
 use crate::render::overlays::shell::{
     OverlayRgb, OverlayVisuals, label_card_element, resolve_text,
 };
-use crate::shell::browse::search;
+use crate::shell::browse::{Choice, search};
 
-const HINTS: &str = "Enter  bring     Space  mark     Shift+Enter  go there     Esc  cancel";
+/// The keys that do something now, and how many windows are marked.
+fn hints(choice: Choice) -> String {
+    let mut parts = Vec::new();
+    if choice.marked > 0 {
+        parts.push(format!("{} selected", choice.marked));
+    }
+    let several = choice.marked > 1;
+    match choice.brings {
+        0 => {}
+        count if several => parts.push(format!("Enter  bring {count}")),
+        _ => parts.push("Enter  bring".into()),
+    }
+    // Enter goes to a pinned window, which cannot come here.
+    if choice.goes {
+        let key = if choice.brings > 0 {
+            "Shift+Enter"
+        } else {
+            "Enter"
+        };
+        parts.push(format!("{key}  go to"));
+    }
+    match choice.here {
+        Some(true) => parts.push("Space  unmark".into()),
+        Some(false) => parts.push("Space  mark".into()),
+        None => {}
+    }
+    parts.push("Esc  cancel".into());
+    parts.join("     ")
+}
 
 /// Strength of the titles of pictures that are not selected.
 const QUIET: f32 = 0.7;
@@ -222,7 +250,7 @@ pub(super) fn browse_elements(
         .push_hints(
             &mut elements,
             (middle, bottom).into(),
-            HINTS,
+            &hints(line.choice),
             visuals,
             strength,
         )?;

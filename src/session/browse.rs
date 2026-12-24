@@ -19,6 +19,7 @@ use super::travel::{
     unit_of,
 };
 use super::{Session, SessionDriver, workspaces};
+use crate::shell::browse::field::Edit;
 use crate::shell::browse::{Candidate, layout, search};
 use crate::window::records::{Brought, Carried, Landed, WindowRecord};
 
@@ -223,6 +224,8 @@ fn candidate<D: SessionDriver>(
         title: record.title.clone(),
         app: record.app_id.clone(),
         place: place_name(session, record, output),
+        pinned: pinned(session, record.id),
+        carried: record.carried.is_some(),
         size: picture_size(session, record),
         from: whereabouts(session, record, output, now),
     }
@@ -380,27 +383,34 @@ fn line_height<D: SessionDriver>(session: &Session<D>) -> i32 {
 
 /// What the keyboard does in the mosaic.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Key {
-    Type(String),
-    Erase,
-    Clear,
+pub(crate) enum Key {
+    Edit(Edit),
     Move(Direction),
     Next,
     Previous,
     Mark,
     /// Bring what is chosen.
     Take,
-    /// Go to the selected window instead.
+    /// Go to the one window chosen instead.
     Visit,
     Leave,
+}
+
+impl Key {
+    /// Whether holding it down does it again and again.
+    pub(super) fn repeats(&self) -> bool {
+        match self {
+            Self::Edit(edit) => *edit != Edit::SelectAll,
+            Self::Move(_) | Self::Next | Self::Previous => true,
+            Self::Mark | Self::Take | Self::Visit | Self::Leave => false,
+        }
+    }
 }
 
 pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
     let browse = &mut session.shell.browse;
     match key {
-        Key::Type(text) => browse.type_text(&text),
-        Key::Erase => browse.erase(),
-        Key::Clear => browse.clear(),
+        Key::Edit(edit) => browse.edit(edit),
         Key::Move(direction) => browse.go(direction),
         Key::Next => browse.cycle(true),
         Key::Previous => browse.cycle(false),
@@ -410,8 +420,9 @@ pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
             take(session, chosen);
         }
         Key::Visit => {
-            if let Some(id) = browse.selected() {
-                visit(session, id);
+            // Nobody can be in two places.
+            if let [only] = browse.chosen()[..] {
+                visit(session, only);
             }
         }
         Key::Leave => cancel(session),
