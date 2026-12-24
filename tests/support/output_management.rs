@@ -142,7 +142,7 @@ fn fractional_scale_test_apply_updates_clients_and_native_capture() {
     let original_config = fs::read(fixture.path.join("halley.rune")).unwrap();
     let mut client = Client::new(&fixture);
     let (mut queue, mut state) = native_window(&fixture);
-    fixture.node("surviving native window");
+    fixture.window("surviving native window");
 
     for scale in [1.25, 1.5, 2.0, 1.333, 1.0] {
         let before = outputs(&mut fixture);

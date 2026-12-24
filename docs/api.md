@@ -23,12 +23,12 @@ An application normally opens one `Client` and retains it. The client performs
 an API-version handshake when it connects and keeps its command socket open:
 
 ```rust
-use halley_api::{Client, NodeSelector};
+use halley_api::{Client, WindowSelector};
 
 fn main() -> halley_api::Result<()> {
     let client = Client::connect()?;
     println!("Halley {}", client.server_info().compositor_version);
-    client.focus_node(Some(NodeSelector::Latest), None)
+    client.focus_window(Some(WindowSelector::Latest), None)
 }
 ```
 
@@ -49,43 +49,43 @@ The version-2 semantic API includes:
 | --- | --- |
 | Server | handshake, version and capability discovery, quit request |
 | Outputs | list output modes, logical placement, and display scale; set DPMS state |
-| Nodes | list, inspect, focus, move (default, explicit distance, or exact position), and close |
+| Windows | list, inspect, focus, move (default, explicit distance, or exact position), and close |
 | Workspaces | list each output's workspaces, show one, move a window to one |
 | Bearings | query visibility; show, hide, or toggle |
-| Capture | interactive menu/selection; immediate output, node-ID, or rectangle screenshots |
+| Capture | interactive menu/selection; immediate output, window-ID, or rectangle screenshots |
 | Configuration | discover the selected path and request a live reload |
-| Events | output, node, node-geometry, workspace, and config changes |
+| Events | output, window, window-geometry, workspace, and config changes |
 
-Selectors and IDs are semantic types such as `NodeId` and `NodeSelector`;
+Selectors and IDs are semantic types such as `WindowId` and `WindowSelector`;
 callers do not construct wire requests.
 Public state and event values implement Serde serialization and deserialization
 for application persistence, logging, and JSON output.
 
 ## Movement distances
 
-`Client::move_node` moves a window by 80 Field units.
-`Client::move_node_by` moves it a positive whole-number distance along one
+`Client::move_window` moves a window by 80 Field units.
+`Client::move_window_by` moves it a positive whole-number distance along one
 axis. It requires the optional
-`node-move-distance-v1` capability and returns `Unsupported` before sending a new
+`window-move-distance-v1` capability and returns `Unsupported` before sending a new
 request when the running compositor lacks it. Invalid distances return
 `InvalidRequest`; the accepted range is `1..=i32::MAX`.
 
 ```rust
-use halley_api::{Client, NodeMoveDirection, NodeSelector};
+use halley_api::{Client, WindowMoveDirection, WindowSelector};
 
 fn nudge(client: &Client) -> halley_api::Result<()> {
-    client.move_node_by(NodeMoveDirection::Right, 10, Some(NodeSelector::Focused), None)
+    client.move_window_by(WindowMoveDirection::Right, 10, Some(WindowSelector::Focused), None)
 }
 ```
 
 Field units match logical coordinates at native camera zoom. Output scaling and
 camera zoom affect screen distance, not the requested Field distance. Windows
 may overlap, so nothing on the Field blocks a move. Existing selectors and output filters apply unchanged.
-`Client::move_node_to(x, y, selector, output)` requests exact placement of the
+`Client::move_window_to(x, y, selector, output)` requests exact placement of the
 client top-left relative to the selected window's
 monitor Field origin. Signed coordinates allow negative positions. Unrepresentable
 targets fail without moving the window. It checks the optional
-`node-move-to-v1` capability before sending a request, returning `Unsupported`
+`window-move-to-v1` capability before sending a request, returning `Unsupported`
 when absent. The existing selector/default/output-filter rules still apply.
 
 Window movement follows `animations.window-move`; the API
@@ -94,7 +94,8 @@ Repeated movement retargets from the visible position. Pinned, detached,
 fullscreen, maximized, or grabbed windows, and windows on a hidden workspace, reject movement.
 
 Public API version 2 and private IPC version 29 removed clusters and
-collapsed nodes and added workspaces. The private encoding changed too, so
+collapsed windows, added workspaces, and call windows by that name instead of
+"nodes" (`Client::windows`, `WindowId`, `EventTopic::Windows`). The private encoding changed too, so
 rebuild companion tools with the compositor.
 
 ## Workspaces
@@ -103,12 +104,12 @@ rebuild companion tools with the compositor.
 or of all of them, with how many windows each holds, whether it is showing, and
 whether an app on it wants attention. `Client::switch_workspace(number, output)`
 shows one, on the selected output when none is named, without moving focus to
-another monitor. `Client::move_node_to_workspace(number, selector, output)`
+another monitor. `Client::move_window_to_workspace(number, selector, output)`
 sends a window to a workspace of the output it is on. A number that does not
 exist fails with `InvalidRequest`, and a locked session or a drag in progress
 with `Busy`.
 
-`NodeInfo::workspace` is the workspace a window is on; `visible` is `false`
+`WindowInfo::workspace` is the workspace a window is on; `visible` is `false`
 while that workspace is hidden. The `Latest` selector, and a request without a
 selector, only consider windows on workspaces that are showing.
 `EventTopic::Workspaces` delivers the complete list whenever it changes.
@@ -122,11 +123,11 @@ capture immediately without confirmation or keyboard/pointer grabs. They show
 the normal saved-image notification with a preview and Copy/Open actions:
 
 ```rust
-use halley_api::{CaptureRect, CaptureTarget, Client, NodeId};
+use halley_api::{CaptureRect, CaptureTarget, Client, WindowId};
 
-fn capture(client: &Client, node_id: NodeId) -> halley_api::Result<()> {
+fn capture(client: &Client, window_id: WindowId) -> halley_api::Result<()> {
     client.capture_target(CaptureTarget::Screen { output: Some("DP-1".into()) })?;
-    client.capture_target(CaptureTarget::Window { node_id })?;
+    client.capture_target(CaptureTarget::Window { window_id })?;
     client.capture_target(CaptureTarget::Region {
         output: Some("DP-1".into()),
         rect: Some(CaptureRect { x: 100, y: 50, width: 800, height: 600 }),
@@ -135,9 +136,9 @@ fn capture(client: &Client, node_id: NodeId) -> halley_api::Result<()> {
 }
 ```
 
-Obtain window IDs from `Client::nodes` or `halleyctl node list --json`. Capture
-uses the node's window directly without focusing or revealing it. Titles are
-not capture selectors. Closed nodes fail with `NotFound`; unavailable window
+Obtain window IDs from `Client::windows` or `halleyctl window list --json`. Capture
+uses the window directly without focusing or revealing it. Titles are
+not capture selectors. Closed windows fail with `NotFound`; unavailable window
 content or encoding failures return an error rather than opening a picker.
 
 The matching CLI commands are:
@@ -194,24 +195,24 @@ use halley_api::{Client, Event, EventTopic};
 
 fn watch() -> halley_api::Result<()> {
     let client = Client::connect()?;
-    let mut subscription = client.subscribe([EventTopic::Nodes])?;
-    render_full_state(&subscription.initial.nodes);
+    let mut subscription = client.subscribe([EventTopic::Windows])?;
+    render_full_state(&subscription.initial.windows);
 
     for event in &mut subscription.events {
         match event? {
-            Event::NodeAdded { node, .. } | Event::NodeChanged { node, .. } => {
-                update_node(node)
+            Event::WindowAdded { window, .. } | Event::WindowChanged { window, .. } => {
+                update_window(window)
             }
-            Event::NodeRemoved { id, .. } => remove_node(id),
+            Event::WindowRemoved { id, .. } => remove_window(id),
             _ => {}
         }
     }
     Ok(())
 }
 
-# fn render_full_state(_: &[halley_api::NodeInfo]) {}
-# fn update_node(_: halley_api::NodeInfo) {}
-# fn remove_node(_: halley_api::NodeId) {}
+# fn render_full_state(_: &[halley_api::WindowInfo]) {}
+# fn update_window(_: halley_api::WindowInfo) {}
+# fn remove_window(_: halley_api::WindowId) {}
 ```
 
 Every delta carries a monotonically increasing sequence number. The SDK checks
@@ -220,7 +221,7 @@ from the next initial snapshot in that case. The compositor uses a bounded
 queue per subscriber and disconnects a consumer that cannot keep up, so a
 stalled panel cannot consume unbounded compositor memory.
 
-`EventTopic::NodeGeometry` is separate from `EventTopic::Nodes` because motion
+`EventTopic::WindowGeometry` is separate from `EventTopic::Windows` because motion
 can be high-volume. Subscribe only when live geometry is actually required.
 
 ## Errors and compatibility
@@ -272,7 +273,7 @@ Lift together with a compositor that removes its old application-specific rule.
 Enable `halley-api`'s `test-support` feature in dev-dependencies to use
 `test_support::request` and `test_support::reply` with Unix sockets. Fixtures
 exchange public SDK values, while the SDK owns private encoding and versioning.
-The helpers cover handshake, subscriptions, node queries, focus, basics,
+The helpers cover handshake, subscriptions, window queries, focus, basics,
 and config operations. Unsupported fixture operations return a typed error.
 Tests own their accept deadlines, socket timeouts, stalls, and disconnects.
 

@@ -149,7 +149,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 if layout_error.is_none() { app.notify_output_management(); }
             } else { assert_eq!(command, "state"); }
             let now = crate::frame_clock::monotonic_now();
-            let windows = app.nodes.records().map(|record| {
+            let windows = app.windows.records().map(|record| {
                 let output = app.wayland.space.outputs().find(|o| o.name() == record.output).unwrap();
                 let geometry = app.wayland.space.output_geometry(output).unwrap();
                 let view = app.cameras.view(&record.output).unwrap();
@@ -197,7 +197,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "sides": [sides.left_shift, sides.right_shift, sides.left_ctrl, sides.right_ctrl,
                         sides.left_alt, sides.right_alt, sides.left_super, sides.right_super]},
                 "preview": app.shell.focus_cycle.session().and_then(|s| s.preview()).map(|id| id.as_u64()),
-                "focused": app.nodes.focused().map(|id| id.as_u64()), "windows": windows,
+                "focused": app.windows.focused().map(|id| id.as_u64()), "windows": windows,
                 "selected_output": app.wayland.focused_output,
                 "pointer": app.pointer.position(), "moving": matches!(*app.interactions.grab(), crate::input::grab::Grab::MoveWindow { .. }),
                 "pending_move": matches!(*app.interactions.grab(), crate::input::grab::Grab::PendingWindowMove(_)),

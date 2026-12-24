@@ -51,7 +51,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         }
         return;
     }
-    let Some(window) = window_for_surface(&session.wayland, &session.nodes, surface) else {
+    let Some(window) = window_for_surface(&session.wayland, &session.windows, surface) else {
         return;
     };
     let rule = session
@@ -557,11 +557,11 @@ pub(super) fn defer_client_fullscreen<D: SessionDriver>(
     surface: &X11Surface,
     entering: bool,
 ) -> bool {
-    let want = crate::nodes::FullscreenWant {
+    let want = crate::window::records::FullscreenWant {
         entering,
         by_client: true,
     };
-    window_for_surface(&session.wayland, &session.nodes, surface)
+    window_for_surface(&session.wayland, &session.windows, surface)
         .and_then(|window| window.wl_surface().map(|surface| surface.into_owned()))
         .is_some_and(|surface| crate::session::parking::defer_fullscreen(session, &surface, want))
 }
@@ -608,7 +608,7 @@ pub(super) fn restore_window<D: SessionDriver>(session: &mut Session<D>, surface
             restore
         });
     if let Some(restore) = restore {
-        let window = window_for_surface(&session.wayland, &session.nodes, surface);
+        let window = window_for_surface(&session.wayland, &session.windows, surface);
         let fullscreen_active = window
             .as_ref()
             .is_some_and(|window| session.fullscreen.external_desired_matches(window, true));

@@ -1,6 +1,6 @@
 //! Pointer-driven window movement and resize transactions.
 
-use super::{Session, SessionDriver, configure_field_geometry, focus, node_user_pinned, pointer};
+use super::{Session, SessionDriver, configure_field_geometry, focus, pointer, window_user_pinned};
 use smithay::utils::Rectangle;
 use smithay::wayland::seat::WaylandFocus;
 
@@ -44,8 +44,8 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
         .is_some_and(|surface| session.maximize.contains(surface.as_ref()))
         || surface
             .as_ref()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| node_user_pinned(session, id))
+            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+            .is_some_and(|id| window_user_pinned(session, id))
     {
         return false;
     }
@@ -162,8 +162,8 @@ fn begin_pending_pointer_move<D: SessionDriver>(
         || !crate::window::accepts_compositor_grab(window)
         || window
             .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| node_user_pinned(session, id))
+            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+            .is_some_and(|id| window_user_pinned(session, id))
         || window.wl_surface().is_some_and(|surface| {
             session
                 .fullscreen
@@ -258,8 +258,8 @@ fn begin_pointer_move_active<D: SessionDriver>(
     if !crate::window::accepts_compositor_grab(window)
         || window
             .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| node_user_pinned(session, id))
+            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+            .is_some_and(|id| window_user_pinned(session, id))
         || window.wl_surface().is_some_and(|surface| {
             session
                 .fullscreen
@@ -349,7 +349,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
 
     let id = window
         .wl_surface()
-        .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()));
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()));
     if edge_pan_requested {
         let output_right = output_geometry.loc.x + output_geometry.size.w;
         let output_bottom = output_geometry.loc.y + output_geometry.size.h;

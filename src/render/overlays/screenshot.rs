@@ -51,7 +51,7 @@ pub fn elements(
             Kind::Unspecified,
         )?,
     ));
-    elements.push(SceneElement::NodeLabel(ctx.card(
+    elements.push(SceneElement::UiCard(ctx.card(
         area,
         visuals.label_chrome(),
         visuals.key_fill,
@@ -78,7 +78,7 @@ pub fn elements(
             true,
             elements,
         )?;
-        elements.push(SceneElement::NodeLabel(ctx.card(
+        elements.push(SceneElement::UiCard(ctx.card(
             rect,
             visuals.label_chrome(),
             fill,
@@ -109,7 +109,7 @@ pub fn elements(
         false,
         elements,
     )?;
-    elements.push(SceneElement::NodeLabel(ctx.card(
+    elements.push(SceneElement::UiCard(ctx.card(
         physical(layout.card),
         visuals,
         visuals.fill,

@@ -5,7 +5,7 @@ mod print;
 
 use std::process::ExitCode;
 
-use cmd::{Action, BearingsAction, NodeCommand, TrailCommand, WorkspaceCommand};
+use cmd::{Action, BearingsAction, TrailCommand, WindowCommand, WorkspaceCommand};
 use halley_api::{BearingsCommand, CaptureOptions, CaptureOutcome, Client};
 
 fn main() -> ExitCode {
@@ -34,52 +34,52 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::DpmsHelp) => show(help::DPMS_HELP),
-        Ok(Action::Node {
+        Ok(Action::Window {
             request,
             output: presentation,
         }) => with_client(|client| {
             match request {
-                NodeCommand::List { output } => {
-                    return Ok(print::node_list(
-                        client.nodes(output.as_deref())?,
+                WindowCommand::List { output } => {
+                    return Ok(print::window_list(
+                        client.windows(output.as_deref())?,
                         presentation,
                     ));
                 }
-                NodeCommand::Info { selector, output } => {
-                    return Ok(print::node_info(
-                        client.node_info(selector, output.as_deref())?,
+                WindowCommand::Info { selector, output } => {
+                    return Ok(print::window_info(
+                        client.window_info(selector, output.as_deref())?,
                         presentation,
                     ));
                 }
-                NodeCommand::Focus { selector, output } => {
-                    client.focus_node(selector, output.as_deref())?;
+                WindowCommand::Focus { selector, output } => {
+                    client.focus_window(selector, output.as_deref())?;
                 }
-                NodeCommand::Close { selector, output } => {
-                    client.close_node(selector, output.as_deref())?;
+                WindowCommand::Close { selector, output } => {
+                    client.close_window(selector, output.as_deref())?;
                 }
-                NodeCommand::MoveTo {
+                WindowCommand::MoveTo {
                     x,
                     y,
                     selector,
                     output,
                 } => {
-                    client.move_node_to(x, y, selector, output.as_deref())?;
+                    client.move_window_to(x, y, selector, output.as_deref())?;
                 }
-                NodeCommand::Move {
+                WindowCommand::Move {
                     direction,
                     distance,
                     selector,
                     output,
                 } => match distance {
                     Some(distance) => {
-                        client.move_node_by(direction, distance, selector, output.as_deref())?
+                        client.move_window_by(direction, distance, selector, output.as_deref())?
                     }
-                    None => client.move_node(direction, selector, output.as_deref())?,
+                    None => client.move_window(direction, selector, output.as_deref())?,
                 },
             }
             Ok(ExitCode::SUCCESS)
         }),
-        Ok(Action::NodeHelp) => show(help::NODE_HELP),
+        Ok(Action::WindowHelp) => show(help::WINDOW_HELP),
         Ok(Action::Bearings(action)) => with_client(|client| match action {
             BearingsAction::Status => Ok(print::bearings(client.bearings_visible()?)),
             BearingsAction::Show => {
@@ -124,7 +124,7 @@ fn main() -> ExitCode {
                 selector,
                 output,
             } => {
-                client.move_node_to_workspace(number, selector, output.as_deref())?;
+                client.move_window_to_workspace(number, selector, output.as_deref())?;
                 Ok(ExitCode::SUCCESS)
             }
         }),
@@ -201,7 +201,7 @@ mod tests {
         assert!(commands.contains("reload"));
         assert!(commands.contains("capture"));
         assert!(commands.contains("dpms"));
-        assert!(commands.contains("node"));
+        assert!(commands.contains("window"));
         assert!(commands.contains("bearings"));
         assert!(commands.contains("trail"));
         assert!(commands.contains("monitor"));

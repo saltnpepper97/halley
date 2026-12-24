@@ -722,7 +722,7 @@ fn bearing_at_pointer(
     pointer: &crate::input::pointer::Pointer,
     space: &Space<Window>,
     bearings: &crate::shell::bearings::BearingsState,
-) -> Option<(halley_core::field::NodeId, Output)> {
+) -> Option<(halley_core::field::WindowId, Output)> {
     let position = pointer.position();
     let (output, geometry) = output_at_pointer(space, position)?;
     let local = Point::<f64, Logical>::from((
@@ -893,7 +893,10 @@ fn update_capture_pointer<D: SessionDriver>(session: &mut Session<D>, position: 
                         let size = session.window_capture_context().size(&window);
                         Some((
                             halley_ipc::CaptureSource::Window {
-                                window_id: session.nodes.id_for_surface(surface.as_ref())?.as_u64(),
+                                window_id: session
+                                    .windows
+                                    .id_for_surface(surface.as_ref())?
+                                    .as_u64(),
                                 width: size.w,
                                 height: size.h,
                             },

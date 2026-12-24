@@ -161,7 +161,7 @@ fn x11_lock_state_survives_keyboard_reload() {
         .check()
         .unwrap();
     connection.flush().unwrap();
-    let id = fixture.node("lock reload X11 target").id;
+    let id = fixture.window("lock reload X11 target").id;
     request_native_focus(&mut fixture, id);
     wait_for("X11 keyboard focus", || {
         (connection.get_input_focus().unwrap().reply().unwrap().focus == window).then_some(())

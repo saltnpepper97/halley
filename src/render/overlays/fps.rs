@@ -77,7 +77,7 @@ pub fn elements(
     }
     let mut fill = visuals.fill;
     fill.a *= 0.88;
-    elements.push(SceneElement::NodeLabel(ctx.card(card, visuals, fill, 1.0)?));
+    elements.push(SceneElement::UiCard(ctx.card(card, visuals, fill, 1.0)?));
     Ok(elements)
 }
 

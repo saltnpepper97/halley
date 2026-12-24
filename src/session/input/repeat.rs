@@ -190,7 +190,7 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     // repeat onto the successor while the first client is still closing.
     if *action == halley_config::Action::CloseFocusedWindow
         && session
-            .nodes
+            .windows
             .records()
             .any(|record| crate::window::closing::pending(&record.window))
     {
@@ -220,7 +220,7 @@ mod tests {
                 ..Modifiers::default()
             },
             trigger: ResolvedTrigger::Keysym(Keysym::Left),
-            action: Action::MoveNode(halley_config::Direction::Left),
+            action: Action::MoveWindow(halley_config::Direction::Left),
             repeat,
         }
     }

@@ -179,7 +179,7 @@ pub fn elements(
             visuals.text.bytes(),
             mix,
         )?;
-        elements.push(SceneElement::NodeLabel(ctx.card(
+        elements.push(SceneElement::UiCard(ctx.card(
             chip,
             OverlayVisuals {
                 border_px: 0.0,
@@ -211,7 +211,7 @@ pub fn elements(
         mix,
     )?;
 
-    elements.push(SceneElement::NodeLabel(ctx.card(
+    elements.push(SceneElement::UiCard(ctx.card(
         card,
         visuals,
         visuals.fill,

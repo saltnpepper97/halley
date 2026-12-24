@@ -59,7 +59,7 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     let full = u32::MAX;
     let (mut red_queue, mut red) =
         native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
-    let red_id = fixture.node("red").id;
+    let red_id = fixture.window("red").id;
     place(&mut fixture, red_id, false);
     request_native_focus(&mut fixture, red_id);
     let home = wait_for("red window drawn", || bounds(&mut fixture, RED));
@@ -74,9 +74,9 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     settle();
     assert_eq!(bounds(&mut fixture, RED), None, "hidden after the slide");
 
-    let node = fixture.node("red");
+    let info = fixture.window("red");
     assert_eq!(
-        (node.workspace, node.visible, node.focused),
+        (info.workspace, info.visible, info.focused),
         (1, false, false)
     );
     assert!(workspace(&mut fixture, "winit", 2).showing);
@@ -89,12 +89,12 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     // A new window opens here, and can be sent away without following it.
     let (green_queue, mut green) =
         native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
-    let node = fixture.node("green");
-    assert_eq!((node.workspace, node.visible), (2, true));
+    let info = fixture.window("green");
+    assert_eq!((info.workspace, info.visible), (2, true));
     wait_for("green window drawn", || bounds(&mut fixture, GREEN));
     fixture.ack(Request::Workspace(WorkspaceRequest::Move {
         number: 1,
-        selector: Some(NodeSelector::Id(node.id)),
+        selector: Some(WindowSelector::Id(info.id)),
         output: None,
     }));
     assert!(workspace(&mut fixture, "winit", 2).showing);
@@ -106,7 +106,7 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     // An X11 window survives being hidden too.
     let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
     x11_window(&x11, "x11");
-    let x11_id = fixture.node("x11").id;
+    let x11_id = fixture.window("x11").id;
     place(&mut fixture, x11_id, false);
 
     // Coming back finds everything where it was.
@@ -114,8 +114,8 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     settle();
     request_native_focus(&mut fixture, red_id);
     assert_eq!(bounds(&mut fixture, RED), Some(home));
-    let node = fixture.node("x11");
-    assert_eq!((node.workspace, node.visible), (2, false));
+    let info = fixture.window("x11");
+    assert_eq!((info.workspace, info.visible), (2, false));
 
     // Fullscreen outlives a round trip.
     red.resize_for_configures = true;
@@ -150,12 +150,12 @@ fn workspaces_hide_restore_and_receive_windows_on_one_output() {
     });
 
     // Choosing a hidden window goes to it.
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(x11_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(x11_id)),
         output: None,
     }));
     assert!(workspace(&mut fixture, "winit", 2).showing);
-    assert!(fixture.node("x11").focused);
+    assert!(fixture.window("x11").focused);
 
     // A window can close while hidden.
     green.toplevel.take().unwrap().destroy();

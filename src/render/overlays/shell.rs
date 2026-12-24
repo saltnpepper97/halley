@@ -7,8 +7,8 @@ use smithay::utils::{Buffer, Logical, Physical, Rectangle};
 use halley_config::OverlayColorMode;
 
 use crate::render::draw::DrawContext;
-use crate::render::node::{LabelRenderElement, NodeRenderer, OverlayCardStyle};
 use crate::render::scene::SceneElement;
+use crate::render::ui::{LabelRenderElement, OverlayCardStyle, UiRenderer};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayRgb {
@@ -144,13 +144,13 @@ fn resolve_plain(mode: OverlayColorMode, auto: [f32; 3]) -> OverlayRgb {
 
 pub fn card_element(
     renderer: &mut GlesRenderer,
-    node_renderer: &mut NodeRenderer,
+    ui_renderer: &mut UiRenderer,
     destination: Rectangle<i32, Physical>,
     visuals: OverlayVisuals,
     fill: OverlayRgb,
     alpha: f32,
 ) -> Result<LabelRenderElement, Box<dyn Error>> {
-    node_renderer.overlay_card_element(
+    ui_renderer.overlay_card_element(
         renderer,
         destination,
         OverlayCardStyle {
@@ -171,7 +171,7 @@ pub fn card_element(
 /// border setting.
 pub fn label_card_element(
     renderer: &mut GlesRenderer,
-    node_renderer: &mut NodeRenderer,
+    ui_renderer: &mut UiRenderer,
     destination: Rectangle<i32, Physical>,
     visuals: OverlayVisuals,
     fill: OverlayRgb,
@@ -179,7 +179,7 @@ pub fn label_card_element(
 ) -> Result<LabelRenderElement, Box<dyn Error>> {
     card_element(
         renderer,
-        node_renderer,
+        ui_renderer,
         destination,
         visuals.label_chrome(),
         fill,
@@ -351,7 +351,7 @@ fn shortcut_card_elements(
         )? {
             elements.push(SceneElement::UiText(text.element));
         }
-        elements.push(SceneElement::NodeLabel(ctx.card(
+        elements.push(SceneElement::UiCard(ctx.card(
             chip,
             OverlayVisuals {
                 border_px: 0.0,
@@ -372,7 +372,7 @@ fn shortcut_card_elements(
         }
         x += label_size.w + 22;
     }
-    elements.push(SceneElement::NodeLabel(ctx.card(
+    elements.push(SceneElement::UiCard(ctx.card(
         card,
         visuals,
         visuals.fill,
@@ -381,8 +381,8 @@ fn shortcut_card_elements(
     if dim {
         let color = visuals.backdrop(mix);
         elements.push(SceneElement::Border(crate::render::solid_color_element(
-            ctx.node
-                .active_slot_id(crate::render::node::NodeSlot::ShellBackdrop),
+            ctx.ui
+                .active_slot_id(crate::render::ui::UiSlot::ShellBackdrop),
             screen,
             color,
         )));
@@ -434,7 +434,7 @@ fn notification_elements(
     )? {
         elements.push(SceneElement::UiText(text.element));
     }
-    elements.push(SceneElement::NodeLabel(ctx.card(
+    elements.push(SceneElement::UiCard(ctx.card(
         card,
         visuals,
         visuals.fill,
@@ -492,7 +492,7 @@ fn zoom_indicator_elements(
         elements.push(SceneElement::UiText(text.element));
     }
     if config.background {
-        elements.push(SceneElement::NodeLabel(ctx.card(
+        elements.push(SceneElement::UiCard(ctx.card(
             card,
             visuals,
             visuals.fill,

@@ -41,7 +41,8 @@ An older section name works for every key in the section it became.
 
 ## Renamed actions
 
-`cluster-slot-N` now switches to workspace N. The other older action names are
+`node-move` is now `window-move`, and `cluster-slot-N` switches to workspace N.
+The other older action names are
 in the table linked above.
 
 ## Removed sections

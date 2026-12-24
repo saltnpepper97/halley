@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 use smithay::utils::{Logical, Point, Rectangle};
 
 const SHOW_RATE_AT_60HZ: f32 = 0.18;
@@ -17,7 +17,7 @@ struct OutputAnimation {
 
 #[derive(Clone, Copy, Debug)]
 pub struct BearingHitbox {
-    pub target: NodeId,
+    pub target: WindowId,
     pub rect: Rectangle<i32, Logical>,
 }
 
@@ -131,7 +131,7 @@ impl BearingsState {
             .unwrap_or_default()
     }
 
-    pub fn hit_test(&self, output: &str, local: Point<f64, Logical>) -> Option<NodeId> {
+    pub fn hit_test(&self, output: &str, local: Point<f64, Logical>) -> Option<WindowId> {
         (self.mix(output) > 0.05)
             .then(|| self.hitboxes.borrow().get(output).cloned())
             .flatten()?

@@ -5,12 +5,12 @@ use super::close::WindowCloseAnimations;
 use super::effects::backdrop_blur::BackdropBlurRenderer;
 use super::effects::shadow::ShadowRenderer;
 use super::fullscreen_texture::FullscreenTextureTransitions;
-use super::node::NodeRenderer;
 use super::overlays::fps::DebugFpsOverlay;
 use super::overlays::preview::OverlayPreviewCache;
 use super::pin::PinRenderer;
 use super::text::UiTextRenderer;
 use super::titlebar::TitlebarRenderer;
+use super::ui::UiRenderer;
 use super::window_decoration::WindowDecorationRenderer;
 use super::window_shader::WindowAnimationShaders;
 use super::workspace_slide::WorkspaceSlides;
@@ -26,7 +26,7 @@ pub struct RenderState {
     pub(crate) fullscreen_textures: FullscreenTextureTransitions,
     pub(crate) overlay_previews: OverlayPreviewCache,
     pub(crate) debug_fps_overlay: DebugFpsOverlay,
-    pub(crate) node_renderer: NodeRenderer,
+    pub(crate) ui_renderer: UiRenderer,
     pub(crate) pin_renderer: PinRenderer,
     pub(crate) window_decoration_renderer: WindowDecorationRenderer,
     pub(crate) backdrop_blur_renderer: BackdropBlurRenderer,
@@ -47,7 +47,7 @@ pub struct RenderResources<'a> {
     pub fullscreen_textures: &'a mut FullscreenTextureTransitions,
     pub overlay_previews: &'a mut OverlayPreviewCache,
     pub debug_fps_overlay: &'a mut DebugFpsOverlay,
-    pub node_renderer: &'a mut NodeRenderer,
+    pub ui_renderer: &'a mut UiRenderer,
     pub pin_renderer: &'a mut PinRenderer,
     pub window_decoration_renderer: &'a mut WindowDecorationRenderer,
     pub backdrop_blur_renderer: &'a mut BackdropBlurRenderer,
@@ -66,7 +66,7 @@ impl<'a> From<&'a mut RenderState> for RenderResources<'a> {
             fullscreen_textures: &mut state.fullscreen_textures,
             overlay_previews: &mut state.overlay_previews,
             debug_fps_overlay: &mut state.debug_fps_overlay,
-            node_renderer: &mut state.node_renderer,
+            ui_renderer: &mut state.ui_renderer,
             pin_renderer: &mut state.pin_renderer,
             window_decoration_renderer: &mut state.window_decoration_renderer,
             backdrop_blur_renderer: &mut state.backdrop_blur_renderer,
@@ -87,7 +87,7 @@ impl RenderState {
             fullscreen_textures: FullscreenTextureTransitions::default(),
             overlay_previews: OverlayPreviewCache::default(),
             debug_fps_overlay: DebugFpsOverlay::default(),
-            node_renderer: NodeRenderer::default(),
+            ui_renderer: UiRenderer::default(),
             pin_renderer: PinRenderer::default(),
             window_decoration_renderer: WindowDecorationRenderer::default(),
             backdrop_blur_renderer: BackdropBlurRenderer::default(),

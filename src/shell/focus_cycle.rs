@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use halley_config::FocusCycleDirection;
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 
 pub const VISIBLE_RADIUS: i32 = 2;
 
@@ -38,23 +38,23 @@ fn progress(elapsed: Duration, duration: Duration) -> f32 {
 
 #[derive(Clone, Debug)]
 pub struct Session {
-    pub candidates: Vec<NodeId>,
+    pub candidates: Vec<WindowId>,
     pub preview_index: usize,
     pub opened_at: Duration,
     pub step_from_visual_index: f32,
     pub step_to_visual_index: f32,
     pub step_started_at: Duration,
     pub closing_started_at: Option<Duration>,
-    pub origin_focus: Option<NodeId>,
+    pub origin_focus: Option<WindowId>,
     pub timing: Timing,
 }
 
 impl Session {
-    pub fn preview(&self) -> Option<NodeId> {
+    pub fn preview(&self) -> Option<WindowId> {
         self.candidates.get(self.preview_index).copied()
     }
 
-    pub fn visible_slots(&self, radius: i32) -> Vec<(i32, NodeId)> {
+    pub fn visible_slots(&self, radius: i32) -> Vec<(i32, WindowId)> {
         let len = self.candidates.len() as i32;
         if len == 0 {
             return Vec::new();
@@ -134,7 +134,7 @@ impl FocusCycleState {
         self.is_open()
     }
 
-    pub fn contains_preview(&self, id: NodeId) -> bool {
+    pub fn contains_preview(&self, id: WindowId) -> bool {
         self.session.as_ref().is_some_and(|session| {
             session
                 .visible_slots(VISIBLE_RADIUS)
@@ -145,17 +145,17 @@ impl FocusCycleState {
 
     pub fn start_or_step(
         &mut self,
-        nodes: &crate::nodes::NodesState,
+        windows: &crate::window::records::WindowRecords,
         direction: FocusCycleDirection,
         timing: Timing,
         now: Duration,
     ) -> bool {
         if self.session.is_none() {
             let candidates = halley_core::focus::focus_cycle_candidates_where(
-                nodes.field(),
-                nodes.last_focus_ms(),
-                nodes.focused(),
-                |id| is_candidate(nodes, id),
+                windows.field(),
+                windows.last_focus_ms(),
+                windows.focused(),
+                |id| is_candidate(windows, id),
             );
             if candidates.len() < 2 {
                 return false;
@@ -168,11 +168,11 @@ impl FocusCycleState {
                 step_to_visual_index: 0.0,
                 step_started_at: now,
                 closing_started_at: None,
-                origin_focus: nodes.focused(),
+                origin_focus: windows.focused(),
                 timing,
             });
         }
-        self.refresh(nodes, now);
+        self.refresh(windows, now);
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -207,7 +207,7 @@ impl FocusCycleState {
         true
     }
 
-    pub fn commit(&mut self, now: Duration) -> Option<NodeId> {
+    pub fn commit(&mut self, now: Duration) -> Option<WindowId> {
         let session = self.session.as_mut()?;
         if session.closing_started_at.is_some() {
             return None;
@@ -232,12 +232,12 @@ impl FocusCycleState {
             || now.saturating_sub(session.step_started_at) < session.timing.step
     }
 
-    fn refresh(&mut self, nodes: &crate::nodes::NodesState, now: Duration) {
+    fn refresh(&mut self, windows: &crate::window::records::WindowRecords, now: Duration) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
         let preview = session.preview();
-        session.candidates.retain(|id| is_candidate(nodes, *id));
+        session.candidates.retain(|id| is_candidate(windows, *id));
         if session.candidates.is_empty() {
             self.session = None;
             return;
@@ -256,11 +256,11 @@ impl FocusCycleState {
     }
 }
 
-fn is_candidate(nodes: &crate::nodes::NodesState, id: NodeId) -> bool {
-    nodes
+fn is_candidate(windows: &crate::window::records::WindowRecords, id: WindowId) -> bool {
+    windows
         .record(id)
         .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
-        .is_some_and(|_| halley_core::focus::is_focus_cycle_candidate(nodes.field(), id))
+        .is_some_and(|_| halley_core::focus::is_focus_cycle_candidate(windows.field(), id))
 }
 
 fn ease_in_out_cubic(value: f32) -> f32 {
@@ -276,7 +276,7 @@ pub fn start_or_step<D: crate::session::SessionDriver>(
     direction: FocusCycleDirection,
 ) -> bool {
     let changed = session.shell.focus_cycle.start_or_step(
-        &session.nodes,
+        &session.windows,
         direction,
         Timing::new(&session.settings.animations),
         crate::frame_clock::monotonic_now(),
@@ -289,7 +289,7 @@ pub fn start_or_step<D: crate::session::SessionDriver>(
 
 pub fn send_preview_frames(
     state: &FocusCycleState,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     output: &smithay::output::Output,
     elapsed: Duration,
     sequence: u32,
@@ -298,7 +298,7 @@ pub fn send_preview_frames(
         return;
     };
     for (_, id) in session.visible_slots(VISIBLE_RADIUS) {
-        let Some(record) = nodes
+        let Some(record) = windows
             .record(id)
             .filter(|record| record.shown() && record.output == output.name())
         else {
@@ -341,7 +341,7 @@ pub fn commit<D: crate::session::SessionDriver>(
     };
     // The shared focus path commits keyboard/X focus before releasing the old
     // pointer constraint, then centers the pointer on the selected output.
-    let _ = crate::session::reveal::focus_cycle_node(session, target, serial);
+    let _ = crate::session::reveal::focus_cycle_window(session, target, serial);
     session.request_redraw();
     true
 }
@@ -349,56 +349,56 @@ pub fn commit<D: crate::session::SessionDriver>(
 #[cfg(test)]
 mod tests {
     use super::{FocusCycleState, Session, Timing};
-    use halley_core::field::NodeId;
+    use halley_core::field::WindowId;
     use std::time::Duration;
 
     #[test]
     fn visible_slots_do_not_duplicate_small_candidate_sets() {
         let session = Session {
-            candidates: vec![NodeId::new(1), NodeId::new(2)],
+            candidates: vec![WindowId::new(1), WindowId::new(2)],
             preview_index: 1,
             opened_at: Duration::ZERO,
             step_from_visual_index: 1.0,
             step_to_visual_index: 1.0,
             step_started_at: Duration::ZERO,
             closing_started_at: None,
-            origin_focus: Some(NodeId::new(1)),
+            origin_focus: Some(WindowId::new(1)),
             timing: Timing::default(),
         };
         let slots = session.visible_slots(2);
         assert_eq!(slots.len(), 2);
-        assert!(slots.iter().any(|(_, id)| *id == NodeId::new(1)));
-        assert!(slots.iter().any(|(_, id)| *id == NodeId::new(2)));
+        assert!(slots.iter().any(|(_, id)| *id == WindowId::new(1)));
+        assert!(slots.iter().any(|(_, id)| *id == WindowId::new(2)));
     }
 
     #[test]
     fn all_visible_cards_are_live_preview_members() {
         let state = FocusCycleState {
             session: Some(Session {
-                candidates: (1..=7).map(NodeId::new).collect(),
+                candidates: (1..=7).map(WindowId::new).collect(),
                 preview_index: 3,
                 opened_at: Duration::ZERO,
                 step_from_visual_index: 3.0,
                 step_to_visual_index: 3.0,
                 step_started_at: Duration::ZERO,
                 closing_started_at: None,
-                origin_focus: Some(NodeId::new(1)),
+                origin_focus: Some(WindowId::new(1)),
                 timing: Timing::default(),
             }),
         };
 
-        assert!(state.contains_preview(NodeId::new(4)));
-        assert!(state.contains_preview(NodeId::new(2)));
-        assert!(state.contains_preview(NodeId::new(6)));
-        assert!(!state.contains_preview(NodeId::new(1)));
-        assert!(!state.contains_preview(NodeId::new(7)));
+        assert!(state.contains_preview(WindowId::new(4)));
+        assert!(state.contains_preview(WindowId::new(2)));
+        assert!(state.contains_preview(WindowId::new(6)));
+        assert!(!state.contains_preview(WindowId::new(1)));
+        assert!(!state.contains_preview(WindowId::new(7)));
     }
 
     #[test]
     fn turning_animations_off_opens_steps_and_closes_at_once() {
         let mut animations = halley_config::Animations::default();
         let session = |timing| Session {
-            candidates: vec![NodeId::new(1), NodeId::new(2)],
+            candidates: vec![WindowId::new(1), WindowId::new(2)],
             preview_index: 1,
             opened_at: Duration::ZERO,
             step_from_visual_index: 0.0,

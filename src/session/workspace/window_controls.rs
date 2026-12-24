@@ -5,8 +5,8 @@ use super::*;
 pub(super) fn focused_window_record<D: SessionDriver>(
     session: &Session<D>,
     output: Option<&str>,
-) -> Option<crate::nodes::NodeRecord> {
-    let belongs_to_output = |record: &&crate::nodes::NodeRecord| {
+) -> Option<crate::window::records::WindowRecord> {
+    let belongs_to_output = |record: &&crate::window::records::WindowRecord| {
         output.is_none_or(|output| {
             crate::wayland::window_output_name(&record.window)
                 .as_deref()
@@ -18,49 +18,53 @@ pub(super) fn focused_window_record<D: SessionDriver>(
         .wayland
         .focused_window
         .as_ref()
-        .and_then(|surface| session.nodes.id_for_surface(surface))
-        .and_then(|id| session.nodes.record(id))
+        .and_then(|surface| session.windows.id_for_surface(surface))
+        .and_then(|id| session.windows.record(id))
         .filter(belongs_to_output)
         .cloned()
         .or_else(|| {
             let id = match output {
-                Some(output) => session.nodes.focused_on_output(output),
-                None => session.nodes.focused(),
+                Some(output) => session.windows.focused_on_output(output),
+                None => session.windows.focused(),
             }?;
-            session.nodes.record(id).filter(belongs_to_output).cloned()
+            session
+                .windows
+                .record(id)
+                .filter(belongs_to_output)
+                .cloned()
         })
 }
 
-pub(super) fn node_belongs_to_output<D: SessionDriver>(
+pub(super) fn window_belongs_to_output<D: SessionDriver>(
     session: &Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     output: Option<&str>,
 ) -> bool {
     output.is_none_or(|output| {
         session
-            .nodes
+            .windows
             .record(id)
             .is_some_and(|record| record.output == output)
     })
 }
 
-pub(crate) fn node_user_pinned<D: SessionDriver>(
+pub(crate) fn window_user_pinned<D: SessionDriver>(
     session: &Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
 ) -> bool {
     session
-        .nodes
+        .windows
         .field()
-        .node(id)
-        .is_some_and(|node| node.pinned)
+        .window(id)
+        .is_some_and(|field_window| field_window.pinned)
 }
 
-pub(crate) fn set_node_user_pinned<D: SessionDriver>(
+pub(crate) fn set_window_user_pinned<D: SessionDriver>(
     session: &mut Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     pinned: bool,
 ) -> bool {
-    session.nodes.field_mut().set_pinned(id, pinned)
+    session.windows.field_mut().set_pinned(id, pinned)
 }
 
 pub(super) fn toggle_focused_pin<D: SessionDriver>(
@@ -71,21 +75,21 @@ pub(super) fn toggle_focused_pin<D: SessionDriver>(
         .wayland
         .focused_window
         .as_ref()
-        .and_then(|surface| session.nodes.id_for_surface(surface))
-        .filter(|id| node_belongs_to_output(session, *id, output));
+        .and_then(|surface| session.windows.id_for_surface(surface))
+        .filter(|id| window_belongs_to_output(session, *id, output));
     let logical_focus = session
-        .nodes
+        .windows
         .focused()
-        .filter(|id| node_belongs_to_output(session, *id, output));
-    let output_focus = output.and_then(|name| session.nodes.focused_on_output(name));
+        .filter(|id| window_belongs_to_output(session, *id, output));
+    let output_focus = output.and_then(|name| session.windows.focused_on_output(name));
     let Some(id) = live_focus.or(logical_focus).or(output_focus) else {
         return false;
     };
-    if !session.nodes.field().is_visible(id) {
+    if !session.windows.field().is_visible(id) {
         return false;
     }
-    let pinned = !node_user_pinned(session, id);
-    if !set_node_user_pinned(session, id, pinned) {
+    let pinned = !window_user_pinned(session, id);
+    if !set_window_user_pinned(session, id, pinned) {
         return false;
     }
     session.request_redraw();
@@ -114,34 +118,37 @@ pub(super) fn requested_outputs<D: SessionDriver>(
     }
 }
 
-pub(crate) fn resolve_node<D: SessionDriver>(
+pub(crate) fn resolve_window<D: SessionDriver>(
     session: &Session<D>,
-    selector: Option<&halley_ipc::NodeSelector>,
+    selector: Option<&halley_ipc::WindowSelector>,
     output: Option<&str>,
-) -> Result<halley_core::field::NodeId, String> {
+) -> Result<halley_core::field::WindowId, String> {
     if let Some(output) = output {
         requested_outputs(session, Some(output))?;
     }
-    let on_output =
-        |record: &&crate::nodes::NodeRecord| output.is_none_or(|name| record.output == name);
+    let on_output = |record: &&crate::window::records::WindowRecord| {
+        output.is_none_or(|name| record.output == name)
+    };
     let records = session
-        .nodes
+        .windows
         .records()
         .filter(on_output)
         .collect::<Vec<_>>();
     let direct = match selector {
-        None | Some(halley_ipc::NodeSelector::Focused) => session.nodes.focused().filter(|id| {
-            session
-                .nodes
-                .record(*id)
-                .is_some_and(|record| output.is_none_or(|name| record.output == name))
-        }),
-        Some(halley_ipc::NodeSelector::Latest) => latest_node(records.iter().copied()),
-        Some(halley_ipc::NodeSelector::Id(raw)) => records
+        None | Some(halley_ipc::WindowSelector::Focused) => {
+            session.windows.focused().filter(|id| {
+                session
+                    .windows
+                    .record(*id)
+                    .is_some_and(|record| output.is_none_or(|name| record.output == name))
+            })
+        }
+        Some(halley_ipc::WindowSelector::Latest) => latest_window(records.iter().copied()),
+        Some(halley_ipc::WindowSelector::Id(raw)) => records
             .iter()
             .find(|record| record.id.as_u64() == *raw)
             .map(|record| record.id),
-        Some(halley_ipc::NodeSelector::Title(text)) => {
+        Some(halley_ipc::WindowSelector::Title(text)) => {
             return unique_match(
                 records
                     .iter()
@@ -151,7 +158,7 @@ pub(crate) fn resolve_node<D: SessionDriver>(
                 &format!("title:{text}"),
             );
         }
-        Some(halley_ipc::NodeSelector::App(text)) => {
+        Some(halley_ipc::WindowSelector::App(text)) => {
             return unique_match(
                 records
                     .iter()
@@ -171,17 +178,17 @@ pub(crate) fn resolve_node<D: SessionDriver>(
         .or_else(|| {
             selector
                 .is_none()
-                .then(|| latest_node(records.iter().copied()))
+                .then(|| latest_window(records.iter().copied()))
                 .flatten()
         })
-        .ok_or_else(|| "no node matched the selector".to_string())
+        .ok_or_else(|| "no window matched the selector".to_string())
 }
 
 /// The newest window on the workspaces that are showing. A command that names
 /// no window must not reach one the user cannot see.
-pub(super) fn latest_node<'a>(
-    records: impl Iterator<Item = &'a crate::nodes::NodeRecord>,
-) -> Option<halley_core::field::NodeId> {
+pub(super) fn latest_window<'a>(
+    records: impl Iterator<Item = &'a crate::window::records::WindowRecord>,
+) -> Option<halley_core::field::WindowId> {
     records
         .filter(|record| record.parked.is_none())
         .map(|record| record.id)
@@ -189,13 +196,13 @@ pub(super) fn latest_node<'a>(
 }
 
 fn unique_match(
-    ids: Vec<halley_core::field::NodeId>,
+    ids: Vec<halley_core::field::WindowId>,
     label: &str,
-) -> Result<halley_core::field::NodeId, String> {
+) -> Result<halley_core::field::WindowId, String> {
     match ids.as_slice() {
         [id] => Ok(*id),
-        [] => Err(format!("no node matched selector {label}")),
-        _ => Err(format!("selector {label} matched multiple nodes")),
+        [] => Err(format!("no window matched selector {label}")),
+        _ => Err(format!("selector {label} matched multiple windows")),
     }
 }
 

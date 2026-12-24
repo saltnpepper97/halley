@@ -17,10 +17,10 @@ const LABEL_SQUARE: &str = include_str!("shaders/ui_rect_square.frag");
 const LABEL_ROUNDED: &str = include_str!("shaders/ui_rect_rounded.frag");
 const DASHED_OUTLINE: &str = include_str!("shaders/dashed_outline.frag");
 
-/// Logical slots owned by [`NodeRenderer`] that need a stable render-element
+/// Logical slots owned by [`UiRenderer`] that need a stable render-element
 /// identity. See [`crate::render::ids`] for why this matters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NodeSlot {
+pub enum UiSlot {
     OverlayCard(u32),
     AppIcon(u32),
     SessionLockBackdrop,
@@ -128,10 +128,10 @@ struct Resources {
 }
 
 #[derive(Default)]
-pub struct NodeRenderer {
+pub struct UiRenderer {
     resources: Option<Resources>,
     icons: super::app_icon::AppIconCache,
-    ids: super::ids::OutputElementIds<NodeSlot>,
+    ids: super::ids::OutputElementIds<UiSlot>,
     active_output: String,
     occurrences: HashMap<u8, u32>,
 }
@@ -167,7 +167,7 @@ impl LabelRenderElement {
 }
 
 #[derive(Debug)]
-pub struct NodeTextureElement {
+pub struct UiTextureElement {
     base: TextureRenderElement<GlesTexture>,
     commit: CommitCounter,
 }
@@ -246,15 +246,15 @@ impl RenderElement<GlesRenderer> for DashedOutlineElement {
     }
 }
 
-impl NodeRenderer {
+impl UiRenderer {
     fn dynamic_id(&mut self, kind: u8) -> Id {
         let occurrence = self.occurrences.entry(kind).or_default();
         let index = *occurrence;
         *occurrence = occurrence.wrapping_add(1);
         let slot = match kind {
-            0 => NodeSlot::OverlayCard(index),
-            1 => NodeSlot::AppIcon(index),
-            _ => unreachable!("unknown node render slot kind"),
+            0 => UiSlot::OverlayCard(index),
+            1 => UiSlot::AppIcon(index),
+            _ => unreachable!("unknown window render slot kind"),
         };
         self.ids.for_output(&self.active_output).id(slot)
     }
@@ -337,11 +337,11 @@ impl NodeRenderer {
         app_id: &str,
         destination: Rectangle<i32, Physical>,
         alpha: f32,
-    ) -> Option<NodeTextureElement> {
+    ) -> Option<UiTextureElement> {
         let id = self.dynamic_id(1);
         self.icons
             .element(renderer, id, app_id, destination, alpha.clamp(0.0, 1.0))
-            .map(|base| NodeTextureElement {
+            .map(|base| UiTextureElement {
                 base,
                 commit: string_commit(app_id),
             })
@@ -366,11 +366,11 @@ impl NodeRenderer {
     /// still keep a frame-to-frame identity instead of minting a new `Id`.
     ///
     /// [`SolidColorRenderElement`]: smithay::backend::renderer::element::solid::SolidColorRenderElement
-    pub fn slot_id(&mut self, output: &str, slot: NodeSlot) -> Id {
+    pub fn slot_id(&mut self, output: &str, slot: UiSlot) -> Id {
         self.ids.for_output(output).id(slot)
     }
 
-    pub fn active_slot_id(&mut self, slot: NodeSlot) -> Id {
+    pub fn active_slot_id(&mut self, slot: UiSlot) -> Id {
         self.ids.for_output(&self.active_output).id(slot)
     }
 
@@ -381,7 +381,7 @@ impl NodeRenderer {
         &mut self,
         renderer: &mut GlesRenderer,
         output: &str,
-        slot: NodeSlot,
+        slot: UiSlot,
         destination: Rectangle<i32, Physical>,
         rgba: (f32, f32, f32, f32),
         thickness: f32,
@@ -436,7 +436,7 @@ impl NodeRenderer {
         let texture =
             renderer.import_memory(&[255_u8; 4 * 4 * 4], Fourcc::Abgr8888, (4, 4).into(), false)?;
         let label_uniforms = [
-            UniformName::new("node_color", UniformType::_4f),
+            UniformName::new("ui_color", UniformType::_4f),
             UniformName::new("fill_color", UniformType::_4f),
             UniformName::new("rect_size", UniformType::_2f),
             UniformName::new("inner_rect_size", UniformType::_2f),
@@ -469,7 +469,7 @@ impl NodeRenderer {
     }
 }
 
-impl Element for NodeTextureElement {
+impl Element for UiTextureElement {
     fn id(&self) -> &Id {
         self.base.id()
     }
@@ -496,7 +496,7 @@ impl Element for NodeTextureElement {
     }
 }
 
-impl RenderElement<GlesRenderer> for NodeTextureElement {
+impl RenderElement<GlesRenderer> for UiTextureElement {
     fn draw(
         &self,
         frame: &mut GlesFrame<'_, '_>,
@@ -571,7 +571,7 @@ impl RenderElement<GlesRenderer> for LabelRenderElement {
             self.base.alpha(),
             Some(&self.program),
             &[
-                Uniform::new("node_color", self.border),
+                Uniform::new("ui_color", self.border),
                 Uniform::new("fill_color", self.fill),
                 Uniform::new("rect_size", self.size),
                 Uniform::new(

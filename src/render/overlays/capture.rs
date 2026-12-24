@@ -11,13 +11,13 @@ use super::capture_assets::DISPLAY_SIZE;
 render_elements! {
     pub CaptureOverlayElement<=GlesRenderer>;
     Icon=MemoryRenderBufferRenderElement<GlesRenderer>,
-    Card=crate::render::node::LabelRenderElement,
+    Card=crate::render::ui::LabelRenderElement,
 }
 
 /// Draws a bar of choices, each an icon and whether it can be chosen.
 pub fn choice_bar_elements(
     renderer: &mut GlesRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     output: Rectangle<i32, Logical>,
     layout: &crate::capture::choice_bar::ChoiceBar,
     choices: &[(CaptureIcon, bool)],
@@ -35,7 +35,7 @@ pub fn choice_bar_elements(
     elements.push(CaptureOverlayElement::Card(
         crate::render::overlays::shell::card_element(
             renderer,
-            node_renderer,
+            ui_renderer,
             bar,
             visuals,
             visuals.fill,
@@ -67,7 +67,7 @@ pub fn choice_bar_elements(
         elements.push(CaptureOverlayElement::Card(
             crate::render::overlays::shell::card_element(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 item,
                 item_visuals,
                 fill,

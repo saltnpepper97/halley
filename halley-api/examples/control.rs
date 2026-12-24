@@ -1,4 +1,4 @@
-use halley_api::{Client, NodeSelector};
+use halley_api::{Client, WindowSelector};
 
 fn main() -> halley_api::Result<()> {
     let client = Client::connect()?;
@@ -14,5 +14,5 @@ fn main() -> halley_api::Result<()> {
         );
     }
 
-    client.focus_node(Some(NodeSelector::Latest), None)
+    client.focus_window(Some(WindowSelector::Latest), None)
 }

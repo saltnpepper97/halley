@@ -1,23 +1,30 @@
 //! Moving and resizing windows on the Field, from the keyboard, scripts and
 //! drags.
 
-use halley_core::field::{NodeId, Vec2};
+use halley_core::field::{Vec2, WindowId};
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::seat::WaylandFocus;
 
-use super::{Session, SessionDriver, resolve_node};
+use super::{Session, SessionDriver, resolve_window};
 
-pub(crate) fn set_output<D: SessionDriver>(session: &mut Session<D>, id: NodeId, output: &Output) {
+pub(crate) fn set_output<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    output: &Output,
+) {
     let changed = session
-        .nodes
+        .windows
         .record(id)
         .is_some_and(|record| record.output != output.name());
     if !changed {
         return;
     }
-    let window = session.nodes.record(id).map(|record| record.window.clone());
-    if let Some(record) = session.nodes.record_mut(id) {
+    let window = session
+        .windows
+        .record(id)
+        .map(|record| record.window.clone());
+    if let Some(record) = session.windows.record_mut(id) {
         record.output = output.name();
     }
     if let Some(window) = window {
@@ -28,7 +35,7 @@ pub(crate) fn set_output<D: SessionDriver>(session: &mut Session<D>, id: NodeId,
             session.wayland.focused_window.as_ref() == Some(surface.as_ref())
         });
         if owns_client_focus
-            || (session.wayland.focused_window.is_none() && session.nodes.focused() == Some(id))
+            || (session.wayland.focused_window.is_none() && session.windows.focused() == Some(id))
         {
             crate::wayland::focus::select_output(&mut session.wayland, output);
         }
@@ -39,11 +46,11 @@ pub(crate) fn set_output<D: SessionDriver>(session: &mut Session<D>, id: NodeId,
 /// its size or stacking.
 pub(crate) fn move_window_center<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     center: Vec2,
 ) -> bool {
-    session.nodes.sync_from_space(&session.wayland.space);
-    let Some(record) = session.nodes.record(id) else {
+    session.windows.sync_from_space(&session.wayland.space);
+    let Some(record) = session.windows.record(id) else {
         return false;
     };
     if !record.shown()
@@ -57,15 +64,15 @@ pub(crate) fn move_window_center<D: SessionDriver>(
     if geometry == record.geometry {
         return false;
     }
-    if let Some(node) = session.nodes.field_mut().node_mut(id) {
-        node.pos = center;
+    if let Some(field_window) = session.windows.field_mut().window_mut(id) {
+        field_window.pos = center;
     }
     // `Space::map_element` would also raise the window.
     session
         .wayland
         .space
         .relocate_element(&window, geometry.loc);
-    if let Some(record) = session.nodes.record_mut(id) {
+    if let Some(record) = session.windows.record_mut(id) {
         record.geometry = geometry;
     }
     if crate::xwayland::is_x11(&window) {
@@ -99,13 +106,13 @@ pub(crate) fn transfer_window<D: SessionDriver>(
     let source = crate::wayland::focus::selected_output(&session.wayland)
         .cloned()
         .ok_or("no selected monitor")?;
-    session.nodes.sync_from_space(&session.wayland.space);
+    session.windows.sync_from_space(&session.wayland.space);
     let id = session
-        .nodes
+        .windows
         .focused_on_output(&source.name())
         .ok_or("no selected Field window")?;
     let record = session
-        .nodes
+        .windows
         .record(id)
         .cloned()
         .ok_or("selected object is not a window")?;
@@ -140,7 +147,7 @@ pub(crate) fn transfer_window<D: SessionDriver>(
     move_window_center(session, id, center);
     crate::wayland::focus::select_output(&mut session.wayland, &target);
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-    super::reveal::focus_or_reveal_node(session, id, serial, true);
+    super::reveal::focus_or_reveal_window(session, id, serial, true);
     super::pointer::warp_after_transfer(
         session,
         (
@@ -182,17 +189,17 @@ fn move_selected<D: SessionDriver>(
     distance: Option<u32>,
     output: Option<&str>,
 ) -> bool {
-    session.nodes.sync_from_space(&session.wayland.space);
-    let Ok(id) = resolve_node(session, None, output) else {
+    session.windows.sync_from_space(&session.wayland.space);
+    let Ok(id) = resolve_window(session, None, output) else {
         return false;
     };
     let direction = match direction {
-        halley_config::Direction::Left => halley_ipc::NodeMoveDirection::Left,
-        halley_config::Direction::Right => halley_ipc::NodeMoveDirection::Right,
-        halley_config::Direction::Up => halley_ipc::NodeMoveDirection::Up,
-        halley_config::Direction::Down => halley_ipc::NodeMoveDirection::Down,
+        halley_config::Direction::Left => halley_ipc::WindowMoveDirection::Left,
+        halley_config::Direction::Right => halley_ipc::WindowMoveDirection::Right,
+        halley_config::Direction::Up => halley_ipc::WindowMoveDirection::Up,
+        halley_config::Direction::Down => halley_ipc::WindowMoveDirection::Down,
     };
-    move_node(session, id, direction, distance)
+    move_window(session, id, direction, distance)
 }
 
 pub(crate) fn resize_selected_direction<D: SessionDriver>(
@@ -200,14 +207,14 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
     direction: halley_config::Direction,
     output: Option<&str>,
 ) -> bool {
-    session.nodes.sync_from_space(&session.wayland.space);
-    let Ok(id) = resolve_node(session, None, output) else {
+    session.windows.sync_from_space(&session.wayland.space);
+    let Ok(id) = resolve_window(session, None, output) else {
         return false;
     };
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    if super::node_user_pinned(session, id)
+    if super::window_user_pinned(session, id)
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
     {
@@ -263,10 +270,10 @@ fn keyboard_resize_dimensions(
     (width, height).into()
 }
 
-pub(super) fn move_node<D: SessionDriver>(
+pub(super) fn move_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
-    direction: halley_ipc::NodeMoveDirection,
+    id: WindowId,
+    direction: halley_ipc::WindowMoveDirection,
     distance: Option<u32>,
 ) -> bool {
     if distance.is_some_and(|distance| distance == 0 || distance > i32::MAX as u32) {
@@ -274,12 +281,12 @@ pub(super) fn move_node<D: SessionDriver>(
     }
     let step = distance.map_or(session.settings.field.move_step, |distance| distance as i32);
     let delta = match direction {
-        halley_ipc::NodeMoveDirection::Left => (-step, 0),
-        halley_ipc::NodeMoveDirection::Right => (step, 0),
-        halley_ipc::NodeMoveDirection::Up => (0, -step),
-        halley_ipc::NodeMoveDirection::Down => (0, step),
+        halley_ipc::WindowMoveDirection::Left => (-step, 0),
+        halley_ipc::WindowMoveDirection::Right => (step, 0),
+        halley_ipc::WindowMoveDirection::Up => (0, -step),
+        halley_ipc::WindowMoveDirection::Down => (0, step),
     };
-    place_node(session, id, Destination::Offset(delta))
+    place_window(session, id, Destination::Offset(delta))
 }
 
 pub(super) enum Destination {
@@ -289,15 +296,15 @@ pub(super) enum Destination {
     At(Point<i32, Logical>),
 }
 
-pub(super) fn place_node<D: SessionDriver>(
+pub(super) fn place_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     destination: Destination,
 ) -> bool {
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    if super::node_user_pinned(session, id)
+    if super::window_user_pinned(session, id)
         || !record.shown()
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)

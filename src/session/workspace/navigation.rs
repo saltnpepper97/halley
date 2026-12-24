@@ -61,13 +61,13 @@ pub(crate) fn center_pointer_on_output<D: SessionDriver>(
 /// Select the window's output, then use normal restore/focus. Explicit search
 /// retrieval centers the target; taskbar activation retains minimal reveal
 /// behavior.
-pub(crate) fn activate_node<D: SessionDriver>(
+pub(crate) fn activate_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     center: bool,
 ) -> bool {
     let Some(record) = session
-        .nodes
+        .windows
         .record(id)
         .filter(|record| {
             record.attached
@@ -94,9 +94,9 @@ pub(crate) fn activate_node<D: SessionDriver>(
     };
     crate::wayland::focus::select_output(&mut session.wayland, &output);
     if center {
-        crate::session::reveal::focus_and_center_node(session, id, SERIAL_COUNTER.next_serial())
+        crate::session::reveal::focus_and_center_window(session, id, SERIAL_COUNTER.next_serial())
     } else {
-        crate::session::reveal::focus_or_reveal_node(
+        crate::session::reveal::focus_or_reveal_window(
             session,
             id,
             SERIAL_COUNTER.next_serial(),
@@ -105,7 +105,7 @@ pub(crate) fn activate_node<D: SessionDriver>(
     }
 }
 
-fn directional_field_node_is_eligible(
+fn directional_field_window_is_eligible(
     output_name: &str,
     field_visible: bool,
     record: Option<(&str, bool)>,
@@ -113,17 +113,21 @@ fn directional_field_node_is_eligible(
     field_visible && record.is_some_and(|(output, attached)| attached && output == output_name)
 }
 
-fn field_node_is_eligible_on_output<D: SessionDriver>(
+fn field_window_is_eligible_on_output<D: SessionDriver>(
     session: &Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     output_name: &str,
 ) -> bool {
     let record = session
-        .nodes
+        .windows
         .record(id)
         .filter(|record| !crate::window::closing::pending(&record.window))
         .map(|record| (record.output.as_str(), record.shown()));
-    directional_field_node_is_eligible(output_name, session.nodes.field().is_visible(id), record)
+    directional_field_window_is_eligible(
+        output_name,
+        session.windows.field().is_visible(id),
+        record,
+    )
 }
 
 /// Selects a directional neighbour in the output's Field. Windows
@@ -139,32 +143,35 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
         return false;
     }
     let current = session
-        .nodes
+        .windows
         .focused()
-        .filter(|id| field_node_is_eligible_on_output(session, *id, output_name))
+        .filter(|id| field_window_is_eligible_on_output(session, *id, output_name))
         .or_else(|| {
             session
-                .nodes
+                .windows
                 .focused_on_output(output_name)
-                .filter(|id| field_node_is_eligible_on_output(session, *id, output_name))
+                .filter(|id| field_window_is_eligible_on_output(session, *id, output_name))
         });
     let Some(current) = current else {
         return false;
     };
-    let Some(current_rect) = halley_core::focus::node_field_rect(session.nodes.field(), current)
+    let Some(current_rect) =
+        halley_core::focus::window_field_rect(session.windows.field(), current)
     else {
         return false;
     };
     let direction = portal_direction(direction);
     let target = session
-        .nodes
+        .windows
         .field()
-        .nodes()
+        .windows()
         .keys()
         .copied()
-        .filter(|id| *id != current && field_node_is_eligible_on_output(session, *id, output_name))
+        .filter(|id| {
+            *id != current && field_window_is_eligible_on_output(session, *id, output_name)
+        })
         .filter_map(|id| {
-            let rect = halley_core::focus::node_field_rect(session.nodes.field(), id)?;
+            let rect = halley_core::focus::window_field_rect(session.windows.field(), id)?;
             let score =
                 halley_core::focus::directional_candidate_score(current_rect, rect, direction)?;
             Some((score, id.as_u64(), id))
@@ -180,7 +187,7 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
         .map(|(_, _, id)| id);
 
     target.is_some_and(|id| {
-        crate::session::reveal::focus_or_reveal_node(
+        crate::session::reveal::focus_or_reveal_window(
             session,
             id,
             SERIAL_COUNTER.next_serial(),
@@ -196,13 +203,13 @@ pub(super) fn center_last_focused<D: SessionDriver>(
     session: &mut Session<D>,
     output_name: &str,
 ) -> bool {
-    let Some(id) = session.nodes.focused_on_output(output_name) else {
+    let Some(id) = session.windows.focused_on_output(output_name) else {
         return false;
     };
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    let Some(node) = session.nodes.field().node(id) else {
+    let Some(field_window) = session.windows.field().window(id) else {
         return false;
     };
     if !record.shown() || record.output != output_name {
@@ -220,7 +227,10 @@ pub(super) fn center_last_focused<D: SessionDriver>(
     let Some(output_geometry) = session.wayland.space.output_geometry(&output) else {
         return false;
     };
-    let target = output_local_center(node.pos, (output_geometry.loc.x, output_geometry.loc.y));
+    let target = output_local_center(
+        field_window.pos,
+        (output_geometry.loc.x, output_geometry.loc.y),
+    );
     let Some(camera) = session.cameras.get_mut(output_name) else {
         return false;
     };
@@ -238,22 +248,22 @@ mod tests {
 
     #[test]
     fn directional_field_eligibility_needs_a_visible_window_on_the_output() {
-        assert!(directional_field_node_is_eligible(
+        assert!(directional_field_window_is_eligible(
             "DP-2",
             true,
             Some(("DP-2", true)),
         ));
-        assert!(!directional_field_node_is_eligible(
+        assert!(!directional_field_window_is_eligible(
             "DP-2",
             true,
             Some(("DP-1", true)),
         ));
-        assert!(!directional_field_node_is_eligible(
+        assert!(!directional_field_window_is_eligible(
             "DP-2",
             true,
             Some(("DP-2", false)),
         ));
-        assert!(!directional_field_node_is_eligible(
+        assert!(!directional_field_window_is_eligible(
             "DP-2",
             false,
             Some(("DP-2", true)),

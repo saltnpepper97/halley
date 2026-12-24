@@ -28,7 +28,7 @@ pub(super) struct LiveWindowRenderers<'a> {
     pub shadow: &'a mut crate::render::effects::shadow::ShadowRenderer,
     pub decoration: &'a mut crate::render::window_decoration::WindowDecorationRenderer,
     pub titlebar: &'a mut crate::render::titlebar::TitlebarRenderer,
-    pub node: &'a mut crate::render::node::NodeRenderer,
+    pub ui: &'a mut crate::render::ui::UiRenderer,
     pub text: &'a mut crate::render::text::UiTextRenderer,
     pub pin: &'a mut crate::render::pin::PinRenderer,
     pub window_shaders: &'a mut crate::render::window_shader::WindowAnimationShaders,
@@ -42,7 +42,7 @@ impl LiveWindowRenderers<'_> {
             shadow: &mut *self.shadow,
             decoration: &mut *self.decoration,
             titlebar: &mut *self.titlebar,
-            node: &mut *self.node,
+            ui: &mut *self.ui,
             text: &mut *self.text,
             pin: &mut *self.pin,
             window_shaders: &mut *self.window_shaders,
@@ -56,7 +56,7 @@ pub(super) struct LiveWindowContext<'a> {
     pub(super) output: &'a Output,
     pub(super) output_geometry: Rectangle<i32, Logical>,
     pub(super) cameras: &'a crate::presentation::camera::OutputCameras,
-    pub(super) nodes: &'a crate::nodes::NodesState,
+    pub(super) windows: &'a crate::window::records::WindowRecords,
     pub(super) target_presentation_time: std::time::Duration,
     pub(super) focused:
         Option<&'a smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
@@ -140,7 +140,7 @@ pub(super) fn live_window_elements(
         shadow: shadow_renderer,
         decoration: window_decoration_renderer,
         titlebar: titlebar_renderer,
-        node: node_renderer,
+        ui: ui_renderer,
         text: ui_text,
         pin: pin_renderer,
         window_shaders,
@@ -212,13 +212,13 @@ pub(super) fn live_window_elements(
     let content_alpha = content_alpha * decay.content as f32;
     let titlebar_alpha = chrome_alpha * decay.content as f32;
     let server_titlebar = chrome_visible && chrome.has_server_titlebar();
-    let node_id = context.nodes.id_for_surface(window_surface.as_ref());
-    let user_pinned = node_id.is_some_and(|id| {
+    let window_id = context.windows.id_for_surface(window_surface.as_ref());
+    let user_pinned = window_id.is_some_and(|id| {
         context
-            .nodes
+            .windows
             .field()
-            .node(id)
-            .is_some_and(|node| node.pinned)
+            .window(id)
+            .is_some_and(|field_window| field_window.pinned)
     });
     let presentation_scale_y =
         decoration_presentation_scale(visual.presentation_rect.size.h, visual.animated_rect.size.h);
@@ -299,7 +299,7 @@ pub(super) fn live_window_elements(
             user_pinned,
             titlebar_renderer,
             window_decoration_renderer,
-            node_renderer,
+            ui_renderer,
             ui_text,
             &mut elements,
         )?;
@@ -441,8 +441,8 @@ pub(super) fn live_window_elements(
             decay,
         };
         // Front to back: the icon, the contents already added, then the card.
-        if let Some(icon) = record_app_id(context.nodes, node_id)
-            .and_then(|app_id| card.icon(renderer, node_renderer, app_id, context.decay))
+        if let Some(icon) = record_app_id(context.windows, window_id)
+            .and_then(|app_id| card.icon(renderer, ui_renderer, app_id, context.decay))
         {
             elements.insert(0, icon);
         }
@@ -692,7 +692,7 @@ pub(super) fn live_window_elements(
             renderer,
             &context.output.name(),
             crate::render::pin::PinSlot::Window(
-                node_id.expect("pinned window has a node").as_u64(),
+                window_id.expect("pinned window has a record").as_u64(),
             ),
             if server_titlebar {
                 let titlebar = crate::titlebar::DecorationLayout::new(
@@ -758,10 +758,10 @@ pub(super) fn live_window_elements(
 }
 
 fn record_app_id(
-    nodes: &crate::nodes::NodesState,
-    id: Option<halley_core::field::NodeId>,
+    windows: &crate::window::records::WindowRecords,
+    id: Option<halley_core::field::WindowId>,
 ) -> Option<&str> {
-    nodes.record(id?)?.app_id.as_deref()
+    windows.record(id?)?.app_id.as_deref()
 }
 
 /// Stable identity for a titlebar part, falling back to a fresh `Id` for
@@ -801,7 +801,7 @@ pub(crate) fn append_titlebar_elements(
     reserve_pin_badge: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     elements: &mut Vec<SceneElement>,
 ) -> Result<(), Box<dyn Error>> {
@@ -922,9 +922,9 @@ pub(crate) fn append_titlebar_elements(
     );
     if let Some(icon_rect) = identity_layout.app_icon
         && let Some(app_id) = app_id
-        && let Some(icon) = node_renderer.app_icon_element(renderer, app_id, icon_rect, alpha)
+        && let Some(icon) = ui_renderer.app_icon_element(renderer, app_id, icon_rect, alpha)
     {
-        elements.push(SceneElement::NodeTexture(icon));
+        elements.push(SceneElement::UiTexture(icon));
     }
 
     if let (Some(title), Some(title_rect)) = (title, identity_layout.title) {

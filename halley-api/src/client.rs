@@ -5,8 +5,8 @@ use std::time::Duration;
 use crate::{
     BearingsCommand, CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction,
     DpmsCommand, Error, ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget,
-    NodeInfo, NodeMoveDirection, NodeSelector, OutputInfo, Result, ServerInfo, Subscription,
-    TrailDirection, TrailInfo, TrailTarget, WorkspaceInfo,
+    OutputInfo, Result, ServerInfo, Subscription, TrailDirection, TrailInfo, TrailTarget,
+    WindowInfo, WindowMoveDirection, WindowSelector, WorkspaceInfo,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -98,60 +98,70 @@ impl Client {
         })
     }
 
-    pub fn nodes(&self, output: Option<&str>) -> Result<Vec<NodeInfo>> {
-        match self.request(halley_ipc::Request::Node(halley_ipc::NodeRequest::List {
-            output: output.map(str::to_owned),
-        }))? {
-            halley_ipc::Response::NodeList(v) => Ok(v
+    pub fn windows(&self, output: Option<&str>) -> Result<Vec<WindowInfo>> {
+        match self.request(halley_ipc::Request::Window(
+            halley_ipc::WindowRequest::List {
+                output: output.map(str::to_owned),
+            },
+        ))? {
+            halley_ipc::Response::WindowList(v) => Ok(v
                 .outputs
                 .into_iter()
-                .flat_map(|g| g.nodes)
+                .flat_map(|g| g.windows)
                 .map(Into::into)
                 .collect()),
-            other => Err(unexpected("node list", other)),
+            other => Err(unexpected("window list", other)),
         }
     }
 
-    pub fn node_info(
+    pub fn window_info(
         &self,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<&str>,
-    ) -> Result<NodeInfo> {
-        self.node_query(halley_ipc::NodeRequest::Info {
+    ) -> Result<WindowInfo> {
+        self.window_query(halley_ipc::WindowRequest::Info {
             selector: selector.map(selector_wire),
             output: output.map(str::to_owned),
         })
     }
-    pub fn focus_node(&self, selector: Option<NodeSelector>, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Node(halley_ipc::NodeRequest::Focus {
-            selector: selector.map(selector_wire),
-            output: output.map(str::to_owned),
-        }))
-    }
-    pub fn move_node(
+    pub fn focus_window(
         &self,
-        direction: NodeMoveDirection,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<&str>,
     ) -> Result<()> {
-        self.ack(halley_ipc::Request::Node(halley_ipc::NodeRequest::Move {
-            direction: match direction {
-                NodeMoveDirection::Left => halley_ipc::NodeMoveDirection::Left,
-                NodeMoveDirection::Right => halley_ipc::NodeMoveDirection::Right,
-                NodeMoveDirection::Up => halley_ipc::NodeMoveDirection::Up,
-                NodeMoveDirection::Down => halley_ipc::NodeMoveDirection::Down,
+        self.ack(halley_ipc::Request::Window(
+            halley_ipc::WindowRequest::Focus {
+                selector: selector.map(selector_wire),
+                output: output.map(str::to_owned),
             },
-            selector: selector.map(selector_wire),
-            output: output.map(str::to_owned),
-        }))
+        ))
+    }
+    pub fn move_window(
+        &self,
+        direction: WindowMoveDirection,
+        selector: Option<WindowSelector>,
+        output: Option<&str>,
+    ) -> Result<()> {
+        self.ack(halley_ipc::Request::Window(
+            halley_ipc::WindowRequest::Move {
+                direction: match direction {
+                    WindowMoveDirection::Left => halley_ipc::WindowMoveDirection::Left,
+                    WindowMoveDirection::Right => halley_ipc::WindowMoveDirection::Right,
+                    WindowMoveDirection::Up => halley_ipc::WindowMoveDirection::Up,
+                    WindowMoveDirection::Down => halley_ipc::WindowMoveDirection::Down,
+                },
+                selector: selector.map(selector_wire),
+                output: output.map(str::to_owned),
+            },
+        ))
     }
     /// Move by `distance` Field units along one axis. Windows may overlap.
-    /// Requires `node-move-distance-v1`; distance must be in `1..=i32::MAX`.
-    pub fn move_node_by(
+    /// Requires `window-move-distance-v1`; distance must be in `1..=i32::MAX`.
+    pub fn move_window_by(
         &self,
-        direction: NodeMoveDirection,
+        direction: WindowMoveDirection,
         distance: u32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<&str>,
     ) -> Result<()> {
         if distance == 0 || distance > i32::MAX as u32 {
@@ -164,59 +174,69 @@ impl Client {
             .server_info
             .capabilities
             .iter()
-            .any(|c| c == "node-move-distance-v1")
+            .any(|c| c == "window-move-distance-v1")
         {
             return Err(Error::new(
                 ErrorKind::Unsupported,
                 "this compositor does not support movement distances; restart Halley after upgrading",
             ));
         }
-        self.ack(halley_ipc::Request::Node(halley_ipc::NodeRequest::MoveBy {
-            direction: match direction {
-                NodeMoveDirection::Left => halley_ipc::NodeMoveDirection::Left,
-                NodeMoveDirection::Right => halley_ipc::NodeMoveDirection::Right,
-                NodeMoveDirection::Up => halley_ipc::NodeMoveDirection::Up,
-                NodeMoveDirection::Down => halley_ipc::NodeMoveDirection::Down,
+        self.ack(halley_ipc::Request::Window(
+            halley_ipc::WindowRequest::MoveBy {
+                direction: match direction {
+                    WindowMoveDirection::Left => halley_ipc::WindowMoveDirection::Left,
+                    WindowMoveDirection::Right => halley_ipc::WindowMoveDirection::Right,
+                    WindowMoveDirection::Up => halley_ipc::WindowMoveDirection::Up,
+                    WindowMoveDirection::Down => halley_ipc::WindowMoveDirection::Down,
+                },
+                distance,
+                selector: selector.map(selector_wire),
+                output: output.map(str::to_owned),
             },
-            distance,
-            selector: selector.map(selector_wire),
-            output: output.map(str::to_owned),
-        }))
+        ))
     }
 
     /// Place the window's client top-left at
-    /// exact coordinates in its monitor's Field. Requires `node-move-to-v1`.
-    pub fn move_node_to(
+    /// exact coordinates in its monitor's Field. Requires `window-move-to-v1`.
+    pub fn move_window_to(
         &self,
         x: i32,
         y: i32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<&str>,
     ) -> Result<()> {
         if !self
             .server_info
             .capabilities
             .iter()
-            .any(|c| c == "node-move-to-v1")
+            .any(|c| c == "window-move-to-v1")
         {
             return Err(Error::new(
                 ErrorKind::Unsupported,
                 "this compositor does not support exact movement; restart Halley after upgrading",
             ));
         }
-        self.ack(halley_ipc::Request::Node(halley_ipc::NodeRequest::MoveTo {
-            x,
-            y,
-            selector: selector.map(selector_wire),
-            output: output.map(str::to_owned),
-        }))
+        self.ack(halley_ipc::Request::Window(
+            halley_ipc::WindowRequest::MoveTo {
+                x,
+                y,
+                selector: selector.map(selector_wire),
+                output: output.map(str::to_owned),
+            },
+        ))
     }
 
-    pub fn close_node(&self, selector: Option<NodeSelector>, output: Option<&str>) -> Result<()> {
-        self.ack(halley_ipc::Request::Node(halley_ipc::NodeRequest::Close {
-            selector: selector.map(selector_wire),
-            output: output.map(str::to_owned),
-        }))
+    pub fn close_window(
+        &self,
+        selector: Option<WindowSelector>,
+        output: Option<&str>,
+    ) -> Result<()> {
+        self.ack(halley_ipc::Request::Window(
+            halley_ipc::WindowRequest::Close {
+                selector: selector.map(selector_wire),
+                output: output.map(str::to_owned),
+            },
+        ))
     }
     pub fn navigate_trail(&self, direction: TrailDirection, output: Option<&str>) -> Result<()> {
         let output = output.map(str::to_owned);
@@ -272,10 +292,10 @@ impl Client {
     }
 
     /// Move a window to a workspace of the output it is on.
-    pub fn move_node_to_workspace(
+    pub fn move_window_to_workspace(
         &self,
         number: u8,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<&str>,
     ) -> Result<()> {
         self.ack(halley_ipc::Request::Workspace(
@@ -349,8 +369,8 @@ impl Client {
         let request = match target {
             CaptureTarget::Menu { output } => halley_ipc::CaptureRequest::Menu { output },
             CaptureTarget::Screen { output } => halley_ipc::CaptureRequest::Screen { output },
-            CaptureTarget::Window { node_id } => halley_ipc::CaptureRequest::Window {
-                node_id: node_id.get(),
+            CaptureTarget::Window { window_id } => halley_ipc::CaptureRequest::Window {
+                window_id: window_id.get(),
             },
             CaptureTarget::Region { output, rect } => halley_ipc::CaptureRequest::Region {
                 output,
@@ -458,10 +478,10 @@ impl Client {
         })
     }
 
-    fn node_query(&self, request: halley_ipc::NodeRequest) -> Result<NodeInfo> {
-        match self.request(halley_ipc::Request::Node(request))? {
-            halley_ipc::Response::NodeInfo(v) => Ok(v.into()),
-            other => Err(unexpected("node", other)),
+    fn window_query(&self, request: halley_ipc::WindowRequest) -> Result<WindowInfo> {
+        match self.request(halley_ipc::Request::Window(request))? {
+            halley_ipc::Response::WindowInfo(v) => Ok(v.into()),
+            other => Err(unexpected("window", other)),
         }
     }
     fn ack(&self, request: halley_ipc::Request) -> Result<()> {
@@ -503,13 +523,13 @@ fn unexpected(expected: &str, response: halley_ipc::Response) -> Error {
         format!("expected {expected} response, received {response:?}"),
     )
 }
-fn selector_wire(v: NodeSelector) -> halley_ipc::NodeSelector {
+fn selector_wire(v: WindowSelector) -> halley_ipc::WindowSelector {
     match v {
-        NodeSelector::Focused => halley_ipc::NodeSelector::Focused,
-        NodeSelector::Latest => halley_ipc::NodeSelector::Latest,
-        NodeSelector::Id(id) => halley_ipc::NodeSelector::Id(id.get()),
-        NodeSelector::Title(s) => halley_ipc::NodeSelector::Title(s),
-        NodeSelector::App(s) => halley_ipc::NodeSelector::App(s),
+        WindowSelector::Focused => halley_ipc::WindowSelector::Focused,
+        WindowSelector::Latest => halley_ipc::WindowSelector::Latest,
+        WindowSelector::Id(id) => halley_ipc::WindowSelector::Id(id.get()),
+        WindowSelector::Title(s) => halley_ipc::WindowSelector::Title(s),
+        WindowSelector::App(s) => halley_ipc::WindowSelector::App(s),
     }
 }
 fn direction_wire(direction: Direction) -> halley_ipc::ControlDirection {
@@ -523,8 +543,8 @@ fn direction_wire(direction: Direction) -> halley_ipc::ControlDirection {
 fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
     match v {
         EventTopic::Outputs => halley_ipc::EventTopic::Outputs,
-        EventTopic::Nodes => halley_ipc::EventTopic::Nodes,
-        EventTopic::NodeGeometry => halley_ipc::EventTopic::NodeGeometry,
+        EventTopic::Windows => halley_ipc::EventTopic::Windows,
+        EventTopic::WindowGeometry => halley_ipc::EventTopic::WindowGeometry,
         EventTopic::Config => halley_ipc::EventTopic::Config,
         EventTopic::Workspaces => halley_ipc::EventTopic::Workspaces,
     }
@@ -533,7 +553,7 @@ fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
 #[cfg(test)]
 mod capture_tests {
     use super::*;
-    use crate::{CaptureRect, NodeId};
+    use crate::{CaptureRect, WindowId};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -586,7 +606,7 @@ mod capture_tests {
         });
         let error = client
             .capture_target(CaptureTarget::Window {
-                node_id: NodeId::new(42),
+                window_id: WindowId::new(42),
             })
             .unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Unsupported);
@@ -602,19 +622,19 @@ mod capture_tests {
         });
         assert_eq!(
             client
-                .move_node_to(-300, 200, None, None)
+                .move_window_to(-300, 200, None, None)
                 .unwrap_err()
                 .kind(),
             ErrorKind::Unsupported
         );
         drop(client);
         server.join().unwrap();
-        let (client, server) = mock_client(&["node-move-to-v1"], |mut stream| {
+        let (client, server) = mock_client(&["window-move-to-v1"], |mut stream| {
             let request =
                 halley_ipc::decode_request(&halley_ipc::read_frame(&mut stream).unwrap()).unwrap();
             assert!(
-                matches!(request, halley_ipc::Request::Node(halley_ipc::NodeRequest::MoveTo {
-                x: -300, y: 200, selector: Some(halley_ipc::NodeSelector::Id(17)), output: Some(ref output),
+                matches!(request, halley_ipc::Request::Window(halley_ipc::WindowRequest::MoveTo {
+                x: -300, y: 200, selector: Some(halley_ipc::WindowSelector::Id(17)), output: Some(ref output),
             }) if output == "DP-2")
             );
             halley_ipc::write_frame(
@@ -624,10 +644,10 @@ mod capture_tests {
             .unwrap();
         });
         client
-            .move_node_to(
+            .move_window_to(
                 -300,
                 200,
-                Some(NodeSelector::Id(NodeId::new(17))),
+                Some(WindowSelector::Id(WindowId::new(17))),
                 Some("DP-2"),
             )
             .unwrap();
@@ -642,7 +662,7 @@ mod capture_tests {
         });
         assert_eq!(
             client
-                .move_node_by(NodeMoveDirection::Right, 10, None, None)
+                .move_window_by(WindowMoveDirection::Right, 10, None, None)
                 .unwrap_err()
                 .kind(),
             ErrorKind::Unsupported
@@ -650,7 +670,7 @@ mod capture_tests {
         for distance in [0, i32::MAX as u32 + 1, u32::MAX] {
             assert_eq!(
                 client
-                    .move_node_by(NodeMoveDirection::Right, distance, None, None)
+                    .move_window_by(WindowMoveDirection::Right, distance, None, None)
                     .unwrap_err()
                     .kind(),
                 ErrorKind::InvalidRequest
@@ -662,16 +682,16 @@ mod capture_tests {
 
     #[test]
     fn distance_movement_and_legacy_movement_use_distinct_requests() {
-        let (client, server) = mock_client(&["node-move-distance-v1"], |mut stream| {
+        let (client, server) = mock_client(&["window-move-distance-v1"], |mut stream| {
             for expected in [
-                halley_ipc::NodeRequest::MoveBy {
-                    direction: halley_ipc::NodeMoveDirection::Up,
+                halley_ipc::WindowRequest::MoveBy {
+                    direction: halley_ipc::WindowMoveDirection::Up,
                     distance: 10,
-                    selector: Some(halley_ipc::NodeSelector::Id(42)),
+                    selector: Some(halley_ipc::WindowSelector::Id(42)),
                     output: Some("DP-1".into()),
                 },
-                halley_ipc::NodeRequest::Move {
-                    direction: halley_ipc::NodeMoveDirection::Left,
+                halley_ipc::WindowRequest::Move {
+                    direction: halley_ipc::WindowMoveDirection::Left,
                     selector: None,
                     output: None,
                 },
@@ -679,8 +699,8 @@ mod capture_tests {
                 let request =
                     halley_ipc::decode_request(&halley_ipc::read_frame(&mut stream).unwrap())
                         .unwrap();
-                let halley_ipc::Request::Node(request) = request else {
-                    panic!("not a node request")
+                let halley_ipc::Request::Window(request) = request else {
+                    panic!("not a window request")
                 };
                 assert_eq!(request, expected);
                 halley_ipc::write_frame(
@@ -691,15 +711,15 @@ mod capture_tests {
             }
         });
         client
-            .move_node_by(
-                NodeMoveDirection::Up,
+            .move_window_by(
+                WindowMoveDirection::Up,
                 10,
-                Some(NodeSelector::Id(NodeId::new(42))),
+                Some(WindowSelector::Id(WindowId::new(42))),
                 Some("DP-1"),
             )
             .unwrap();
         client
-            .move_node(NodeMoveDirection::Left, None, None)
+            .move_window(WindowMoveDirection::Left, None, None)
             .unwrap();
         drop(client);
         server.join().unwrap();
@@ -738,7 +758,7 @@ mod capture_tests {
                             assert!(matches!(
                                 request,
                                 halley_ipc::Request::Capture(halley_ipc::CaptureRequest::Window {
-                                    node_id: 42
+                                    window_id: 42
                                 })
                             ));
                             halley_ipc::Response::Screenshot(
@@ -763,7 +783,7 @@ mod capture_tests {
                             assert!(matches!(
                                 request,
                                 halley_ipc::Request::CaptureWithOptions {
-                                    target: halley_ipc::CaptureRequest::Window { node_id: 42 },
+                                    target: halley_ipc::CaptureRequest::Window { window_id: 42 },
                                     silent: true,
                                 }
                             ));
@@ -785,7 +805,7 @@ mod capture_tests {
         assert_eq!(
             client
                 .capture_target(CaptureTarget::Window {
-                    node_id: NodeId::new(42)
+                    window_id: WindowId::new(42)
                 })
                 .unwrap(),
             CaptureOutcome::Saved("/tmp/captured.png".into())
@@ -815,7 +835,7 @@ mod capture_tests {
             client
                 .capture_target_with_options(
                     CaptureTarget::Window {
-                        node_id: NodeId::new(42)
+                        window_id: WindowId::new(42)
                     },
                     CaptureOptions { silent: true }
                 )

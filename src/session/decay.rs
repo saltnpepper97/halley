@@ -177,8 +177,8 @@ fn scene<D: SessionDriver>(session: &Session<D>, now: Duration) -> Option<Scene>
         return None;
     }
     let record = session
-        .nodes
-        .record(session.nodes.id_for_surface(&focused)?)
+        .windows
+        .record(session.windows.id_for_surface(&focused)?)
         .filter(|record| record.shown())?;
     let output = crate::wayland::focus::selected_output(&session.wayland)?.name();
     if record.output != output {
@@ -256,7 +256,7 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
     let config = session.settings.decay;
     let mut windows = Vec::new();
     let mut candidates = Vec::new();
-    for record in session.nodes.records() {
+    for record in session.windows.records() {
         if !record.shown() || record.output != scene.output {
             continue;
         }
@@ -264,18 +264,18 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
             continue;
         };
         let pinned = session
-            .nodes
+            .windows
             .field()
-            .node(record.id)
-            .is_some_and(|node| node.pinned);
+            .window(record.id)
+            .is_some_and(|field_window| field_window.pinned);
         let group = root_window(session, &record.window)
             .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
+            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
             .unwrap_or(record.id);
         candidates.push(Candidate {
             group,
             focused: record.surface == scene.focused,
-            last_focus: session.nodes.last_focus_ms().get(&record.id).copied(),
+            last_focus: session.windows.last_focus_ms().get(&record.id).copied(),
             exempt: (pinned && !config.pinned)
                 || session.fullscreen.is_fullscreen_or_pending(&record.surface),
         });

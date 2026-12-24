@@ -28,7 +28,7 @@ pub enum Request {
         buffer_id: u64,
     },
     CaptureFrame(CaptureFrameRequest),
-    Node(NodeRequest),
+    Window(WindowRequest),
     Bearings(BearingsRequest),
     Quit,
     ConfigPath,
@@ -67,8 +67,8 @@ pub enum Response {
     Frame(CaptureFrameResponse),
     Ack,
     Error(String),
-    NodeList(NodeListResponse),
-    NodeInfo(NodeInfo),
+    WindowList(WindowListResponse),
+    WindowInfo(WindowInfo),
     BearingsStatus(BearingsStatusResponse),
     ConfigPath(Option<String>),
     TrailList(TrailListResponse),
@@ -125,8 +125,8 @@ pub struct ServerInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventTopic {
     Outputs,
-    Nodes,
-    NodeGeometry,
+    Windows,
+    WindowGeometry,
     Config,
     Workspaces,
 }
@@ -141,7 +141,7 @@ pub struct SubscribeRequest {
 pub struct StateSnapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
-    pub nodes: Vec<NodeInfo>,
+    pub windows: Vec<WindowInfo>,
     pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<String>,
 }
@@ -160,15 +160,15 @@ pub enum ApiEvent {
         sequence: u64,
         name: String,
     },
-    NodeAdded {
+    WindowAdded {
         sequence: u64,
-        node: NodeInfo,
+        window: WindowInfo,
     },
-    NodeChanged {
+    WindowChanged {
         sequence: u64,
-        node: NodeInfo,
+        window: WindowInfo,
     },
-    NodeGeometryChanged {
+    WindowGeometryChanged {
         sequence: u64,
         id: u64,
         pos_x: f32,
@@ -176,7 +176,7 @@ pub enum ApiEvent {
         width: f32,
         height: f32,
     },
-    NodeRemoved {
+    WindowRemoved {
         sequence: u64,
         id: u64,
     },
@@ -198,10 +198,10 @@ impl ApiEvent {
             Self::OutputAdded { sequence, .. }
             | Self::OutputChanged { sequence, .. }
             | Self::OutputRemoved { sequence, .. }
-            | Self::NodeAdded { sequence, .. }
-            | Self::NodeChanged { sequence, .. }
-            | Self::NodeGeometryChanged { sequence, .. }
-            | Self::NodeRemoved { sequence, .. }
+            | Self::WindowAdded { sequence, .. }
+            | Self::WindowChanged { sequence, .. }
+            | Self::WindowGeometryChanged { sequence, .. }
+            | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
             | Self::WorkspacesChanged { sequence, .. } => *sequence,
         }
@@ -241,7 +241,7 @@ pub struct BearingsStatusResponse {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeMoveDirection {
+pub enum WindowMoveDirection {
     Left,
     Right,
     Up,
@@ -249,7 +249,7 @@ pub enum NodeMoveDirection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeSelector {
+pub enum WindowSelector {
     Focused,
     Latest,
     Id(u64),
@@ -258,52 +258,52 @@ pub enum NodeSelector {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeRequest {
+pub enum WindowRequest {
     List {
         output: Option<String>,
     },
     Info {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Focus {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Move {
-        direction: NodeMoveDirection,
-        selector: Option<NodeSelector>,
+        direction: WindowMoveDirection,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Close {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     /// Directional movement by a chosen distance.
     MoveBy {
-        direction: NodeMoveDirection,
+        direction: WindowMoveDirection,
         distance: u32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     /// Exact Field placement of the client's top-left corner.
     MoveTo {
         x: i32,
         y: i32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeKind {
+pub enum WindowKind {
     Surface,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeRole {
+pub enum WindowRole {
     NormalToplevel,
     Dialog,
     Popup,
@@ -312,7 +312,7 @@ pub enum NodeRole {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeProtocolFamily {
+pub enum WindowProtocolFamily {
     XdgToplevel,
     XdgPopup,
     Xwayland,
@@ -320,28 +320,28 @@ pub enum NodeProtocolFamily {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NodeRelationInfo {
-    pub node_id: Option<u64>,
+pub struct WindowRelationInfo {
+    pub window_id: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeInfo {
+pub struct WindowInfo {
     pub id: u64,
     pub title: String,
     pub app_id: Option<String>,
     pub output: Option<String>,
     /// The number of its workspace on that output.
     pub workspace: u8,
-    pub kind: NodeKind,
+    pub kind: WindowKind,
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,
     pub pinned: bool,
-    pub role: NodeRole,
-    pub protocol_family: NodeProtocolFamily,
+    pub role: WindowRole,
+    pub protocol_family: WindowProtocolFamily,
     pub modal: bool,
-    pub parent: Option<NodeRelationInfo>,
-    pub transient_for: Option<NodeRelationInfo>,
+    pub parent: Option<WindowRelationInfo>,
+    pub transient_for: Option<WindowRelationInfo>,
     pub child_popup_count: usize,
     pub pos_x: f32,
     pub pos_y: f32,
@@ -350,14 +350,14 @@ pub struct NodeInfo {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeOutputGroup {
+pub struct WindowOutputGroup {
     pub output: String,
-    pub nodes: Vec<NodeInfo>,
+    pub windows: Vec<WindowInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeListResponse {
-    pub outputs: Vec<NodeOutputGroup>,
+pub struct WindowListResponse {
+    pub outputs: Vec<WindowOutputGroup>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -380,14 +380,14 @@ pub enum TrailRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrailTarget {
     Index(usize),
-    Selector(NodeSelector),
+    Selector(WindowSelector),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrailEntryInfo {
     pub index: usize,
     pub cursor: bool,
-    pub node: NodeInfo,
+    pub window: WindowInfo,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -430,7 +430,7 @@ pub enum CaptureRequest {
         output: Option<String>,
     },
     Window {
-        node_id: u64,
+        window_id: u64,
     },
     Region {
         output: Option<String>,
@@ -477,7 +477,7 @@ pub enum WorkspaceRequest {
     /// Move a window to a workspace of the output it is on.
     Move {
         number: u8,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
 }

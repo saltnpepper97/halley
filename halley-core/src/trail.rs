@@ -1,22 +1,22 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::field::NodeId;
+use crate::field::WindowId;
 
-/// Stable id for a trail entry (not a NodeId).
+/// Stable id for a trail entry (not a WindowId).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TrailId(u64);
 
 #[derive(Clone, Debug)]
 struct Entry {
-    node: NodeId,
+    window: WindowId,
     prev: Option<TrailId>,
     next: Option<TrailId>,
 }
 
 /// Focus history with browser-like back/forward behavior.
-/// - `record(node)` appends and moves the cursor.
+/// - `record(window)` appends and moves the cursor.
 /// - If cursor isn't at tail, forward history is dropped.
-/// - `forget_node(node)` removes all occurrences and preserves chain.
+/// - `forget_window(id)` removes all occurrences and preserves chain.
 pub struct Trail {
     next_id: u64,
 
@@ -26,8 +26,8 @@ pub struct Trail {
 
     entries: HashMap<TrailId, Entry>,
 
-    // Allows O(k) removal of all occurrences of a node.
-    by_node: HashMap<NodeId, HashSet<TrailId>>,
+    // Allows O(k) removal of all occurrences of a window.
+    by_window: HashMap<WindowId, HashSet<TrailId>>,
 }
 
 impl Trail {
@@ -38,14 +38,14 @@ impl Trail {
             tail: None,
             cursor: None,
             entries: HashMap::new(),
-            by_node: HashMap::new(),
+            by_window: HashMap::new(),
         }
     }
 
-    pub fn cursor(&self) -> Option<NodeId> {
+    pub fn cursor(&self) -> Option<WindowId> {
         self.cursor
             .and_then(|id| self.entries.get(&id))
-            .map(|e| e.node)
+            .map(|e| e.window)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -56,14 +56,14 @@ impl Trail {
         self.entries.len()
     }
 
-    pub fn entries(&self) -> Vec<NodeId> {
+    pub fn entries(&self) -> Vec<WindowId> {
         let mut out = Vec::with_capacity(self.entries.len());
         let mut it = self.head;
         while let Some(id) = it {
             let Some(entry) = self.entries.get(&id) else {
                 break;
             };
-            out.push(entry.node);
+            out.push(entry.window);
             it = entry.next;
         }
         out
@@ -86,13 +86,13 @@ impl Trail {
         None
     }
 
-    pub fn node_at_index(&self, index: usize) -> Option<NodeId> {
+    pub fn window_at_index(&self, index: usize) -> Option<WindowId> {
         let mut current = 0usize;
         let mut it = self.head;
         while let Some(id) = it {
             let entry = self.entries.get(&id)?;
             if current == index {
-                return Some(entry.node);
+                return Some(entry.window);
             }
             current += 1;
             it = entry.next;
@@ -100,14 +100,14 @@ impl Trail {
         None
     }
 
-    pub fn seek_to_index(&mut self, index: usize) -> Option<NodeId> {
+    pub fn seek_to_index(&mut self, index: usize) -> Option<WindowId> {
         let mut current = 0usize;
         let mut it = self.head;
         while let Some(id) = it {
             let entry = self.entries.get(&id)?;
             if current == index {
                 self.cursor = Some(id);
-                return Some(entry.node);
+                return Some(entry.window);
             }
             current += 1;
             it = entry.next;
@@ -115,14 +115,14 @@ impl Trail {
         None
     }
 
-    pub fn seek_to_node(&mut self, node: NodeId) -> bool {
+    pub fn seek_to_window(&mut self, window: WindowId) -> bool {
         let mut last_match = None;
         let mut it = self.head;
         while let Some(id) = it {
             let Some(entry) = self.entries.get(&id) else {
                 break;
             };
-            if entry.node == node {
+            if entry.window == window {
                 last_match = Some(id);
             }
             it = entry.next;
@@ -136,7 +136,7 @@ impl Trail {
     }
 
     /// Record a focus visit.
-    pub fn record(&mut self, node: NodeId) {
+    pub fn record(&mut self, window: WindowId) {
         // If we are not at the tail, drop everything after cursor (browser semantics).
         self.drop_forward();
 
@@ -144,7 +144,7 @@ impl Trail {
         self.next_id += 1;
 
         let entry = Entry {
-            node,
+            window,
             prev: self.tail,
             next: None,
         };
@@ -162,11 +162,11 @@ impl Trail {
         self.cursor = Some(id);
 
         self.entries.insert(id, entry);
-        self.by_node.entry(node).or_default().insert(id);
+        self.by_window.entry(window).or_default().insert(id);
     }
 
     /// Step back in history.
-    pub fn back(&mut self) -> Option<NodeId> {
+    pub fn back(&mut self) -> Option<WindowId> {
         let cur = self.cursor?;
         let prev = self.entries.get(&cur)?.prev?;
         self.cursor = Some(prev);
@@ -174,25 +174,25 @@ impl Trail {
     }
 
     /// Step forward in history.
-    pub fn forward(&mut self) -> Option<NodeId> {
+    pub fn forward(&mut self) -> Option<WindowId> {
         let cur = self.cursor?;
         let next = self.entries.get(&cur)?.next?;
         self.cursor = Some(next);
         self.cursor()
     }
 
-    pub fn back_wrapping(&mut self) -> Option<NodeId> {
-        if let Some(node) = self.back() {
-            return Some(node);
+    pub fn back_wrapping(&mut self) -> Option<WindowId> {
+        if let Some(window) = self.back() {
+            return Some(window);
         }
         let tail = self.tail?;
         self.cursor = Some(tail);
         self.cursor()
     }
 
-    pub fn forward_wrapping(&mut self) -> Option<NodeId> {
-        if let Some(node) = self.forward() {
-            return Some(node);
+    pub fn forward_wrapping(&mut self) -> Option<WindowId> {
+        if let Some(window) = self.forward() {
+            return Some(window);
         }
         let head = self.head?;
         self.cursor = Some(head);
@@ -205,7 +205,7 @@ impl Trail {
             self.tail = None;
             self.cursor = None;
             self.entries.clear();
-            self.by_node.clear();
+            self.by_window.clear();
             return;
         }
 
@@ -217,9 +217,9 @@ impl Trail {
         }
     }
 
-    /// Remove all history entries for a given node id.
-    pub fn forget_node(&mut self, node: NodeId) {
-        if !self.by_node.contains_key(&node) {
+    /// Remove all history entries for a given window id.
+    pub fn forget_window(&mut self, window: WindowId) {
+        if !self.by_window.contains_key(&window) {
             return;
         }
 
@@ -231,7 +231,7 @@ impl Trail {
             if self
                 .entries
                 .get(&id)
-                .is_some_and(|entry| entry.node == node)
+                .is_some_and(|entry| entry.window == window)
             {
                 ids.push(id);
             }
@@ -259,7 +259,7 @@ impl Trail {
         }
         self.tail = Some(cur);
 
-        // Remove every node in the forward chain
+        // Remove every window in the forward chain
         let mut it = next;
         while let Some(id) = it {
             let next_id = self.entries.get(&id).and_then(|e| e.next);
@@ -273,11 +273,11 @@ impl Trail {
             return;
         };
 
-        // unlink from by_node index
-        if let Some(set) = self.by_node.get_mut(&entry.node) {
+        // unlink from by_window index
+        if let Some(set) = self.by_window.get_mut(&entry.window) {
             set.remove(&id);
             if set.is_empty() {
-                self.by_node.remove(&entry.node);
+                self.by_window.remove(&entry.window);
             }
         }
 
@@ -328,14 +328,14 @@ impl Default for Trail {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::field::NodeId;
+    use crate::field::WindowId;
 
     #[test]
     fn record_sets_cursor_and_allows_back_forward() {
         let mut t = Trail::new();
-        let a = NodeId::new(1);
-        let b = NodeId::new(2);
-        let c = NodeId::new(3);
+        let a = WindowId::new(1);
+        let b = WindowId::new(2);
+        let c = WindowId::new(3);
 
         t.record(a);
         t.record(b);
@@ -353,10 +353,10 @@ mod tests {
     #[test]
     fn record_drops_forward_history() {
         let mut t = Trail::new();
-        let a = NodeId::new(1);
-        let b = NodeId::new(2);
-        let c = NodeId::new(3);
-        let d = NodeId::new(4);
+        let a = WindowId::new(1);
+        let b = WindowId::new(2);
+        let c = WindowId::new(3);
+        let d = WindowId::new(4);
 
         t.record(a);
         t.record(b);
@@ -374,11 +374,11 @@ mod tests {
     }
 
     #[test]
-    fn forget_node_removes_all_occurrences_and_preserves_chain() {
+    fn forget_window_removes_all_occurrences_and_preserves_chain() {
         let mut t = Trail::new();
-        let a = NodeId::new(1);
-        let b = NodeId::new(2);
-        let c = NodeId::new(3);
+        let a = WindowId::new(1);
+        let b = WindowId::new(2);
+        let c = WindowId::new(3);
 
         // a -> b -> a -> c
         t.record(a);
@@ -387,7 +387,7 @@ mod tests {
         t.record(c);
 
         // remove 'a' entries
-        t.forget_node(a);
+        t.forget_window(a);
 
         // history should now behave like: b -> c
         assert_eq!(t.cursor(), Some(c));
@@ -397,30 +397,30 @@ mod tests {
     }
 
     #[test]
-    fn forget_node_moves_cursor_safely() {
+    fn forget_window_moves_cursor_safely() {
         let mut t = Trail::new();
-        let a = NodeId::new(1);
-        let b = NodeId::new(2);
+        let a = WindowId::new(1);
+        let b = WindowId::new(2);
 
         t.record(a);
         t.record(b);
 
         // cursor is b; forget b should move cursor to a
-        t.forget_node(b);
+        t.forget_window(b);
         assert_eq!(t.cursor(), Some(a));
 
         // forget a should empty list
-        t.forget_node(a);
+        t.forget_window(a);
         assert_eq!(t.cursor(), None);
         assert!(t.is_empty());
     }
 
     #[test]
-    fn forget_node_with_multiple_occurrences_keeps_cursor_deterministic() {
+    fn forget_window_with_multiple_occurrences_keeps_cursor_deterministic() {
         let mut t = Trail::new();
-        let a = NodeId::new(1);
-        let b = NodeId::new(2);
-        let c = NodeId::new(3);
+        let a = WindowId::new(1);
+        let b = WindowId::new(2);
+        let c = WindowId::new(3);
 
         t.record(a);
         t.record(b);
@@ -428,7 +428,7 @@ mod tests {
         t.record(c);
         t.record(a);
 
-        t.forget_node(a);
+        t.forget_window(a);
 
         assert_eq!(t.cursor(), Some(c));
         assert_eq!(t.back(), Some(b));

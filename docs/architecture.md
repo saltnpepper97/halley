@@ -39,9 +39,9 @@ state do not share implementation files.
   that claimed the press; client grabs retain their forwarding path.
   Field hit testing lives in `session::input::hit_test`.
 - `session::window_presentation` coordinates fullscreen and maximize
-  handoffs, `session::node_controls` finds the window a command means and owns
+  handoffs, `session::window_controls` finds the window a command means and owns
   pinning, `session::placement` moves and resizes windows, and `session::reveal`
-  brings them into view. `nodes` is only the record of every managed window and
+  brings them into view. `window::records` is only the record of every managed window and
   never depends on `session`.
   The `session/` source tree groups startup, onboarding, input, workspace,
   windows, display, capture, protocol, drivers, and diagnostics by their work.
@@ -59,7 +59,7 @@ state do not share implementation files.
 - `animation` owns pure timelines. Rendering consumes animation output but
   animation code does not know about GLES or backends.
 - `halley-cli` separates command parsing, help, response presentation,
-  configuration diagnostics, and IPC transport. Node parsing has its own
+  configuration diagnostics, and IPC transport. Window parsing has its own
   command module; the executable entry point only dispatches typed actions.
 
 One `RenderState` owns persistent GPU caches. A frame crosses the

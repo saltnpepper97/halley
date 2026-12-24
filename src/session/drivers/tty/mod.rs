@@ -541,7 +541,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             applied_input,
             system_color_scheme,
         ),
-        nodes: crate::nodes::NodesState::new(),
+        windows: crate::window::records::WindowRecords::new(),
         trail: crate::trail::TrailState::new(runtime_config.trail),
         api_subscriptions: crate::ipc::ApiSubscriptions::default(),
         window_rules: crate::window::rules::WindowRulesState::new(
@@ -1066,7 +1066,7 @@ fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
     } else if app.shell.focus_cycle.is_active() {
         crate::shell::focus_cycle::send_preview_frames(
             &app.shell.focus_cycle,
-            &app.nodes,
+            &app.windows,
             output,
             elapsed,
             frame_callback_sequence,
@@ -1455,7 +1455,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 window_animations: &app.window_animations,
                 fullscreen: &app.fullscreen,
                 maximize: &app.maximize,
-                nodes: &app.nodes,
+                windows: &app.windows,
                 window_rules: &app.window_rules,
                 screencast: &app.capture.screencast,
                 layer_rules: &app.settings.layer_rules,
@@ -1498,7 +1498,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         }
     };
     frame_demand.keep_redrawing |= outcome.needs_redraw()
-        || app.render.node_renderer.has_pending_icons()
+        || app.render.ui_renderer.has_pending_icons()
         // Keep frames coming so an animations-off X11 switch's deadline fires.
         || app.fullscreen.has_external_commit_wait();
     if app.window_animations.cleanup(target_presentation_time) {

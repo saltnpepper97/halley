@@ -162,7 +162,7 @@ impl CaptureState {
     #[cfg(feature = "dbus")]
     pub fn screenshot_accessibility(
         &self,
-        nodes: &crate::nodes::NodesState,
+        windows: &crate::window::records::WindowRecords,
         space: &Space<Window>,
     ) -> String {
         match &self.selection {
@@ -198,8 +198,8 @@ impl CaptureState {
             Some(Selection::Window { surface, .. }) => {
                 let name = surface
                     .as_ref()
-                    .and_then(|surface| nodes.id_for_surface(surface))
-                    .and_then(|id| nodes.record(id))
+                    .and_then(|surface| windows.id_for_surface(surface))
+                    .and_then(|id| windows.record(id))
                     .map(|record| record.title.as_str())
                     .filter(|title| !title.is_empty())
                     .unwrap_or("No window selected");
@@ -711,7 +711,7 @@ fn window_selection_candidates<D: SessionDriver>(
     sharing: bool,
 ) -> Vec<WindowSelectionCandidate> {
     let mut records: Vec<_> = session
-        .nodes
+        .windows
         .records()
         .filter(|record| {
             record.shown()
@@ -811,7 +811,7 @@ pub fn move_screenshot_selection<D: SessionDriver>(session: &mut Session<D>, del
 pub fn accept_selected<D: SessionDriver>(session: &mut Session<D>) -> bool {
     let blocked = match session.capture.source_chooser.selected_source() {
         Some(halley_ipc::CaptureSource::Window { window_id, .. }) => {
-            resolve_source_window(&session.wayland.space, &session.nodes, *window_id)
+            resolve_source_window(&session.wayland.space, &session.windows, *window_id)
                 .ok()
                 .and_then(|window| {
                     window.wl_surface().map(|surface| {

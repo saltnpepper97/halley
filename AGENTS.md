@@ -110,7 +110,8 @@ it; Halley currently needs a revision newer than Smithay 0.7 for blur support.
 - Compatibility to remove eventually, once the user agrees configs have moved
   on: accepting and ignoring retired sections and settings (`apogee:`,
   `clusters:`, `node:`, `physics:`, the two old `decay:` delays and the rest listed in
-  `docs/older-spellings.md`). Keep them until then so existing configs don't
+  `docs/older-spellings.md`), and the older names `halleyctl node` and
+  `node-move`. Keep them until then so existing configs don't
   break.
 
 ### Temporary workarounds

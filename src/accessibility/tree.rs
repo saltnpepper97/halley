@@ -166,13 +166,13 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             },
             Some(SourcePhase::WindowPick) => match source {
                 Some(halley_ipc::CaptureSource::Window { window_id, .. }) => {
-                    let record = session.nodes.record(halley_core::field::NodeId::new(*window_id));
+                    let record = session.windows.record(halley_core::field::WindowId::new(*window_id));
                     let name = record.map(|record| record.title.as_str()).filter(|title| !title.is_empty()).unwrap_or("Untitled window");
                     format!("Share window {name}. Use arrow keys to choose, Enter to share, Escape to go back or cancel.")
                 }
                 _ => "Share window. Use arrow keys to choose, Enter to share, Escape to go back or cancel.".into(),
             },
-            None => session.capture.screenshot_accessibility(&session.nodes, &session.wayland.space),
+            None => session.capture.screenshot_accessibility(&session.windows, &session.wayland.space),
         };
         return Snapshot {
             role: Role::Group,
@@ -191,7 +191,7 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             .focus_cycle
             .session()
             .and_then(|cycle| cycle.preview())
-            .and_then(|id| session.nodes.record(id))
+            .and_then(|id| session.windows.record(id))
             .map(|record| {
                 format!(
                     "Recent windows, {}",

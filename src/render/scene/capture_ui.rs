@@ -7,7 +7,7 @@ pub(super) fn capture_overlay_elements(
     output: &Output,
     output_geometry: Rectangle<i32, Logical>,
     overlay: crate::capture::CaptureOverlay<'_>,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     overlay_config: &halley_config::Overlays,
     _decorations: &halley_config::Decorations,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
@@ -17,7 +17,7 @@ pub(super) fn capture_overlay_elements(
         crate::capture::CaptureOverlay::Region(region) => {
             let mut elements = capture_picker_elements(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 &output.name(),
                 output_geometry,
                 region,
@@ -31,7 +31,7 @@ pub(super) fn capture_overlay_elements(
         crate::capture::CaptureOverlay::Highlight(region) => {
             let mut elements = capture_picker_elements(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 &output.name(),
                 output_geometry,
                 region,
@@ -47,7 +47,7 @@ pub(super) fn capture_overlay_elements(
             window_available,
         } if output.name() == output_name => choice_bar(
             renderer,
-            node_renderer,
+            ui_renderer,
             output_geometry,
             &crate::capture::menu::layout(output_geometry),
             &[
@@ -67,7 +67,7 @@ pub(super) fn capture_overlay_elements(
         } if output.name() == output_name => {
             let mut elements = choice_bar(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 output_geometry,
                 &crate::capture::source_chooser::layout(output_geometry),
                 &[
@@ -79,14 +79,14 @@ pub(super) fn capture_overlay_elements(
             )?;
             elements.push(source_chooser_backdrop(
                 output_geometry,
-                node_renderer,
+                ui_renderer,
                 visuals.backdrop(1.0),
             ));
             Ok(elements)
         }
         crate::capture::CaptureOverlay::SourceMenu { .. } => Ok(vec![source_chooser_backdrop(
             output_geometry,
-            node_renderer,
+            ui_renderer,
             visuals.backdrop(1.0),
         )]),
     }
@@ -95,7 +95,7 @@ pub(super) fn capture_overlay_elements(
 /// The bar's elements, front to back.
 fn choice_bar(
     renderer: &mut GlesRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     output: Rectangle<i32, Logical>,
     layout: &crate::capture::choice_bar::ChoiceBar,
     choices: &[(CaptureIcon, bool)],
@@ -104,7 +104,7 @@ fn choice_bar(
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
     Ok(crate::render::overlays::capture::choice_bar_elements(
         renderer,
-        node_renderer,
+        ui_renderer,
         output,
         layout,
         choices,
@@ -119,11 +119,11 @@ fn choice_bar(
 
 fn source_chooser_backdrop(
     output: Rectangle<i32, Logical>,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     backdrop: smithay::backend::renderer::Color32F,
 ) -> SceneElement {
     SceneElement::Border(crate::render::solid_color_element(
-        node_renderer.active_slot_id(crate::render::node::NodeSlot::SourceChooserBackdrop),
+        ui_renderer.active_slot_id(crate::render::ui::UiSlot::SourceChooserBackdrop),
         Rectangle::from_size(output.size.to_physical(1)),
         backdrop,
     ))
@@ -216,14 +216,14 @@ pub(super) fn picker_layout(
 
 fn capture_picker_elements(
     renderer: &mut GlesRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     output_name: &str,
     output: Rectangle<i32, Logical>,
     selection: Rectangle<i32, Logical>,
     region_style: bool,
     visuals: crate::render::overlays::shell::OverlayVisuals,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
-    use crate::render::node::NodeSlot;
+    use crate::render::ui::UiSlot;
 
     let dim_color = visuals.backdrop(1.0);
     let accent = (
@@ -235,7 +235,7 @@ fn capture_picker_elements(
 
     let Some(layout) = picker_layout(output, selection) else {
         // The selection misses this output entirely: dim all of it.
-        let id = node_renderer.slot_id(output_name, NodeSlot::PickerBackdrop);
+        let id = ui_renderer.slot_id(output_name, UiSlot::PickerBackdrop);
         return Ok(vec![SceneElement::Border(SolidColorRenderElement::new(
             id,
             Rectangle::<i32, Physical>::from_size(output.size.to_physical(1)),
@@ -247,7 +247,7 @@ fn capture_picker_elements(
 
     let mut elements = Vec::with_capacity(9);
     for (index, rect) in layout.dim.iter().enumerate() {
-        let id = node_renderer.slot_id(output_name, NodeSlot::PickerDim(index as u8));
+        let id = ui_renderer.slot_id(output_name, UiSlot::PickerDim(index as u8));
         elements.push(SceneElement::Border(SolidColorRenderElement::new(
             id,
             *rect,
@@ -266,10 +266,10 @@ fn capture_picker_elements(
         (1.0, 1.0)
     };
     elements.push(SceneElement::DashedOutline(
-        node_renderer.dashed_outline_element(
+        ui_renderer.dashed_outline_element(
             renderer,
             output_name,
-            NodeSlot::PickerOutline,
+            UiSlot::PickerOutline,
             layout.outline,
             accent,
             PICKER_BORDER_PX,
@@ -279,7 +279,7 @@ fn capture_picker_elements(
 
     if region_style {
         for (index, rect) in layout.handles.iter().enumerate() {
-            let id = node_renderer.slot_id(output_name, NodeSlot::PickerHandle(index as u8));
+            let id = ui_renderer.slot_id(output_name, UiSlot::PickerHandle(index as u8));
             elements.push(SceneElement::Border(SolidColorRenderElement::new(
                 id,
                 *rect,

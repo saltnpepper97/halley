@@ -1,7 +1,7 @@
 //! The slide between two workspaces of a monitor.
 //!
 //! The workspace that leaves is a picture taken as it left; the one that
-//! arrives is live. Only windows and nodes move: the wallpaper and panels
+//! arrives is live. Only windows move: the wallpaper and panels
 //! belong to the monitor and stay where they are.
 
 use std::collections::HashMap;

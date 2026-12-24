@@ -103,7 +103,7 @@ fn remember_presentation_close_size<D: SessionDriver>(
 
 fn select_focus_successor(
     wayland: &WaylandState,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     closing: &WlSurface,
     closing_output: Option<&str>,
 ) -> Option<WlSurface> {
@@ -112,16 +112,16 @@ fn select_focus_successor(
         closing,
         closing_output,
         |surface| {
-            nodes
+            windows
                 .id_for_surface(surface)
-                .and_then(|id| nodes.record(id))
+                .and_then(|id| windows.record(id))
                 .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
                 .map(|record| Some(record.output.clone()))
         },
         |surface| {
-            nodes
+            windows
                 .id_for_surface(surface)
-                .and_then(|id| nodes.last_focus_ms().get(&id))
+                .and_then(|id| windows.last_focus_ms().get(&id))
                 .copied()
                 .unwrap_or(0)
         },
@@ -145,7 +145,7 @@ fn closing_parent_chain<D: SessionDriver>(
             .wayland
             .space
             .elements()
-            .chain(session.nodes.records().map(|record| &record.window))
+            .chain(session.windows.records().map(|record| &record.window))
     };
     for _ in 0..windows().count() {
         let Some(parent) = crate::window::stacking::parent_window_from(windows(), &window) else {
@@ -196,9 +196,9 @@ fn parent_focus_successor<D: SessionDriver>(
 ) -> Option<WlSurface> {
     parents.iter().find_map(|surface| {
         let record = session
-            .nodes
+            .windows
             .id_for_surface(surface)
-            .and_then(|id| session.nodes.record(id))?;
+            .and_then(|id| session.windows.record(id))?;
         (surface.alive()
             && record.shown()
             && session.wayland.managed_windows.contains(surface)
@@ -264,7 +264,7 @@ fn capture_close_focus<D: SessionDriver>(
                 parent_focus_successor(session, &parents).or_else(|| {
                     select_focus_successor(
                         &session.wayland,
-                        &session.nodes,
+                        &session.windows,
                         surface,
                         output.as_deref(),
                     )
@@ -291,7 +291,7 @@ pub(crate) fn prepare_window_unmap<D: SessionDriver>(
             .get::<UnmapParents>()
             .and_then(|parents| parents.0.lock().unwrap().take())
     });
-    if let Some(id) = session.nodes.id_for_surface(surface) {
+    if let Some(id) = session.windows.id_for_surface(surface) {
         session.wayland.foreign_toplevel_state.unmap(id.as_u64());
     }
     super::touch::cancel_surface(session, surface);
@@ -333,7 +333,7 @@ pub(crate) fn finish_window_unmap<D: SessionDriver>(
 }
 
 /// Transfer input ownership at the visual boundary without unmapping the X11
-/// client, removing its node, or changing fullscreen lifetime state.
+/// client, removing its window, or changing fullscreen lifetime state.
 pub(super) fn handoff_visual_close_focus<D: SessionDriver>(
     session: &mut Session<D>,
     surface: &WlSurface,
@@ -402,7 +402,7 @@ fn apply_close_focus<D: SessionDriver>(
     if !session.settings.field.close_restore_focus {
         crate::window::clear_focus(&mut session.wayland);
         session
-            .nodes
+            .windows
             .focus(None, session.start_time.elapsed().as_millis() as u64);
         return;
     }
@@ -410,7 +410,7 @@ fn apply_close_focus<D: SessionDriver>(
     let revalidated = parent_focus_successor(session, &focus.parents).or_else(|| {
         select_focus_successor(
             &session.wayland,
-            &session.nodes,
+            &session.windows,
             surface,
             focus.output.as_deref(),
         )
@@ -420,17 +420,21 @@ fn apply_close_focus<D: SessionDriver>(
     }
     let successor = revalidated
         .as_ref()
-        .and_then(|surface| session.nodes.id_for_surface(surface));
+        .and_then(|surface| session.windows.id_for_surface(surface));
     if let Some(id) = successor {
         let serial = SERIAL_COUNTER.next_serial();
-        if let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) {
+        if let Some(window) = session
+            .windows
+            .record(id)
+            .map(|record| record.window.clone())
+        {
             super::focus_window_after_close(session, &window, serial);
         }
         crate::session::reveal::pan_after_close_restore(session, id, focus.pan);
     } else {
         crate::window::clear_focus(&mut session.wayland);
         session
-            .nodes
+            .windows
             .focus(None, session.start_time.elapsed().as_millis() as u64);
     }
 }

@@ -23,7 +23,7 @@ a bind without `shift`, for example, will not fire while Shift is held.
 These are the bindings in the [starter config](../examples/halley.rune) that
 Halley writes on first run. The `keybinds:` section replaces the defaults
 rather than adding to them, so a config lists every binding it wants.
-[Node movement](#actions) and [monitor transfer](#keyboard-field-panning-and-monitor-transfer)
+[Window movement](#actions) and [monitor transfer](#keyboard-field-panning-and-monitor-transfer)
 have no default binding; the [complete reference](../examples/halley.reference.rune)
 shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 
@@ -331,14 +331,14 @@ The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `trail-prev`, `trail-next`, `center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
-`drag-pan`. Parameterized actions also include `focus-DIRECTION`, `node-move
+`drag-pan`. Parameterized actions also include `focus-DIRECTION`, `window-move
 DIRECTION [UNITS]`, `resize-window-DIRECTION`, `window-transfer DIRECTION`,
 `pan-field DIRECTION`, and `monitor-focus DIRECTION` (or an output name), where
 `DIRECTION` is `left`, `right`, `up`, or `down`, plus `workspace-N` and
 `move-to-workspace-N` for [workspaces](workspaces.md) 1 to 10. Any other string runs as a
 shell command. The default `Mod+Arrow` `focus-DIRECTION` walks spatially among
 windows on the active output. It pans each target minimally into view.
-`node-move` shifts the focused or most-recent Field window by `field.move-step` (80 Field units), or
+`window-move` shifts the focused or most-recent Field window by `field.move-step` (80 Field units), or
 by the positive whole number you add. It has no default binding; the reference
 config binds it to `Mod+Alt+Arrow`. Windows animate with
 `animations.window-move`, just like CLI movement; pointer dragging remains
@@ -346,19 +346,19 @@ direct.
 
 ```rune
 # Add these inside keybinds: to move in 10-unit steps.
-"$var.mod+alt+left" "node-move left 10"
-"$var.mod+alt+right" "node-move right 10"
-"$var.mod+alt+up" "node-move up 10"
-"$var.mod+alt+down" "node-move down 10"
+"$var.mod+alt+left" "window-move left 10"
+"$var.mod+alt+right" "window-move right 10"
+"$var.mod+alt+up" "window-move up 10"
+"$var.mod+alt+down" "window-move down 10"
 ```
 
 Distances range from `1` through `2147483647`. Field units are logical coordinates
 at native zoom; camera zoom and output scaling affect their apparent screen
 distance. Windows may overlap, so nothing on the Field blocks a move. Pinned
 windows stay fixed. Both movement forms
-repeat while held by default and support `with repeat false`. The existing
-aliases (`node move right 10`, `move right 10`, and `node-move-right 10`, for
-example) also accept distances. Invalid distances fail configuration verification.
+repeat while held by default and support `with repeat false`. The older
+spellings (`node-move right 10` and `move right 10`, for example) also accept
+distances. Invalid distances fail configuration verification.
 The reference config uses `Mod+Alt+Shift+Arrow` for monitor transfer, so it is
 not a second movement-speed binding there.
 
@@ -472,7 +472,7 @@ written with `_` in place of `-` in its first word, so `close_focused` is
 | `reload-config` | `reload` |
 | `open-terminal` | `default-terminal` |
 | `focus DIRECTION` | `focus-DIRECTION` |
-| `node move DIRECTION`, `move DIRECTION`, `move-DIRECTION`, `node-move-DIRECTION` (each with optional `UNITS`) | `node-move DIRECTION [UNITS]` |
+| `node-move DIRECTION`, `node move DIRECTION`, `move DIRECTION`, `move-DIRECTION`, `node-move-DIRECTION` (each with optional `UNITS`) | `window-move DIRECTION [UNITS]` |
 | `resize DIRECTION`, `resize-window DIRECTION` | `resize-window-DIRECTION` |
 | `monitor focus TARGET`, `monitor-focus-DIRECTION` | `monitor-focus TARGET` |
 | `cluster-slot-N` | `workspace-N` |

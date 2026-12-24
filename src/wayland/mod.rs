@@ -293,7 +293,7 @@ pub struct WaylandState {
     /// lifecycle tracking.
     pub unmapped: HashMap<WlSurface, Window>,
     /// Buffer-backed toplevels intentionally removed from `space`, because
-    /// Halley is representing them as nodes or their workspace is not showing.
+    /// their workspace is not showing.
     /// Keeping the protocol object here lets commits, null-buffer unmaps, and
     /// destruction continue to follow the normal Wayland lifecycle meanwhile.
     pub offstage: HashMap<WlSurface, Window>,

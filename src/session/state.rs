@@ -132,7 +132,7 @@ pub struct Session<D: SessionDriver> {
     pub(crate) config_source: super::config_source::ConfigSource,
     pub shell: crate::shell::state::ShellState,
     pub settings: super::RuntimeSettings,
-    pub nodes: crate::nodes::NodesState,
+    pub windows: crate::window::records::WindowRecords,
     pub(crate) trail: crate::trail::TrailState,
     pub(crate) api_subscriptions: crate::ipc::ApiSubscriptions,
     pub window_rules: crate::window::rules::WindowRulesState,
@@ -650,7 +650,7 @@ impl<D: SessionDriver> Session<D> {
             })
             .cloned()
             .or_else(|| {
-                self.nodes
+                self.windows
                     .records()
                     .find(|record| {
                         record.window.x11_surface().is_some()

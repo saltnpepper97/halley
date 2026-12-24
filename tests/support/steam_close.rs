@@ -168,8 +168,8 @@ fn rect(input: &Input, id: u64) -> serde_json::Value {
 }
 
 fn focus(fixture: &mut Fixture, id: u64) {
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(id)),
         output: None,
     }));
 }
@@ -184,9 +184,9 @@ fn steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors() 
         let input = Input::new(&fixture);
         let (connection, _) = x11rb::connect(Some(&fixture.display)).unwrap();
         let main = steam_window(&connection, "Steam", 0x004400);
-        let main_id = fixture.node("Steam").id;
+        let main_id = fixture.window("Steam").id;
         let dialog = steam_window(&connection, "Steam Settings", 0xffffff);
-        let dialog_id = fixture.node("Steam Settings").id;
+        let dialog_id = fixture.window("Steam Settings").id;
         focus(&mut fixture, dialog_id);
         wait_for("Steam fixture has visible client pixels", || {
             (white_pixels(&mut fixture) > 10_000).then_some(())
@@ -221,7 +221,7 @@ fn steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors() 
             MapState::VIEWABLE
         );
         assert!(
-            fixture.nodes().iter().any(|node| node.id == dialog_id),
+            fixture.windows().iter().any(|info| info.id == dialog_id),
             "visual close must not retire client lifetime"
         );
         // A held close shortcut must not repeat onto the new focus owner.
@@ -283,14 +283,14 @@ fn steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors() 
         withdraw(&connection, dialog);
         wait_for("actual withdrawal retires only the closed window", || {
             fixture
-                .nodes()
+                .windows()
                 .iter()
-                .all(|node| node.id != dialog_id)
+                .all(|info| info.id != dialog_id)
                 .then_some(())
         });
         connection.map_window(dialog).unwrap().check().unwrap();
         connection.flush().unwrap();
-        let reopened = fixture.node("Steam Settings").id;
+        let reopened = fixture.window("Steam Settings").id;
         focus(&mut fixture, reopened);
         wait_for("reopened XID has live pixels", || {
             (white_pixels(&mut fixture) > 10_000).then_some(())
@@ -314,7 +314,7 @@ fn steam_shortcut_close_preserves_main_and_native_advisory_close() {
     let input = Input::new(&fixture);
     let (connection, _) = x11rb::connect(Some(&fixture.display)).unwrap();
     let main = steam_window(&connection, "Steam", 0x004400);
-    let main_id = fixture.node("Steam").id;
+    let main_id = fixture.window("Steam").id;
     focus(&mut fixture, main_id);
     input.key(65, true);
     input.key(65, false);
@@ -325,7 +325,7 @@ fn steam_shortcut_close_preserves_main_and_native_advisory_close() {
     assert_eq!(input.state()["focused"], main_id);
 
     let (mut queue, mut client) = native_window(&fixture);
-    let native = fixture.node("surviving native window").id;
+    let native = fixture.window("surviving native window").id;
     focus(&mut fixture, native);
     input.key(65, true);
     input.key(65, false);

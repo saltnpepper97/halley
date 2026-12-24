@@ -120,11 +120,11 @@ fn focus_window_with_raise<D: SessionDriver>(
     }
     crate::window::focus(&mut session.wayland, &window, raise);
     if let Some(surface) = window.wl_surface() {
-        let changed = session.nodes.focus_surface(
+        let changed = session.windows.focus_surface(
             surface.as_ref(),
             session.start_time.elapsed().as_millis() as u64,
         );
-        if changed && let Some(id) = session.nodes.id_for_surface(surface.as_ref()) {
+        if changed && let Some(id) = session.windows.id_for_surface(surface.as_ref()) {
             session.record_trail_focus(id);
         }
     }
@@ -138,11 +138,11 @@ fn focus_window_with_raise<D: SessionDriver>(
 /// known yet, unless a rule or the monitor it opened on says otherwise.
 pub(super) fn focus_opened_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     rule_focus: Option<bool>,
     rule: &crate::window::rules::ResolvedWindowRule,
 ) {
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return;
     };
     let on_selected_output = crate::wayland::focus::selected_output(&session.wayland)
@@ -159,8 +159,8 @@ pub(crate) fn focus_last_on_output<D: SessionDriver>(
     output: &smithay::output::Output,
 ) {
     crate::wayland::focus::select_output(&mut session.wayland, output);
-    let id = session.nodes.focused_on_output(&output.name());
-    let record = id.and_then(|id| session.nodes.record(id)).cloned();
+    let id = session.windows.focused_on_output(&output.name());
+    let record = id.and_then(|id| session.windows.record(id)).cloned();
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
     match record {
         Some(record) => {
@@ -169,7 +169,7 @@ pub(crate) fn focus_last_on_output<D: SessionDriver>(
         None => {
             crate::window::clear_focus(&mut session.wayland);
             session
-                .nodes
+                .windows
                 .focus(None, session.start_time.elapsed().as_millis() as u64);
             super::sync_keyboard_focus(session, serial);
         }
@@ -186,9 +186,9 @@ fn modal_focus_target<D: SessionDriver>(
             return false;
         };
         let Some(record) = session
-            .nodes
+            .windows
             .id_for_surface(surface.as_ref())
-            .and_then(|id| session.nodes.record(id))
+            .and_then(|id| session.windows.record(id))
         else {
             return false;
         };
@@ -248,11 +248,12 @@ pub(super) fn update_hover<D: SessionDriver>(
     match &route.target {
         crate::input::pointer::PointerTarget::Window(window) => {
             let surface = window.wl_surface().map(std::borrow::Cow::into_owned);
-            let node = surface
+            let window_id = surface
                 .as_ref()
-                .and_then(|surface| session.nodes.id_for_surface(surface));
+                .and_then(|surface| session.windows.id_for_surface(surface));
             if surface.is_some()
-                && (session.wayland.focused_window != surface || session.nodes.focused() != node)
+                && (session.wayland.focused_window != surface
+                    || session.windows.focused() != window_id)
             {
                 focus_window_with_raise(
                     session,
@@ -264,11 +265,12 @@ pub(super) fn update_hover<D: SessionDriver>(
         }
         crate::input::pointer::PointerTarget::Decoration { window, .. } => {
             let surface = window.wl_surface().map(std::borrow::Cow::into_owned);
-            let node = surface
+            let window_id = surface
                 .as_ref()
-                .and_then(|surface| session.nodes.id_for_surface(surface));
+                .and_then(|surface| session.windows.id_for_surface(surface));
             if surface.is_some()
-                && (session.wayland.focused_window != surface || session.nodes.focused() != node)
+                && (session.wayland.focused_window != surface
+                    || session.windows.focused() != window_id)
             {
                 focus_window_with_raise(
                     session,

@@ -1,4 +1,4 @@
-use halley_api::{CaptureRect, CaptureTarget, NodeId};
+use halley_api::{CaptureRect, CaptureTarget, WindowId};
 
 use super::Action;
 
@@ -25,17 +25,17 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
     if mode == "window" {
         if args.len() != 2 {
             return Err(
-                "capture window requires one node ID from `halleyctl node list`; no output option"
+                "capture window requires one window ID from `halleyctl window list`; no output option"
                     .into(),
             );
         }
         let id = args[1].strip_prefix("id:").unwrap_or(&args[1]);
-        let node_id = id
+        let window_id = id
             .parse::<u64>()
-            .map(NodeId::new)
-            .map_err(|_| "capture window requires a numeric node ID".to_string())?;
+            .map(WindowId::new)
+            .map_err(|_| "capture window requires a numeric window ID".to_string())?;
         return Ok(Action::Capture {
-            target: CaptureTarget::Window { node_id },
+            target: CaptureTarget::Window { window_id },
             silent,
         });
     }
@@ -126,7 +126,7 @@ mod tests {
             Ok(Action::Capture {
                 silent: false,
                 target: CaptureTarget::Window {
-                    node_id: NodeId::new(42)
+                    window_id: WindowId::new(42)
                 },
             })
         );

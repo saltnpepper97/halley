@@ -113,7 +113,7 @@ fn save_region_inner<D: SessionDriver>(
     let window_animations = &session.window_animations;
     let fullscreen = &session.fullscreen;
     let maximize = &session.maximize;
-    let nodes = &session.nodes;
+    let windows = &session.windows;
     let window_rules = &session.window_rules;
     let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
@@ -145,7 +145,7 @@ fn save_region_inner<D: SessionDriver>(
                             window_animations,
                             fullscreen,
                             maximize,
-                            nodes,
+                            windows,
                             window_rules,
                             screencast: &session.capture.screencast,
                             layer_rules: &session.settings.layer_rules,
@@ -278,7 +278,8 @@ pub(crate) fn capture_source_pixels<D: SessionDriver>(
             width,
             height,
         } => {
-            let window = resolve_source_window(&session.wayland.space, &session.nodes, *window_id)?;
+            let window =
+                resolve_source_window(&session.wayland.space, &session.windows, *window_id)?;
             validate_source_window_size(session, &window, *width, *height)?;
             if window.wl_surface().is_some_and(|surface| {
                 session
@@ -331,7 +332,8 @@ pub(crate) fn render_source_dmabuf<D: SessionDriver>(
             width,
             height,
         } => {
-            let window = resolve_source_window(&session.wayland.space, &session.nodes, *window_id)?;
+            let window =
+                resolve_source_window(&session.wayland.space, &session.windows, *window_id)?;
             validate_source_window_size(session, &window, *width, *height)?;
             if window.wl_surface().is_some_and(|surface| {
                 session
@@ -423,7 +425,7 @@ where
     let window_animations = &session.window_animations;
     let fullscreen = &session.fullscreen;
     let maximize = &session.maximize;
-    let nodes = &session.nodes;
+    let windows = &session.windows;
     let window_rules = &session.window_rules;
     let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
@@ -447,7 +449,7 @@ where
                 window_animations,
                 fullscreen,
                 maximize,
-                nodes,
+                windows,
                 window_rules,
                 screencast: &session.capture.screencast,
                 layer_rules: &session.settings.layer_rules,
@@ -559,14 +561,14 @@ pub(crate) fn render_monitor_region_dmabuf<D: SessionDriver>(
 
 pub(crate) fn resolve_source_window(
     space: &smithay::desktop::Space<smithay::desktop::Window>,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     window_id: u64,
 ) -> Result<smithay::desktop::Window, Box<dyn Error>> {
     let window = space
         .elements()
         .find(|window| {
             window.wl_surface().is_some_and(|surface| {
-                nodes
+                windows
                     .id_for_surface(surface.as_ref())
                     .is_some_and(|id| id.as_u64() == window_id)
             })
@@ -656,7 +658,7 @@ where
             draw_border,
             &mut resources.titlebar_renderer,
             &mut resources.window_decoration_renderer,
-            &mut resources.node_renderer,
+            &mut resources.ui_renderer,
             &mut resources.ui_text,
         )?;
         let size = texture

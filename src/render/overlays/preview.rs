@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 use smithay::backend::renderer::Texture;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::element::texture::TextureRenderElement;
@@ -24,12 +24,12 @@ struct Entry {
 /// refreshed when an overlay actually presents it.
 #[derive(Default)]
 pub struct OverlayPreviewCache {
-    entries: HashMap<NodeId, Entry>,
-    dirty: HashSet<NodeId>,
+    entries: HashMap<WindowId, Entry>,
+    dirty: HashSet<WindowId>,
 }
 
 pub struct OverlayPreviewRequest<'a> {
-    pub id: NodeId,
+    pub id: WindowId,
     pub window: &'a Window,
     pub destination: Rectangle<i32, Physical>,
     pub alpha: f32,
@@ -43,7 +43,7 @@ pub struct OverlayPreviewRequest<'a> {
 pub struct OverlayPreviewRenderers<'a> {
     pub titlebar: &'a mut crate::render::titlebar::TitlebarRenderer,
     pub decoration: &'a mut crate::render::window_decoration::WindowDecorationRenderer,
-    pub node: &'a mut crate::render::node::NodeRenderer,
+    pub ui: &'a mut crate::render::ui::UiRenderer,
     pub text: &'a mut crate::render::text::UiTextRenderer,
 }
 
@@ -56,7 +56,7 @@ impl OverlayPreviewCache {
     /// to leave the mapped scene. Its client surface
     /// may be empty by the time a preview is next drawn, which would show as a
     /// blank Alt-Tab tile.
-    pub fn store_last_good(&mut self, id: NodeId, texture: WindowTexture, maximized: bool) {
+    pub fn store_last_good(&mut self, id: WindowId, texture: WindowTexture, maximized: bool) {
         // The texture contents are new, so the render-element identity must
         // be new as well. Reusing the old Id makes output damage tracking treat
         // the replacement as unchanged and only repaint later hover rectangles.
@@ -73,14 +73,14 @@ impl OverlayPreviewCache {
 
     /// Returns the captured texture dimensions without exposing renderer cache
     /// internals to overlay layout code.
-    pub fn source_dimensions(&self, id: NodeId) -> Option<(i32, i32)> {
+    pub fn source_dimensions(&self, id: WindowId) -> Option<(i32, i32)> {
         self.entries.get(&id).map(|entry| {
             let size = entry.texture.texture.size();
             (size.w, size.h)
         })
     }
 
-    pub fn mark_dirty(&mut self, id: NodeId) {
+    pub fn mark_dirty(&mut self, id: WindowId) {
         self.dirty.insert(id);
     }
 
@@ -88,12 +88,12 @@ impl OverlayPreviewCache {
         self.dirty.extend(self.entries.keys().copied());
     }
 
-    pub fn remove(&mut self, id: NodeId) {
+    pub fn remove(&mut self, id: WindowId) {
         self.entries.remove(&id);
         self.dirty.remove(&id);
     }
 
-    pub fn retain(&mut self, ids: impl IntoIterator<Item = NodeId>) {
+    pub fn retain(&mut self, ids: impl IntoIterator<Item = WindowId>) {
         let ids = ids.into_iter().collect::<HashSet<_>>();
         self.entries.retain(|id, _| ids.contains(id));
         self.dirty.retain(|id| ids.contains(id));
@@ -137,7 +137,7 @@ impl OverlayPreviewCache {
                 true,
                 renderers.titlebar,
                 renderers.decoration,
-                renderers.node,
+                renderers.ui,
                 renderers.text,
             ) {
                 Ok(texture) => {

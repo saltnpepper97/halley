@@ -1,7 +1,7 @@
 //! The renderers compositor-drawn UI needs, borrowed together.
 //!
 //! Overlay cards, badges and dialogs all draw with the same three renderers:
-//! the GLES renderer, the node renderer that owns the card and label shaders,
+//! the GLES renderer, the window renderer that owns the card and label shaders,
 //! and the UI text renderer. Passing them as one value keeps signatures short
 //! and lets a fourth renderer be added in one place instead of at every call.
 
@@ -10,14 +10,14 @@ use std::error::Error;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Size};
 
-use super::node::{LabelRenderElement, NodeRenderer};
 use super::overlays::shell::{OverlayRgb, OverlayVisuals, card_element};
 use super::scene::SceneElement;
 use super::text::UiTextRenderer;
+use super::ui::{LabelRenderElement, UiRenderer};
 
 pub(crate) struct DrawContext<'a> {
     pub renderer: &'a mut GlesRenderer,
-    pub node: &'a mut NodeRenderer,
+    pub ui: &'a mut UiRenderer,
     pub text: &'a mut UiTextRenderer,
 }
 
@@ -60,6 +60,6 @@ impl DrawContext<'_> {
         fill: OverlayRgb,
         alpha: f32,
     ) -> Result<LabelRenderElement, Box<dyn Error>> {
-        card_element(self.renderer, self.node, destination, visuals, fill, alpha)
+        card_element(self.renderer, self.ui, destination, visuals, fill, alpha)
     }
 }

@@ -118,7 +118,7 @@ fn x11_apps_and_games_cross_monitor_alt_tab_preserve_fullscreen() {
 pub(super) fn place(fixture: &mut Fixture, id: u64, second: bool) {
     let target = if second { "winit-2" } else { "winit" };
     if fixture
-        .nodes()
+        .windows()
         .into_iter()
         .find(|n| n.id == id)
         .unwrap()
@@ -138,7 +138,7 @@ pub(super) fn place(fixture: &mut Fixture, id: u64, second: bool) {
     }
     wait_for("window transferred to intended output", || {
         fixture
-            .nodes()
+            .windows()
             .into_iter()
             .find(|n| n.id == id && n.output.as_deref() == Some(target))
             .map(|_| ())
@@ -189,7 +189,7 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         native = Some((queue, state));
         None
     };
-    let source = fixture.node("Multi-output fullscreen source");
+    let source = fixture.window("Multi-output fullscreen source");
     place(&mut fixture, source.id, second);
     let (_remote_queue, _remote_state) = native_window_named(
         &fixture,
@@ -197,7 +197,7 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         "halley.test.remote",
         [0, 0, u32::MAX, u32::MAX],
     );
-    let remote = fixture.node("Other-monitor destination");
+    let remote = fixture.window("Other-monitor destination");
     place(&mut fixture, remote.id, !second);
     let (_local_queue, _local_state) = native_window_named(
         &fixture,
@@ -205,13 +205,13 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         "halley.test.local",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let local = fixture.node("Same-monitor control");
+    let local = fixture.window("Same-monitor control");
     place(&mut fixture, local.id, second);
     request_native_focus(&mut fixture, source.id);
-    let source = fixture.node("Multi-output fullscreen source");
-    let remote = fixture.node("Other-monitor destination");
+    let source = fixture.window("Multi-output fullscreen source");
+    let remote = fixture.window("Other-monitor destination");
     assert_ne!(source.output, remote.output);
-    assert_eq!(source.output, fixture.node("Same-monitor control").output);
+    assert_eq!(source.output, fixture.window("Same-monitor control").output);
     let output_name = source.output.as_ref().unwrap().clone();
     let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
         panic!()
@@ -359,10 +359,10 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         .find(|window| window["id"] == local.id)
         .unwrap();
     let viewport = &selected["viewport"];
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: (viewport[0].as_i64().unwrap() + viewport[2].as_i64().unwrap() + 80) as i32,
         y: viewport[1].as_i64().unwrap() as i32 + 120,
-        selector: Some(NodeSelector::Id(local.id)),
+        selector: Some(WindowSelector::Id(local.id)),
         output: None,
     }));
     input.preview(local.id);

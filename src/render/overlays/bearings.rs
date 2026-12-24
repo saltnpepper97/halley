@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::error::Error;
 
 use halley_core::bearings::{Bearing, bearing_to_point};
-use halley_core::field::{NodeId, Vec2};
+use halley_core::field::{Vec2, WindowId};
 use halley_core::viewport::Viewport;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::output::Output;
@@ -89,7 +89,7 @@ impl Size {
 
 #[derive(Clone, Debug)]
 struct Candidate {
-    target: NodeId,
+    target: WindowId,
     lane: Lane,
     projected: f32,
     distance: f32,
@@ -106,7 +106,7 @@ enum IconKind {
 
 #[derive(Clone, Debug)]
 struct Group {
-    target: NodeId,
+    target: WindowId,
     lane: Lane,
     projected: f32,
     distance: f32,
@@ -119,7 +119,7 @@ struct Group {
 
 #[derive(Clone, Debug)]
 struct Layout {
-    target: NodeId,
+    target: WindowId,
     chip: Rectangle<i32, Physical>,
     icon: Option<Rectangle<i32, Physical>>,
     label: String,
@@ -136,7 +136,7 @@ struct LayoutContext<'a> {
     config: halley_config::Bearings,
     text_rgb: [u8; 3],
     mix: f32,
-    nodes: &'a crate::nodes::NodesState,
+    windows: &'a crate::window::records::WindowRecords,
     fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     camera: &'a halley_core::camera::Camera,
 }
@@ -147,12 +147,12 @@ pub fn elements(
     output: &Output,
     output_geometry: Rectangle<i32, Logical>,
     bearings: &crate::shell::bearings::BearingsState,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     fullscreen: &crate::wayland::fullscreen::FullscreenManager,
     cameras: &crate::presentation::camera::OutputCameras,
     blur_config: halley_config::Blur,
     backdrop_blur_renderer: &mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     overlay_config: &halley_config::Overlays,
     pins: &halley_config::Pins,
@@ -176,7 +176,7 @@ pub fn elements(
             config: bearings.config,
             text_rgb: overlay_visuals.text.bytes(),
             mix,
-            nodes,
+            windows,
             fullscreen,
             camera,
         },
@@ -242,18 +242,18 @@ pub fn elements(
         if let (Some(icon), Some(kind)) = (layout.icon, layout.icon_kind.as_ref()) {
             match kind {
                 IconKind::App(app_id) => {
-                    node_renderer.request_app_icon(renderer, app_id);
+                    ui_renderer.request_app_icon(renderer, app_id);
                     if let Some(icon) =
-                        node_renderer.app_icon_element(renderer, app_id, icon, layout.alpha)
+                        ui_renderer.app_icon_element(renderer, app_id, icon, layout.alpha)
                     {
-                        foreground.push(SceneElement::NodeTexture(icon));
+                        foreground.push(SceneElement::UiTexture(icon));
                     }
                 }
             }
         }
 
         if layout.pinned {
-            let slot = crate::render::pin::PinSlot::BearingNode(layout.target.as_u64());
+            let slot = crate::render::pin::PinSlot::BearingWindow(layout.target.as_u64());
             let cx = layout.chip.loc.x + layout.chip.size.w - CHIP_PAD_X - PIN_BADGE_RADIUS;
             let cy = layout.chip.loc.y + layout.chip.size.h / 2;
             if let Some(pin) = pin_renderer.element(
@@ -289,10 +289,10 @@ pub fn elements(
             )? {
                 foreground.push(SceneElement::UiText(text.element));
             }
-            backgrounds.push(SceneElement::NodeLabel(
+            backgrounds.push(SceneElement::UiCard(
                 crate::render::overlays::shell::label_card_element(
                     renderer,
-                    node_renderer,
+                    ui_renderer,
                     rect,
                     overlay_visuals,
                     overlay_visuals.fill,
@@ -300,10 +300,10 @@ pub fn elements(
                 )?,
             ));
         }
-        backgrounds.push(SceneElement::NodeLabel(
+        backgrounds.push(SceneElement::UiCard(
             crate::render::overlays::shell::label_card_element(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 layout.chip,
                 overlay_visuals,
                 overlay_visuals.fill,
@@ -338,7 +338,7 @@ fn collect_layouts(
         config,
         text_rgb,
         mix,
-        nodes,
+        windows,
         fullscreen,
         camera,
     } = context;
@@ -357,26 +357,26 @@ fn collect_layouts(
     let screen_h = output_geometry.size.h;
     let mut candidates = Vec::new();
 
-    for record in nodes
+    for record in windows
         .records()
         .filter(|record| record.shown() && record.output == output_name)
     {
-        let Some(node) = nodes.field().node(record.id) else {
+        let Some(field_window) = windows.field().window(record.id) else {
             continue;
         };
-        let field_visible = nodes.field().is_visible(record.id);
+        let field_visible = windows.field().is_visible(record.id);
         let parked_fullscreen = fullscreen.is_presentation_paused(&record.surface);
-        if !bearing_node_is_eligible(field_visible, parked_fullscreen)
-            || intersects_view(node.pos, node.intrinsic_size, &viewport)
+        if !bearing_window_is_eligible(field_visible, parked_fullscreen)
+            || intersects_view(field_window.pos, field_window.intrinsic_size, &viewport)
         {
             continue;
         }
-        let Some(bearing) = bearing_to_point(&viewport, node.pos) else {
+        let Some(bearing) = bearing_to_point(&viewport, field_window.pos) else {
             continue;
         };
         let lane = Lane::from(bearing);
-        let distance = offscreen_distance(node.pos, node.intrinsic_size, &viewport);
-        let pinned = node.pinned;
+        let distance = offscreen_distance(field_window.pos, field_window.intrinsic_size, &viewport);
+        let pinned = field_window.pinned;
         let label = bearing_label(record);
         let distance_text = config
             .show_distance
@@ -395,7 +395,7 @@ fn collect_layouts(
         candidates.push(Candidate {
             target: record.id,
             lane,
-            projected: projected_anchor(node.pos, &viewport, lane, screen_w, screen_h),
+            projected: projected_anchor(field_window.pos, &viewport, lane, screen_w, screen_h),
             distance,
             label,
             icon: record.app_id.clone().map(IconKind::App),
@@ -666,7 +666,7 @@ fn measure_size(
             0
         },
         show_icon,
-        // Old Halley always measured node bearings with their configured icon
+        // Old Halley always measured window bearings with their configured icon
         // slot, even when the icon later fell back to a generated glyph. Keep
         // that footprint for aggregation while leaving the visible Next chip
         // unchanged when no app icon is available.
@@ -726,7 +726,7 @@ fn projected_anchor(
     }
 }
 
-fn bearing_node_is_eligible(field_visible: bool, parked_fullscreen: bool) -> bool {
+fn bearing_window_is_eligible(field_visible: bool, parked_fullscreen: bool) -> bool {
     field_visible || parked_fullscreen
 }
 
@@ -777,15 +777,15 @@ fn distance_alpha(fade_distance: f32, distance: f32) -> f32 {
     MIN_DISTANCE_ALPHA * (1.0 - (distance - fade_distance) / (fade_end - fade_distance))
 }
 
-fn bearing_label(record: &crate::nodes::NodeRecord) -> String {
+fn bearing_label(record: &crate::window::records::WindowRecord) -> String {
     let base = if !record.title.trim().is_empty() {
         record.title.trim()
     } else if let Some(app_id) = record.app_id.as_deref() {
         app_id
     } else {
-        return format!("Node {}", record.id.as_u64());
+        return format!("Window {}", record.id.as_u64());
     };
-    truncate_label(base, || format!("Node {}", record.id.as_u64()))
+    truncate_label(base, || format!("Window {}", record.id.as_u64()))
 }
 
 fn truncate_label(base: &str, fallback: impl FnOnce() -> String) -> String {
@@ -808,20 +808,20 @@ mod tests {
 
     #[test]
     fn parked_fullscreen_remains_bearing_eligible_while_active_fullscreen_does_not() {
-        assert!(bearing_node_is_eligible(false, true));
-        assert!(!bearing_node_is_eligible(false, false));
-        assert!(bearing_node_is_eligible(true, false));
+        assert!(bearing_window_is_eligible(false, true));
+        assert!(!bearing_window_is_eligible(false, false));
+        assert!(bearing_window_is_eligible(true, false));
     }
 
     use super::*;
 
     fn candidate(projected: f32, size: Size) -> Candidate {
         Candidate {
-            target: halley_core::field::NodeId::new(projected as u64 + 1),
+            target: halley_core::field::WindowId::new(projected as u64 + 1),
             lane: Lane::N,
             projected,
             distance: 100.0,
-            label: "node".into(),
+            label: "window".into(),
             icon: None,
             pinned: false,
             size,
@@ -829,7 +829,7 @@ mod tests {
     }
 
     #[test]
-    fn icon_fallback_footprint_preserves_old_halley_node_aggregation() {
+    fn icon_fallback_footprint_preserves_old_halley_window_aggregation() {
         let without_legacy_slot = Size {
             chip_w: 44,
             chip_h: 24,
@@ -891,7 +891,7 @@ mod tests {
                 assert!(!intersects_view(position, footprint, &viewport));
                 assert_eq!(bearing_to_point(&viewport, position), Some(Bearing::W));
                 Candidate {
-                    target: halley_core::field::NodeId::new(index + 1),
+                    target: halley_core::field::WindowId::new(index + 1),
                     lane: Lane::W,
                     distance: offscreen_distance(position, footprint, &viewport),
                     ..candidate(

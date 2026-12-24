@@ -61,7 +61,7 @@ pub(super) fn forget_window<D: SessionDriver>(
         .xwayland
         .opening_placements
         .remove(&surface.window_id());
-    let Some(window) = window_for_surface(&session.wayland, &session.nodes, surface) else {
+    let Some(window) = window_for_surface(&session.wayland, &session.windows, surface) else {
         return was_pending;
     };
     if session.interactions.steam_close_pressed.as_ref() == Some(&window) {
@@ -83,7 +83,7 @@ pub(super) fn forget_window<D: SessionDriver>(
         .map(|surface| surface.into_owned())
         .or_else(|| {
             session
-                .nodes
+                .windows
                 .records()
                 .find(|record| record.window == window)
                 .map(|record| record.surface.clone())
@@ -99,8 +99,8 @@ pub(super) fn forget_window<D: SessionDriver>(
             format_args!("active_before_unmap={close_active}"),
         );
         crate::session::finish_window_unmap(session, preparation);
-        if let Some(record) = session.nodes.remove_surface(&wl_surface) {
-            session.forget_trail_node(record.id);
+        if let Some(record) = session.windows.remove_surface(&wl_surface) {
+            session.forget_trail_window(record.id);
             session.render.overlay_previews.remove(record.id);
         }
     } else {
@@ -154,9 +154,9 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 surface.is_mapped(),
             ),
         );
-        if window_for_surface(&self.wayland, &self.nodes, &surface).is_some() {
+        if window_for_surface(&self.wayland, &self.windows, &surface).is_some() {
             // A client can remap its XID without becoming a new application
-            // window. Recreate its XWM frame but retain its node and
+            // window. Recreate its XWM frame but retain its record and
             // compositor presentation.
             if surface.wl_surface().is_none()
                 && let Err(err) = surface.set_mapped(true)
@@ -206,7 +206,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
 
     fn mapped_override_redirect_window(&mut self, _xwm: XwmId, surface: X11Surface) {
         let xid = surface.window_id();
-        if window_for_surface(&self.wayland, &self.nodes, &surface).is_some()
+        if window_for_surface(&self.wayland, &self.windows, &surface).is_some()
             || self.xwayland.pending_override_redirects.contains_key(&xid)
         {
             eventline::debug!("xwayland: ignored duplicate override-redirect map xid={xid}");
@@ -312,7 +312,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         // coordinates are honored by `requested_geometry`; denied coordinates
         // and reorder requests still receive Smithay's synthetic
         // ConfigureNotify for the final compositor-owned geometry.
-        let presentation_geometry = window_for_surface(&self.wayland, &self.nodes, &surface)
+        let presentation_geometry = window_for_surface(&self.wayland, &self.windows, &surface)
             .and_then(|window| {
                 let mut requested =
                     super::configure::requested_geometry(&surface, x, y, width, height);
@@ -349,7 +349,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         if presentation_geometry.is_none()
             && surface.is_transient_for().is_some()
             && (x.is_some() || y.is_some())
-            && let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface)
+            && let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface)
             && let Some(location) = super::presentation::source_element_location_from_root_screen(
                 self,
                 &window,
@@ -391,7 +391,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 map_override_redirect(self, surface, geometry, above, true);
                 return;
             }
-            let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface) else {
+            let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface) else {
                 self.xwayland
                     .override_redirect_placements
                     .insert(xid, OverrideRedirectPlacement { geometry });
@@ -438,7 +438,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             self.request_redraw();
             return;
         }
-        let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface) else {
+        let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface) else {
             return;
         };
         let now = crate::frame_clock::monotonic_now();
@@ -587,7 +587,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 | WmWindowProperty::Title
                 | WmWindowProperty::MotifHints
                 | WmWindowProperty::NormalHints
-        ) && let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface)
+        ) && let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface)
         {
             if matches!(property, WmWindowProperty::Class | WmWindowProperty::Title) {
                 self.window_rules.track_window(&window);
@@ -616,7 +616,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             surface.is_fullscreen(),
             maximize_origin_active(&surface),
         );
-        let maximized = window_for_surface(&self.wayland, &self.nodes, &surface)
+        let maximized = window_for_surface(&self.wayland, &self.windows, &surface)
             .and_then(|window| window.wl_surface().map(|surface| surface.into_owned()))
             .is_some_and(|wl_surface| {
                 if self.fullscreen.suppresses_client_maximize(&wl_surface) {
@@ -640,7 +640,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             surface.is_fullscreen(),
             maximize_origin_active(&surface),
         );
-        if let Some(wl_surface) = window_for_surface(&self.wayland, &self.nodes, &surface)
+        if let Some(wl_surface) = window_for_surface(&self.wayland, &self.windows, &surface)
             .and_then(|window| window.wl_surface().map(|surface| surface.into_owned()))
         {
             let _ = crate::session::set_surface_field_maximized(self, &wl_surface, false);
@@ -673,7 +673,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn unminimize_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        if let Some(id) = node_for_surface(&self.nodes, &surface) {
+        if let Some(id) = window_id_for_surface(&self.windows, &surface) {
             crate::session::workspaces::ask_for_attention(self, id);
         }
         self.request_redraw();
@@ -706,7 +706,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn demands_attention_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        if let Some(id) = node_for_surface(&self.nodes, &surface) {
+        if let Some(id) = window_id_for_surface(&self.windows, &surface) {
             crate::session::workspaces::ask_for_attention(self, id);
         }
         if let Err(err) = surface.set_demands_attention(true) {
@@ -719,8 +719,8 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn undemands_attention_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        if let Some(record) =
-            node_for_surface(&self.nodes, &surface).and_then(|id| self.nodes.record_mut(id))
+        if let Some(record) = window_id_for_surface(&self.windows, &surface)
+            .and_then(|id| self.windows.record_mut(id))
         {
             record.urgent = false;
         }
@@ -743,7 +743,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         let Some(button) = evdev_button(button) else {
             return;
         };
-        let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface) else {
+        let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface) else {
             return;
         };
         crate::session::begin_pointer_resize(self, &window, resize_handle(resize_edge), button);
@@ -774,7 +774,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         if crate::wayland::compositor::root_surface(&focused) != surface_root {
             return;
         }
-        let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface) else {
+        let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface) else {
             return;
         };
         if crate::session::begin_client_pointer_move(self, &window, serial, button) {
@@ -796,7 +796,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             );
             return;
         }
-        if node_for_surface(&self.nodes, &surface)
+        if window_id_for_surface(&self.windows, &surface)
             .is_some_and(|id| crate::session::workspaces::ask_for_attention(self, id))
         {
             if let Err(err) = surface.set_demands_attention(true) {
@@ -832,7 +832,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             );
             return;
         }
-        if let Some(window) = window_for_surface(&self.wayland, &self.nodes, &surface) {
+        if let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface) {
             if let Err(err) = surface.set_demands_attention(false) {
                 eventline::warn!(
                     "xwayland: failed to clear activation attention xid={}: {err}",
@@ -881,13 +881,13 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
 
         // Snapshot before either Space refresh or dropping X11Wm can discard
         // the mapped windows. Windows on hidden workspaces live only in
-        // NodesState.
+        // WindowRecords.
         let mut surfaces = Vec::new();
         for surface in self
             .wayland
             .space
             .elements()
-            .chain(self.nodes.records().map(|record| &record.window))
+            .chain(self.windows.records().map(|record| &record.window))
             .filter_map(Window::x11_surface)
             .chain(
                 self.xwayland

@@ -54,9 +54,9 @@ end
 field-maximized window border and the usable monitor work area. Windows on the
 Field can overlap each other freely.
 
-`move-step` and `resize-step` are how far one `node-move` or
+`move-step` and `resize-step` are how far one `window-move` or
 `resize-window-DIRECTION` goes, in Field units from 1 to 2000. A distance given to
-`node-move` or `halleyctl node move` replaces `move-step`. `min-window-width` and
+`window-move` or `halleyctl window move` replaces `move-step`. `min-window-width` and
 `min-window-height` are the smallest size Halley asks a window to take when you
 resize it, by mouse or keyboard; an app may stay larger.
 
@@ -72,7 +72,7 @@ stays fixed in Field space: pointer and IPC movement and interactive resize are
 rejected. Focus, field maximize, fullscreen, and
 close continue to work. Maximize and fullscreen are temporary presentations;
 leaving either returns the window to the same pinned field placement. Pin state
-is runtime-only and is reported by `halleyctl node list` and `node info`.
+is runtime-only and is reported by `halleyctl window list` and `window info`.
 
 The badge uses the original Halley pin artwork. `corner` accepts `top-left`
 or `top-right`; `colour` and `background-colour` accept `auto`, `light`,

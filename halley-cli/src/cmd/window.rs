@@ -1,74 +1,74 @@
-use halley_api::{NodeId, NodeMoveDirection, NodeSelector};
+use halley_api::{WindowId, WindowMoveDirection, WindowSelector};
 
-use super::{Action, NodeOutput};
+use super::{Action, WindowOutput};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NodeCommand {
+pub enum WindowCommand {
     List {
         output: Option<String>,
     },
     Info {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Focus {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Close {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     MoveTo {
         x: i32,
         y: i32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Move {
-        direction: NodeMoveDirection,
+        direction: WindowMoveDirection,
         distance: Option<u32>,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Action, String> {
     let Some(command) = args.first().map(String::as_str) else {
-        return Ok(Action::NodeHelp);
+        return Ok(Action::WindowHelp);
     };
     if command == "-h"
         || command == "--help"
         || args[1..].iter().any(|arg| arg == "-h" || arg == "--help")
     {
-        return Ok(Action::NodeHelp);
+        return Ok(Action::WindowHelp);
     }
     match command {
         "list" => {
             let (selector, output, json) = parse_flags(&args[1..], false)?;
             debug_assert!(selector.is_none());
-            Ok(Action::Node {
-                request: NodeCommand::List { output },
-                output: NodeOutput::List { json },
+            Ok(Action::Window {
+                request: WindowCommand::List { output },
+                output: WindowOutput::List { json },
             })
         }
         "info" | "focus" | "close" => {
             let (selector, output, json) = parse_flags(&args[1..], true)?;
             if json && command != "info" {
-                return Err("--json is supported only by node list and node info".to_string());
+                return Err("--json is supported only by window list and window info".to_string());
             }
             let request = match command {
-                "info" => NodeCommand::Info { selector, output },
-                "focus" => NodeCommand::Focus { selector, output },
-                "close" => NodeCommand::Close { selector, output },
+                "info" => WindowCommand::Info { selector, output },
+                "focus" => WindowCommand::Focus { selector, output },
+                "close" => WindowCommand::Close { selector, output },
                 _ => unreachable!(),
             };
-            Ok(Action::Node {
+            Ok(Action::Window {
                 request,
                 output: if command == "info" {
-                    NodeOutput::Info { json }
+                    WindowOutput::Info { json }
                 } else {
-                    NodeOutput::Ack
+                    WindowOutput::Ack
                 },
             })
         }
@@ -78,7 +78,7 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
                     args.get(index)
                         .and_then(|value| value.parse().ok())
                         .ok_or_else(|| {
-                            "node move to requires X Y as signed 32-bit whole Field coordinates"
+                            "window move to requires X Y as signed 32-bit whole Field coordinates"
                                 .into()
                         })
                 };
@@ -86,26 +86,26 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
                 let y = coordinate(3)?;
                 let (selector, output, json) = parse_flags(&args[4..], true)?;
                 if json {
-                    return Err("--json is supported only by node list and node info".into());
+                    return Err("--json is supported only by window list and window info".into());
                 }
-                return Ok(Action::Node {
-                    request: NodeCommand::MoveTo {
+                return Ok(Action::Window {
+                    request: WindowCommand::MoveTo {
                         x,
                         y,
                         selector,
                         output,
                     },
-                    output: NodeOutput::Ack,
+                    output: WindowOutput::Ack,
                 });
             }
             let direction = match args.get(1).map(String::as_str) {
-                Some("left") => NodeMoveDirection::Left,
-                Some("right") => NodeMoveDirection::Right,
-                Some("up") => NodeMoveDirection::Up,
-                Some("down") => NodeMoveDirection::Down,
-                Some(other) => return Err(format!("unknown node move direction {other:?}")),
+                Some("left") => WindowMoveDirection::Left,
+                Some("right") => WindowMoveDirection::Right,
+                Some("up") => WindowMoveDirection::Up,
+                Some("down") => WindowMoveDirection::Down,
+                Some(other) => return Err(format!("unknown window move direction {other:?}")),
                 None => {
-                    return Err("node move requires left, right, up, down, or to X Y".to_string());
+                    return Err("window move requires left, right, up, down, or to X Y".to_string());
                 }
             };
             let mut distance = None;
@@ -144,26 +144,26 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
             }
             let (selector, output, json) = parse_flags(&remaining, true)?;
             if json {
-                return Err("--json is supported only by node list and node info".to_string());
+                return Err("--json is supported only by window list and window info".to_string());
             }
-            Ok(Action::Node {
-                request: NodeCommand::Move {
+            Ok(Action::Window {
+                request: WindowCommand::Move {
                     direction,
                     distance,
                     selector,
                     output,
                 },
-                output: NodeOutput::Ack,
+                output: WindowOutput::Ack,
             })
         }
-        other => Err(format!("unknown node command {other:?}")),
+        other => Err(format!("unknown window command {other:?}")),
     }
 }
 
 pub(super) fn parse_flags(
     args: &[String],
     allow_selector: bool,
-) -> Result<(Option<NodeSelector>, Option<String>, bool), String> {
+) -> Result<(Option<WindowSelector>, Option<String>, bool), String> {
     let mut selector = None;
     let mut output = None;
     let mut json = false;
@@ -194,21 +194,21 @@ pub(super) fn parse_flags(
     Ok((selector, output, json))
 }
 
-pub(super) fn parse_selector(value: &str) -> Result<NodeSelector, String> {
+pub(super) fn parse_selector(value: &str) -> Result<WindowSelector, String> {
     match value {
-        _ if value.eq_ignore_ascii_case("focused") => Ok(NodeSelector::Focused),
-        _ if value.eq_ignore_ascii_case("latest") => Ok(NodeSelector::Latest),
-        _ if value.parse::<u64>().is_ok() => Ok(NodeSelector::Id(NodeId::new(
+        _ if value.eq_ignore_ascii_case("focused") => Ok(WindowSelector::Focused),
+        _ if value.eq_ignore_ascii_case("latest") => Ok(WindowSelector::Latest),
+        _ if value.parse::<u64>().is_ok() => Ok(WindowSelector::Id(WindowId::new(
             value.parse().expect("checked numeric selector"),
         ))),
         _ if value.starts_with("id:") => value[3..]
             .parse::<u64>()
-            .map(NodeId::new)
-            .map(NodeSelector::Id)
-            .map_err(|_| format!("invalid node id selector {value:?}")),
-        _ if value.starts_with("title:") => Ok(NodeSelector::Title(value[6..].to_string())),
-        _ if value.starts_with("app:") => Ok(NodeSelector::App(value[4..].to_string())),
-        _ => Err(format!("invalid node selector {value:?}")),
+            .map(WindowId::new)
+            .map(WindowSelector::Id)
+            .map_err(|_| format!("invalid window id selector {value:?}")),
+        _ if value.starts_with("title:") => Ok(WindowSelector::Title(value[6..].to_string())),
+        _ if value.starts_with("app:") => Ok(WindowSelector::App(value[4..].to_string())),
+        _ => Err(format!("invalid window selector {value:?}")),
     }
 }
 
@@ -222,29 +222,29 @@ mod tests {
     fn exact_movement_accepts_negative_coordinates_and_existing_selectors() {
         assert_eq!(
             parse(&args("move to -300 200 app:firefox -o DP-2")).unwrap(),
-            Action::Node {
-                request: NodeCommand::MoveTo {
+            Action::Window {
+                request: WindowCommand::MoveTo {
                     x: -300,
                     y: 200,
-                    selector: Some(NodeSelector::App("firefox".into())),
+                    selector: Some(WindowSelector::App("firefox".into())),
                     output: Some("DP-2".into())
                 },
-                output: NodeOutput::Ack
+                output: WindowOutput::Ack
             }
         );
         assert!(matches!(
             parse(&args("move to 0 0")).unwrap(),
-            Action::Node {
-                request: NodeCommand::MoveTo { selector: None, .. },
+            Action::Window {
+                request: WindowCommand::MoveTo { selector: None, .. },
                 ..
             }
         ));
         assert!(matches!(
             parse(&args("move right 17 --distance 200")).unwrap(),
-            Action::Node {
-                request: NodeCommand::Move {
+            Action::Window {
+                request: WindowCommand::Move {
                     distance: Some(200),
-                    selector: Some(NodeSelector::Id(_)),
+                    selector: Some(WindowSelector::Id(_)),
                     ..
                 },
                 ..

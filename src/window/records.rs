@@ -1,12 +1,12 @@
 //! The record of every managed window: its place on the Field, metadata and
-//! focus history. A window's entry on the Field is a node, hence the name.
+//! focus history.
 //!
 //! This is only the model. `session` acts on it; nothing here may depend on
 //! `session`.
 
 use std::collections::{HashMap, HashSet};
 
-use halley_core::field::{Field, NodeId, Vec2};
+use halley_core::field::{Field, Vec2, WindowId};
 use halley_core::workspace::WorkspaceNumber;
 use smithay::desktop::{Space, Window};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -16,8 +16,8 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 
 #[derive(Clone)]
-pub struct NodeRecord {
-    pub id: NodeId,
+pub struct WindowRecord {
+    pub id: WindowId,
     pub window: Window,
     pub surface: WlSurface,
     pub output: String,
@@ -33,7 +33,7 @@ pub struct NodeRecord {
     pub home: Option<Home>,
 }
 
-impl NodeRecord {
+impl WindowRecord {
     /// Whether the window is mapped and on a workspace that is showing.
     pub fn shown(&self) -> bool {
         self.attached && self.parked.is_none()
@@ -41,7 +41,7 @@ impl NodeRecord {
 }
 
 /// A window whose workspace is not showing. While it is parked its place is
-/// `NodeRecord::geometry`, since it is not in the `Space`.
+/// `WindowRecord::geometry`, since it is not in the `Space`.
 #[derive(Clone, Copy, Debug)]
 pub struct Parked {
     pub workspace: WorkspaceNumber,
@@ -77,15 +77,15 @@ pub struct Home {
 }
 
 #[derive(Default)]
-pub struct NodesState {
+pub struct WindowRecords {
     field: Field,
-    records: HashMap<NodeId, NodeRecord>,
-    by_surface: HashMap<WlSurface, NodeId>,
-    focused: Option<NodeId>,
-    last_focus_ms: HashMap<NodeId, u64>,
+    records: HashMap<WindowId, WindowRecord>,
+    by_surface: HashMap<WlSurface, WindowId>,
+    focused: Option<WindowId>,
+    last_focus_ms: HashMap<WindowId, u64>,
 }
 
-impl NodesState {
+impl WindowRecords {
     pub(crate) fn translate_output(&mut self, output: &str, delta: Point<i32, Logical>) {
         let ids = self
             .records
@@ -101,9 +101,9 @@ impl NodesState {
             if let Some(record) = self.records.get_mut(&id) {
                 record.geometry.loc += delta;
             }
-            if let Some(node) = self.field.node_mut(id) {
-                node.pos.x += shift.x;
-                node.pos.y += shift.y;
+            if let Some(field_window) = self.field.window_mut(id) {
+                field_window.pos.x += shift.x;
+                field_window.pos.y += shift.y;
             }
         }
     }
@@ -119,12 +119,12 @@ impl NodesState {
     }
 
     /// The spatial model every window lives on. Read it freely; change window
-    /// state through `NodesState` methods where one exists.
+    /// state through `WindowRecords` methods where one exists.
     pub fn field(&self) -> &Field {
         &self.field
     }
 
-    /// Change nodes on the shared Field, such as their pin and detach flags.
+    /// Change windows on the shared Field, such as their pin and detach flags.
     pub fn field_mut(&mut self) -> &mut Field {
         &mut self.field
     }
@@ -159,10 +159,10 @@ impl NodesState {
                 record.app_id = app_id;
             }
             let _ = self.field.set_detached(id, false);
-            if let Some(node) = self.field.node_mut(id) {
-                node.label = title;
-                node.pos = rect_center(geometry);
-                node.intrinsic_size = vec_size(geometry);
+            if let Some(field_window) = self.field.window_mut(id) {
+                field_window.label = title;
+                field_window.pos = rect_center(geometry);
+                field_window.intrinsic_size = vec_size(geometry);
             }
             return;
         }
@@ -173,7 +173,7 @@ impl NodesState {
         self.by_surface.insert(surface.clone(), id);
         self.records.insert(
             id,
-            NodeRecord {
+            WindowRecord {
                 id,
                 window,
                 surface: surface.clone(),
@@ -201,23 +201,23 @@ impl NodesState {
             let (title, app_id) = metadata(&record.window);
             record.title = title.clone();
             record.app_id = app_id;
-            if let Some(node) = self.field.node_mut(id) {
-                node.label = title;
+            if let Some(field_window) = self.field.window_mut(id) {
+                field_window.label = title;
             }
             let Some(geometry) = space.element_geometry(&record.window) else {
                 continue;
             };
             record.geometry = geometry;
             record.output = crate::wayland::window_output_name(&record.window).unwrap_or_default();
-            if let Some(node) = self.field.node_mut(id) {
-                node.pos = rect_center(geometry);
-                node.intrinsic_size = vec_size(geometry);
+            if let Some(field_window) = self.field.window_mut(id) {
+                field_window.pos = rect_center(geometry);
+                field_window.intrinsic_size = vec_size(geometry);
             }
         }
     }
 
     /// XWayland can replace a window's wl_surface when its X11 frame is
-    /// restored. The managed X11 window and its Field node are still the same.
+    /// restored. The managed X11 window and its record are still the same.
     pub(crate) fn reassociate_window_surface(
         &mut self,
         window: &Window,
@@ -238,7 +238,7 @@ impl NodesState {
 
     /// Take a window out of view along with its workspace. Its last focus time
     /// stays, so the workspace gives focus back to it when it shows again.
-    pub(crate) fn park(&mut self, id: NodeId, parked: Parked) {
+    pub(crate) fn park(&mut self, id: WindowId, parked: Parked) {
         let Some(record) = self.records.get_mut(&id) else {
             return;
         };
@@ -250,7 +250,7 @@ impl NodesState {
     }
 
     /// Bring a window back into view with its workspace.
-    pub(crate) fn unpark(&mut self, id: NodeId) -> Option<Parked> {
+    pub(crate) fn unpark(&mut self, id: WindowId) -> Option<Parked> {
         let record = self.records.get_mut(&id)?;
         let parked = record.parked.take()?;
         record.urgent = false;
@@ -261,7 +261,7 @@ impl NodesState {
     /// Put a window that is not in the `Space` somewhere else.
     pub(crate) fn place_offstage(
         &mut self,
-        id: NodeId,
+        id: WindowId,
         output: &str,
         location: Point<i32, Logical>,
     ) {
@@ -271,9 +271,9 @@ impl NodesState {
         let delta = location - record.geometry.loc;
         record.output = output.to_string();
         record.geometry.loc = location;
-        if let Some(node) = self.field.node_mut(id) {
-            node.pos.x += delta.x as f32;
-            node.pos.y += delta.y as f32;
+        if let Some(field_window) = self.field.window_mut(id) {
+            field_window.pos.x += delta.x as f32;
+            field_window.pos.y += delta.y as f32;
         }
     }
 
@@ -290,7 +290,7 @@ impl NodesState {
         }
     }
 
-    pub fn remove_surface(&mut self, surface: &WlSurface) -> Option<NodeRecord> {
+    pub fn remove_surface(&mut self, surface: &WlSurface) -> Option<WindowRecord> {
         let id = self.by_surface.remove(surface)?;
         self.last_focus_ms.remove(&id);
         if self.focused == Some(id) {
@@ -300,11 +300,11 @@ impl NodesState {
         self.records.remove(&id)
     }
 
-    pub fn id_for_surface(&self, surface: &WlSurface) -> Option<NodeId> {
+    pub fn id_for_surface(&self, surface: &WlSurface) -> Option<WindowId> {
         self.by_surface.get(surface).copied()
     }
 
-    pub fn focused(&self) -> Option<NodeId> {
+    pub fn focused(&self) -> Option<WindowId> {
         self.focused.filter(|id| {
             self.records
                 .get(id)
@@ -312,7 +312,7 @@ impl NodesState {
         })
     }
 
-    pub fn focused_on_output(&self, output: &str) -> Option<NodeId> {
+    pub fn focused_on_output(&self, output: &str) -> Option<WindowId> {
         self.focused()
             .filter(|id| {
                 self.records
@@ -337,11 +337,11 @@ impl NodesState {
             })
     }
 
-    pub fn last_focus_ms(&self) -> &HashMap<NodeId, u64> {
+    pub fn last_focus_ms(&self) -> &HashMap<WindowId, u64> {
         &self.last_focus_ms
     }
 
-    pub fn focus(&mut self, id: Option<NodeId>, now_ms: u64) -> bool {
+    pub fn focus(&mut self, id: Option<WindowId>, now_ms: u64) -> bool {
         let next = id.filter(|id| {
             self.records
                 .get(id)
@@ -361,19 +361,19 @@ impl NodesState {
         self.focus(self.id_for_surface(surface), now_ms)
     }
 
-    pub fn record(&self, id: NodeId) -> Option<&NodeRecord> {
+    pub fn record(&self, id: WindowId) -> Option<&WindowRecord> {
         self.records.get(&id)
     }
 
-    pub fn record_mut(&mut self, id: NodeId) -> Option<&mut NodeRecord> {
+    pub fn record_mut(&mut self, id: WindowId) -> Option<&mut WindowRecord> {
         self.records.get_mut(&id)
     }
 
-    pub fn records(&self) -> impl Iterator<Item = &NodeRecord> {
+    pub fn records(&self) -> impl Iterator<Item = &WindowRecord> {
         self.records.values()
     }
 
-    pub fn records_mut(&mut self) -> impl Iterator<Item = &mut NodeRecord> {
+    pub fn records_mut(&mut self) -> impl Iterator<Item = &mut WindowRecord> {
         self.records.values_mut()
     }
 }

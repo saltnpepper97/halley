@@ -1,4 +1,4 @@
-use crate::field::{Field, NodeId, Vec2};
+use crate::field::{Field, Vec2, WindowId};
 use crate::viewport::Viewport;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,31 +52,31 @@ impl Bearing {
     }
 }
 
-/// Bearings for all experience-visible nodes that are off-screen.
-/// Returns (NodeId, Bearing).
-pub fn bearings_for_visible_nodes(field: &Field, vp: &Viewport) -> Vec<(NodeId, Bearing)> {
+/// Bearings for all experience-visible windows that are off-screen.
+/// Returns (WindowId, Bearing).
+pub fn bearings_for_visible_windows(field: &Field, vp: &Viewport) -> Vec<(WindowId, Bearing)> {
     field
-        .nodes()
+        .windows()
         .keys()
         .copied()
         .filter(|&id| field.is_visible(id))
         .filter_map(|id| {
-            let n = field.node(id)?;
+            let n = field.window(id)?;
             let b = bearing_to_point(vp, n.pos)?;
             Some((id, b))
         })
         .collect()
 }
 
-/// Bearings for all experience-visible *anchor* nodes that are off-screen.
-/// Returns (NodeId, Bearing).
+/// Bearings for all experience-visible *anchor* windows that are off-screen.
+/// Returns (WindowId, Bearing).
 ///
-/// Anchors do NOT bypass visibility rules. If a node is
+/// Anchors do NOT bypass visibility rules. If a window is
 /// explicitly hidden or detached, it is not in the experience layer and
 /// should not appear in Bearings.
-pub fn bearings_for_anchors(field: &Field, vp: &Viewport) -> Vec<(NodeId, Bearing)> {
+pub fn bearings_for_anchors(field: &Field, vp: &Viewport) -> Vec<(WindowId, Bearing)> {
     field
-        .nodes()
+        .windows()
         .iter()
         .filter_map(|(&id, n)| {
             if !field.is_visible(id) {
@@ -140,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn bearings_skip_hidden_nodes() {
+    fn bearings_skip_hidden_windows() {
         use crate::field::{Field, Vec2};
 
         let mut field = Field::new();
@@ -151,7 +151,7 @@ mod tests {
 
         let vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
 
-        let bs = bearings_for_visible_nodes(&field, &vp);
+        let bs = bearings_for_visible_windows(&field, &vp);
 
         assert_eq!(bs.len(), 1);
         assert_eq!(bs[0].0, a);

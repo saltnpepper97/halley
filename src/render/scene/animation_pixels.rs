@@ -12,8 +12,8 @@ use smithay::utils::Transform;
 use super::*;
 use crate::render::effects::backdrop_blur::BackdropBlurRenderer;
 use crate::render::effects::shadow::ShadowRenderer;
-use crate::render::node::NodeRenderer;
 use crate::render::text::UiTextRenderer;
+use crate::render::ui::UiRenderer;
 use crate::session::tty::FrameDemand;
 use crate::shell::overlay::{OverlayManager, OverlaySnapshot};
 
@@ -244,7 +244,7 @@ fn output(name: &str) -> Output {
 }
 
 struct SceneResources {
-    nodes: NodeRenderer,
+    ui: UiRenderer,
     text: UiTextRenderer,
     blur: BackdropBlurRenderer,
     shadow: ShadowRenderer,
@@ -254,7 +254,7 @@ struct SceneResources {
 impl SceneResources {
     fn new() -> Self {
         Self {
-            nodes: NodeRenderer::default(),
+            ui: UiRenderer::default(),
             text: UiTextRenderer::new(&halley_config::Font::default()),
             blur: BackdropBlurRenderer::default(),
             shadow: ShadowRenderer::default(),
@@ -276,13 +276,13 @@ impl SceneResources {
             scale,
             crate::render::output_physical_size(output),
         );
-        self.nodes.begin_scene(&output.name());
+        self.ui.begin_scene(&output.name());
         self.text.begin_scene();
         self.blur.begin_scene(&output.name());
         let mut elements = crate::render::overlays::shell::elements(
             &mut crate::render::draw::DrawContext {
                 renderer,
-                node: &mut self.nodes,
+                ui: &mut self.ui,
                 text: &mut self.text,
             },
             Rectangle::from_size(SIZE.into()),

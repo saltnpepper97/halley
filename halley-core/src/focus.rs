@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::field::{Field, NodeId, Vec2};
+use crate::field::{Field, Vec2, WindowId};
 use crate::world::PortalDir;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,10 +22,10 @@ impl Rect {
 }
 
 /// Current interaction target (separate from history).
-/// Focus only applies to nodes that are present and experience-visible.
+/// Focus only applies to windows that are present and experience-visible.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Focus {
-    focused: Option<NodeId>,
+    focused: Option<WindowId>,
 }
 
 impl Focus {
@@ -33,16 +33,16 @@ impl Focus {
         Self { focused: None }
     }
 
-    pub fn current(&self) -> Option<NodeId> {
+    pub fn current(&self) -> Option<WindowId> {
         self.focused
     }
 
-    pub fn is_focused(&self, id: NodeId) -> bool {
+    pub fn is_focused(&self, id: WindowId) -> bool {
         self.focused == Some(id)
     }
 
     /// Set focus to `id` if it exists and is experience-visible.
-    pub fn set(&mut self, field: &Field, id: NodeId) -> bool {
+    pub fn set(&mut self, field: &Field, id: WindowId) -> bool {
         if !field.is_visible(id) {
             return false;
         }
@@ -54,15 +54,15 @@ impl Focus {
         self.focused = None;
     }
 
-    /// If the focused node is removed, clear focus.
-    pub fn on_removed(&mut self, removed: NodeId) {
+    /// If the focused window is removed, clear focus.
+    pub fn on_removed(&mut self, removed: WindowId) {
         if self.focused == Some(removed) {
             self.focused = None;
         }
     }
 
-    /// If the focused node becomes hidden (hide/detach), clear focus.
-    pub fn on_hidden(&mut self, field: &Field, id: NodeId) {
+    /// If the focused window becomes hidden (hide/detach), clear focus.
+    pub fn on_hidden(&mut self, field: &Field, id: WindowId) {
         if self.focused == Some(id) && !field.is_visible(id) {
             self.focused = None;
         }
@@ -76,7 +76,7 @@ impl Default for Focus {
 }
 
 /// True if `id` is eligible to receive focus via cycling (alt-tab-style).
-pub fn is_focus_cycle_candidate(field: &Field, id: NodeId) -> bool {
+pub fn is_focus_cycle_candidate(field: &Field, id: WindowId) -> bool {
     field.is_visible(id)
 }
 
@@ -87,13 +87,13 @@ pub fn is_focus_cycle_candidate(field: &Field, id: NodeId) -> bool {
 ///
 /// Ported from `cycle::build_candidates`. `last_focus_ms` is passed in
 /// explicitly rather than read off `Field` because it isn't a `Field`/
-/// `Node` concept - it's `wl`'s own `FocusState::last_surface_focus_ms`
+/// `Window` concept - it's `wl`'s own `FocusState::last_surface_focus_ms`
 /// timestamp map.
 pub fn focus_cycle_candidates(
     field: &Field,
-    last_focus_ms: &HashMap<NodeId, u64>,
-    origin: Option<NodeId>,
-) -> Vec<NodeId> {
+    last_focus_ms: &HashMap<WindowId, u64>,
+    origin: Option<WindowId>,
+) -> Vec<WindowId> {
     focus_cycle_candidates_where(field, last_focus_ms, origin, |id| {
         is_focus_cycle_candidate(field, id)
     })
@@ -103,12 +103,12 @@ pub fn focus_cycle_candidates(
 /// callers that know about state the `Field` does not. Ordering is identical.
 pub fn focus_cycle_candidates_where(
     field: &Field,
-    last_focus_ms: &HashMap<NodeId, u64>,
-    origin: Option<NodeId>,
-    include: impl Fn(NodeId) -> bool,
-) -> Vec<NodeId> {
-    let mut candidates: Vec<NodeId> = field
-        .node_ids_all()
+    last_focus_ms: &HashMap<WindowId, u64>,
+    origin: Option<WindowId>,
+    include: impl Fn(WindowId) -> bool,
+) -> Vec<WindowId> {
+    let mut candidates: Vec<WindowId> = field
+        .window_ids_all()
         .into_iter()
         .filter(|&id| include(id))
         .collect();
@@ -130,17 +130,17 @@ pub fn focus_cycle_candidates_where(
 }
 
 /// World-space (field) rectangle for a visible directional-focus target.
-pub fn node_field_rect(field: &Field, id: NodeId) -> Option<Rect> {
-    let node = field.node(id)?;
+pub fn window_field_rect(field: &Field, id: WindowId) -> Option<Rect> {
+    let window = field.window(id)?;
     if !field.is_visible(id) {
         return None;
     }
-    let size = node.intrinsic_size;
+    let size = window.intrinsic_size;
     let w = size.x.max(1.0);
     let h = size.y.max(1.0);
     Some(Rect {
-        x: node.pos.x - w * 0.5,
-        y: node.pos.y - h * 0.5,
+        x: window.pos.x - w * 0.5,
+        y: window.pos.y - h * 0.5,
         w,
         h,
     })
@@ -232,12 +232,12 @@ mod tests {
     use crate::field::Vec2;
 
     #[test]
-    fn focus_accepts_only_visible_existing_nodes() {
+    fn focus_accepts_only_visible_existing_windows() {
         let mut field = Field::new();
         let id = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
         let mut focus = Focus::new();
         assert_eq!(focus.current(), None);
-        assert!(!focus.set(&field, NodeId::new(999)));
+        assert!(!focus.set(&field, WindowId::new(999)));
         assert_eq!(focus.current(), None);
         assert!(field.set_hidden(id, true));
         assert!(!focus.set(&field, id));
@@ -249,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn focus_clears_when_node_is_removed_or_hidden() {
+    fn focus_clears_when_window_is_removed_or_hidden() {
         for hidden in [false, true] {
             let mut field = Field::new();
             let id = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn cycle_candidate_excludes_hidden_nodes() {
+    fn cycle_candidate_excludes_hidden_windows() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
         let hidden = field.spawn_surface("B", Vec2 { x: 10.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
@@ -315,25 +315,25 @@ mod tests {
     }
 
     #[test]
-    fn node_field_rect_covers_visible_windows_only() {
+    fn window_field_rect_covers_visible_windows_only() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         let hidden =
             field.spawn_surface("D", Vec2 { x: 300.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         field.set_hidden(hidden, true);
 
-        let rect = node_field_rect(&field, active).unwrap();
+        let rect = window_field_rect(&field, active).unwrap();
         assert_eq!(rect.x, -50.0);
         assert_eq!(rect.y, -25.0);
         assert_eq!(rect.w, 100.0);
         assert_eq!(rect.h, 50.0);
 
-        assert!(node_field_rect(&field, hidden).is_none());
+        assert!(window_field_rect(&field, hidden).is_none());
     }
 
     fn active_rect(field: &mut Field, x: f32, y: f32) -> Rect {
         let id = field.spawn_surface("N", Vec2 { x, y }, Vec2 { x: 100.0, y: 100.0 });
-        node_field_rect(field, id).unwrap()
+        window_field_rect(field, id).unwrap()
     }
 
     #[test]

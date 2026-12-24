@@ -127,7 +127,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
                 eventline::debug!("pan field: {error}");
             }
         }
-        super::dispatch::SessionControl::MoveNode(direction) => {
+        super::dispatch::SessionControl::MoveWindow(direction) => {
             if let Some(output) = action_output {
                 crate::session::placement::move_selected_direction(
                     session,
@@ -136,7 +136,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
                 );
             }
         }
-        super::dispatch::SessionControl::MoveNodeBy {
+        super::dispatch::SessionControl::MoveWindowBy {
             direction,
             distance,
         } => {

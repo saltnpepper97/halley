@@ -57,7 +57,7 @@ pub(crate) fn build_with_screenshot_privacy(
     )
 }
 
-/// The windows and nodes on an output, without the wallpaper, panels or
+/// The windows on an output, without the wallpaper, panels or
 /// overlays, at the output's pixel size.
 pub(crate) fn build_desktop_picture(
     renderer: &mut GlesRenderer,

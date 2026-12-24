@@ -1,17 +1,17 @@
-//! Zoom to fit: see every window and node on each monitor at once.
+//! Zoom to fit: see every window on each monitor at once.
 //!
 //! This is the Field itself, zoomed out. Nothing moves and no separate scene
 //! is drawn: each Field monitor's camera eases out until everything on it
 //! fits, the way other infinite-canvas window managers show "everything".
 //! Pressing the key again or Escape returns to the saved view. A plain click
-//! on a window or node zooms back in on it and focuses it; a click on empty
+//! on a window zooms back in on it and focuses it; a click on empty
 //! Field returns to the saved view. Panning or zooming by hand simply keeps
 //! the new view, and the saved one is forgotten.
 
 use std::collections::HashMap;
 
 use halley_core::camera::Camera;
-use halley_core::field::{NodeId, Vec2};
+use halley_core::field::{Vec2, WindowId};
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::seat::WaylandFocus;
 
@@ -150,7 +150,7 @@ pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
         eventline::info!("zoom to fit: zoom is disabled in the config");
         return false;
     }
-    session.nodes.sync_from_space(&session.wayland.space);
+    session.windows.sync_from_space(&session.wayland.space);
     let outputs = session.wayland.space.outputs().cloned().collect::<Vec<_>>();
     let mut changed = false;
     for output in outputs {
@@ -228,7 +228,7 @@ pub(crate) fn leave_output<D: SessionDriver>(session: &mut Session<D>, output: &
 /// Everything zoom to fit shows on one output: its Field windows.
 fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Option<Bounds> {
     session
-        .nodes
+        .windows
         .records()
         .filter(|record| record.shown() && record.output == output)
         .filter_map(|record| {
@@ -245,7 +245,7 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
 
 /// What a plain click at `position` picks while its monitor is fitted.
 enum Pick {
-    Window(NodeId),
+    Window(WindowId),
     Field,
 }
 
@@ -266,9 +266,9 @@ fn pick_at<D: SessionDriver>(
         .rev()
         .find_map(|window| {
             let id = session
-                .nodes
+                .windows
                 .id_for_surface(window.wl_surface()?.as_ref())?;
-            let record = session.nodes.record(id)?;
+            let record = session.windows.record(id)?;
             if record.output != output.name() || !record.shown() {
                 return None;
             }
@@ -297,7 +297,11 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         return;
     };
     // Zoom back in around the picked item, not around the old view.
-    let center = session.nodes.field().node(id).map(|node| node.pos);
+    let center = session
+        .windows
+        .field()
+        .window(id)
+        .map(|field_window| field_window.pos);
     let geometry = session
         .wayland
         .space
@@ -314,7 +318,7 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         };
     }
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-    crate::session::reveal::focus_or_reveal_node(session, id, serial, false);
+    crate::session::reveal::focus_or_reveal_window(session, id, serial, false);
     session.request_redraw();
 }
 

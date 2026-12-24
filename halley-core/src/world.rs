@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::field::{Field, NodeId, Vec2};
+use crate::field::{Field, Vec2, WindowId};
 use crate::viewport::Viewport;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -71,12 +71,12 @@ impl World {
         self.neighbors.get(&(a, dir)).copied()
     }
 
-    /// Move a single node from one space to its neighbor space through `dir`.
+    /// Move a single window from one space to its neighbor space through `dir`.
     /// The compositor should call this ONLY when the "transfer modifier" is held.
-    pub fn transfer_node(
+    pub fn transfer_window(
         &mut self,
         from_space: SpaceId,
-        node: NodeId,
+        window: WindowId,
         dir: PortalDir,
         from_vp: &Viewport,
         to_vp: &Viewport,
@@ -86,18 +86,18 @@ impl World {
             None => return false,
         };
 
-        let (pos, node_data) = {
+        let (pos, window_data) = {
             let from = match self.space_mut(from_space) {
                 Some(f) => f,
                 None => return false,
             };
 
-            let n = match from.node(node) {
+            let n = match from.window(window) {
                 Some(n) => n,
                 None => return false,
             };
 
-            // Movement constraint: pinned nodes can't be transferred.
+            // Movement constraint: pinned windows can't be transferred.
             if n.pinned {
                 return false;
             }
@@ -105,8 +105,8 @@ impl World {
             // compute new position first (pure)
             let new_pos = map_across_portal(from_vp, to_vp, dir, n.pos);
 
-            // remove node payload
-            let removed = match from.remove(node) {
+            // remove window payload
+            let removed = match from.remove(window) {
                 Some(x) => x,
                 None => return false,
             };
@@ -114,13 +114,13 @@ impl World {
             (new_pos, removed)
         };
 
-        // insert into target field, preserving NodeId
+        // insert into target field, preserving WindowId
         let to = match self.space_mut(to_space) {
             Some(f) => f,
             None => return false,
         };
 
-        let mut insert = node_data;
+        let mut insert = window_data;
         insert.pos = pos;
         to.insert_existing(insert);
 
@@ -196,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn transfer_node_moves_between_spaces() {
+    fn transfer_window_moves_between_spaces() {
         let mut w = World::new();
         let mut fa = Field::new();
         let fb = Field::new();
@@ -215,9 +215,9 @@ mod tests {
         let from_vp = Viewport::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
         let to_vp = Viewport::new(Vec2 { x: 1000.0, y: 0.0 }, Vec2 { x: 100.0, y: 100.0 });
 
-        assert!(w.transfer_node(a, n, PortalDir::E, &from_vp, &to_vp));
+        assert!(w.transfer_window(a, n, PortalDir::E, &from_vp, &to_vp));
 
-        assert!(w.space(a).unwrap().node(n).is_none());
-        assert!(w.space(b).unwrap().node(n).is_some());
+        assert!(w.space(a).unwrap().window(n).is_none());
+        assert!(w.space(b).unwrap().window(n).is_some());
     }
 }

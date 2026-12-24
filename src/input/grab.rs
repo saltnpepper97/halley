@@ -165,7 +165,7 @@ pub enum Grab {
     },
     /// A window being moved by the pointer.
     MoveWindow {
-        id: Option<halley_core::field::NodeId>,
+        id: Option<halley_core::field::WindowId>,
         window: Window,
         /// Stable windowed size used while the client is acknowledging the
         /// restore configure from a maximized title-bar drag.
@@ -775,7 +775,7 @@ mod tests {
                 client_owned: true,
             }),
             Grab::MoveWindow {
-                id: Some(halley_core::field::NodeId::new(5)),
+                id: Some(halley_core::field::WindowId::new(5)),
                 window: window.clone(),
                 drag_size: None,
                 button,

@@ -7,7 +7,6 @@ pub(crate) mod draw;
 pub mod effects;
 pub mod fullscreen_texture;
 pub mod ids;
-pub mod node;
 pub mod overlays;
 pub mod pin;
 pub mod rescale;
@@ -16,6 +15,7 @@ pub mod resources;
 pub mod scene;
 pub mod text;
 pub mod titlebar;
+pub mod ui;
 pub mod window_decoration;
 pub mod window_open;
 pub mod window_shader;
@@ -196,7 +196,7 @@ pub struct DesktopContext<'a> {
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
-    pub nodes: &'a crate::nodes::NodesState,
+    pub windows: &'a crate::window::records::WindowRecords,
     pub window_rules: &'a crate::window::rules::WindowRulesState,
     pub screencast: &'a crate::capture::screencast::ScreencastState,
     pub layer_rules: &'a [halley_config::LayerRule],

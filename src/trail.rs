@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 use halley_core::trail::Trail;
 use smithay::utils::SERIAL_COUNTER;
 
@@ -28,7 +28,7 @@ impl TrailState {
         }
     }
 
-    fn record(&mut self, output: &str, id: NodeId) {
+    fn record(&mut self, output: &str, id: WindowId) {
         if self.recording_suspended {
             return;
         }
@@ -40,9 +40,9 @@ impl TrailState {
         trail.truncate_to(self.config.history_length);
     }
 
-    pub fn forget(&mut self, id: NodeId) {
+    pub fn forget(&mut self, id: WindowId) {
         for trail in self.by_output.values_mut() {
-            trail.forget_node(id);
+            trail.forget_window(id);
         }
     }
 
@@ -50,14 +50,14 @@ impl TrailState {
         self.by_output.get(output).map(Trail::len).unwrap_or(0)
     }
 
-    fn entries(&self, output: &str) -> (Vec<NodeId>, Option<usize>) {
+    fn entries(&self, output: &str) -> (Vec<WindowId>, Option<usize>) {
         self.by_output
             .get(output)
             .map(|trail| (trail.entries(), trail.cursor_index()))
             .unwrap_or_default()
     }
 
-    fn step(&mut self, output: &str, direction: halley_config::TrailDirection) -> Option<NodeId> {
+    fn step(&mut self, output: &str, direction: halley_config::TrailDirection) -> Option<WindowId> {
         let wrap = self.config.wrap;
         let trail = self.by_output.get_mut(output)?;
         match (direction, wrap) {
@@ -68,30 +68,30 @@ impl TrailState {
         }
     }
 
-    fn seek_index(&mut self, output: &str, index: usize) -> Option<NodeId> {
+    fn seek_index(&mut self, output: &str, index: usize) -> Option<WindowId> {
         self.by_output.get_mut(output)?.seek_to_index(index)
     }
 
-    fn seek_node(&mut self, output: &str, id: NodeId) -> bool {
+    fn seek_window(&mut self, output: &str, id: WindowId) -> bool {
         self.by_output
             .get_mut(output)
-            .is_some_and(|trail| trail.seek_to_node(id))
+            .is_some_and(|trail| trail.seek_to_window(id))
     }
 }
 
 impl<D: SessionDriver> Session<D> {
-    pub(crate) fn record_trail_focus(&mut self, id: NodeId) {
-        let Some(record) = self.nodes.record(id) else {
+    pub(crate) fn record_trail_focus(&mut self, id: WindowId) {
+        let Some(record) = self.windows.record(id) else {
             return;
         };
-        if !record.shown() || !self.nodes.field().is_visible(id) {
+        if !record.shown() || !self.windows.field().is_visible(id) {
             return;
         }
         let output = record.output.clone();
         self.trail.record(&output, id);
     }
 
-    pub(crate) fn forget_trail_node(&mut self, id: NodeId) {
+    pub(crate) fn forget_trail_window(&mut self, id: WindowId) {
         self.trail.forget(id);
     }
 }
@@ -114,16 +114,16 @@ fn resolve_output<D: SessionDriver>(
         .unwrap_or_else(|| session.driver.primary_output().name()))
 }
 
-fn eligible<D: SessionDriver>(session: &Session<D>, output: &str, id: NodeId) -> bool {
-    session.nodes.record(id).is_some_and(|record| {
-        record.shown() && record.output == output && session.nodes.field().is_visible(id)
+fn eligible<D: SessionDriver>(session: &Session<D>, output: &str, id: WindowId) -> bool {
+    session.windows.record(id).is_some_and(|record| {
+        record.shown() && record.output == output && session.windows.field().is_visible(id)
     })
 }
 
 /// On a workspace that is not showing. Trail skips it but remembers it.
-fn elsewhere<D: SessionDriver>(session: &Session<D>, id: NodeId) -> bool {
+fn elsewhere<D: SessionDriver>(session: &Session<D>, id: WindowId) -> bool {
     session
-        .nodes
+        .windows
         .record(id)
         .is_some_and(|record| record.parked.is_some())
 }
@@ -132,8 +132,8 @@ fn next_target<D: SessionDriver>(
     session: &mut Session<D>,
     output: &str,
     direction: halley_config::TrailDirection,
-) -> Option<NodeId> {
-    let current = session.nodes.focused();
+) -> Option<WindowId> {
+    let current = session.windows.focused();
     let mut remaining = session.trail.len(output).max(1);
     while remaining > 0 {
         remaining -= 1;
@@ -167,9 +167,9 @@ pub(crate) fn navigate<D: SessionDriver>(
     focus_target(session, id)
 }
 
-fn focus_target<D: SessionDriver>(session: &mut Session<D>, id: NodeId) -> Result<(), String> {
+fn focus_target<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> Result<(), String> {
     session.trail.recording_suspended = true;
-    let focused = crate::session::reveal::focus_or_reveal_node(
+    let focused = crate::session::reveal::focus_or_reveal_window(
         session,
         id,
         SERIAL_COUNTER.next_serial(),
@@ -178,14 +178,14 @@ fn focus_target<D: SessionDriver>(session: &mut Session<D>, id: NodeId) -> Resul
     session.trail.recording_suspended = false;
     focused
         .then_some(())
-        .ok_or_else(|| format!("failed to focus trail node {id}"))
+        .ok_or_else(|| format!("failed to focus trail window {id}"))
 }
 
 pub(crate) fn handle_request<D: SessionDriver>(
     session: &mut Session<D>,
     request: halley_ipc::TrailRequest,
 ) -> halley_ipc::Response {
-    session.nodes.sync_from_space(&session.wayland.space);
+    session.windows.sync_from_space(&session.wayland.space);
     match request {
         halley_ipc::TrailRequest::Previous { output } => respond_ack(navigate(
             session,
@@ -228,11 +228,11 @@ fn list<D: SessionDriver>(
         .enumerate()
         .filter(|(_, id)| !elsewhere(session, *id))
         .filter_map(|(index, id)| {
-            crate::session::nodes_ipc::node_info(session, id).map(|node| {
+            crate::session::windows_ipc::window_info(session, id).map(|window| {
                 halley_ipc::TrailEntryInfo {
                     index,
                     cursor: cursor_index == Some(index),
-                    node,
+                    window,
                 }
             })
         })
@@ -256,8 +256,8 @@ fn goto<D: SessionDriver>(
     let id = match target {
         halley_ipc::TrailTarget::Index(index) => session.trail.seek_index(&output, index),
         halley_ipc::TrailTarget::Selector(selector) => {
-            match crate::session::resolve_node(session, Some(&selector), Some(&output)) {
-                Ok(id) if session.trail.seek_node(&output, id) => Some(id),
+            match crate::session::resolve_window(session, Some(&selector), Some(&output)) {
+                Ok(id) if session.trail.seek_window(&output, id) => Some(id),
                 Ok(_) => None,
                 Err(error) => return halley_ipc::Response::Error(error),
             }
@@ -286,15 +286,15 @@ mod tests {
             history_length: 3,
             wrap: true,
         });
-        state.record("DP-1", NodeId::new(1));
-        state.record("DP-1", NodeId::new(2));
-        state.record("DP-2", NodeId::new(3));
-        state.record("DP-1", NodeId::new(4));
+        state.record("DP-1", WindowId::new(1));
+        state.record("DP-1", WindowId::new(2));
+        state.record("DP-2", WindowId::new(3));
+        state.record("DP-1", WindowId::new(4));
         assert_eq!(
             state.entries("DP-1").0,
-            vec![NodeId::new(1), NodeId::new(2), NodeId::new(4)]
+            vec![WindowId::new(1), WindowId::new(2), WindowId::new(4)]
         );
-        assert_eq!(state.entries("DP-2").0, vec![NodeId::new(3)]);
+        assert_eq!(state.entries("DP-2").0, vec![WindowId::new(3)]);
 
         state.reload(halley_config::Trail {
             history_length: 2,
@@ -302,25 +302,25 @@ mod tests {
         });
         assert_eq!(
             state.entries("DP-1").0,
-            vec![NodeId::new(2), NodeId::new(4)]
+            vec![WindowId::new(2), WindowId::new(4)]
         );
     }
 
     #[test]
     fn suspended_recording_preserves_forward_history() {
         let mut state = TrailState::new(halley_config::Trail::default());
-        state.record("DP-1", NodeId::new(1));
-        state.record("DP-1", NodeId::new(2));
+        state.record("DP-1", WindowId::new(1));
+        state.record("DP-1", WindowId::new(2));
         assert_eq!(
             state.step("DP-1", halley_config::TrailDirection::Previous),
-            Some(NodeId::new(1))
+            Some(WindowId::new(1))
         );
         state.recording_suspended = true;
-        state.record("DP-1", NodeId::new(1));
+        state.record("DP-1", WindowId::new(1));
         state.recording_suspended = false;
         assert_eq!(
             state.step("DP-1", halley_config::TrailDirection::Next),
-            Some(NodeId::new(2))
+            Some(WindowId::new(2))
         );
     }
 }

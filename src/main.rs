@@ -14,7 +14,6 @@ mod ime_policy;
 mod input;
 mod ipc;
 mod logging;
-mod nodes;
 mod presentation;
 mod render;
 mod session;

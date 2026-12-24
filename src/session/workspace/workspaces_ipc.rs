@@ -40,7 +40,7 @@ pub(crate) fn handle_request<D: SessionDriver>(
     session: &mut Session<D>,
     request: WorkspaceRequest,
 ) -> Response {
-    session.nodes.sync_from_space(&session.wayland.space);
+    session.windows.sync_from_space(&session.wayland.space);
     match respond(session, request) {
         Ok(response) => response,
         Err(error) => Response::ApiError(error),
@@ -83,10 +83,10 @@ fn respond<D: SessionDriver>(
             output,
         } => {
             let number = existing(session, number)?;
-            let id = crate::session::resolve_node(session, selector.as_ref(), output.as_deref())
+            let id = crate::session::resolve_window(session, selector.as_ref(), output.as_deref())
                 .map_err(crate::ipc::categorize)?;
             let there = session
-                .nodes
+                .windows
                 .record(id)
                 .is_some_and(|record| session.workspaces.of(record) == number);
             if there || workspaces::move_window(session, id, number) {

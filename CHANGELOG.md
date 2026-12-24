@@ -60,6 +60,12 @@ All notable changes to this project will be documented in this file.
 - Move the default zoom reset key from `Mod+Shift+0` to `Mod+Ctrl+0`, because
   `Mod+Shift+0` now sends a window to workspace 10. Existing configs keep
   their own keys.
+- Call windows "windows" instead of "nodes" everywhere. `halleyctl node` is now
+  `halleyctl window` and the `node-move` action is now `window-move`; the older
+  names keep working. With `--json`, `list` now groups windows under `windows`
+  instead of `nodes`. `halley-api` uses the new names too, such as
+  `Client::windows`, `WindowId` and `EventTopic::Windows`, so programs built on
+  it need updating.
 - Remove the built-in titlebar exception for the DankMaterialShell settings
   window. It is now treated like any other window.
 - Start without the "Configuration successfully loaded" notice. Halley now
@@ -88,8 +94,8 @@ All notable changes to this project will be documented in this file.
 - Shut down cleanly when asked to terminate. `SIGTERM`, `SIGINT` and `SIGHUP`
   now end the session the same way as quitting, stopping its services and
   handing the display back, instead of killing Halley on the spot.
-- Move windows exactly as far as asked with `node-move` and
-  `halleyctl node move`. Nothing on the Field blocks or redirects a move.
+- Move windows exactly as far as asked with `window-move` and
+  `halleyctl window move`. Nothing on the Field blocks or redirects a move.
 - Refuse minimize requests from apps and taskbars. Apps that respect it hide
   their minimize button, and an X11 window that asks to start minimized opens
   normally.
@@ -99,7 +105,7 @@ All notable changes to this project will be documented in this file.
   screenshots, animations and keybinds, and links each section to its page on
   the website. Everything it leaves out keeps the same default as before. The
   full file is now `examples/halley.reference.rune`, for copying options from.
-  New configs no longer bind node movement (`Mod+Alt+Arrow`) or monitor
+  New configs no longer bind window movement (`Mod+Alt+Arrow`) or monitor
   transfer (`Mod+Alt+Shift+Arrow`); add them from the reference if you use
   them. Existing configs are not changed.
 - Make configs that leave a section out behave like the file Halley writes on

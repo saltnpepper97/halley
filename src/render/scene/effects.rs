@@ -20,7 +20,7 @@ pub(super) fn append_compositor_overlay_blur(
         let patches = elements
             .iter()
             .filter_map(|element| match element {
-                SceneElement::NodeLabel(card) => {
+                SceneElement::UiCard(card) => {
                     Some(crate::render::effects::backdrop_blur::BlurPatch {
                         rect: card.geometry(Scale::from(1.0)),
                         radius: card.corner_radius(),
@@ -66,7 +66,7 @@ pub(super) fn append_overlay_shadows(
     let casters = elements
         .iter()
         .filter_map(|element| match element {
-            SceneElement::NodeLabel(card) => Some((
+            SceneElement::UiCard(card) => Some((
                 card.geometry(Scale::from(1.0)),
                 card.corner_radius(),
                 card.alpha(),

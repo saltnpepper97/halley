@@ -33,7 +33,7 @@ macro_rules! id_type {
     };
 }
 
-id_type!(NodeId);
+id_type!(WindowId);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerInfo {
@@ -57,7 +57,7 @@ pub enum BearingsCommand {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeMoveDirection {
+pub enum WindowMoveDirection {
     Left,
     Right,
     Up,
@@ -65,10 +65,10 @@ pub enum NodeMoveDirection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeSelector {
+pub enum WindowSelector {
     Focused,
     Latest,
-    Id(NodeId),
+    Id(WindowId),
     Title(String),
     App(String),
 }
@@ -128,7 +128,7 @@ pub enum CaptureTarget {
         output: Option<String>,
     },
     Window {
-        node_id: NodeId,
+        window_id: WindowId,
     },
     Region {
         output: Option<String>,
@@ -145,14 +145,14 @@ pub enum CaptureOutcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrailTarget {
     Index(usize),
-    Selector(NodeSelector),
+    Selector(WindowSelector),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrailEntry {
     pub index: usize,
     pub cursor: bool,
-    pub node: NodeInfo,
+    pub window: WindowInfo,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -163,12 +163,12 @@ pub struct TrailInfo {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeKind {
+pub enum WindowKind {
     Surface,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeRole {
+pub enum WindowRole {
     NormalToplevel,
     Dialog,
     Popup,
@@ -176,7 +176,7 @@ pub enum NodeRole {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeProtocolFamily {
+pub enum WindowProtocolFamily {
     XdgToplevel,
     XdgPopup,
     Xwayland,
@@ -184,23 +184,23 @@ pub enum NodeProtocolFamily {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeInfo {
-    pub id: NodeId,
+pub struct WindowInfo {
+    pub id: WindowId,
     pub title: String,
     pub app_id: Option<String>,
     pub output: Option<String>,
     /// The number of its workspace on that output.
     pub workspace: u8,
-    pub kind: NodeKind,
+    pub kind: WindowKind,
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,
     pub pinned: bool,
-    pub role: NodeRole,
-    pub protocol_family: NodeProtocolFamily,
+    pub role: WindowRole,
+    pub protocol_family: WindowProtocolFamily,
     pub modal: bool,
-    pub parent: Option<NodeId>,
-    pub transient_for: Option<NodeId>,
+    pub parent: Option<WindowId>,
+    pub transient_for: Option<WindowId>,
     pub child_popup_count: usize,
     pub x: f32,
     pub y: f32,
@@ -239,7 +239,7 @@ fn default_output_scale() -> f64 {
 pub struct Snapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
-    pub nodes: Vec<NodeInfo>,
+    pub windows: Vec<WindowInfo>,
     pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<PathBuf>,
 }
@@ -296,36 +296,36 @@ impl From<halley_ipc::OutputInfo> for OutputInfo {
     }
 }
 
-impl From<halley_ipc::NodeInfo> for NodeInfo {
-    fn from(v: halley_ipc::NodeInfo) -> Self {
+impl From<halley_ipc::WindowInfo> for WindowInfo {
+    fn from(v: halley_ipc::WindowInfo) -> Self {
         Self {
-            id: NodeId(v.id),
+            id: WindowId(v.id),
             title: v.title,
             app_id: v.app_id,
             output: v.output,
             workspace: v.workspace,
             kind: match v.kind {
-                halley_ipc::NodeKind::Surface => NodeKind::Surface,
+                halley_ipc::WindowKind::Surface => WindowKind::Surface,
             },
             visible: v.visible,
             focused: v.focused,
             latest: v.latest,
             pinned: v.pinned,
             role: match v.role {
-                halley_ipc::NodeRole::NormalToplevel => NodeRole::NormalToplevel,
-                halley_ipc::NodeRole::Dialog => NodeRole::Dialog,
-                halley_ipc::NodeRole::Popup => NodeRole::Popup,
-                halley_ipc::NodeRole::Unknown => NodeRole::Unknown,
+                halley_ipc::WindowRole::NormalToplevel => WindowRole::NormalToplevel,
+                halley_ipc::WindowRole::Dialog => WindowRole::Dialog,
+                halley_ipc::WindowRole::Popup => WindowRole::Popup,
+                halley_ipc::WindowRole::Unknown => WindowRole::Unknown,
             },
             protocol_family: match v.protocol_family {
-                halley_ipc::NodeProtocolFamily::XdgToplevel => NodeProtocolFamily::XdgToplevel,
-                halley_ipc::NodeProtocolFamily::XdgPopup => NodeProtocolFamily::XdgPopup,
-                halley_ipc::NodeProtocolFamily::Xwayland => NodeProtocolFamily::Xwayland,
-                halley_ipc::NodeProtocolFamily::Unknown => NodeProtocolFamily::Unknown,
+                halley_ipc::WindowProtocolFamily::XdgToplevel => WindowProtocolFamily::XdgToplevel,
+                halley_ipc::WindowProtocolFamily::XdgPopup => WindowProtocolFamily::XdgPopup,
+                halley_ipc::WindowProtocolFamily::Xwayland => WindowProtocolFamily::Xwayland,
+                halley_ipc::WindowProtocolFamily::Unknown => WindowProtocolFamily::Unknown,
             },
             modal: v.modal,
-            parent: v.parent.and_then(|r| r.node_id).map(NodeId),
-            transient_for: v.transient_for.and_then(|r| r.node_id).map(NodeId),
+            parent: v.parent.and_then(|r| r.window_id).map(WindowId),
+            transient_for: v.transient_for.and_then(|r| r.window_id).map(WindowId),
             child_popup_count: v.child_popup_count,
             x: v.pos_x,
             y: v.pos_y,
@@ -346,7 +346,7 @@ impl From<halley_ipc::TrailListResponse> for TrailInfo {
                 .map(|entry| TrailEntry {
                     index: entry.index,
                     cursor: entry.cursor,
-                    node: entry.node.into(),
+                    window: entry.window.into(),
                 })
                 .collect(),
         }
@@ -358,7 +358,7 @@ impl From<halley_ipc::StateSnapshot> for Snapshot {
         Self {
             sequence: v.sequence,
             outputs: v.outputs.into_iter().map(Into::into).collect(),
-            nodes: v.nodes.into_iter().map(Into::into).collect(),
+            windows: v.windows.into_iter().map(Into::into).collect(),
             workspaces: v.workspaces.into_iter().map(Into::into).collect(),
             config_path: v.config_path.map(PathBuf::from),
         }

@@ -87,16 +87,16 @@ fn surface_dismissal_is_opt_in_one_shot_and_preserves_the_outside_click() {
     );
     let input = Input::new(&fixture);
     let (mut window_queue, mut window) = native_window(&fixture);
-    let node = fixture.node("surviving native window").id;
+    let info = fixture.window("surviving native window").id;
     let registry = window.registry.as_ref().unwrap();
     let seat: wl_seat::WlSeat =
         registry.bind(window.globals["wl_seat"], 8, &window_queue.handle(), ());
     let _pointer = seat.get_pointer(&window_queue.handle(), ());
     window_queue.roundtrip(&mut window).unwrap();
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: 300,
         y: 200,
-        selector: Some(NodeSelector::Id(node)),
+        selector: Some(WindowSelector::Id(info)),
         output: None,
     }));
     let (mut queue, mut client, manager, watch, layer_handle) = layer(
@@ -202,7 +202,7 @@ fn surface_dismissal_is_opt_in_one_shot_and_preserves_the_outside_click() {
     queue.roundtrip(&mut client).unwrap();
     window_queue.roundtrip(&mut window).unwrap();
     assert!(
-        fixture.node("surviving native window").focused,
+        fixture.window("surviving native window").focused,
         "outside click focuses the underlying window"
     );
 }

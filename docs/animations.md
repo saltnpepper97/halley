@@ -19,8 +19,8 @@ animations:
 end
 ```
 
-The existing `halleyctl node move DIRECTION` commands use this automatically;
-no animation flag is needed. `node move to X Y` uses it for exact placement.
+The existing `halleyctl window move DIRECTION` commands use this automatically;
+no animation flag is needed. `window move to X Y` uses it for exact placement.
 Repeated commands retarget from the currently presented position; spring motion
 also retains velocity. Motion lives in Field coordinates, so it follows camera
 panning and zoom. Contents, shadows, decorations, popups and mouse hit regions

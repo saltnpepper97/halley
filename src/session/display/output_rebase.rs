@@ -31,7 +31,7 @@ impl<D: SessionDriver> Session<D> {
                     .translate_surface(surface.as_ref(), delta);
             }
         }
-        self.nodes.translate_output(output, delta);
+        self.windows.translate_output(output, delta);
         self.maximize.translate_output(output, delta);
         self.fullscreen.translate_output(output, delta);
         self.interactions.translate_output_grab(output, delta);

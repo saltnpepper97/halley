@@ -1,20 +1,20 @@
 //! Bringing windows into view: focusing one and moving the camera to it, and
 //! panning the camera from the keyboard.
 
-use halley_core::field::{NodeId, Vec2};
+use halley_core::field::{Vec2, WindowId};
 use smithay::utils::{Logical, Rectangle};
 
 use super::{Session, SessionDriver};
 
 pub(crate) fn pan_after_close_restore<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     policy: halley_config::CloseRestorePan,
 ) {
     if policy == halley_config::CloseRestorePan::Never {
         return;
     }
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return;
     };
     if session.fullscreen.is_fullscreen_or_pending(&record.surface)
@@ -69,34 +69,34 @@ pub(crate) fn pan_after_close_restore<D: SessionDriver>(
 
 /// Focus and raise a presentation-navigation target, then smoothly place its
 /// center at the output center. Used by explicit spatial retrieval.
-pub(crate) fn focus_and_center_node<D: SessionDriver>(
+pub(crate) fn focus_and_center_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     serial: smithay::utils::Serial,
 ) -> bool {
-    focus_navigation_node(session, id, serial, true)
+    focus_navigation_window(session, id, serial, true)
 }
 
 /// Alt+Tab raises an onscreen target in place. Only a target needing a reveal
 /// may release presentation ownership on its output. See docs/alt-tab.md.
-pub(crate) fn focus_cycle_node<D: SessionDriver>(
+pub(crate) fn focus_cycle_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     serial: smithay::utils::Serial,
 ) -> bool {
-    focus_navigation_node(session, id, serial, false)
+    focus_navigation_window(session, id, serial, false)
 }
 
-fn focus_navigation_node<D: SessionDriver>(
+fn focus_navigation_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     serial: smithay::utils::Serial,
     center: bool,
 ) -> bool {
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    let Some(node) = session.nodes.field().node(id).cloned() else {
+    let Some(field_window) = session.windows.field().window(id).cloned() else {
         return false;
     };
     let selected_output = session
@@ -149,9 +149,9 @@ fn focus_navigation_node<D: SessionDriver>(
     };
     for surface in candidates {
         let Some(outgoing) = session
-            .nodes
+            .windows
             .id_for_surface(&surface)
-            .and_then(|id| session.nodes.record(id))
+            .and_then(|id| session.windows.record(id))
             .cloned()
         else {
             continue;
@@ -182,7 +182,7 @@ fn focus_navigation_node<D: SessionDriver>(
     }
     if !center && needs_pan {
         let maximized = session
-            .nodes
+            .windows
             .records()
             .filter(|outgoing| {
                 outgoing.output == record.output
@@ -214,8 +214,8 @@ fn focus_navigation_node<D: SessionDriver>(
             let _ = session.cameras.center_field_on(
                 &record.output,
                 Vec2 {
-                    x: node.pos.x - output_geometry.loc.x as f32,
-                    y: node.pos.y - output_geometry.loc.y as f32,
+                    x: field_window.pos.x - output_geometry.loc.x as f32,
+                    y: field_window.pos.y - output_geometry.loc.y as f32,
                 },
             );
         } else if needs_pan && let Some(view) = session.cameras.field_restore_view(&record.output) {
@@ -242,13 +242,13 @@ fn focus_navigation_node<D: SessionDriver>(
 /// Activate a window and make it visible in one operation. It is focused
 /// immediately; when `pan` is true, the camera only moves far enough to reveal
 /// its bounds.
-pub(crate) fn focus_or_reveal_node<D: SessionDriver>(
+pub(crate) fn focus_or_reveal_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     serial: smithay::utils::Serial,
     pan: bool,
 ) -> bool {
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
     if !record.shown() {

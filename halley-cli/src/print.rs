@@ -3,31 +3,31 @@ use std::fmt::Write;
 use std::process::ExitCode;
 
 use halley_api::{
-    ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole, OutputInfo, TrailInfo, WorkspaceInfo,
+    ModeInfo, OutputInfo, TrailInfo, WindowInfo, WindowProtocolFamily, WindowRole, WorkspaceInfo,
 };
 use serde::Serialize;
 
-use crate::cmd::{NodeOutput, TrailOutput};
+use crate::cmd::{TrailOutput, WindowOutput};
 
-pub fn node_list(nodes: Vec<NodeInfo>, output: NodeOutput) -> ExitCode {
-    let NodeOutput::List { json } = output else {
-        return invalid_output("node list");
+pub fn window_list(windows: Vec<WindowInfo>, output: WindowOutput) -> ExitCode {
+    let WindowOutput::List { json } = output else {
+        return invalid_output("window list");
     };
     if json {
-        return print_json(&group_nodes(&nodes), "node list");
+        return print_json(&group_windows(&windows), "window list");
     }
-    print!("{}", format_node_list(&nodes));
+    print!("{}", format_window_list(&windows));
     ExitCode::SUCCESS
 }
 
-pub fn node_info(node: NodeInfo, output: NodeOutput) -> ExitCode {
-    let NodeOutput::Info { json } = output else {
-        return invalid_output("node info");
+pub fn window_info(window: WindowInfo, output: WindowOutput) -> ExitCode {
+    let WindowOutput::Info { json } = output else {
+        return invalid_output("window info");
     };
     if json {
-        return print_json(&node, "node info");
+        return print_json(&window, "window info");
     }
-    print!("{}", format_node_info(&node));
+    print!("{}", format_window_info(&window));
     ExitCode::SUCCESS
 }
 
@@ -83,22 +83,22 @@ pub fn version() -> ExitCode {
 }
 
 #[derive(Serialize)]
-struct NodeGroup<'a> {
+struct WindowGroup<'a> {
     output: &'a str,
-    nodes: Vec<&'a NodeInfo>,
+    windows: Vec<&'a WindowInfo>,
 }
 
-fn group_nodes(nodes: &[NodeInfo]) -> Vec<NodeGroup<'_>> {
-    let mut groups: BTreeMap<&str, Vec<&NodeInfo>> = BTreeMap::new();
-    for node in nodes {
+fn group_windows(windows: &[WindowInfo]) -> Vec<WindowGroup<'_>> {
+    let mut groups: BTreeMap<&str, Vec<&WindowInfo>> = BTreeMap::new();
+    for window in windows {
         groups
-            .entry(node.output.as_deref().unwrap_or("(unknown)"))
+            .entry(window.output.as_deref().unwrap_or("(unknown)"))
             .or_default()
-            .push(node);
+            .push(window);
     }
     groups
         .into_iter()
-        .map(|(output, nodes)| NodeGroup { output, nodes })
+        .map(|(output, windows)| WindowGroup { output, windows })
         .collect()
 }
 
@@ -120,25 +120,25 @@ fn invalid_output(label: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn format_node_list(nodes: &[NodeInfo]) -> String {
-    if nodes.is_empty() {
-        return "No nodes.\n".to_string();
+fn format_window_list(windows: &[WindowInfo]) -> String {
+    if windows.is_empty() {
+        return "No windows.\n".to_string();
     }
     let mut formatted = String::new();
-    for group in group_nodes(nodes) {
+    for group in group_windows(windows) {
         writeln!(formatted, "{}", group.output).unwrap();
-        writeln!(formatted, "  nodes: {}", group.nodes.len()).unwrap();
+        writeln!(formatted, "  windows: {}", group.windows.len()).unwrap();
         writeln!(formatted, "  entries:").unwrap();
-        for node in group.nodes {
-            let marker = if node.focused {
+        for window in group.windows {
+            let marker = if window.focused {
                 "*"
-            } else if node.latest {
+            } else if window.latest {
                 "+"
             } else {
                 "-"
             };
-            writeln!(formatted, "    {marker} {}  {}", node.id, node.title).unwrap();
-            format_node_fields(&mut formatted, node, 6);
+            writeln!(formatted, "    {marker} {}  {}", window.id, window.title).unwrap();
+            format_window_fields(&mut formatted, window, 6);
         }
     }
     formatted
@@ -155,7 +155,7 @@ fn format_trail(info: &TrailInfo) -> String {
         writeln!(
             formatted,
             "  {marker} {}: {}  {}",
-            entry.index, entry.node.id, entry.node.title
+            entry.index, entry.window.id, entry.window.title
         )
         .unwrap();
     }
@@ -186,42 +186,42 @@ fn format_workspaces(workspaces: &[WorkspaceInfo]) -> String {
     formatted
 }
 
-fn format_node_info(node: &NodeInfo) -> String {
+fn format_window_info(window: &WindowInfo) -> String {
     let mut formatted = String::new();
-    writeln!(formatted, "{}  {}", node.id, node.title).unwrap();
-    format_node_fields(&mut formatted, node, 2);
+    writeln!(formatted, "{}  {}", window.id, window.title).unwrap();
+    format_window_fields(&mut formatted, window, 2);
     formatted
 }
 
-fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
+fn format_window_fields(formatted: &mut String, window: &WindowInfo, indent: usize) {
     let pad = " ".repeat(indent);
-    if let Some(output) = &node.output {
+    if let Some(output) = &window.output {
         writeln!(formatted, "{pad}output: {output}").unwrap();
     }
-    writeln!(formatted, "{pad}workspace: {}", node.workspace).unwrap();
-    if let Some(app_id) = &node.app_id {
+    writeln!(formatted, "{pad}workspace: {}", window.workspace).unwrap();
+    if let Some(app_id) = &window.app_id {
         writeln!(formatted, "{pad}app: {app_id}").unwrap();
     }
-    writeln!(formatted, "{pad}role: {}", node_role(node.role)).unwrap();
+    writeln!(formatted, "{pad}role: {}", window_role(window.role)).unwrap();
     writeln!(
         formatted,
         "{pad}protocol: {}",
-        node_protocol(node.protocol_family)
+        window_protocol(window.protocol_family)
     )
     .unwrap();
-    writeln!(formatted, "{pad}modal: {}", node.modal).unwrap();
-    format_relation(formatted, "parent-node", node.parent, indent);
-    format_relation(formatted, "transient-for", node.transient_for, indent);
-    if node.child_popup_count > 0 {
-        writeln!(formatted, "{pad}child-popups: {}", node.child_popup_count).unwrap();
+    writeln!(formatted, "{pad}modal: {}", window.modal).unwrap();
+    format_relation(formatted, "parent-window", window.parent, indent);
+    format_relation(formatted, "transient-for", window.transient_for, indent);
+    if window.child_popup_count > 0 {
+        writeln!(formatted, "{pad}child-popups: {}", window.child_popup_count).unwrap();
     }
-    writeln!(formatted, "{pad}focused: {}", node.focused).unwrap();
-    writeln!(formatted, "{pad}latest: {}", node.latest).unwrap();
-    writeln!(formatted, "{pad}pos: {:.0}, {:.0}", node.x, node.y).unwrap();
+    writeln!(formatted, "{pad}focused: {}", window.focused).unwrap();
+    writeln!(formatted, "{pad}latest: {}", window.latest).unwrap();
+    writeln!(formatted, "{pad}pos: {:.0}, {:.0}", window.x, window.y).unwrap();
     writeln!(
         formatted,
         "{pad}size: {:.0} x {:.0}",
-        node.width, node.height
+        window.width, window.height
     )
     .unwrap();
 }
@@ -229,7 +229,7 @@ fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
 fn format_relation(
     formatted: &mut String,
     label: &str,
-    relation: Option<halley_api::NodeId>,
+    relation: Option<halley_api::WindowId>,
     indent: usize,
 ) {
     let pad = " ".repeat(indent);
@@ -239,21 +239,21 @@ fn format_relation(
     }
 }
 
-fn node_role(role: NodeRole) -> &'static str {
+fn window_role(role: WindowRole) -> &'static str {
     match role {
-        NodeRole::NormalToplevel => "normal",
-        NodeRole::Dialog => "dialog",
-        NodeRole::Popup => "popup",
-        NodeRole::Unknown => "unknown",
+        WindowRole::NormalToplevel => "normal",
+        WindowRole::Dialog => "dialog",
+        WindowRole::Popup => "popup",
+        WindowRole::Unknown => "unknown",
     }
 }
 
-fn node_protocol(protocol: NodeProtocolFamily) -> &'static str {
+fn window_protocol(protocol: WindowProtocolFamily) -> &'static str {
     match protocol {
-        NodeProtocolFamily::XdgToplevel => "xdg-toplevel",
-        NodeProtocolFamily::XdgPopup => "xdg-popup",
-        NodeProtocolFamily::Xwayland => "xwayland",
-        NodeProtocolFamily::Unknown => "unknown",
+        WindowProtocolFamily::XdgToplevel => "xdg-toplevel",
+        WindowProtocolFamily::XdgPopup => "xdg-popup",
+        WindowProtocolFamily::Xwayland => "xwayland",
+        WindowProtocolFamily::Unknown => "unknown",
     }
 }
 
@@ -335,25 +335,25 @@ fn mode_qualifier(preferred: bool, current: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_api::{NodeId, NodeKind};
+    use halley_api::{WindowId, WindowKind};
 
-    fn sample_node(id: u64, focused: bool, latest: bool) -> NodeInfo {
-        NodeInfo {
-            id: NodeId::new(id),
+    fn sample_window(id: u64, focused: bool, latest: bool) -> WindowInfo {
+        WindowInfo {
+            id: WindowId::new(id),
             title: "Firefox".into(),
             app_id: Some("firefox".into()),
             output: Some("DP-1".into()),
             workspace: 1,
-            kind: NodeKind::Surface,
+            kind: WindowKind::Surface,
             visible: true,
             focused,
             latest,
             pinned: false,
-            role: NodeRole::NormalToplevel,
-            protocol_family: NodeProtocolFamily::XdgToplevel,
+            role: WindowRole::NormalToplevel,
+            protocol_family: WindowProtocolFamily::XdgToplevel,
             modal: false,
             parent: None,
-            transient_for: Some(NodeId::new(4)),
+            transient_for: Some(WindowId::new(4)),
             child_popup_count: 1,
             x: 12.0,
             y: 34.0,
@@ -382,15 +382,15 @@ mod tests {
     }
 
     #[test]
-    fn rich_node_list_groups_outputs_and_marks_focus() {
-        let formatted = format_node_list(&[sample_node(7, true, false)]);
-        assert!(formatted.starts_with("DP-1\n  nodes: 1\n  entries:\n    * 7  Firefox\n"));
+    fn rich_window_list_groups_outputs_and_marks_focus() {
+        let formatted = format_window_list(&[sample_window(7, true, false)]);
+        assert!(formatted.starts_with("DP-1\n  windows: 1\n  entries:\n    * 7  Firefox\n"));
         assert!(formatted.contains("      transient-for: 4\n"));
     }
 
     #[test]
-    fn rich_node_info_includes_protocol_relations_and_geometry() {
-        let formatted = format_node_info(&sample_node(9, false, true));
+    fn rich_window_info_includes_protocol_relations_and_geometry() {
+        let formatted = format_window_info(&sample_window(9, false, true));
         assert!(formatted.starts_with("9  Firefox\n"));
         assert!(formatted.contains("  protocol: xdg-toplevel\n"));
         assert!(formatted.contains("  pos: 12, 34\n"));

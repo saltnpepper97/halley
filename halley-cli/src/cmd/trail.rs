@@ -55,13 +55,13 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
         "goto" => {
             let raw = args
                 .get(1)
-                .ok_or_else(|| "trail goto requires an index or node selector".to_string())?;
+                .ok_or_else(|| "trail goto requires an index or window selector".to_string())?;
             if raw.starts_with('-') {
                 return Err("trail goto requires its target before options".to_string());
             }
             let target = match raw.parse::<usize>() {
                 Ok(index) => TrailTarget::Index(index),
-                Err(_) => TrailTarget::Selector(super::node::parse_selector(raw)?),
+                Err(_) => TrailTarget::Selector(super::window::parse_selector(raw)?),
             };
             let (output, json) = parse_flags(&args[2..])?;
             if json {

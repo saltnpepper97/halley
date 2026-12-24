@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::animation::DecayVisual;
-use crate::render::node::NodeRenderer;
+use crate::render::ui::UiRenderer;
 use crate::render::window_decoration::{
     CornerRadii, WindowDecorationRenderer, slot, surface_slot_for_instance,
 };
@@ -52,7 +52,7 @@ impl Card {
     pub(super) fn icon(
         &self,
         renderer: &mut GlesRenderer,
-        nodes: &mut NodeRenderer,
+        windows: &mut UiRenderer,
         app_id: &str,
         config: &halley_config::Decay,
     ) -> Option<SceneElement> {
@@ -61,9 +61,9 @@ impl Card {
             return None;
         }
         let rect = icon_rect(self.silhouette, config.icon_size as f32 * self.scale);
-        nodes
+        windows
             .app_icon_element(renderer, app_id, rect, alpha)
-            .map(SceneElement::NodeTexture)
+            .map(SceneElement::UiTexture)
     }
 
     pub(super) fn background(

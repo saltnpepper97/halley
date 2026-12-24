@@ -715,8 +715,6 @@ animations:
     #   "fade"    - reverse "fade" without changing geometry.
     #   "retract" - reverse "launch" along the same restrained arc toward its
     #               remembered launch origin (or the current fallback origin).
-    # Window-to-node transitions always fly and shrink into the node at the
-    # window's original stack depth.
     type "shrink"
 
     # Optional close shader, independent of the opening shader.
@@ -871,12 +869,12 @@ keybinds:
   # "$var.mod+shift+l" "pan-field right" with scope "field"
 
   # Move the focused or most-recent Field window by 80 Field units.
-  # Optional distance: "node-move right 10".
+  # Optional distance: "window-move right 10".
   # Alt keeps this distinct from directional focus.
-  "$var.mod+alt+left" "node-move left"
-  "$var.mod+alt+right" "node-move right"
-  "$var.mod+alt+up" "node-move up"
-  "$var.mod+alt+down" "node-move down"
+  "$var.mod+alt+left" "window-move left"
+  "$var.mod+alt+right" "window-move right"
+  "$var.mod+alt+up" "window-move up"
+  "$var.mod+alt+down" "window-move down"
 
 
   # Send the selected Field window to an adjacent monitor and follow it.
@@ -900,7 +898,7 @@ keybinds:
   "$var.mod+t" "default-terminal"
 
   # Open Halley Lift, the separately installed search and action launcher. Lift searches
-  # applications, running nodes, actions, and config files, and it can run
+  # applications, running windows, actions, and config files, and it can run
   # terminal commands.
   "$var.mod+d" "halley-lift"
 

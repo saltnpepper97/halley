@@ -39,12 +39,12 @@ fn bearings_click_reveals_an_offscreen_window() {
         "halley.test.bearings-reveal",
         [0, u32::MAX, 0, u32::MAX],
     );
-    let id = fixture.node(title).id;
-    fixture.ack(Request::Node(NodeRequest::MoveBy {
-        direction: halley_ipc::NodeMoveDirection::Right,
+    let id = fixture.window(title).id;
+    fixture.ack(Request::Window(WindowRequest::MoveBy {
+        direction: halley_ipc::WindowMoveDirection::Right,
         // Within the default 1,200 px Bearings fade, so the chip is drawn.
         distance: 1_000,
-        selector: Some(NodeSelector::Id(id)),
+        selector: Some(WindowSelector::Id(id)),
         output: None,
     }));
     wait_for("window moved off screen", || {
@@ -76,5 +76,5 @@ fn bearings_click_reveals_an_offscreen_window() {
         let state = input.state();
         (window(&state, id)["camera_settled"] == true && on_screen(&state, id)).then_some(())
     });
-    assert!(fixture.node(title).focused);
+    assert!(fixture.window(title).focused);
 }

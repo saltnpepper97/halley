@@ -13,7 +13,7 @@ pub(super) fn prepend_common_overlays(
     let mut overlay_elements = crate::render::overlays::shell::elements(
         &mut crate::render::draw::DrawContext {
             renderer,
-            node: request.resources.node_renderer,
+            ui: request.resources.ui_renderer,
             text: request.resources.ui_text,
         },
         output_geometry,
@@ -39,7 +39,7 @@ pub(super) fn prepend_common_overlays(
         let mut fps_elements = crate::render::overlays::fps::elements(
             &mut crate::render::draw::DrawContext {
                 renderer,
-                node: request.resources.node_renderer,
+                ui: request.resources.ui_renderer,
                 text: request.resources.ui_text,
             },
             &output.name(),

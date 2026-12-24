@@ -13,7 +13,7 @@ pub(super) fn toggle_focused_fullscreen<D: SessionDriver>(
     set_record_fullscreen(session, record, entering);
 }
 
-/// Apply an opening-only rule after a window has acquired a node and output.
+/// Apply an opening-only rule after a window has its record and output.
 pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
     session: &mut Session<D>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -22,9 +22,9 @@ pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
     if rule.open_fullscreen {
         if !session.fullscreen.is_fullscreen_or_pending(surface)
             && let Some(record) = session
-                .nodes
+                .windows
                 .id_for_surface(surface)
-                .and_then(|id| session.nodes.record(id))
+                .and_then(|id| session.windows.record(id))
                 .cloned()
         {
             set_record_fullscreen(session, record, true);
@@ -36,7 +36,7 @@ pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
 
 pub(super) fn set_record_fullscreen<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
     entering: bool,
 ) {
     set_record_fullscreen_with_release(session, record, entering, false);
@@ -46,7 +46,7 @@ pub(super) fn set_record_fullscreen<D: SessionDriver>(
 /// distinct from Mod+F, which releases only compositor ownership.
 pub(crate) fn leave_fullscreen_for_navigation<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
 ) {
     let surface = record.surface.clone();
     set_record_fullscreen_with_release(session, record, false, true);
@@ -55,11 +55,11 @@ pub(crate) fn leave_fullscreen_for_navigation<D: SessionDriver>(
 
 pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
     entering: bool,
     release_all: bool,
 ) {
-    let want = crate::nodes::FullscreenWant {
+    let want = crate::window::records::FullscreenWant {
         entering,
         by_client: false,
     };
@@ -234,9 +234,9 @@ pub(super) fn displace_fullscreen_on_output<D: SessionDriver>(
     for (surface, origin) in occupants {
         let restore = session.fullscreen.restore_location(&surface);
         let window = session
-            .nodes
+            .windows
             .id_for_surface(&surface)
-            .and_then(|id| session.nodes.record(id))
+            .and_then(|id| session.windows.record(id))
             .map(|record| record.window.clone())
             .or_else(|| {
                 session
@@ -287,7 +287,7 @@ pub(super) fn toggle_focused_field_maximize<D: SessionDriver>(
     let _ = toggle_field_maximize(session, record);
 }
 
-/// Window actions follow the compositor's live client focus first. The node
+/// Window actions follow the compositor's live client focus first. The window
 /// focus is persistent by design and can lag briefly during hover transitions;
 /// using it first made maximize/fullscreen target an older window.
 pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
@@ -306,9 +306,9 @@ pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
         return false;
     }
     let Some(record) = session
-        .nodes
+        .windows
         .id_for_surface(surface)
-        .and_then(|id| session.nodes.record(id))
+        .and_then(|id| session.windows.record(id))
         .cloned()
     else {
         return false;
@@ -318,7 +318,7 @@ pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
 
 pub(super) fn toggle_field_maximize<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
 ) -> bool {
     let output_name =
         crate::wayland::window_output_name(&record.window).unwrap_or_else(|| record.output.clone());
@@ -510,9 +510,9 @@ pub(crate) fn configure_field_geometry<D: SessionDriver>(
     request: &crate::presentation::maximize::FieldRestore,
 ) {
     let Some(window) = session
-        .nodes
+        .windows
         .id_for_surface(&request.surface)
-        .and_then(|id| session.nodes.record(id))
+        .and_then(|id| session.windows.record(id))
         .map(|record| record.window.clone())
     else {
         return;
@@ -531,14 +531,18 @@ pub(crate) fn configure_field_geometry<D: SessionDriver>(
         .space
         .relocate_element(&window, request.geometry.loc);
     // A window on a hidden workspace keeps its place in its record instead.
-    if let Some(id) = session.nodes.id_for_surface(&request.surface).filter(|id| {
+    if let Some(id) = session
+        .windows
+        .id_for_surface(&request.surface)
+        .filter(|id| {
+            session
+                .windows
+                .record(*id)
+                .is_some_and(|record| record.parked.is_some())
+        })
+    {
         session
-            .nodes
-            .record(*id)
-            .is_some_and(|record| record.parked.is_some())
-    }) {
-        session
-            .nodes
+            .windows
             .place_offstage(id, &request.output, request.geometry.loc);
     }
     if let Some(toplevel) = window.toplevel() {

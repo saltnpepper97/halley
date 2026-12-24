@@ -375,7 +375,7 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
                 .keybinds
                 .binds
                 .iter()
-                .any(|bind| bind.action == Action::MoveNode(Direction::Left))
+                .any(|bind| bind.action == Action::MoveWindow(Direction::Left))
         );
         assert!(
             runtime
@@ -451,7 +451,7 @@ fn omitted_recent_options_use_defaults_without_backfilling_the_file() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The starter keeps every built-in binding except the advanced node-move and
+/// The starter keeps every built-in binding except the advanced window-move and
 /// window-transfer chords and Bearings, which is off unless bound, and always keeps the pointer grabs: without
 /// `click-left` the empty Field could not be dragged.
 #[test]
@@ -462,8 +462,8 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     assert_eq!(keybinds.binds.len(), 57);
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
-        Action::MoveNode(_)
-            | Action::MoveNodeBy { .. }
+        Action::MoveWindow(_)
+            | Action::MoveWindowBy { .. }
             | Action::TransferWindow(_)
             | Action::BearingsShow
             | Action::BearingsToggle

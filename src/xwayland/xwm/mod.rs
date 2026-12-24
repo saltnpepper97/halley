@@ -57,7 +57,7 @@ struct MaximizeFullscreen(Mutex<MaximizeFullscreenState>);
 
 fn window_for_surface(
     wayland: &crate::wayland::WaylandState,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     surface: &X11Surface,
 ) -> Option<Window> {
     wayland
@@ -70,7 +70,7 @@ fn window_for_surface(
         })
         .cloned()
         .or_else(|| {
-            nodes
+            windows
                 .records()
                 .find(|record| {
                     record
@@ -82,11 +82,11 @@ fn window_for_surface(
         })
 }
 
-fn node_for_surface(
-    nodes: &crate::nodes::NodesState,
+fn window_id_for_surface(
+    windows: &crate::window::records::WindowRecords,
     surface: &X11Surface,
-) -> Option<halley_core::field::NodeId> {
-    nodes
+) -> Option<halley_core::field::WindowId> {
+    windows
         .records()
         .find(|record| {
             record
@@ -167,7 +167,7 @@ fn remember_normal_size<D: SessionDriver>(
         return;
     }
     if is_steam_main_window(surface)
-        && window_for_surface(&session.wayland, &session.nodes, surface)
+        && window_for_surface(&session.wayland, &session.windows, surface)
             .and_then(|window| crate::wayland::window_output_name(&window))
             .and_then(|name| output_named(&session.wayland, &name))
             .and_then(|output| session.wayland.space.output_geometry(&output))
@@ -238,9 +238,9 @@ pub(super) fn surface_associated<D: SessionDriver>(
     wl_surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
     surface: X11Surface,
 ) {
-    if let Some(window) = window_for_surface(&session.wayland, &session.nodes, &surface)
+    if let Some(window) = window_for_surface(&session.wayland, &session.windows, &surface)
         && let Some(previous) = session
-            .nodes
+            .windows
             .reassociate_window_surface(&window, &wl_surface)
     {
         session
@@ -260,9 +260,9 @@ pub(super) fn surface_associated<D: SessionDriver>(
         session.window_rules.track_window(&window);
         session.render.fullscreen_textures.remove(&previous);
         let restored_focus = session
-            .nodes
+            .windows
             .focused()
-            .and_then(|id| session.nodes.record(id))
+            .and_then(|id| session.windows.record(id))
             .is_some_and(|record| record.window == window);
         if session.wayland.focused_window.as_ref() == Some(&previous) || restored_focus {
             crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
@@ -566,11 +566,14 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     if let Some(wl_surface) = window.wl_surface() {
         let destination =
             crate::session::workspaces::destination(session, wl_surface.as_ref(), &window, &rule);
-        let first_map = session.nodes.id_for_surface(wl_surface.as_ref()).is_none();
+        let first_map = session
+            .windows
+            .id_for_surface(wl_surface.as_ref())
+            .is_none();
         session
-            .nodes
+            .windows
             .register_mapped(&session.wayland.space, wl_surface.as_ref());
-        if let Some(id) = session.nodes.id_for_surface(wl_surface.as_ref()) {
+        if let Some(id) = session.windows.id_for_surface(wl_surface.as_ref()) {
             hidden =
                 crate::session::workspaces::settle_new_window(session, id, destination, first_map);
             if first_map && saved_maximize.is_none() {
@@ -585,7 +588,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 &surface,
                 "admitted",
                 format_args!(
-                    "node={id:?} space_geometry={:?}",
+                    "window={id:?} space_geometry={:?}",
                     session.wayland.space.element_geometry(&window),
                 ),
             );

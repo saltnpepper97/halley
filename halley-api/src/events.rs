@@ -1,11 +1,11 @@
-use crate::{Error, ErrorKind, NodeId, NodeInfo, OutputInfo, Result, Snapshot, WorkspaceInfo};
+use crate::{Error, ErrorKind, OutputInfo, Result, Snapshot, WindowId, WindowInfo, WorkspaceInfo};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventTopic {
     Outputs,
-    Nodes,
-    NodeGeometry,
+    Windows,
+    WindowGeometry,
     Config,
     Workspaces,
 }
@@ -24,25 +24,25 @@ pub enum Event {
         sequence: u64,
         name: String,
     },
-    NodeAdded {
+    WindowAdded {
         sequence: u64,
-        node: NodeInfo,
+        window: WindowInfo,
     },
-    NodeChanged {
+    WindowChanged {
         sequence: u64,
-        node: NodeInfo,
+        window: WindowInfo,
     },
-    NodeGeometryChanged {
+    WindowGeometryChanged {
         sequence: u64,
-        id: NodeId,
+        id: WindowId,
         x: f32,
         y: f32,
         width: f32,
         height: f32,
     },
-    NodeRemoved {
+    WindowRemoved {
         sequence: u64,
-        id: NodeId,
+        id: WindowId,
     },
     ConfigReloaded {
         sequence: u64,
@@ -62,10 +62,10 @@ impl Event {
             Self::OutputAdded { sequence, .. }
             | Self::OutputChanged { sequence, .. }
             | Self::OutputRemoved { sequence, .. }
-            | Self::NodeAdded { sequence, .. }
-            | Self::NodeChanged { sequence, .. }
-            | Self::NodeGeometryChanged { sequence, .. }
-            | Self::NodeRemoved { sequence, .. }
+            | Self::WindowAdded { sequence, .. }
+            | Self::WindowChanged { sequence, .. }
+            | Self::WindowGeometryChanged { sequence, .. }
+            | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
             | Self::WorkspacesChanged { sequence, .. } => *sequence,
         }
@@ -130,32 +130,32 @@ fn convert_event(v: halley_ipc::ApiEvent) -> Event {
         halley_ipc::ApiEvent::OutputRemoved { sequence, name } => {
             Event::OutputRemoved { sequence, name }
         }
-        halley_ipc::ApiEvent::NodeAdded { sequence, node } => Event::NodeAdded {
+        halley_ipc::ApiEvent::WindowAdded { sequence, window } => Event::WindowAdded {
             sequence,
-            node: node.into(),
+            window: window.into(),
         },
-        halley_ipc::ApiEvent::NodeChanged { sequence, node } => Event::NodeChanged {
+        halley_ipc::ApiEvent::WindowChanged { sequence, window } => Event::WindowChanged {
             sequence,
-            node: node.into(),
+            window: window.into(),
         },
-        halley_ipc::ApiEvent::NodeGeometryChanged {
+        halley_ipc::ApiEvent::WindowGeometryChanged {
             sequence,
             id,
             pos_x,
             pos_y,
             width,
             height,
-        } => Event::NodeGeometryChanged {
+        } => Event::WindowGeometryChanged {
             sequence,
-            id: NodeId::new(id),
+            id: WindowId::new(id),
             x: pos_x,
             y: pos_y,
             width,
             height,
         },
-        halley_ipc::ApiEvent::NodeRemoved { sequence, id } => Event::NodeRemoved {
+        halley_ipc::ApiEvent::WindowRemoved { sequence, id } => Event::WindowRemoved {
             sequence,
-            id: NodeId::new(id),
+            id: WindowId::new(id),
         },
         halley_ipc::ApiEvent::ConfigReloaded { sequence, accepted } => {
             Event::ConfigReloaded { sequence, accepted }

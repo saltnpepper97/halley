@@ -137,7 +137,7 @@ pub fn capture_frame<D: SessionDriver>(
         halley_ipc::CaptureSource::Window { window_id, .. } => {
             crate::capture::resolve_source_window(
                 &session.wayland.space,
-                &session.nodes,
+                &session.windows,
                 *window_id,
             )
             .ok()
@@ -299,7 +299,7 @@ fn cursor_metadata<D: SessionDriver>(
         halley_ipc::CaptureSource::Window { window_id, .. } => {
             let window = crate::capture::resolve_source_window(
                 &session.wayland.space,
-                &session.nodes,
+                &session.windows,
                 *window_id,
             )
             .ok()?;
@@ -442,7 +442,7 @@ fn cursor_position<D: SessionDriver>(
             };
             let surface = window.wl_surface()?;
             if session
-                .nodes
+                .windows
                 .id_for_surface(surface.as_ref())
                 .is_none_or(|id| id.as_u64() != *window_id)
             {

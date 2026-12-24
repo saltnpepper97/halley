@@ -30,21 +30,21 @@ fn typing_decays_unused_windows_and_the_mouse_brings_them_back() {
             &format!("halley.test.{title}"),
             rgba,
         ));
-        let id = fixture.node(title).id;
+        let id = fixture.window(title).id;
         place(&mut fixture, id, false);
         request_native_focus(&mut fixture, id);
         let centre = input.state()["windows"][0]["view"].clone();
-        fixture.ack(Request::Node(NodeRequest::MoveTo {
+        fixture.ack(Request::Window(WindowRequest::MoveTo {
             x: centre[0].as_f64().unwrap() as i32 + x,
             y: centre[1].as_f64().unwrap() as i32,
-            selector: Some(NodeSelector::Id(id)),
+            selector: Some(WindowSelector::Id(id)),
             output: None,
         }));
     }
     input.motion(5.0, 5.0);
     thread::sleep(Duration::from_millis(300));
     let home = [RED, GREEN, BLUE].map(|colour| bounds(&mut fixture, colour).expect("drawn"));
-    let nodes = fixture.nodes();
+    let windows = fixture.windows();
 
     let type_key = || {
         input.key(30, true);
@@ -72,8 +72,8 @@ fn typing_decays_unused_windows_and_the_mouse_brings_them_back() {
     let grown = bounds(&mut fixture, BLUE).unwrap();
     assert!(grown[2] > home[2][2] && grown[0] < home[2][0], "{grown:?}");
     assert_eq!(
-        format!("{:?}", fixture.nodes()),
-        format!("{nodes:?}"),
+        format!("{:?}", fixture.windows()),
+        format!("{windows:?}"),
         "nothing really moved"
     );
 

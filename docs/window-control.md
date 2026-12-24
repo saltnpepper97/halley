@@ -1,18 +1,18 @@
-# Controlling windows with `halleyctl node`
+# Controlling windows with `halleyctl window`
 
-`halleyctl node` lists, focuses, moves and closes windows from a terminal or a
-script. A *node* is what the command line and the [API](api.md) call a managed
-window: every application window, native or XWayland, has one stable node ID
+`halleyctl window` lists, focuses, moves and closes windows from a terminal or a
+script. Every application window, native or XWayland, has one stable window ID
 until it closes. Popups, layer-shell surfaces and X11 override-redirect menus
-are not nodes.
+are not listed. Up to Halley 0.9 the command was called `halleyctl node`, and
+that name still works.
 
 ```text
-halleyctl node list [--output OUTPUT] [--json]
-halleyctl node info [SELECTOR] [--output OUTPUT] [--json]
-halleyctl node focus [SELECTOR] [--output OUTPUT]
-halleyctl node move left|right|up|down [SELECTOR] [--output OUTPUT] [--distance UNITS]
-halleyctl node move to X Y [SELECTOR] [--output OUTPUT]
-halleyctl node close [SELECTOR] [--output OUTPUT]
+halleyctl window list [--output OUTPUT] [--json]
+halleyctl window info [SELECTOR] [--output OUTPUT] [--json]
+halleyctl window focus [SELECTOR] [--output OUTPUT]
+halleyctl window move left|right|up|down [SELECTOR] [--output OUTPUT] [--distance UNITS]
+halleyctl window move to X Y [SELECTOR] [--output OUTPUT]
+halleyctl window close [SELECTOR] [--output OUTPUT]
 ```
 
 ## Selectors
@@ -39,8 +39,8 @@ Without `--distance`, `move` shifts a window by 80 Field units. With
 may overlap, so nothing on the Field blocks a move.
 
 ```sh
-halleyctl node move right --distance 10
-halleyctl node move up app:firefox --output DP-1 --distance 200
+halleyctl window move right --distance 10
+halleyctl window move up app:firefox --output DP-1 --distance 200
 ```
 
 Distances are positive whole numbers in `1..=2147483647` Field units. Field
@@ -51,8 +51,8 @@ zoom and output scaling change how far a move looks but not how far it goes.
 to its monitor's Field origin. Negative values are accepted.
 
 ```sh
-halleyctl node move to 300 200
-halleyctl node move to -300 200 app:firefox -o DP-1
+halleyctl window move to 300 200
+halleyctl window move to -300 200 app:firefox -o DP-1
 ```
 
 A move past the coordinates Halley can represent fails without moving anything.
@@ -61,7 +61,7 @@ workspace that is not showing, reject movement. Moves use
 [`animations.window-move`](animations.md), and repeated commands continue from
 the visible position.
 
-The same movement is available as a key: see `node-move` under
+The same movement is available as a key: see `window-move` under
 [Actions](keybinds.md#actions). To send a window to another workspace, use
 [`halleyctl workspace move`](workspaces.md#taskbars-and-scripts).
 

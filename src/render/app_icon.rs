@@ -117,7 +117,7 @@ impl AppIconCache {
     /// Per-frame maintenance: collect finished loads and age out stale entries.
     ///
     /// This must run every frame regardless of whether any icon is drawn.
-    /// Draining only from [`Self::request`] meant a request whose node stopped
+    /// Draining only from [`Self::request`] meant a request whose window stopped
     /// being drawn before its result arrived stayed `Pending` forever, and
     /// [`Self::has_pending`] then held the whole compositor at full refresh
     /// rate for the rest of the session.

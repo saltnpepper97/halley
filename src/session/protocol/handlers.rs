@@ -327,14 +327,14 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped)
                 if wayland::clipboard_helper::saved_focus(&mapped).is_some() =>
             {
-                // Clipboard serial helpers must never become Field nodes
+                // Clipboard serial helpers must never become Field windows
                 // or animated opening windows.
                 self.opening_origins.forget(&mapped);
             }
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped) => {
-                let first_map = self.nodes.id_for_surface(&mapped).is_none();
-                self.nodes.register_mapped(&self.wayland.space, &mapped);
-                let id = self.nodes.id_for_surface(&mapped);
+                let first_map = self.windows.id_for_surface(&mapped).is_none();
+                self.windows.register_mapped(&self.wayland.space, &mapped);
+                let id = self.windows.id_for_surface(&mapped);
                 let hidden = id.is_some_and(|id| {
                     super::workspaces::settle_new_window(self, id, destination, first_map)
                 });
@@ -371,9 +371,9 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                     unmap.expect("mapped toplevel unmap must have been prepared before commit");
                 debug_assert_eq!(preparation.surface(), &unmapped);
                 if let Some(record) = self
-                    .nodes
+                    .windows
                     .id_for_surface(&unmapped)
-                    .and_then(|id| self.nodes.record(id))
+                    .and_then(|id| self.windows.record(id))
                     .filter(|record| record.parked.is_some())
                 {
                     self.wayland
@@ -381,7 +381,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                         .insert(unmapped.clone(), record.geometry.loc);
                 }
                 super::finish_window_unmap(self, preparation);
-                self.nodes.mark_detached(&unmapped);
+                self.windows.mark_detached(&unmapped);
                 self.window_rules.forget(&unmapped);
                 super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
             }
@@ -523,12 +523,12 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             self,
             self.start_time.elapsed().as_millis() as u32,
         );
-        let preview_node = self.nodes.id_for_surface(&root);
-        if let Some(id) = preview_node {
+        let preview_window = self.windows.id_for_surface(&root);
+        if let Some(id) = preview_window {
             self.render.overlay_previews.mark_dirty(id);
         }
         let focus_cycle_preview_commit = self.shell.focus_cycle.accepts_live_previews()
-            && preview_node.is_some_and(|id| self.shell.focus_cycle.contains_preview(id));
+            && preview_window.is_some_and(|id| self.shell.focus_cycle.contains_preview(id));
         if dnd_icon_commit {
             self.request_redraw();
         } else if focus_cycle_preview_commit {
@@ -602,7 +602,7 @@ fn defer_client_fullscreen<D: SessionDriver>(
     surface: &ToplevelSurface,
     entering: bool,
 ) -> bool {
-    let want = crate::nodes::FullscreenWant {
+    let want = crate::window::records::FullscreenWant {
         entering,
         by_client: true,
     };
@@ -701,8 +701,8 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         let preparation = super::prepare_window_unmap(self, surface.wl_surface());
         wayland::xdg_shell::toplevel_destroyed(&mut self.wayland, &surface);
         super::finish_window_unmap(self, preparation);
-        if let Some(record) = self.nodes.remove_surface(surface.wl_surface()) {
-            self.forget_trail_node(record.id);
+        if let Some(record) = self.windows.remove_surface(surface.wl_surface()) {
+            self.forget_trail_window(record.id);
             self.render.overlay_previews.remove(record.id);
         }
         super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
@@ -1034,7 +1034,7 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
     ) {
         let root = wayland::compositor::root_surface(&surface);
         if self
-            .nodes
+            .windows
             .id_for_surface(&root)
             .is_some_and(|id| super::workspaces::ask_for_attention(self, id))
         {

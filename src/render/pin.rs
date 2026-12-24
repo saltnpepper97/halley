@@ -18,7 +18,7 @@ const PIN_SVG: &[u8] = include_bytes!("../../assets/pin.svg");
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PinSlot {
     Window(u64),
-    BearingNode(u64),
+    BearingWindow(u64),
 }
 
 #[derive(Default)]

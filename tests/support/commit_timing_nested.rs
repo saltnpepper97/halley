@@ -99,21 +99,21 @@ fn finish(queue: &mut EventQueue<NativeState>, state: &mut NativeState, count: u
 fn timing_nested_future_content_is_not_applied_early_and_ipc_remains_responsive() {
     let mut fixture = fixture();
     let (mut queue, mut state) = native_window(&fixture);
-    let before = fixture.node("surviving native window");
+    let before = fixture.window("surviving native window");
     let timer = bind(&queue, &state);
     let deadline = now() + Duration::from_millis(400);
     state.viewport.as_ref().unwrap().set_destination(312, 173);
     enqueue(&queue, &state, &timer, 0, deadline);
     queue.roundtrip(&mut state).unwrap();
     while now() + Duration::from_millis(40) < deadline {
-        let node = fixture.node("surviving native window");
-        assert_eq!((node.width, node.height), (before.width, before.height));
+        let info = fixture.window("surviving native window");
+        assert_eq!((info.width, info.height), (before.width, before.height));
         assert!(state.commit_timing.frames.is_empty());
         queue.roundtrip(&mut state).unwrap();
         thread::sleep(Duration::from_millis(10));
     }
     finish(&mut queue, &mut state, 1);
-    let after = fixture.node("surviving native window");
+    let after = fixture.window("surviving native window");
     assert_ne!((after.width, after.height), (before.width, before.height));
     assert!(
         now() < deadline + Duration::from_secs(2),
@@ -180,9 +180,9 @@ fn timing_nested_earlier_deadline_replaces_a_distant_alarm_and_disconnect_cleans
     drop((blocked_queue, blocked, blocked_timer));
     wait_for("disconnected timed window removal", || {
         fixture
-            .nodes()
+            .windows()
             .iter()
-            .all(|node| node.title != "surviving native window")
+            .all(|info| info.title != "surviving native window")
             .then_some(())
     });
     assert!(fixture.process.try_wait().unwrap().is_none());
@@ -207,8 +207,8 @@ fn windows_on_workspace(fixture: &mut Fixture, number: u8) -> usize {
 fn timing_nested_hidden_surface_unmaps_at_deadline_without_output_callbacks() {
     let mut fixture = fixture();
     let (mut queue, mut state) = native_window(&fixture);
-    let node = fixture.node("surviving native window");
-    fixture.send_to_workspace(node.id, 2);
+    let info = fixture.window("surviving native window");
+    fixture.send_to_workspace(info.id, 2);
     let timer = bind(&queue, &state);
     let deadline = now() + Duration::from_millis(200);
     timestamp(&timer, deadline);

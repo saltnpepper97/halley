@@ -7,7 +7,7 @@ Commands:
   basics         Show Halley's one-time basics card again
   capture        Capture a screen, window, or region
   dpms           Control tty output power state
-  node           List, inspect, focus, move, or close nodes
+  window         List, inspect, focus, move, or close windows
   bearings       Show, hide, toggle, or inspect Bearings (offscreen spatial retrieval)
   trail          Navigate or inspect this monitor's recent-work focus history
   workspace      List or switch workspaces, or move a window to one
@@ -22,7 +22,7 @@ Retrieval in the compositor:
   Alt+Tab        recent-work navigation
   Bearings       retrieval for offscreen spatial work
   Mod+O          zoom out to see everything
-  Lift           direct search by application, node, or action
+  Lift           direct search by application, window, or action
 
 Options:
   -h, --help     Print this message
@@ -43,12 +43,12 @@ Usage:
   halleyctl capture menu [-o OUTPUT] [--silent]
   halleyctl capture region [-o OUTPUT] [--rect X Y WIDTH HEIGHT] [--silent]
   halleyctl capture screen [-o OUTPUT] [--silent]
-  halleyctl capture window NODE_ID [--silent]
+  halleyctl capture window WINDOW_ID [--silent]
 
 Modes:
   menu    Open all capture choices.
   screen  Capture OUTPUT immediately with -o; otherwise choose a screen.
-  window  Capture NODE_ID immediately. Find IDs with: halleyctl node list
+  window  Capture WINDOW_ID immediately. Find IDs with: halleyctl window list
   region  Capture immediately with --rect; otherwise select a region.
           With -o, selection stays on that display.
 
@@ -71,14 +71,14 @@ Usage:
 `edit` uses $VISUAL, then $EDITOR, and falls back to vi.
 ";
 
-pub const NODE_HELP: &str = "\
+pub const WINDOW_HELP: &str = "\
 Usage:
-  halleyctl node list [-o OUTPUT] [--json]
-  halleyctl node info [SELECTOR] [-o OUTPUT] [--json]
-  halleyctl node focus [SELECTOR] [-o OUTPUT]
-  halleyctl node move left|right|up|down [SELECTOR] [-o OUTPUT] [--distance UNITS]
-  halleyctl node move to X Y [SELECTOR] [-o OUTPUT]
-  halleyctl node close [SELECTOR] [-o OUTPUT]
+  halleyctl window list [-o OUTPUT] [--json]
+  halleyctl window info [SELECTOR] [-o OUTPUT] [--json]
+  halleyctl window focus [SELECTOR] [-o OUTPUT]
+  halleyctl window move left|right|up|down [SELECTOR] [-o OUTPUT] [--distance UNITS]
+  halleyctl window move to X Y [SELECTOR] [-o OUTPUT]
+  halleyctl window close [SELECTOR] [-o OUTPUT]
 
 Selectors:
   focused, latest, ID, id:ID, title:TEXT, app:APP_ID
@@ -95,9 +95,9 @@ Movement:
   Fullscreen, maximized, or currently grabbed windows cannot move.
 
 Markers:
-  * focused node
-  + latest node
-  - other node
+  * focused window
+  + latest window
+  - other window
 ";
 
 pub const BEARINGS_HELP: &str = "\

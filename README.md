@@ -252,7 +252,7 @@ halleyctl portal status
 - [Older configuration and action spellings](docs/older-spellings.md)
 - [Compositor API](docs/api.md)
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
-- [Controlling windows with `halleyctl node`](docs/window-control.md)
+- [Controlling windows with `halleyctl window`](docs/window-control.md)
 - [Bearings](docs/bearings.md)
 - [Zoom to fit](docs/zoom-fit.md)
 - [Decay](docs/decay.md)

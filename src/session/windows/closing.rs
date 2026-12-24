@@ -1,4 +1,4 @@
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -86,9 +86,9 @@ pub(crate) fn start_shortcut_close<D: SessionDriver>(
         return;
     };
     let eligible = session
-        .nodes
+        .windows
         .id_for_surface(&surface)
-        .and_then(|id| session.nodes.record(id))
+        .and_then(|id| session.windows.record(id))
         .is_some_and(|record| record.shown());
     if !eligible
         || session.pointer_handle().is_grabbed()
@@ -288,11 +288,11 @@ fn capture_window_inner<D: SessionDriver>(
         decorations.border_radius_px = radius;
     }
     let font = session.settings.font.clone();
-    let preview_id = session.nodes.id_for_surface(&surface);
+    let preview_id = session.windows.id_for_surface(&surface);
     let render = &mut session.render;
     let titlebar_renderer = &mut render.titlebar_renderer;
     let window_decoration_renderer = &mut render.window_decoration_renderer;
-    let node_renderer = &mut render.node_renderer;
+    let ui_renderer = &mut render.ui_renderer;
     let ui_text = &mut render.ui_text;
     let window_close_animations = &mut render.window_close_animations;
     let overlay_previews = &mut render.overlay_previews;
@@ -309,7 +309,7 @@ fn capture_window_inner<D: SessionDriver>(
             draw_border,
             titlebar_renderer,
             window_decoration_renderer,
-            node_renderer,
+            ui_renderer,
             ui_text,
         )?;
         if let Some(id) = preview_id {
@@ -470,7 +470,7 @@ pub(crate) fn x11_buffer_removed<D: SessionDriver>(
 
 pub(crate) fn mapped<D: SessionDriver>(session: &mut Session<D>, surface: &WlSurface) {
     for record in session
-        .nodes
+        .windows
         .records()
         .filter(|record| &record.surface == surface)
     {
@@ -495,8 +495,8 @@ pub(crate) fn close_focused_on_output<D: SessionDriver>(
     session: &mut Session<D>,
     output: Option<&str>,
 ) {
-    let belongs_to_output = |id: NodeId| {
-        session.nodes.record(id).is_some_and(|record| {
+    let belongs_to_output = |id: WindowId| {
+        session.windows.record(id).is_some_and(|record| {
             !crate::window::closing::pending(&record.window)
                 && output.is_none_or(|output| record.output == output)
         })
@@ -508,11 +508,14 @@ pub(crate) fn close_focused_on_output<D: SessionDriver>(
         .wayland
         .focused_window
         .as_ref()
-        .and_then(|surface| session.nodes.id_for_surface(surface))
+        .and_then(|surface| session.windows.id_for_surface(surface))
         .filter(|id| belongs_to_output(*id));
-    let logical_focused = session.nodes.focused().filter(|id| belongs_to_output(*id));
+    let logical_focused = session
+        .windows
+        .focused()
+        .filter(|id| belongs_to_output(*id));
     let output_focused = output
-        .and_then(|output| session.nodes.focused_on_output(output))
+        .and_then(|output| session.windows.focused_on_output(output))
         .filter(|id| belongs_to_output(*id));
     let Some(id) = preferred_close_candidate(client_focused, logical_focused, output_focused)
     else {
@@ -521,10 +524,14 @@ pub(crate) fn close_focused_on_output<D: SessionDriver>(
     let _ = close(session, id);
 }
 
-/// Requests closure for a managed node through the compositor's single close
+/// Requests closure for a managed window through the compositor's single close
 /// path.
-pub(crate) fn close<D: SessionDriver>(session: &mut Session<D>, id: NodeId) -> bool {
-    let Some(window) = session.nodes.record(id).map(|record| record.window.clone()) else {
+pub(crate) fn close<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
+    let Some(window) = session
+        .windows
+        .record(id)
+        .map(|record| record.window.clone())
+    else {
         return false;
     };
     super::request_window_close(session, &window);
@@ -532,23 +539,23 @@ pub(crate) fn close<D: SessionDriver>(session: &mut Session<D>, id: NodeId) -> b
 }
 
 fn preferred_close_candidate(
-    client_focused: Option<NodeId>,
-    logical_focused: Option<NodeId>,
-    output_focused: Option<NodeId>,
-) -> Option<NodeId> {
+    client_focused: Option<WindowId>,
+    logical_focused: Option<WindowId>,
+    output_focused: Option<WindowId>,
+) -> Option<WindowId> {
     client_focused.or(logical_focused).or(output_focused)
 }
 
 #[cfg(test)]
 mod close_tests {
     use super::preferred_close_candidate;
-    use halley_core::field::NodeId;
+    use halley_core::field::WindowId;
 
     #[test]
     fn live_client_focus_wins_over_stale_logical_focus() {
-        let live_focus = NodeId::new(1);
-        let stale_logical = NodeId::new(2);
-        let output_history = NodeId::new(3);
+        let live_focus = WindowId::new(1);
+        let stale_logical = WindowId::new(2);
+        let output_history = WindowId::new(3);
 
         assert_eq!(
             preferred_close_candidate(Some(live_focus), Some(stale_logical), Some(output_history),),
@@ -557,11 +564,11 @@ mod close_tests {
     }
 
     #[test]
-    fn logical_node_focus_is_used_when_no_client_surface_is_focused() {
-        let node = NodeId::new(4);
+    fn logical_window_focus_is_used_when_no_client_surface_is_focused() {
+        let logical = WindowId::new(4);
         assert_eq!(
-            preferred_close_candidate(None, Some(node), Some(NodeId::new(5))),
-            Some(node)
+            preferred_close_candidate(None, Some(logical), Some(WindowId::new(5))),
+            Some(logical)
         );
     }
 }

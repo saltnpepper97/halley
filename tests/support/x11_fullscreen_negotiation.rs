@@ -114,7 +114,7 @@ fn setup_with_focus(
     } else {
         x11_window(&connection, "Fullscreen negotiation")
     };
-    fixture.node("Fullscreen negotiation");
+    fixture.window("Fullscreen negotiation");
     if !initial_fullscreen {
         fullscreen(&connection, window, true);
     }
@@ -141,14 +141,14 @@ fn remote_focus_scenario(game: bool, keyboard: bool) {
         "animations:\n enabled false\nend\nrules:\n window-rule:\n title \"Fullscreen negotiation\"\n game {game}\n end\nend\n"
     );
     let (mut fixture, connection, window, width, height) = setup_with_focus(false, &extra, "hover");
-    let source = fixture.node("Fullscreen negotiation");
+    let source = fixture.window("Fullscreen negotiation");
     let (_queue, _state) = native_window_named(
         &fixture,
         "Remote focus",
         "halley.test.remote",
         [0, 0, u32::MAX, u32::MAX],
     );
-    let remote = fixture.node("Remote focus");
+    let remote = fixture.window("Remote focus");
     fullscreen_multi_output::place(&mut fixture, remote.id, true);
     let input = fullscreen_multi_output::Input::new(&fixture);
     input.motion(f64::from(width) / 2.0, f64::from(height) / 2.0);
@@ -237,7 +237,7 @@ fn remote_focus_scenario(game: bool, keyboard: bool) {
 fn initial_fullscreen_game_centers_its_first_windowed_video_mode() {
     let extra = "animations:\n enabled false\nend\nrules:\n window-rule:\n title \"Fullscreen negotiation\"\n game true\n end\nend\n";
     let (mut fixture, connection, window, width, height) = setup_with_config(true, extra);
-    let id = fixture.node("Fullscreen negotiation").id;
+    let id = fixture.window("Fullscreen negotiation").id;
     let input = fullscreen_multi_output::Input::new(&fixture);
     fullscreen(&connection, window, false);
     connection
@@ -322,7 +322,7 @@ end
         );
         let (mut fixture, connection, window, width, height) = setup_with_config(false, &extra);
         let input = fullscreen_multi_output::Input::new(&fixture);
-        let id = fixture.node("Fullscreen negotiation").id;
+        let id = fixture.window("Fullscreen negotiation").id;
         let observed = |snapshot: &serde_json::Value| {
             snapshot["windows"]
                 .as_array()
@@ -410,7 +410,7 @@ fn game_mode_requests_work_after_compositor_fullscreen_changes() {
         );
         let (mut fixture, connection, window, width, height) = setup_with_config(false, &extra);
         let input = fullscreen_multi_output::Input::new(&fixture);
-        let id = fixture.node("Fullscreen negotiation").id;
+        let id = fixture.window("Fullscreen negotiation").id;
         let atom = |name: &[u8]| {
             connection
                 .intern_atom(false, name)
@@ -528,10 +528,10 @@ fn game_mode_requests_work_after_compositor_fullscreen_changes() {
         }
         connection.unmap_window(window).unwrap().check().unwrap();
         wait_for("game withdrawn", || {
-            (!fixture.nodes().iter().any(|n| n.id == id)).then_some(())
+            (!fixture.windows().iter().any(|n| n.id == id)).then_some(())
         });
         connection.map_window(window).unwrap().check().unwrap();
-        fixture.node("Fullscreen negotiation");
+        fixture.window("Fullscreen negotiation");
         fullscreen(&connection, window, false);
         wait_for("remapped client can leave fullscreen", || {
             let state = input.state();
@@ -570,7 +570,7 @@ end
 "#,
     );
     let input = fullscreen_multi_output::Input::new(&fixture);
-    let id = fixture.node("Fullscreen negotiation").id;
+    let id = fixture.window("Fullscreen negotiation").id;
     let presented = || {
         input.state()["windows"]
             .as_array()
@@ -664,12 +664,12 @@ fn fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints() {
     thread::sleep(Duration::from_millis(500));
     let input = fullscreen_multi_output::Input::new(&fixture);
     let snapshot = input.state();
-    let node = fixture.node("Fullscreen negotiation");
+    let info = fixture.window("Fullscreen negotiation");
     let state = snapshot["windows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|state| state["id"] == node.id)
+        .find(|state| state["id"] == info.id)
         .unwrap();
     assert_eq!(
         state["fullscreen_configure_pending"], false,
@@ -814,7 +814,7 @@ end
 "##,
     );
     let input = fullscreen_multi_output::Input::new(&fixture);
-    let id = fixture.node("Fullscreen negotiation").id;
+    let id = fixture.window("Fullscreen negotiation").id;
     let atom = |name: &[u8]| {
         connection
             .intern_atom(false, name)
@@ -1017,7 +1017,7 @@ end
         );
         let (mut fixture, connection, window, width, height) = setup_with_config(true, &extra);
         let input = fullscreen_multi_output::Input::new(&fixture);
-        let id = fixture.node("Fullscreen negotiation").id;
+        let id = fixture.window("Fullscreen negotiation").id;
         let presented = || {
             input.state()["windows"]
                 .as_array()

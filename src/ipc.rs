@@ -340,16 +340,16 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
         ApiEvent::OutputAdded { output, .. } => ApiEvent::OutputAdded { sequence, output },
         ApiEvent::OutputChanged { output, .. } => ApiEvent::OutputChanged { sequence, output },
         ApiEvent::OutputRemoved { name, .. } => ApiEvent::OutputRemoved { sequence, name },
-        ApiEvent::NodeAdded { node, .. } => ApiEvent::NodeAdded { sequence, node },
-        ApiEvent::NodeChanged { node, .. } => ApiEvent::NodeChanged { sequence, node },
-        ApiEvent::NodeGeometryChanged {
+        ApiEvent::WindowAdded { window, .. } => ApiEvent::WindowAdded { sequence, window },
+        ApiEvent::WindowChanged { window, .. } => ApiEvent::WindowChanged { sequence, window },
+        ApiEvent::WindowGeometryChanged {
             id,
             pos_x,
             pos_y,
             width,
             height,
             ..
-        } => ApiEvent::NodeGeometryChanged {
+        } => ApiEvent::WindowGeometryChanged {
             sequence,
             id,
             pos_x,
@@ -357,7 +357,7 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
             width,
             height,
         },
-        ApiEvent::NodeRemoved { id, .. } => ApiEvent::NodeRemoved { sequence, id },
+        ApiEvent::WindowRemoved { id, .. } => ApiEvent::WindowRemoved { sequence, id },
         ApiEvent::ConfigReloaded { accepted, .. } => {
             ApiEvent::ConfigReloaded { sequence, accepted }
         }
@@ -391,58 +391,58 @@ fn api_changes(
         &mut changes,
     );
 
-    let before_nodes = before
-        .nodes
+    let before_windows = before
+        .windows
         .iter()
         .map(|v| (v.id, v))
         .collect::<std::collections::HashMap<_, _>>();
-    let after_nodes = after
-        .nodes
+    let after_windows = after
+        .windows
         .iter()
         .map(|v| (v.id, v))
         .collect::<std::collections::HashMap<_, _>>();
-    for (&id, node) in &after_nodes {
-        match before_nodes.get(&id) {
+    for (&id, window) in &after_windows {
+        match before_windows.get(&id) {
             None => changes.push((
-                T::Nodes,
-                E::NodeAdded {
+                T::Windows,
+                E::WindowAdded {
                     sequence: 0,
-                    node: (*node).clone(),
+                    window: (*window).clone(),
                 },
             )),
             Some(old) => {
-                if node_semantics_changed(old, node) {
+                if window_semantics_changed(old, window) {
                     changes.push((
-                        T::Nodes,
-                        E::NodeChanged {
+                        T::Windows,
+                        E::WindowChanged {
                             sequence: 0,
-                            node: (*node).clone(),
+                            window: (*window).clone(),
                         },
                     ));
                 }
-                if old.pos_x != node.pos_x
-                    || old.pos_y != node.pos_y
-                    || old.width != node.width
-                    || old.height != node.height
+                if old.pos_x != window.pos_x
+                    || old.pos_y != window.pos_y
+                    || old.width != window.width
+                    || old.height != window.height
                 {
                     changes.push((
-                        T::NodeGeometry,
-                        E::NodeGeometryChanged {
+                        T::WindowGeometry,
+                        E::WindowGeometryChanged {
                             sequence: 0,
                             id,
-                            pos_x: node.pos_x,
-                            pos_y: node.pos_y,
-                            width: node.width,
-                            height: node.height,
+                            pos_x: window.pos_x,
+                            pos_y: window.pos_y,
+                            width: window.width,
+                            height: window.height,
                         },
                     ));
                 }
             }
         }
     }
-    for &id in before_nodes.keys() {
-        if !after_nodes.contains_key(&id) {
-            changes.push((T::Nodes, E::NodeRemoved { sequence: 0, id }));
+    for &id in before_windows.keys() {
+        if !after_windows.contains_key(&id) {
+            changes.push((T::Windows, E::WindowRemoved { sequence: 0, id }));
         }
     }
     if before.workspaces != after.workspaces {
@@ -493,7 +493,7 @@ fn diff_by_key<T, K>(
     }
 }
 
-fn node_semantics_changed(a: &halley_ipc::NodeInfo, b: &halley_ipc::NodeInfo) -> bool {
+fn window_semantics_changed(a: &halley_ipc::WindowInfo, b: &halley_ipc::WindowInfo) -> bool {
     let mut a = a.clone();
     let mut b = b.clone();
     (a.pos_x, a.pos_y, a.width, a.height) = (0.0, 0.0, 0.0, 0.0);
@@ -649,7 +649,8 @@ pub fn handle_request<D: crate::session::SessionDriver>(
             }
         }
         halley_ipc::Request::BeginWindowCast { window_id } => {
-            match crate::capture::resolve_source_window(&app.wayland.space, &app.nodes, window_id) {
+            match crate::capture::resolve_source_window(&app.wayland.space, &app.windows, window_id)
+            {
                 Ok(window) => {
                     if let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) {
                         if app.window_rules.applied(&surface).block_screencast {
@@ -710,8 +711,8 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                 Err(message) => halley_ipc::Response::Error(message),
             }
         }
-        halley_ipc::Request::Node(request) => {
-            typed_api_response(crate::session::nodes_ipc::handle_request(app, request))
+        halley_ipc::Request::Window(request) => {
+            typed_api_response(crate::session::windows_ipc::handle_request(app, request))
         }
         halley_ipc::Request::Bearings(request) => match request {
             halley_ipc::BearingsRequest::Show => {
@@ -792,8 +793,8 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                         "local-capture-v1".into(),
                         "direct-capture-v1".into(),
                         "silent-capture-v1".into(),
-                        "node-move-distance-v1".into(),
-                        "node-move-to-v1".into(),
+                        "window-move-distance-v1".into(),
+                        "window-move-to-v1".into(),
                     ],
                 })
             }
@@ -925,7 +926,7 @@ pub(crate) fn categorize(message: String) -> halley_ipc::ServerError {
     {
         halley_ipc::ServerErrorKind::InvalidRequest
     } else if normalized.contains("not found")
-        || normalized.contains("no node")
+        || normalized.contains("no window")
         || normalized.contains("unknown output")
         || normalized.contains("disappeared")
     {
@@ -939,21 +940,21 @@ pub(crate) fn categorize(message: String) -> halley_ipc::ServerError {
 fn api_snapshot<D: crate::session::SessionDriver>(
     app: &mut crate::session::Session<D>,
 ) -> halley_ipc::StateSnapshot {
-    let nodes = match crate::session::nodes_ipc::handle_request(
+    let windows = match crate::session::windows_ipc::handle_request(
         app,
-        halley_ipc::NodeRequest::List { output: None },
+        halley_ipc::WindowRequest::List { output: None },
     ) {
-        halley_ipc::Response::NodeList(list) => list
+        halley_ipc::Response::WindowList(list) => list
             .outputs
             .into_iter()
-            .flat_map(|group| group.nodes)
+            .flat_map(|group| group.windows)
             .collect(),
         _ => Vec::new(),
     };
     halley_ipc::StateSnapshot {
         sequence: 0,
         outputs: app.driver.output_info(),
-        nodes,
+        windows,
         workspaces: crate::session::workspaces_ipc::list(app, None),
         config_path: app
             .config_source
@@ -997,11 +998,11 @@ mod typed_error_tests {
     #[test]
     fn classifies_public_control_errors() {
         assert_eq!(
-            kind("selector app:term matched multiple nodes"),
+            kind("selector app:term matched multiple windows"),
             halley_ipc::ServerErrorKind::Ambiguous
         );
         assert_eq!(
-            kind("node 7 was not found"),
+            kind("window 7 was not found"),
             halley_ipc::ServerErrorKind::NotFound
         );
         assert_eq!(

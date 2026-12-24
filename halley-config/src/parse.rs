@@ -118,11 +118,13 @@ pub(crate) const ACTION_ALIASES: &[(OldSpelling, &str)] = {
         (Name("reload-config"), "reload"),
         (Name("open-terminal"), "default-terminal"),
         (Words("focus"), "focus-"),
-        (Name("node move"), "node-move"),
-        (Words("node move"), "node-move"),
-        (WordsThenDirection("move"), "node-move"),
-        (WordPrefixThenDirection("move-"), "node-move"),
-        (WordPrefixThenDirection("node-move-"), "node-move"),
+        (Name("node-move"), "window-move"),
+        (Words("node-move"), "window-move"),
+        (Name("node move"), "window-move"),
+        (Words("node move"), "window-move"),
+        (WordPrefixThenDirection("node-move-"), "window-move"),
+        (WordsThenDirection("move"), "window-move"),
+        (WordPrefixThenDirection("move-"), "window-move"),
         (Words("resize"), "resize-window-"),
         (Words("resize-window"), "resize-window-"),
         (Words("monitor focus"), "monitor-focus"),
@@ -171,33 +173,39 @@ fn current_spelling(action: &str) -> Option<String> {
     })
 }
 
-/// `node-move DIRECTION [UNITS]`, or `None` for any other action.
+/// `window-move DIRECTION [UNITS]`, or `None` for any other action.
 fn movement_action(s: &str) -> Option<Result<Action, String>> {
     let (direction, arguments) = match s.split_whitespace().collect::<Vec<_>>().as_slice() {
-        ["node-move"] => {
-            return Some(Err("node movement requires left, right, up, or down".into()));
+        ["window-move"] => {
+            return Some(Err(
+                "window movement requires left, right, up, or down".into()
+            ));
         }
-        ["node-move", direction, arguments @ ..] => (*direction, arguments.to_vec()),
+        ["window-move", direction, arguments @ ..] => (*direction, arguments.to_vec()),
         _ => return None,
     };
     let direction = match parse_direction(direction) {
         Some(direction) => direction,
-        None => return Some(Err("node movement requires left, right, up, or down".into())),
+        None => {
+            return Some(Err(
+                "window movement requires left, right, up, or down".into()
+            ));
+        }
     };
     Some(match arguments.as_slice() {
-        [] => Ok(Action::MoveNode(direction)),
+        [] => Ok(Action::MoveWindow(direction)),
         [distance] => distance
             .parse::<i32>()
             .ok()
             .filter(|n| *n > 0)
-            .map(|distance| Action::MoveNodeBy {
+            .map(|distance| Action::MoveWindowBy {
                 direction,
                 distance: distance as u32,
             })
             .ok_or_else(|| {
                 "movement distance must be a whole number in 1..=2147483647 Field units".into()
             }),
-        _ => Err("node movement accepts one optional distance in Field units".into()),
+        _ => Err("window movement accepts one optional distance in Field units".into()),
     })
 }
 
@@ -374,7 +382,7 @@ const ACTION_FAMILIES: &[&str] = &[
     "focus-up",
     "focus-down",
     "monitor-focus",
-    "node-move",
+    "window-move",
     "resize-window-left",
     "resize-window-right",
     "resize-window-up",
@@ -723,6 +731,7 @@ end
     #[test]
     fn movement_distances_repeat_in_field_and_accept_legacy_aliases() {
         for action in [
+            "window-move right 10",
             "node-move right 10",
             "node move right 10",
             "move right 10",
@@ -735,7 +744,7 @@ end
             let bind = &kb.binds[0];
             assert_eq!(
                 bind.action,
-                Action::MoveNodeBy {
+                Action::MoveWindowBy {
                     direction: crate::Direction::Right,
                     distance: 10
                 }
@@ -744,7 +753,7 @@ end
             assert_eq!(bind.scope, BindingScope::Field);
         }
         let kb =
-            parse("keybinds:\n  \"super+right\" \"node-move right 1\" with repeat false\nend\n");
+            parse("keybinds:\n  \"super+right\" \"window-move right 1\" with repeat false\nend\n");
         assert!(!kb.binds[0].repeat);
         assert_eq!(
             parse_action_checked("move files"),

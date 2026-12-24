@@ -440,7 +440,7 @@ pub(super) fn map_override_redirect<D: SessionDriver>(
     above: Option<u32>,
     mirror_configure_stack: bool,
 ) {
-    if window_for_surface(&session.wayland, &session.nodes, &surface).is_some() {
+    if window_for_surface(&session.wayland, &session.windows, &surface).is_some() {
         return;
     }
     let resolution = override_redirect_resolution(session, &surface, geometry);

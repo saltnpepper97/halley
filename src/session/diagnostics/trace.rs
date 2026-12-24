@@ -273,8 +273,8 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     let root = window.wl_surface()?.into_owned();
     let xid = x11.window_id();
     let now = crate::frame_clock::monotonic_now();
-    let node_id = session.nodes.id_for_surface(&root);
-    let record = node_id.and_then(|id| session.nodes.record(id));
+    let window_id = session.windows.id_for_surface(&root);
+    let record = window_id.and_then(|id| session.windows.record(id));
     let output_name = record
         .map(|record| record.output.clone())
         .or_else(|| crate::wayland::window_output_name(window))
@@ -356,8 +356,8 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     );
     let _ = write!(
         state,
-        "node={{id:{:?},record_geometry:{:?},attached:{:?}}} ",
-        node_id,
+        "window={{id:{:?},record_geometry:{:?},attached:{:?}}} ",
+        window_id,
         record.map(|record| record.geometry),
         record.map(|record| record.attached),
     );

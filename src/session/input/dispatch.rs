@@ -20,8 +20,8 @@ pub(super) enum SessionControl {
     FocusCycle(halley_config::FocusCycleDirection),
     Trail(halley_config::TrailDirection),
     FocusDirection(halley_config::Direction),
-    MoveNode(halley_config::Direction),
-    MoveNodeBy {
+    MoveWindow(halley_config::Direction),
+    MoveWindowBy {
         direction: halley_config::Direction,
         distance: u32,
     },
@@ -68,12 +68,12 @@ pub(super) fn dispatch_action(
         Action::FocusDirection(direction) => return SessionControl::FocusDirection(direction),
         Action::TransferWindow(direction) => return SessionControl::TransferWindow(direction),
         Action::PanField(direction) => return SessionControl::PanField(direction),
-        Action::MoveNode(direction) => return SessionControl::MoveNode(direction),
-        Action::MoveNodeBy {
+        Action::MoveWindow(direction) => return SessionControl::MoveWindow(direction),
+        Action::MoveWindowBy {
             direction,
             distance,
         } => {
-            return SessionControl::MoveNodeBy {
+            return SessionControl::MoveWindowBy {
                 direction,
                 distance,
             };

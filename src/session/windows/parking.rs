@@ -1,17 +1,17 @@
 //! Taking windows off screen with their workspace, and bringing them back.
 //!
 //! A parked window stays mapped as far as its app is concerned. It leaves the
-//! `Space`, so nothing draws it or sends it input, and its `NodeRecord` keeps
+//! `Space`, so nothing draws it or sends it input, and its `WindowRecord` keeps
 //! its place, stacking and pending presentation until its workspace shows.
 
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 use halley_core::workspace::WorkspaceNumber;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, Logical, Point};
 
 use super::{Session, SessionDriver};
-use crate::nodes::{FullscreenWant, NodeRecord, Parked, PresentationWants};
+use crate::window::records::{FullscreenWant, Parked, PresentationWants, WindowRecord};
 
 /// An X11 menu or tooltip that left with the window it belongs to.
 pub(crate) struct ParkedPopup {
@@ -21,7 +21,7 @@ pub(crate) struct ParkedPopup {
 }
 
 /// Bottom-to-top position of every window in the `Space`.
-fn stack_index<D: SessionDriver>(session: &Session<D>, record: &NodeRecord) -> usize {
+fn stack_index<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> usize {
     session
         .wayland
         .space
@@ -32,10 +32,10 @@ fn stack_index<D: SessionDriver>(session: &Session<D>, record: &NodeRecord) -> u
 
 pub(super) fn park<D: SessionDriver>(
     session: &mut Session<D>,
-    id: NodeId,
+    id: WindowId,
     workspace: WorkspaceNumber,
 ) {
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return;
     };
     if record.parked.is_some() {
@@ -45,7 +45,7 @@ pub(super) fn park<D: SessionDriver>(
     if record.attached {
         take_off_screen(session, id, &record);
     }
-    session.nodes.park(
+    session.windows.park(
         id,
         Parked {
             workspace,
@@ -55,7 +55,11 @@ pub(super) fn park<D: SessionDriver>(
     );
 }
 
-fn take_off_screen<D: SessionDriver>(session: &mut Session<D>, id: NodeId, record: &NodeRecord) {
+fn take_off_screen<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    record: &WindowRecord,
+) {
     let surface = &record.surface;
     // Nothing is left to animate, so any transition is over.
     session.finish_x11_fullscreen_presentation(surface);
@@ -67,7 +71,7 @@ fn take_off_screen<D: SessionDriver>(session: &mut Session<D>, id: NodeId, recor
     super::pointer::prepare_unmap(session, surface);
     session.fullscreen.set_offstage(surface, true);
     if let Some(geometry) = session.wayland.space.element_geometry(&record.window)
-        && let Some(record) = session.nodes.record_mut(id)
+        && let Some(record) = session.windows.record_mut(id)
     {
         record.geometry = geometry;
     }
@@ -122,21 +126,21 @@ fn park_popups<D: SessionDriver>(session: &mut Session<D>, owner: &Window) {
 /// belongs to the workspace again.
 pub(super) fn unpark<D: SessionDriver>(
     session: &mut Session<D>,
-    mut ids: Vec<NodeId>,
-) -> Vec<(NodeId, PresentationWants)> {
+    mut ids: Vec<WindowId>,
+) -> Vec<(WindowId, PresentationWants)> {
     ids.sort_by_key(|id| {
         session
-            .nodes
+            .windows
             .record(*id)
             .and_then(|record| record.parked)
             .map_or(0, |parked| parked.stack_index)
     });
     let mut wanted = Vec::new();
     for id in ids {
-        let Some(parked) = session.nodes.unpark(id) else {
+        let Some(parked) = session.windows.unpark(id) else {
             continue;
         };
-        let Some(record) = session.nodes.record(id).cloned() else {
+        let Some(record) = session.windows.record(id).cloned() else {
             continue;
         };
         if !record.attached {
@@ -150,7 +154,7 @@ pub(super) fn unpark<D: SessionDriver>(
     wanted
 }
 
-fn put_on_screen<D: SessionDriver>(session: &mut Session<D>, record: &NodeRecord) {
+fn put_on_screen<D: SessionDriver>(session: &mut Session<D>, record: &WindowRecord) {
     session
         .wayland
         .space
@@ -195,10 +199,10 @@ fn put_on_screen<D: SessionDriver>(session: &mut Session<D>, record: &NodeRecord
 
 pub(super) fn apply_wants<D: SessionDriver>(
     session: &mut Session<D>,
-    wanted: Vec<(NodeId, PresentationWants)>,
+    wanted: Vec<(WindowId, PresentationWants)>,
 ) {
     for (id, wants) in wanted {
-        let Some(record) = session.nodes.record(id).cloned() else {
+        let Some(record) = session.windows.record(id).cloned() else {
             continue;
         };
         if let Some(maximized) = wants.maximized {
@@ -244,9 +248,9 @@ fn defer<D: SessionDriver>(
     change: impl FnOnce(&mut PresentationWants),
 ) -> bool {
     let Some(parked) = session
-        .nodes
+        .windows
         .id_for_surface(surface)
-        .and_then(|id| session.nodes.record_mut(id))
+        .and_then(|id| session.windows.record_mut(id))
         .and_then(|record| record.parked.as_mut())
     else {
         return false;

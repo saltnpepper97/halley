@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use crate::{
-    Error, ErrorKind, Event, EventTopic, NodeInfo, NodeSelector, Result, ServerInfo, Snapshot,
+    Error, ErrorKind, Event, EventTopic, Result, ServerInfo, Snapshot, WindowInfo, WindowSelector,
 };
 use halley_ipc as wire;
 
@@ -22,12 +22,12 @@ pub enum Request {
         api_version: u32,
         topics: Vec<EventTopic>,
     },
-    FocusNode {
-        selector: Option<NodeSelector>,
+    FocusWindow {
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     ShowBasics,
-    Nodes {
+    Windows {
         output: Option<String>,
     },
     ConfigPath,
@@ -51,25 +51,27 @@ pub fn request(stream: &UnixStream) -> Result<Request> {
                 .into_iter()
                 .map(|topic| match topic {
                     wire::EventTopic::Outputs => EventTopic::Outputs,
-                    wire::EventTopic::Nodes => EventTopic::Nodes,
-                    wire::EventTopic::NodeGeometry => EventTopic::NodeGeometry,
+                    wire::EventTopic::Windows => EventTopic::Windows,
+                    wire::EventTopic::WindowGeometry => EventTopic::WindowGeometry,
                     wire::EventTopic::Config => EventTopic::Config,
                     wire::EventTopic::Workspaces => EventTopic::Workspaces,
                 })
                 .collect(),
         },
-        wire::Request::Node(wire::NodeRequest::Focus { selector, output }) => Request::FocusNode {
-            selector: selector.map(|v| match v {
-                wire::NodeSelector::Focused => NodeSelector::Focused,
-                wire::NodeSelector::Latest => NodeSelector::Latest,
-                wire::NodeSelector::Id(id) => NodeSelector::Id(id.into()),
-                wire::NodeSelector::Title(title) => NodeSelector::Title(title),
-                wire::NodeSelector::App(app) => NodeSelector::App(app),
-            }),
-            output,
-        },
+        wire::Request::Window(wire::WindowRequest::Focus { selector, output }) => {
+            Request::FocusWindow {
+                selector: selector.map(|v| match v {
+                    wire::WindowSelector::Focused => WindowSelector::Focused,
+                    wire::WindowSelector::Latest => WindowSelector::Latest,
+                    wire::WindowSelector::Id(id) => WindowSelector::Id(id.into()),
+                    wire::WindowSelector::Title(title) => WindowSelector::Title(title),
+                    wire::WindowSelector::App(app) => WindowSelector::App(app),
+                }),
+                output,
+            }
+        }
         wire::Request::Control(wire::ControlRequest::ShowBasics) => Request::ShowBasics,
-        wire::Request::Node(wire::NodeRequest::List { output }) => Request::Nodes { output },
+        wire::Request::Window(wire::WindowRequest::List { output }) => Request::Windows { output },
         wire::Request::ConfigPath => Request::ConfigPath,
         wire::Request::ConfigReload => Request::ReloadConfig,
         other => {
@@ -89,7 +91,7 @@ pub enum Response {
     Ack,
     Subscribed(Snapshot),
     Event(Event),
-    Nodes(Vec<NodeInfo>),
+    Windows(Vec<WindowInfo>),
     ConfigPath(Option<PathBuf>),
     Error(Error),
 }
@@ -107,17 +109,17 @@ pub fn reply(stream: &UnixStream, response: Response) -> Result<()> {
         Response::Subscribed(v) => wire::Response::Subscribed(wire::StateSnapshot {
             sequence: v.sequence,
             outputs: v.outputs.into_iter().map(output).collect(),
-            nodes: v.nodes.into_iter().map(node).collect(),
+            windows: v.windows.into_iter().map(window).collect(),
             workspaces: v.workspaces.into_iter().map(workspace).collect(),
             config_path: v.config_path.map(|p| p.to_string_lossy().into_owned()),
         }),
         Response::Event(v) => wire::Response::Event(event(v)),
-        Response::Nodes(nodes) => wire::Response::NodeList(wire::NodeListResponse {
-            outputs: nodes
+        Response::Windows(windows) => wire::Response::WindowList(wire::WindowListResponse {
+            outputs: windows
                 .into_iter()
-                .map(|v| wire::NodeOutputGroup {
+                .map(|v| wire::WindowOutputGroup {
                     output: v.output.clone().unwrap_or_default(),
-                    nodes: vec![node(v)],
+                    windows: vec![window(v)],
                 })
                 .collect(),
         }),
@@ -147,38 +149,38 @@ pub fn reply(stream: &UnixStream, response: Response) -> Result<()> {
     Ok(())
 }
 
-fn node(v: NodeInfo) -> wire::NodeInfo {
-    wire::NodeInfo {
+fn window(v: WindowInfo) -> wire::WindowInfo {
+    wire::WindowInfo {
         id: v.id.get(),
         title: v.title,
         app_id: v.app_id,
         output: v.output,
         workspace: v.workspace,
         kind: match v.kind {
-            crate::NodeKind::Surface => wire::NodeKind::Surface,
+            crate::WindowKind::Surface => wire::WindowKind::Surface,
         },
         visible: v.visible,
         focused: v.focused,
         latest: v.latest,
         pinned: v.pinned,
         role: match v.role {
-            crate::NodeRole::NormalToplevel => wire::NodeRole::NormalToplevel,
-            crate::NodeRole::Dialog => wire::NodeRole::Dialog,
-            crate::NodeRole::Popup => wire::NodeRole::Popup,
-            crate::NodeRole::Unknown => wire::NodeRole::Unknown,
+            crate::WindowRole::NormalToplevel => wire::WindowRole::NormalToplevel,
+            crate::WindowRole::Dialog => wire::WindowRole::Dialog,
+            crate::WindowRole::Popup => wire::WindowRole::Popup,
+            crate::WindowRole::Unknown => wire::WindowRole::Unknown,
         },
         protocol_family: match v.protocol_family {
-            crate::NodeProtocolFamily::XdgToplevel => wire::NodeProtocolFamily::XdgToplevel,
-            crate::NodeProtocolFamily::XdgPopup => wire::NodeProtocolFamily::XdgPopup,
-            crate::NodeProtocolFamily::Xwayland => wire::NodeProtocolFamily::Xwayland,
-            crate::NodeProtocolFamily::Unknown => wire::NodeProtocolFamily::Unknown,
+            crate::WindowProtocolFamily::XdgToplevel => wire::WindowProtocolFamily::XdgToplevel,
+            crate::WindowProtocolFamily::XdgPopup => wire::WindowProtocolFamily::XdgPopup,
+            crate::WindowProtocolFamily::Xwayland => wire::WindowProtocolFamily::Xwayland,
+            crate::WindowProtocolFamily::Unknown => wire::WindowProtocolFamily::Unknown,
         },
         modal: v.modal,
-        parent: v.parent.map(|id| wire::NodeRelationInfo {
-            node_id: Some(id.get()),
+        parent: v.parent.map(|id| wire::WindowRelationInfo {
+            window_id: Some(id.get()),
         }),
-        transient_for: v.transient_for.map(|id| wire::NodeRelationInfo {
-            node_id: Some(id.get()),
+        transient_for: v.transient_for.map(|id| wire::WindowRelationInfo {
+            window_id: Some(id.get()),
         }),
         child_popup_count: v.child_popup_count,
         pos_x: v.x,
@@ -238,22 +240,28 @@ fn event(v: Event) -> wire::ApiEvent {
             output: output(v),
         },
         Event::OutputRemoved { sequence, name } => wire::ApiEvent::OutputRemoved { sequence, name },
-        Event::NodeAdded { sequence, node: v } => wire::ApiEvent::NodeAdded {
+        Event::WindowAdded {
             sequence,
-            node: node(v),
-        },
-        Event::NodeChanged { sequence, node: v } => wire::ApiEvent::NodeChanged {
+            window: v,
+        } => wire::ApiEvent::WindowAdded {
             sequence,
-            node: node(v),
+            window: window(v),
         },
-        Event::NodeGeometryChanged {
+        Event::WindowChanged {
+            sequence,
+            window: v,
+        } => wire::ApiEvent::WindowChanged {
+            sequence,
+            window: window(v),
+        },
+        Event::WindowGeometryChanged {
             sequence,
             id,
             x,
             y,
             width,
             height,
-        } => wire::ApiEvent::NodeGeometryChanged {
+        } => wire::ApiEvent::WindowGeometryChanged {
             sequence,
             id: id.get(),
             pos_x: x,
@@ -261,7 +269,7 @@ fn event(v: Event) -> wire::ApiEvent {
             width,
             height,
         },
-        Event::NodeRemoved { sequence, id } => wire::ApiEvent::NodeRemoved {
+        Event::WindowRemoved { sequence, id } => wire::ApiEvent::WindowRemoved {
             sequence,
             id: id.get(),
         },
@@ -335,8 +343,8 @@ mod tests {
             .unwrap();
             assert_eq!(
                 request(&stream).unwrap(),
-                Request::FocusNode {
-                    selector: Some(NodeSelector::Id(crate::NodeId::new(0x1_0000_0001))),
+                Request::FocusWindow {
+                    selector: Some(WindowSelector::Id(crate::WindowId::new(0x1_0000_0001))),
                     output: Some("DP-2".into())
                 }
             );
@@ -352,8 +360,8 @@ mod tests {
             Some("/custom/config.rune".into())
         );
         let error = client
-            .focus_node(
-                Some(NodeSelector::Id(crate::NodeId::new(0x1_0000_0001))),
+            .focus_window(
+                Some(WindowSelector::Id(crate::WindowId::new(0x1_0000_0001))),
                 Some("DP-2"),
             )
             .unwrap_err();
@@ -363,19 +371,19 @@ mod tests {
 
     #[test]
     fn fixture_snapshots_and_events_roundtrip_public_values() {
-        let node = NodeInfo {
+        let window = WindowInfo {
             id: 0x1_0000_0001.into(),
             title: "Unicode — window".into(),
             app_id: Some("example".into()),
             output: Some("DP-1".into()),
             workspace: 3,
-            kind: crate::NodeKind::Surface,
+            kind: crate::WindowKind::Surface,
             visible: true,
             focused: false,
             latest: true,
             pinned: true,
-            role: crate::NodeRole::Dialog,
-            protocol_family: crate::NodeProtocolFamily::Xwayland,
+            role: crate::WindowRole::Dialog,
+            protocol_family: crate::WindowProtocolFamily::Xwayland,
             modal: true,
             parent: Some(2.into()),
             transient_for: Some(3.into()),
@@ -411,13 +419,16 @@ mod tests {
         let snapshot = Snapshot {
             sequence: 10,
             workspaces: workspaces.clone(),
-            nodes: vec![node.clone()],
+            windows: vec![window.clone()],
             outputs: vec![output.clone()],
             config_path: Some("/custom/config.rune".into()),
         };
         let events = vec![
-            Event::NodeChanged { sequence: 11, node },
-            Event::NodeRemoved {
+            Event::WindowChanged {
+                sequence: 11,
+                window,
+            },
+            Event::WindowRemoved {
                 sequence: 12,
                 id: 3.into(),
             },
@@ -425,7 +436,7 @@ mod tests {
                 sequence: 13,
                 output,
             },
-            Event::NodeGeometryChanged {
+            Event::WindowGeometryChanged {
                 sequence: 14,
                 id: 2.into(),
                 x: -1.0,
@@ -471,7 +482,7 @@ mod tests {
                 request(&events_stream).unwrap(),
                 Request::Subscribe {
                     api_version: crate::HALLEY_API_VERSION,
-                    topics: vec![EventTopic::Nodes, EventTopic::Config]
+                    topics: vec![EventTopic::Windows, EventTopic::Config]
                 }
             );
             reply(&events_stream, Response::Subscribed(snapshot)).unwrap();
@@ -481,7 +492,7 @@ mod tests {
         });
         let client = crate::Client::connect_to(&socket.0).unwrap();
         let mut subscription = client
-            .subscribe([EventTopic::Nodes, EventTopic::Config])
+            .subscribe([EventTopic::Windows, EventTopic::Config])
             .unwrap();
         assert_eq!(subscription.initial, expected_snapshot);
         for event in expected_events {

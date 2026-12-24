@@ -69,9 +69,9 @@ render_elements! {
     WindowOpen=super::window_open::WindowOpenElement,
     WindowBorder=super::window_decoration::RoundedBorderElement,
     RoundedTexture=super::window_decoration::RoundedTextureElement,
-    NodeLabel=super::node::LabelRenderElement,
-    NodeTexture=super::node::NodeTextureElement,
-    DashedOutline=super::node::DashedOutlineElement,
+    UiCard=super::ui::LabelRenderElement,
+    UiTexture=super::ui::UiTextureElement,
+    DashedOutline=super::ui::DashedOutlineElement,
     UiText=super::text::UiTextElement,
     BackdropBlur=super::effects::backdrop_blur::BackdropBlurElement,
     Shadow=super::effects::shadow::ShadowElement,
@@ -139,26 +139,26 @@ fn preload_app_icons(
     request: &mut RenderRequest<'_>,
 ) {
     let name = output.name();
-    for record in request.desktop.nodes.records() {
+    for record in request.desktop.windows.records() {
         if record.shown()
             && record.output == name
             && let Some(app_id) = record.app_id.as_deref()
         {
             request
                 .resources
-                .node_renderer
+                .ui_renderer
                 .request_app_icon(renderer, app_id);
         }
     }
 }
 
-/// Ready the renderers that windows and nodes draw with for a new scene.
+/// Ready the renderers that windows draw with for a new scene.
 fn begin_desktop_scene(
     renderer: &mut GlesRenderer,
     output: &Output,
     request: &mut RenderRequest<'_>,
 ) {
-    request.resources.node_renderer.poll_icons(renderer);
+    request.resources.ui_renderer.poll_icons(renderer);
     request
         .resources
         .window_shaders
@@ -167,7 +167,7 @@ fn begin_desktop_scene(
         .resources
         .backdrop_blur_renderer
         .begin_scene(&output.name());
-    request.resources.node_renderer.begin_scene(&output.name());
+    request.resources.ui_renderer.begin_scene(&output.name());
     preload_app_icons(renderer, output, request);
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
@@ -204,8 +204,8 @@ fn build_logical(
         elements.push(SceneElement::Border(super::solid_color_element(
             request
                 .resources
-                .node_renderer
-                .slot_id(&output.name(), super::node::NodeSlot::SessionLockBackdrop),
+                .ui_renderer
+                .slot_id(&output.name(), super::ui::UiSlot::SessionLockBackdrop),
             Rectangle::from_size(backdrop_size),
             super::SESSION_LOCK_COLOR,
         )));
@@ -254,7 +254,7 @@ fn build_logical(
         output,
         output_geometry,
         request.overlays.capture_overlay,
-        request.resources.node_renderer,
+        request.resources.ui_renderer,
         request.overlays.overlay_config,
         request.visuals.decorations,
     )?;
@@ -263,12 +263,12 @@ fn build_logical(
         output,
         output_geometry,
         request.overlays.bearings,
-        request.desktop.nodes,
+        request.desktop.windows,
         request.desktop.fullscreen,
         request.desktop.cameras,
         request.visuals.blur,
         request.resources.backdrop_blur_renderer,
-        request.resources.node_renderer,
+        request.resources.ui_renderer,
         request.resources.ui_text,
         request.overlays.overlay_config,
         request.visuals.pins,
@@ -303,7 +303,7 @@ fn build_logical(
         output_geometry,
         FocusCycleRenderContext {
             state: request.overlays.focus_cycle,
-            nodes: request.desktop.nodes,
+            windows: request.desktop.windows,
             overlay_config: request.overlays.overlay_config,
             decorations: request.visuals.decorations,
             font: request.visuals.font,
@@ -315,7 +315,7 @@ fn build_logical(
         crate::render::overlays::preview::OverlayPreviewRenderers {
             titlebar: request.resources.titlebar_renderer,
             decoration: request.resources.window_decoration_renderer,
-            node: request.resources.node_renderer,
+            ui: request.resources.ui_renderer,
             text: request.resources.ui_text,
         },
     )?;

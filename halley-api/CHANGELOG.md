@@ -7,22 +7,22 @@ Historical entries are backfilled from the package manifest and source history.
 
 ### Added
 - Workspaces: `Client::workspaces`, `Client::switch_workspace` and
-  `Client::move_node_to_workspace`, `WorkspaceInfo`, `NodeInfo::workspace`,
+  `Client::move_window_to_workspace`, `WorkspaceInfo`, `WindowInfo::workspace`,
   `Snapshot::workspaces`, `EventTopic::Workspaces` and
   `Event::WorkspacesChanged`.
 
 ### Changed
-- `NodeSelector::Latest`, and requests without a selector, only consider
+- `WindowSelector::Latest`, and requests without a selector, only consider
   windows on workspaces that are showing.
-- `Client::move_node` and `Client::move_node_by` move a window exactly as far as
+- `Client::move_window` and `Client::move_window_by` move a window exactly as far as
   asked. Nothing on the Field blocks or redirects a move.
 
 ### Removed
-- Collapsed nodes: `Client::collapse_node`, `restore_node` and `toggle_node`,
-  `NodeState`, and `NodeInfo::state`.
+- Collapsed windows: `Client::collapse_window`, `restore_window` and `toggle_window`,
+  `WindowState`, and `WindowInfo::state`.
 - Clusters, which Halley no longer has: the cluster, stack and tile methods on
   `Client`, the cluster types and events, `EventTopic::Clusters`,
-  `Snapshot::clusters`, and `NodeKind::Core`. The semantic
+  `Snapshot::clusters`, and `WindowKind::Core`. The semantic
   API version is now 2, so an older client is told the versions differ.
 
 ## [0.6.0] - 2026-11-09
@@ -57,6 +57,6 @@ Existing socket operations and public semantic API version 1 are unchanged.
 
 ## [0.1.0] - 2026-08-21
 
-- Introduce the typed Rust SDK, persistent command connections, semantic node
+- Introduce the typed Rust SDK, persistent command connections, semantic window
   and cluster selectors, structured errors, and sequenced state subscriptions.
 - Move `halleyctl` to the public SDK and document external integrations.

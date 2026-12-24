@@ -1,8 +1,8 @@
 mod capture;
 mod control;
-mod node;
 pub mod portal;
 mod trail;
+mod window;
 mod workspace;
 
 use std::path::PathBuf;
@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use halley_api::DpmsCommand;
 use halley_api::{CaptureTarget, MonitorTarget};
 
-pub use node::NodeCommand;
 pub use portal::PortalCommand;
 pub use trail::TrailCommand;
+pub use window::WindowCommand;
 pub use workspace::WorkspaceCommand;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,11 +37,11 @@ pub enum Action {
         output: Option<String>,
     },
     DpmsHelp,
-    Node {
-        request: NodeCommand,
-        output: NodeOutput,
+    Window {
+        request: WindowCommand,
+        output: WindowOutput,
     },
-    NodeHelp,
+    WindowHelp,
     Bearings(BearingsAction),
     BearingsHelp,
     Trail {
@@ -72,7 +72,7 @@ pub enum Action {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NodeOutput {
+pub enum WindowOutput {
     List { json: bool },
     Info { json: bool },
     Ack,
@@ -97,7 +97,8 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("reload") => Action::Reload,
         Some("capture") => return capture::parse(&args[1..]),
         Some("dpms") => return parse_dpms(&args[1..]),
-        Some("node") => return node::parse(&args[1..]),
+        // `node` is what this command was called up to 0.9.
+        Some("window" | "node") => return window::parse(&args[1..]),
         Some("bearings") => return parse_bearings(&args[1..]),
         Some("trail") => return trail::parse(&args[1..]),
         Some("workspace") => return workspace::parse(&args[1..]),
@@ -237,7 +238,7 @@ fn parse_bearings(args: &[String]) -> Result<Action, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_api::{NodeMoveDirection, NodeSelector};
+    use halley_api::{WindowMoveDirection, WindowSelector};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
@@ -297,46 +298,54 @@ mod tests {
     }
 
     #[test]
-    fn parser_covers_node_state_controls() {
+    fn parser_covers_window_state_controls() {
         assert_eq!(
-            parse(&args(&["node", "list", "-o", "DP-1", "--json"])),
-            Ok(Action::Node {
-                request: NodeCommand::List {
+            parse(&args(&["window", "list", "-o", "DP-1", "--json"])),
+            Ok(Action::Window {
+                request: WindowCommand::List {
                     output: Some("DP-1".into())
                 },
-                output: NodeOutput::List { json: true },
+                output: WindowOutput::List { json: true },
             })
         );
         assert_eq!(
-            parse(&args(&["node", "close", "focused"])),
-            Ok(Action::Node {
-                request: NodeCommand::Close {
-                    selector: Some(NodeSelector::Focused),
+            parse(&args(&["window", "close", "focused"])),
+            Ok(Action::Window {
+                request: WindowCommand::Close {
+                    selector: Some(WindowSelector::Focused),
                     output: None,
                 },
-                output: NodeOutput::Ack,
+                output: WindowOutput::Ack,
             })
         );
         assert_eq!(
-            parse(&args(&["node", "move", "left", "app:firefox"])),
-            Ok(Action::Node {
-                request: NodeCommand::Move {
-                    direction: NodeMoveDirection::Left,
+            parse(&args(&["window", "move", "left", "app:firefox"])),
+            Ok(Action::Window {
+                request: WindowCommand::Move {
+                    direction: WindowMoveDirection::Left,
                     distance: None,
-                    selector: Some(NodeSelector::App("firefox".into())),
+                    selector: Some(WindowSelector::App("firefox".into())),
                     output: None,
                 },
-                output: NodeOutput::Ack,
+                output: WindowOutput::Ack,
             })
         );
-        assert!(parse(&args(&["node", "collapse", "--json"])).is_err());
+        assert!(parse(&args(&["window", "collapse", "--json"])).is_err());
     }
 
     #[test]
-    fn node_move_distance_retains_selectors_and_output_in_any_order() {
+    fn the_older_command_name_still_works() {
+        for rest in [&["list", "--json"][..], &["move", "left"], &["--help"], &[]] {
+            let with = |name| parse(&args(&[&[name], rest].concat()));
+            assert_eq!(with("node"), with("window"));
+        }
+    }
+
+    #[test]
+    fn window_move_distance_retains_selectors_and_output_in_any_order() {
         for arguments in [
             vec![
-                "node",
+                "window",
                 "move",
                 "right",
                 "--distance",
@@ -346,7 +355,7 @@ mod tests {
                 "DP-1",
             ],
             vec![
-                "node",
+                "window",
                 "move",
                 "right",
                 "app:firefox",
@@ -357,25 +366,32 @@ mod tests {
         ] {
             assert_eq!(
                 parse(&args(&arguments)),
-                Ok(Action::Node {
-                    request: NodeCommand::Move {
-                        direction: NodeMoveDirection::Right,
+                Ok(Action::Window {
+                    request: WindowCommand::Move {
+                        direction: WindowMoveDirection::Right,
                         distance: Some(10),
-                        selector: Some(NodeSelector::App("firefox".into())),
+                        selector: Some(WindowSelector::App("firefox".into())),
                         output: Some("DP-1".into()),
                     },
-                    output: NodeOutput::Ack,
+                    output: WindowOutput::Ack,
                 })
             );
         }
         for value in ["0", "-1", "1.5", "abc", "2147483648", ""] {
-            assert!(parse(&args(&["node", "move", "right", "--distance", value])).is_err());
+            assert!(parse(&args(&["window", "move", "right", "--distance", value])).is_err());
         }
         for arguments in [
-            vec!["node", "move", "right", "--distance"],
-            vec!["node", "move", "right", "--distance", "10", "--distance=20"],
-            vec!["node", "focus", "--distance", "10"],
-            vec!["node", "move", "right", "--distance=10", "--json"],
+            vec!["window", "move", "right", "--distance"],
+            vec![
+                "window",
+                "move",
+                "right",
+                "--distance",
+                "10",
+                "--distance=20",
+            ],
+            vec!["window", "focus", "--distance", "10"],
+            vec!["window", "move", "right", "--distance=10", "--json"],
         ] {
             assert!(parse(&args(&arguments)).is_err());
         }

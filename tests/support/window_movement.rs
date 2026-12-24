@@ -24,7 +24,7 @@ fn movement(protocol: &str, motion: &str, scale: f32) {
         "view:\n output:\n name \"winit\"\n scale {scale}\n end\nend\nanimations:\n window-open:\n enabled false\n end\n window-move:\n {motion}\n end\nend\n"
     ));
     let _terminal = terminal(&fixture, "Window movement test", "#9c3769", protocol);
-    let node = fixture.node("Window movement test");
+    let info = fixture.window("Window movement test");
     thread::sleep(Duration::from_millis(600));
     let bounds = |fixture: &mut Fixture| {
         let (pixels, width) = capture_frame_pixels(fixture);
@@ -32,14 +32,14 @@ fn movement(protocol: &str, motion: &str, scale: f32) {
     };
     let initial = bounds(&mut fixture);
     let nudge = |fixture: &mut Fixture, direction, distance| {
-        fixture.ack(Request::Node(NodeRequest::MoveBy {
+        fixture.ack(Request::Window(WindowRequest::MoveBy {
             direction,
             distance,
-            selector: Some(NodeSelector::Id(node.id)),
+            selector: Some(WindowSelector::Id(info.id)),
             output: None,
         }))
     };
-    nudge(&mut fixture, halley_ipc::NodeMoveDirection::Right, 200);
+    nudge(&mut fixture, halley_ipc::WindowMoveDirection::Right, 200);
     let started = Instant::now();
     let mut forward = vec![(0, initial)];
     while started.elapsed() < Duration::from_millis(200) {
@@ -53,7 +53,7 @@ fn movement(protocol: &str, motion: &str, scale: f32) {
         "no intermediate rendered movement: {forward:?}"
     );
     let before_reverse = forward.last().unwrap().1;
-    nudge(&mut fixture, halley_ipc::NodeMoveDirection::Left, 300);
+    nudge(&mut fixture, halley_ipc::WindowMoveDirection::Left, 300);
     let started = Instant::now();
     let after_reverse = bounds(&mut fixture);
     assert!(
@@ -86,13 +86,13 @@ fn movement(protocol: &str, motion: &str, scale: f32) {
     }
     eprintln!("{protocol} scale={scale} forward={forward:?} reverse={reverse:?}");
     // Exact positioning, including negative values, preserves public geometry.
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: -240,
         y: -100,
-        selector: Some(NodeSelector::Id(node.id)),
+        selector: Some(WindowSelector::Id(info.id)),
         output: None,
     }));
-    let info = fixture.node("Window movement test");
+    let info = fixture.window("Window movement test");
     assert_eq!(
         (
             info.pos_x - info.width / 2.0,
@@ -114,13 +114,13 @@ fn window_movement_exact_placement_rejects_overflow_without_displacement() {
         "halley.test.move",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let first = fixture.node("Exact move target");
-    let saved = fixture.node("Exact move target");
+    let first = fixture.window("Exact move target");
+    let saved = fixture.window("Exact move target");
     for (x, y) in [(i32::MAX, 0), (0, i32::MAX), (i32::MIN, i32::MIN)] {
-        let response = fixture.request(Request::Node(NodeRequest::MoveTo {
+        let response = fixture.request(Request::Window(WindowRequest::MoveTo {
             x,
             y,
-            selector: Some(NodeSelector::Id(first.id)),
+            selector: Some(WindowSelector::Id(first.id)),
             output: None,
         }));
         assert!(
@@ -133,7 +133,7 @@ fn window_movement_exact_placement_rejects_overflow_without_displacement() {
             ),
             "overflowing exact placement unexpectedly succeeded: {response:?}"
         );
-        let after = fixture.node("Exact move target");
+        let after = fixture.window("Exact move target");
         assert_eq!((after.pos_x, after.pos_y), (saved.pos_x, saved.pos_y));
     }
 }

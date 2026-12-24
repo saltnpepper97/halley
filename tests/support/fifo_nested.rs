@@ -87,14 +87,14 @@ fn fifo_nested_successive_commits_progress_on_distinct_refresh_opportunities() {
 fn fifo_nested_hidden_window_keeps_making_progress() {
     let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
-    let node = fixture.node("surviving native window");
-    fixture.send_to_workspace(node.id, 2);
+    let info = fixture.window("surviving native window");
+    fixture.send_to_workspace(info.id, 2);
     let fifo = bind(&queue, &state);
     enqueue(&queue, &state, &fifo, 3);
     // Hidden windows have no ordinary output callbacks. Bring it back after
     // the fallback has advanced the queued commits, then collect callbacks.
     thread::sleep(Duration::from_millis(4200));
-    fixture.send_to_workspace(node.id, 1);
+    fixture.send_to_workspace(info.id, 1);
     finish(&mut queue, &mut state, 3);
 }
 

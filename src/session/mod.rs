@@ -44,10 +44,6 @@ mod launch;
 mod lifecycle;
 #[path = "workspace/navigation.rs"]
 mod navigation;
-#[path = "workspace/node_controls.rs"]
-mod node_controls;
-#[path = "workspace/nodes_ipc.rs"]
-pub(crate) mod nodes_ipc;
 #[path = "windows/opening.rs"]
 pub(crate) mod opening;
 #[path = "display/output.rs"]
@@ -88,8 +84,12 @@ pub(crate) mod trace;
 pub(crate) mod trace;
 #[path = "drivers/tty/mod.rs"]
 pub mod tty;
+#[path = "workspace/window_controls.rs"]
+mod window_controls;
 #[path = "windows/window_presentation.rs"]
 mod window_presentation;
+#[path = "workspace/windows_ipc.rs"]
+pub(crate) mod windows_ipc;
 #[cfg(feature = "winit")]
 #[path = "drivers/winit/mod.rs"]
 pub mod winit;
@@ -115,12 +115,12 @@ pub(crate) use grab::{
     begin_pointer_move, begin_titlebar_pointer_move, begin_window_resize, settle_window_movement,
 };
 pub use interaction::InteractionState;
-pub(crate) use navigation::{activate_node, center_pointer_on_output};
-pub(crate) use node_controls::*;
+pub(crate) use navigation::{activate_window, center_pointer_on_output};
 pub use settings::RuntimeSettings;
 pub use state::{OutputDriver, RenderDriver, Session, SessionDriver};
 use timing::{install_frame_callback_fallback_timer, install_overlay_timer};
 pub(crate) use timing::{release_fifo_barriers, schedule_fifo_barriers};
+pub(crate) use window_controls::*;
 pub(crate) use window_presentation::*;
 
 /// Builds popup unconstrain inputs from disjoint `Session` fields so a later
@@ -223,7 +223,7 @@ pub(crate) fn activate_titlebar_control<D: SessionDriver>(
             let closed = target
                 .window
                 .wl_surface()
-                .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
+                .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
                 .is_some_and(|id| crate::session::closing::close(session, id));
             if !closed {
                 request_window_close(session, &target.window);
@@ -263,10 +263,10 @@ pub(crate) fn sync_keyboard_focus<D: SessionDriver>(
     focus::reconcile_modal_focus(session);
     if let Some(surface) = session.wayland.focused_window.clone() {
         session
-            .nodes
+            .windows
             .focus_surface(&surface, session.start_time.elapsed().as_millis() as u64);
-    } else if session.nodes.focused().is_some() {
-        session.nodes.focus(None, 0);
+    } else if session.windows.focused().is_some() {
+        session.windows.focus(None, 0);
     }
     let focused = wayland::focus::current(
         &session.wayland,

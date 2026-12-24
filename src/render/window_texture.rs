@@ -419,7 +419,7 @@ pub fn capture_decorated(
     draw_border: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
 ) -> Result<WindowTexture, Box<dyn Error>> {
     capture_decorated_inner(
@@ -434,7 +434,7 @@ pub fn capture_decorated(
         draw_border,
         titlebar_renderer,
         window_decoration_renderer,
-        node_renderer,
+        ui_renderer,
         ui_text,
         1.0,
         |renderer, reusable| capture(renderer, window, reusable),
@@ -455,7 +455,7 @@ pub fn capture_decorated_at_scale(
     draw_border: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
 ) -> Result<WindowTexture, Box<dyn Error>> {
     capture_decorated_inner(
@@ -470,7 +470,7 @@ pub fn capture_decorated_at_scale(
         draw_border,
         titlebar_renderer,
         window_decoration_renderer,
-        node_renderer,
+        ui_renderer,
         ui_text,
         scale,
         |renderer, reusable| capture_at_scale(renderer, window, reusable, scale),
@@ -490,7 +490,7 @@ fn capture_decorated_inner(
     draw_border: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     scale: f64,
     capture_client: impl FnOnce(
@@ -561,7 +561,7 @@ fn capture_decorated_inner(
             false,
             titlebar_renderer,
             window_decoration_renderer,
-            node_renderer,
+            ui_renderer,
             ui_text,
             &mut elements,
         )?;

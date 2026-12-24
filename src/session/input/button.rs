@@ -440,7 +440,7 @@ fn titlebar_click<D: SessionDriver>(
     false
 }
 
-/// A left press on a Bearings chip reveals its node.
+/// A left press on a Bearings chip reveals its window.
 fn bearing_press<D: SessionDriver>(
     session: &mut Session<D>,
     click: Click,
@@ -463,7 +463,7 @@ fn bearing_press<D: SessionDriver>(
         )
     {
         wayland::focus::select_output(&mut session.wayland, &output);
-        if crate::session::reveal::focus_or_reveal_node(session, target, serial, true) {
+        if crate::session::reveal::focus_or_reveal_window(session, target, serial, true) {
             session.interactions.suppressed_buttons.suppress(button);
             intercepted = true;
         }

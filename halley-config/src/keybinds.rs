@@ -96,10 +96,10 @@ pub enum Action {
     FocusCycle(FocusCycleDirection),
     Trail(TrailDirection),
     FocusDirection(Direction),
-    /// Move the focused or most-recent Field node by one placement step.
-    MoveNode(Direction),
+    /// Move the focused or most-recent Field window by one placement step.
+    MoveWindow(Direction),
     /// Move along the requested axis by up to a positive number of Field units.
-    MoveNodeBy {
+    MoveWindowBy {
         direction: Direction,
         distance: u32,
     },
@@ -150,8 +150,8 @@ impl Action {
             Self::FocusCycle(_)
                 | Self::Trail(_)
                 | Self::FocusDirection(_)
-                | Self::MoveNode(_)
-                | Self::MoveNodeBy { .. }
+                | Self::MoveWindow(_)
+                | Self::MoveWindowBy { .. }
                 | Self::PanField(_)
                 | Self::ResizeWindow(_)
                 | Self::MonitorFocus(_)
@@ -162,8 +162,8 @@ impl Action {
 
     pub fn default_scope(&self) -> BindingScope {
         match self {
-            Self::MoveNode(_)
-            | Self::MoveNodeBy { .. }
+            Self::MoveWindow(_)
+            | Self::MoveWindowBy { .. }
             | Self::TransferWindow(_)
             | Self::PanField(_)
             | Self::ResizeWindow(_)

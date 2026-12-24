@@ -1,6 +1,7 @@
 pub(crate) mod closing;
 pub(crate) mod dialog;
 pub(crate) mod games;
+pub(crate) mod records;
 pub(crate) mod recovery;
 pub(crate) mod routing;
 pub(crate) mod rules;

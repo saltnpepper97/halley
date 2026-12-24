@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-/// A stable identity for anything that exists in the Field.
+/// A stable identity for a window on the Field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct NodeId(u64);
+pub struct WindowId(u64);
 
-impl NodeId {
+impl WindowId {
     pub fn new(raw: u64) -> Self {
         Self(raw)
     }
@@ -14,7 +14,7 @@ impl NodeId {
     }
 }
 
-impl std::fmt::Display for NodeId {
+impl std::fmt::Display for WindowId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
@@ -57,7 +57,7 @@ impl Rect {
 
 /// Semantic visibility flags.
 /// This is NOT rendering; it's "experience-layer existence":
-/// - hidden nodes should be skipped by focus/nav/bearings/in_view.
+/// - hidden windows should be skipped by focus/nav/bearings/in_view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Visibility(u8);
 
@@ -67,7 +67,7 @@ impl Visibility {
     /// Hidden because user/system explicitly hid it.
     pub const HIDDEN_EXPLICIT: Self = Self(1 << 0);
 
-    /// Node exists in storage, but is currently detached from the experience layer.
+    /// Window exists in storage, but is currently detached from the experience layer.
     pub const DETACHED: Self = Self(1 << 1);
 
     pub fn is_hidden(self) -> bool {
@@ -91,10 +91,10 @@ impl Visibility {
     }
 }
 
-/// A Node is the universal "thing" that exists in the Field.
+/// A window as the Field sees it: where it is and how it takes part.
 #[derive(Clone, Debug)]
-pub struct Node {
-    pub id: NodeId,
+pub struct FieldWindow {
+    pub id: WindowId,
 
     pub label: String,
 
@@ -106,7 +106,7 @@ pub struct Node {
     /// Pinned in place (movement constraint). This was previously called `anchored`.
     pub pinned: bool,
 
-    /// Routing marker: important node that should always be surfaced in navigation
+    /// Routing marker: important window that should always be surfaced in navigation
     /// (Bearings/Lift). Does NOT bypass visibility rules.
     pub anchor: bool,
 
@@ -114,15 +114,15 @@ pub struct Node {
     pub visibility: Visibility,
 }
 
-/// The infinite 2D space containing all Nodes.
+/// The infinite 2D space containing every window.
 pub struct Field {
-    next_node: u64,
-    nodes: HashMap<NodeId, Node>,
+    next_window: u64,
+    windows: HashMap<WindowId, FieldWindow>,
 }
 
 impl Field {
-    fn make_surface_node(id: NodeId, label: String, pos: Vec2, size: Vec2) -> Node {
-        Node {
+    fn make_surface_window(id: WindowId, label: String, pos: Vec2, size: Vec2) -> FieldWindow {
+        FieldWindow {
             id,
             label,
             pos,
@@ -135,46 +135,46 @@ impl Field {
 
     pub fn new() -> Self {
         Self {
-            next_node: 1,
-            nodes: HashMap::new(),
+            next_window: 1,
+            windows: HashMap::new(),
         }
     }
 
-    pub fn nodes(&self) -> &HashMap<NodeId, Node> {
-        &self.nodes
+    pub fn windows(&self) -> &HashMap<WindowId, FieldWindow> {
+        &self.windows
     }
 
-    pub fn node(&self, id: NodeId) -> Option<&Node> {
-        self.nodes.get(&id)
+    pub fn window(&self, id: WindowId) -> Option<&FieldWindow> {
+        self.windows.get(&id)
     }
 
-    pub fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        self.nodes.get_mut(&id)
+    pub fn window_mut(&mut self, id: WindowId) -> Option<&mut FieldWindow> {
+        self.windows.get_mut(&id)
     }
 
-    /// Spawn a basic Surface node.
-    pub fn spawn_surface(&mut self, label: impl Into<String>, pos: Vec2, size: Vec2) -> NodeId {
-        let id = NodeId(self.next_node);
-        self.next_node += 1;
+    /// Spawn a basic Surface window.
+    pub fn spawn_surface(&mut self, label: impl Into<String>, pos: Vec2, size: Vec2) -> WindowId {
+        let id = WindowId(self.next_window);
+        self.next_window += 1;
 
-        let node = Self::make_surface_node(id, label.into(), pos, size);
+        let window = Self::make_surface_window(id, label.into(), pos, size);
 
-        self.nodes.insert(id, node);
+        self.windows.insert(id, window);
         id
     }
 
-    /// Remove a node from the Field.
-    pub fn remove(&mut self, id: NodeId) -> Option<Node> {
-        self.nodes.remove(&id)
+    /// Remove a window from the Field.
+    pub fn remove(&mut self, id: WindowId) -> Option<FieldWindow> {
+        self.windows.remove(&id)
     }
 
-    pub fn node_ids_all(&self) -> Vec<NodeId> {
-        self.nodes.keys().copied().collect()
+    pub fn window_ids_all(&self) -> Vec<WindowId> {
+        self.windows.keys().copied().collect()
     }
 
     /// Set/unset movement pinning.
-    pub fn set_pinned(&mut self, id: NodeId, on: bool) -> bool {
-        let Some(n) = self.node_mut(id) else {
+    pub fn set_pinned(&mut self, id: WindowId, on: bool) -> bool {
+        let Some(n) = self.window_mut(id) else {
             return false;
         };
         n.pinned = on;
@@ -183,27 +183,27 @@ impl Field {
 
     /// Back-compat alias: previously `anchor()` meant "pinned in place".
     /// Prefer `set_pinned()`. (We keep this to avoid churn in other modules.)
-    pub fn anchor(&mut self, id: NodeId, on: bool) -> bool {
+    pub fn anchor(&mut self, id: WindowId, on: bool) -> bool {
         self.set_pinned(id, on)
     }
 
     /// Set/unset routing anchor marker.
-    pub fn set_anchor(&mut self, id: NodeId, on: bool) -> bool {
-        let Some(n) = self.node_mut(id) else {
+    pub fn set_anchor(&mut self, id: WindowId, on: bool) -> bool {
+        let Some(n) = self.window_mut(id) else {
             return false;
         };
         n.anchor = on;
         true
     }
 
-    pub fn is_anchor(&self, id: NodeId) -> bool {
-        self.node(id).is_some_and(|n| n.anchor)
+    pub fn is_anchor(&self, id: WindowId) -> bool {
+        self.window(id).is_some_and(|n| n.anchor)
     }
 
     /// Return all experience-visible anchors (stable order).
-    pub fn anchors(&self) -> Vec<NodeId> {
-        let mut out: Vec<NodeId> = self
-            .nodes
+    pub fn anchors(&self) -> Vec<WindowId> {
+        let mut out: Vec<WindowId> = self
+            .windows
             .iter()
             .filter_map(|(&id, n)| (self.is_visible(id) && n.anchor).then_some(id))
             .collect();
@@ -211,9 +211,9 @@ impl Field {
         out
     }
 
-    /// Carry a node to a new position (respects pinning).
-    pub fn carry(&mut self, id: NodeId, to: Vec2) -> bool {
-        let Some(n) = self.node_mut(id) else {
+    /// Carry a window to a new position (respects pinning).
+    pub fn carry(&mut self, id: WindowId, to: Vec2) -> bool {
+        let Some(n) = self.window_mut(id) else {
             return false;
         };
         if n.pinned {
@@ -224,12 +224,12 @@ impl Field {
     }
 
     /// Axis-aligned bounds in Field space.
-    pub fn bounds(&self, id: NodeId) -> Option<Rect> {
-        let n = self.node(id)?;
-        Some(Self::bounds_for_node(n))
+    pub fn bounds(&self, id: WindowId) -> Option<Rect> {
+        let n = self.window(id)?;
+        Some(Self::bounds_for_window(n))
     }
 
-    fn bounds_for_node(n: &Node) -> Rect {
+    fn bounds_for_window(n: &FieldWindow) -> Rect {
         let half = Vec2 {
             x: n.intrinsic_size.x * 0.5,
             y: n.intrinsic_size.y * 0.5,
@@ -246,9 +246,9 @@ impl Field {
         }
     }
 
-    /// Return nodes that intersect the view rect AND are experience-visible.
-    pub fn in_view(&self, view: Rect) -> Vec<NodeId> {
-        self.nodes
+    /// Return windows that intersect the view rect AND are experience-visible.
+    pub fn in_view(&self, view: Rect) -> Vec<WindowId> {
+        self.windows
             .keys()
             .copied()
             .filter(|&id| self.is_visible(id))
@@ -256,23 +256,23 @@ impl Field {
             .collect()
     }
 
-    /// Return all nodes that intersect the view rect (includes hidden nodes).
-    pub fn in_view_all(&self, view: Rect) -> Vec<NodeId> {
-        self.nodes
+    /// Return all windows that intersect the view rect (includes hidden windows).
+    pub fn in_view_all(&self, view: Rect) -> Vec<WindowId> {
+        self.windows
             .keys()
             .copied()
             .filter(|&id| self.bounds(id).is_some_and(|b| b.intersects(view)))
             .collect()
     }
 
-    /// True iff the node exists and is not hidden by any visibility reason.
-    pub fn is_visible(&self, id: NodeId) -> bool {
-        self.node(id).is_some_and(|n| !n.visibility.is_hidden())
+    /// True iff the window exists and is not hidden by any visibility reason.
+    pub fn is_visible(&self, id: WindowId) -> bool {
+        self.window(id).is_some_and(|n| !n.visibility.is_hidden())
     }
 
     /// Explicit hide/show (does not touch detachment).
-    pub fn set_hidden(&mut self, id: NodeId, on: bool) -> bool {
-        let Some(n) = self.node_mut(id) else {
+    pub fn set_hidden(&mut self, id: WindowId, on: bool) -> bool {
+        let Some(n) = self.window_mut(id) else {
             return false;
         };
         n.visibility.set(Visibility::HIDDEN_EXPLICIT, on);
@@ -280,18 +280,18 @@ impl Field {
     }
 
     /// Detach/attach.
-    pub fn set_detached(&mut self, id: NodeId, on: bool) -> bool {
-        let Some(n) = self.node_mut(id) else {
+    pub fn set_detached(&mut self, id: WindowId, on: bool) -> bool {
+        let Some(n) = self.window_mut(id) else {
             return false;
         };
         n.visibility.set(Visibility::DETACHED, on);
         true
     }
 
-    pub fn insert_existing(&mut self, node: Node) {
-        // keep ids stable; bump next_node if needed so future spawns don't collide
-        self.next_node = self.next_node.max(node.id.as_u64() + 1);
-        self.nodes.insert(node.id, node);
+    pub fn insert_existing(&mut self, window: FieldWindow) {
+        // keep ids stable; bump next_window if needed so future spawns don't collide
+        self.next_window = self.next_window.max(window.id.as_u64() + 1);
+        self.windows.insert(window.id, window);
     }
 }
 
@@ -311,11 +311,11 @@ mod tests {
         let id = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
 
         assert!(f.carry(id, Vec2 { x: 5.0, y: 5.0 }));
-        assert_eq!(f.node(id).unwrap().pos, Vec2 { x: 5.0, y: 5.0 });
+        assert_eq!(f.window(id).unwrap().pos, Vec2 { x: 5.0, y: 5.0 });
 
         assert!(f.set_pinned(id, true));
         assert!(!f.carry(id, Vec2 { x: 9.0, y: 9.0 }));
-        assert_eq!(f.node(id).unwrap().pos, Vec2 { x: 5.0, y: 5.0 });
+        assert_eq!(f.window(id).unwrap().pos, Vec2 { x: 5.0, y: 5.0 });
     }
 
     #[test]
@@ -334,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn in_view_skips_hidden_nodes() {
+    fn in_view_skips_hidden_windows() {
         let mut f = Field::new();
         let a = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
 

@@ -1,6 +1,6 @@
-use halley_api::NodeSelector;
+use halley_api::WindowSelector;
 
-use super::{Action, node};
+use super::{Action, window};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorkspaceCommand {
@@ -14,7 +14,7 @@ pub enum WorkspaceCommand {
     },
     Move {
         number: u8,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
 }
@@ -26,7 +26,7 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
     let command = args[0].as_str();
     let command = match command {
         "list" => {
-            let (_, output, json) = node::parse_flags(&args[1..], false)?;
+            let (_, output, json) = window::parse_flags(&args[1..], false)?;
             WorkspaceCommand::List { output, json }
         }
         "switch" | "move" => {
@@ -34,7 +34,7 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
                 .get(1)
                 .and_then(|value| value.parse().ok())
                 .ok_or_else(|| format!("workspace {command} requires a workspace number"))?;
-            let (selector, output, json) = node::parse_flags(&args[2..], command == "move")?;
+            let (selector, output, json) = window::parse_flags(&args[2..], command == "move")?;
             if json {
                 return Err("--json is supported only by workspace list".to_string());
             }
@@ -86,7 +86,7 @@ mod tests {
             parsed("move 10 app:firefox"),
             Ok(Action::Workspace(WorkspaceCommand::Move {
                 number: 10,
-                selector: Some(NodeSelector::App("firefox".into())),
+                selector: Some(WindowSelector::App("firefox".into())),
                 output: None,
             }))
         );

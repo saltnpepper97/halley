@@ -89,7 +89,7 @@ fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
             .stderr(Stdio::from(File::create(fixture.path.join("kitty.log")).unwrap()))
             .spawn().unwrap(),
     );
-    fixture.node("Image-copy real terminal");
+    fixture.window("Image-copy real terminal");
     let mut client = client(&fixture);
     let manager = client.manager();
     let source = client.source();
@@ -286,9 +286,9 @@ fn image_copy_nested_embedded_client_cursor_changes_only_requested_capture() {
             .bind(state.globals["wl_seat"], 8, &queue.handle(), ());
     let pointer = seat.get_pointer(&queue.handle(), ());
     queue.roundtrip(&mut state).unwrap();
-    let id = fixture.node("surviving native window").id;
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(id)),
+    let id = fixture.window("surviving native window").id;
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(id)),
         output: None,
     }));
     fixture.ack(Request::Control(halley_ipc::ControlRequest::MonitorFocus(

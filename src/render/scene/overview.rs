@@ -44,7 +44,7 @@ fn push_live_preview(
     maximized: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
 ) -> Result<bool, Box<dyn Error>> {
     let Some(surface) = window.wl_surface() else {
@@ -113,7 +113,7 @@ fn push_live_preview(
             false,
             titlebar_renderer,
             window_decoration_renderer,
-            node_renderer,
+            ui_renderer,
             ui_text,
             elements,
         )?;
@@ -147,7 +147,7 @@ fn push_live_preview(
 
 pub(super) struct FocusCycleRenderContext<'a> {
     pub state: &'a crate::shell::focus_cycle::FocusCycleState,
-    pub nodes: &'a crate::nodes::NodesState,
+    pub windows: &'a crate::window::records::WindowRecords,
     pub overlay_config: &'a halley_config::Overlays,
     pub decorations: &'a halley_config::Decorations,
     pub font: &'a halley_config::Font,
@@ -166,7 +166,7 @@ pub(super) fn focus_cycle_elements(
     let crate::render::overlays::preview::OverlayPreviewRenderers {
         titlebar: titlebar_renderer,
         decoration: window_decoration_renderer,
-        node: node_renderer,
+        ui: ui_renderer,
         text: ui_text,
     } = renderers;
     let Some(session) = context.state.session() else {
@@ -187,7 +187,7 @@ pub(super) fn focus_cycle_elements(
         .visible_slots(crate::shell::focus_cycle::VISIBLE_RADIUS)
         .into_iter()
         .filter_map(|(_, id)| {
-            let record = context.nodes.record(id)?;
+            let record = context.windows.record(id)?;
             let index = session
                 .candidates
                 .iter()
@@ -229,7 +229,7 @@ pub(super) fn focus_cycle_elements(
     let mut elements = Vec::new();
     overlay_previews.retain(session.candidates.iter().copied());
     for (distance, id, card) in cards {
-        let Some(record) = context.nodes.record(id) else {
+        let Some(record) = context.windows.record(id) else {
             continue;
         };
         let selected = distance < 0.45;
@@ -273,10 +273,10 @@ pub(super) fn focus_cycle_elements(
             )? {
                 elements.push(SceneElement::UiText(text.element));
             }
-            elements.push(SceneElement::NodeLabel(
+            elements.push(SceneElement::UiCard(
                 crate::render::overlays::shell::label_card_element(
                     renderer,
-                    node_renderer,
+                    ui_renderer,
                     badge,
                     overlay_visuals,
                     overlay_visuals.fill.mix(overlay_visuals.border, 0.12),
@@ -318,10 +318,9 @@ pub(super) fn focus_cycle_elements(
                 (icon_size, icon_size).into(),
             );
             if let Some(app_id) = record.app_id.as_deref()
-                && let Some(icon) =
-                    node_renderer.app_icon_element(renderer, app_id, icon_rect, alpha)
+                && let Some(icon) = ui_renderer.app_icon_element(renderer, app_id, icon_rect, alpha)
             {
-                elements.push(SceneElement::NodeTexture(icon));
+                elements.push(SceneElement::UiTexture(icon));
                 text_x = icon_rect.loc.x + icon_rect.size.w + 8;
             }
         }
@@ -334,10 +333,10 @@ pub(super) fn focus_cycle_elements(
         )? {
             elements.push(SceneElement::UiText(text.element));
         }
-        elements.push(SceneElement::NodeLabel(
+        elements.push(SceneElement::UiCard(
             crate::render::overlays::shell::label_card_element(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 band,
                 overlay_visuals,
                 if selected {
@@ -366,7 +365,7 @@ pub(super) fn focus_cycle_elements(
             maximized,
             titlebar_renderer,
             window_decoration_renderer,
-            node_renderer,
+            ui_renderer,
             ui_text,
         )?;
         if !direct {
@@ -386,7 +385,7 @@ pub(super) fn focus_cycle_elements(
                 crate::render::overlays::preview::OverlayPreviewRenderers {
                     titlebar: titlebar_renderer,
                     decoration: window_decoration_renderer,
-                    node: node_renderer,
+                    ui: ui_renderer,
                     text: ui_text,
                 },
             ) {
@@ -402,17 +401,17 @@ pub(super) fn focus_cycle_elements(
                 Err(_) => {
                     if let Some(app_id) = record.app_id.as_deref()
                         && let Some(icon) =
-                            node_renderer.app_icon_element(renderer, app_id, body, alpha)
+                            ui_renderer.app_icon_element(renderer, app_id, body, alpha)
                     {
-                        elements.push(SceneElement::NodeTexture(icon));
+                        elements.push(SceneElement::UiTexture(icon));
                     }
                 }
             }
         }
-        elements.push(SceneElement::NodeLabel(
+        elements.push(SceneElement::UiCard(
             crate::render::overlays::shell::card_element(
                 renderer,
-                node_renderer,
+                ui_renderer,
                 card,
                 overlay_visuals,
                 if selected {
@@ -439,7 +438,7 @@ pub(super) fn focus_cycle_elements(
     }
     let backdrop_color = overlay_visuals.backdrop(alpha);
     elements.push(SceneElement::Border(crate::render::solid_color_element(
-        node_renderer.active_slot_id(crate::render::node::NodeSlot::FocusCycleBackdrop),
+        ui_renderer.active_slot_id(crate::render::ui::UiSlot::FocusCycleBackdrop),
         Rectangle::from_size(screen),
         backdrop_color,
     )));
