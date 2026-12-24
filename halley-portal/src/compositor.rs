@@ -62,6 +62,17 @@ pub fn begin_window_cast(connection: &mut Connection, window_id: u64) -> Result<
     request_ack_on(connection, Request::BeginWindowCast { window_id }, &[])
 }
 
+pub fn outputs(connection: &mut Connection) -> Result<Vec<halley_ipc::OutputInfo>, String> {
+    let response = connection
+        .request(&Request::Outputs, &[])
+        .map_err(|err| format!("query compositor outputs: {err}"))?;
+    match response.response {
+        Response::Outputs(response) => Ok(response.outputs),
+        Response::Error(message) => Err(message),
+        other => Err(format!("unexpected compositor response: {other:?}")),
+    }
+}
+
 pub fn capture_capabilities(
     connection: &mut Connection,
 ) -> Result<halley_ipc::CaptureCapabilities, String> {

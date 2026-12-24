@@ -31,7 +31,8 @@ const CURSOR_META_SIZE: usize = std::mem::size_of::<spa_sys::spa_meta_cursor>()
 // fence signals. The PipeWire process callback therefore cannot return (and
 // queue the buffer) before its pixels are complete.
 const ADVERTISE_DMABUF: bool = true;
-const MAX_FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_667);
+/// Used only when the compositor reports no refresh rate.
+const FALLBACK_REFRESH_MILLIHZ: i32 = 60_000;
 const IDLE_LOOP_INTERVAL: Duration = Duration::from_millis(100);
 const DMABUF_CHUNK_MARKER: u32 = 9;
 const MAX_DMABUF_FIXATION_ATTEMPTS: u8 = 2;
@@ -50,6 +51,9 @@ enum Command {
 struct ActiveStream {
     stream: StreamRc,
     _listener: StreamListener<u64>,
+    /// Time between frames, updated when a consumer negotiates a rate.
+    interval: Rc<Cell<Duration>>,
+    next_frame: Instant,
 }
 
 struct AllocatedDmabuf {
@@ -217,7 +221,9 @@ fn run_thread(commands: Receiver<Command>, quit: Arc<AtomicBool>) {
         }
     };
     let mut streams = HashMap::new();
-    let mut next_process = Instant::now();
+    // `iterate` only waits in whole milliseconds, too coarse to pace a fast
+    // monitor. This timer wakes it on time and has nothing to do itself.
+    let frame_timer = mainloop.loop_().add_timer(|_| {});
     while !quit.load(Ordering::Relaxed) {
         while let Ok(command) = commands.try_recv() {
             match command {
@@ -228,14 +234,8 @@ fn run_thread(commands: Receiver<Command>, quit: Arc<AtomicBool>) {
                     reply,
                 } => {
                     let result = create_stream(&mainloop, &core, &handle, source, cursor_mode).map(
-                        |(stream, listener, node, serial)| {
-                            streams.insert(
-                                handle,
-                                ActiveStream {
-                                    stream,
-                                    _listener: listener,
-                                },
-                            );
+                        |(active, node, serial)| {
+                            streams.insert(handle, active);
                             (node, serial)
                         },
                     );
@@ -250,28 +250,71 @@ fn run_thread(commands: Receiver<Command>, quit: Arc<AtomicBool>) {
             }
         }
         let now = Instant::now();
-        if now >= next_process {
-            for active in streams.values() {
-                // Allocator/driver streams are fed by an external producer.
-                // Triggering at the advertised maximum rate gives PipeWire a
-                // chance to request a buffer; paused/unlinked streams simply
-                // do not run their process callback.
-                let _ = active.stream.trigger_process();
+        for active in streams.values_mut() {
+            if now < active.next_frame {
+                continue;
             }
-            next_process = now + MAX_FRAME_INTERVAL;
+            // Allocator/driver streams are fed by an external producer.
+            // Triggering at the negotiated rate gives PipeWire a chance to
+            // request a buffer; paused/unlinked streams simply do not run
+            // their process callback.
+            let _ = active.stream.trigger_process();
+            active.next_frame = next_frame(active.next_frame, active.interval.get(), now);
         }
-        let timeout = if streams.is_empty() {
-            // Commands are delivered over a standard channel rather than a
-            // PipeWire event source. A modest idle poll keeps stream creation
-            // responsive without waking an unused portal sixty times a second.
-            IDLE_LOOP_INTERVAL
-        } else {
-            next_process
+        if let Some(next) = streams.values().map(|active| active.next_frame).min() {
+            // A zero duration would disarm the timer.
+            let wait = next
                 .saturating_duration_since(Instant::now())
-                .min(Duration::from_millis(16))
-        };
-        let _ = mainloop.loop_().iterate(Timeout::Finite(timeout));
+                .max(Duration::from_nanos(1));
+            let _ = frame_timer.update_timer(Some(wait), None);
+        }
+        // Commands are delivered over a standard channel rather than a
+        // PipeWire event source. A modest idle poll keeps stream creation
+        // responsive without waking an unused portal for every frame.
+        let _ = mainloop
+            .loop_()
+            .iterate(Timeout::Finite(IDLE_LOOP_INTERVAL));
     }
+}
+
+/// When a stream's next frame is due. Counting from the previous due time
+/// keeps the rate exact; a stream that fell behind skips the frames it missed
+/// instead of sending them in a burst.
+fn next_frame(due: Instant, interval: Duration, now: Instant) -> Instant {
+    let next = due + interval;
+    if next > now { next } else { now + interval }
+}
+
+/// The fastest rate worth sending: the shared monitor's own refresh rate. A
+/// window can move between monitors while it is shared, so it gets the rate of
+/// the fastest one.
+fn source_refresh_millihz(
+    source: &halley_ipc::CaptureSource,
+    outputs: &[halley_ipc::OutputInfo],
+) -> i32 {
+    outputs
+        .iter()
+        .filter(|output| match source {
+            halley_ipc::CaptureSource::Monitor { name, .. } => output.name == *name,
+            halley_ipc::CaptureSource::Window { .. } => true,
+        })
+        .filter_map(|output| Some(output.modes.get(output.current_mode?)?.refresh_millihz))
+        .filter(|refresh| *refresh > 0)
+        .max()
+        .unwrap_or(FALLBACK_REFRESH_MILLIHZ)
+}
+
+fn refresh_fraction(refresh_millihz: i32) -> spa::utils::Fraction {
+    spa::utils::Fraction {
+        num: refresh_millihz.max(1) as u32,
+        denom: 1000,
+    }
+}
+
+/// Time between frames at `rate`, or `None` for a rate that means "variable".
+fn frame_interval(rate: spa::utils::Fraction) -> Option<Duration> {
+    (rate.num > 0 && rate.denom > 0)
+        .then(|| Duration::from_secs_f64(f64::from(rate.denom) / f64::from(rate.num)))
 }
 
 fn create_stream(
@@ -280,7 +323,7 @@ fn create_stream(
     handle: &str,
     source: halley_ipc::CaptureSource,
     cursor_mode: halley_ipc::CursorMode,
-) -> Result<(StreamRc, StreamListener<u64>, u32, Option<u64>), String> {
+) -> Result<(ActiveStream, u32, Option<u64>), String> {
     let width = source.width() as u32;
     let height = source.height() as u32;
     let wants_dmabuf = ADVERTISE_DMABUF
@@ -298,6 +341,16 @@ fn create_stream(
     if let halley_ipc::CaptureSource::Window { window_id, .. } = &source {
         crate::compositor::begin_window_cast(&mut compositor_connection, *window_id)?;
     }
+    let refresh = match crate::compositor::outputs(&mut compositor_connection) {
+        Ok(outputs) => source_refresh_millihz(&source, &outputs),
+        Err(err) => {
+            eventline::warn!("monitor refresh rate unavailable: {err}");
+            FALLBACK_REFRESH_MILLIHZ
+        }
+    };
+    let max_rate = refresh_fraction(refresh);
+    let max_interval = frame_interval(max_rate).expect("refresh rates are positive");
+    let interval = Rc::new(Cell::new(max_interval));
     let dmabuf_allocator = if wants_dmabuf {
         match crate::compositor::capture_capabilities(&mut compositor_connection) {
             Ok(capabilities) => match open_gbm_device(width, height, &capabilities) {
@@ -340,7 +393,7 @@ fn create_stream(
 
     // One compositor connection lives for the stream's entire lifetime. The
     // old per-frame connection created a compositor worker thread and a Unix
-    // socket round trip sixty times per second.
+    // socket round trip for every frame.
     let compositor = Rc::new(RefCell::new(compositor_connection));
     let transport_logged = Rc::new(Cell::new(false));
     let frame_failure_logged = Rc::new(Cell::new(false));
@@ -364,6 +417,7 @@ fn create_stream(
             let allocator = dmabuf_allocator.clone();
             let selected_dmabuf_format = selected_dmabuf_format.clone();
             let modifiers = dmabuf_modifiers.clone();
+            let interval = interval.clone();
             let mut negotiation = DmabufNegotiation::default();
             move |stream, _frame_count, id, param| {
                 if id != spa::param::ParamType::Format.as_raw() {
@@ -372,6 +426,11 @@ fn create_stream(
                 let Some(param) = param else {
                     return;
                 };
+                interval.set(
+                    negotiated_max_rate(param)
+                        .and_then(frame_interval)
+                        .map_or(max_interval, |negotiated| negotiated.max(max_interval)),
+                );
                 let negotiated = match negotiated_dmabuf_modifier(param) {
                     Ok(negotiated) => negotiated,
                     Err(err) => {
@@ -414,7 +473,7 @@ fn create_stream(
                             }
                             _ => unreachable!(),
                         };
-                        let formats = match format_pods(width, height, &offered) {
+                        let formats = match format_pods(width, height, max_rate, &offered) {
                             Ok(formats) => formats,
                             Err(err) => {
                                 eventline::error!("build fixated PipeWire format: {err}");
@@ -689,7 +748,7 @@ fn create_stream(
         .register()
         .map_err(|err| format!("register PipeWire listener: {err}"))?;
 
-    let format_data = format_pods(width, height, &dmabuf_modifiers)?;
+    let format_data = format_pods(width, height, max_rate, &dmabuf_modifiers)?;
     let mut params = format_data
         .iter()
         .map(|data| {
@@ -716,7 +775,13 @@ fn create_stream(
         .properties()
         .get("object.serial")
         .and_then(|value| value.parse().ok());
-    Ok((stream, listener, node, serial))
+    let active = ActiveStream {
+        stream,
+        _listener: listener,
+        interval,
+        next_frame: Instant::now(),
+    };
+    Ok((active, node, serial))
 }
 
 fn wait_for_node(mainloop: &MainLoopRc, stream: &StreamRc) -> Result<u32, String> {
@@ -732,6 +797,29 @@ fn wait_for_node(mainloop: &MainLoopRc, stream: &StreamRc) -> Result<u32, String
         let _ = mainloop
             .loop_()
             .iterate(Timeout::Finite(Duration::from_millis(16)));
+    }
+}
+
+/// The most frames per second the consumer agreed to.
+fn negotiated_max_rate(format: &spa::pod::Pod) -> Option<spa::utils::Fraction> {
+    let (_, spa::pod::Value::Object(object)) =
+        spa::pod::deserialize::PodDeserializer::deserialize_from::<spa::pod::Value>(
+            format.as_bytes(),
+        )
+        .ok()?
+    else {
+        return None;
+    };
+    let property = object.properties.into_iter().find(|property| {
+        property.key == spa::param::format::FormatProperties::VideoMaxFramerate.as_raw()
+    })?;
+    match property.value {
+        spa::pod::Value::Fraction(rate) => Some(rate),
+        spa::pod::Value::Choice(spa::pod::ChoiceValue::Fraction(spa::utils::Choice(
+            _,
+            spa::utils::ChoiceEnum::None(rate),
+        ))) => Some(rate),
+        _ => None,
     }
 }
 
@@ -790,16 +878,26 @@ fn negotiated_dmabuf_modifier(
     }
 }
 
-fn format_pods(width: u32, height: u32, dmabuf_modifiers: &[u64]) -> Result<Vec<Vec<u8>>, String> {
+fn format_pods(
+    width: u32,
+    height: u32,
+    max_rate: spa::utils::Fraction,
+    dmabuf_modifiers: &[u64],
+) -> Result<Vec<Vec<u8>>, String> {
     let mut formats = Vec::with_capacity(dmabuf_modifiers.len() + 1);
     for modifier in dmabuf_modifiers {
-        formats.push(format_pod(width, height, Some(*modifier))?);
+        formats.push(format_pod(width, height, max_rate, Some(*modifier))?);
     }
-    formats.push(format_pod(width, height, None)?);
+    formats.push(format_pod(width, height, max_rate, None)?);
     Ok(formats)
 }
 
-fn format_pod(width: u32, height: u32, modifier: Option<u64>) -> Result<Vec<u8>, String> {
+fn format_pod(
+    width: u32,
+    height: u32,
+    max_rate: spa::utils::Fraction,
+    modifier: Option<u64>,
+) -> Result<Vec<u8>, String> {
     let object = match modifier {
         Some(modifier) => spa::pod::object!(
             spa::utils::SpaTypes::ObjectParamFormat,
@@ -843,9 +941,9 @@ fn format_pod(width: u32, height: u32, modifier: Option<u64>) -> Result<Vec<u8>,
                 Choice,
                 Range,
                 Fraction,
-                spa::utils::Fraction { num: 60, denom: 1 },
+                max_rate,
                 spa::utils::Fraction { num: 1, denom: 1 },
-                spa::utils::Fraction { num: 60, denom: 1 }
+                max_rate
             ),
         ),
         None => spa::pod::object!(
@@ -881,9 +979,9 @@ fn format_pod(width: u32, height: u32, modifier: Option<u64>) -> Result<Vec<u8>,
                 Choice,
                 Range,
                 Fraction,
-                spa::utils::Fraction { num: 60, denom: 1 },
+                max_rate,
                 spa::utils::Fraction { num: 1, denom: 1 },
-                spa::utils::Fraction { num: 60, denom: 1 }
+                max_rate
             ),
         ),
     };
@@ -1404,7 +1502,7 @@ mod tests {
 
     #[test]
     fn dmabuf_format_carries_the_allocated_modifier() {
-        let data = format_pod(1920, 1080, Some(0)).expect("format POD");
+        let data = format_pod(1920, 1080, refresh_fraction(60_000), Some(0)).expect("format POD");
         let pod = spa::pod::Pod::from_bytes(&data).expect("valid POD");
         let value = spa::pod::deserialize::PodDeserializer::deserialize_from::<spa::pod::Value>(
             pod.as_bytes(),
@@ -1427,7 +1525,8 @@ mod tests {
 
     #[test]
     fn hardware_stream_offers_dmabuf_then_memfd_fallback() {
-        let formats = format_pods(1920, 1080, &[42, 0]).expect("format PODs");
+        let formats =
+            format_pods(1920, 1080, refresh_fraction(60_000), &[42, 0]).expect("format PODs");
         assert_eq!(formats.len(), 3);
         let tiled = spa::pod::Pod::from_bytes(&formats[0]).expect("tiled DMA-BUF POD");
         let linear = spa::pod::Pod::from_bytes(&formats[1]).expect("linear DMA-BUF POD");
@@ -1451,7 +1550,7 @@ mod tests {
 
     #[test]
     fn dmabuf_modifier_choice_requests_fixation_of_its_default() {
-        let data = format_pod(1920, 1080, Some(42)).expect("format POD");
+        let data = format_pod(1920, 1080, refresh_fraction(60_000), Some(42)).expect("format POD");
         let (_, mut value) =
             spa::pod::deserialize::PodDeserializer::deserialize_from::<spa::pod::Value>(&data)
                 .expect("deserialize format");
@@ -1498,7 +1597,7 @@ mod tests {
             negotiation.decide(Some(&offered), &[0]),
             Ok(ModifierDecision::Fixate(0))
         );
-        let fixed = format_pods(1920, 1080, &[0]).expect("fixed formats");
+        let fixed = format_pods(1920, 1080, refresh_fraction(60_000), &[0]).expect("fixed formats");
         let fixed = negotiated_dmabuf_modifier(spa::pod::Pod::from_bytes(&fixed[0]).unwrap())
             .expect("fixed modifier");
         assert_eq!(
@@ -1534,7 +1633,8 @@ mod tests {
             negotiation.decide(Some(&offered), &[42]),
             Ok(ModifierDecision::Fallback)
         );
-        let formats = format_pods(1920, 1080, &[]).expect("MemFd formats");
+        let formats =
+            format_pods(1920, 1080, refresh_fraction(60_000), &[]).expect("MemFd formats");
         assert_eq!(formats.len(), 1);
         let fallback = negotiated_dmabuf_modifier(spa::pod::Pod::from_bytes(&formats[0]).unwrap())
             .expect("fallback format");
@@ -1577,7 +1677,7 @@ mod tests {
 
     #[test]
     fn a_fixed_single_value_choice_does_not_restart_negotiation() {
-        let data = format_pod(1920, 1080, Some(42)).unwrap();
+        let data = format_pod(1920, 1080, refresh_fraction(60_000), Some(42)).unwrap();
         let (_, mut value) =
             spa::pod::deserialize::PodDeserializer::deserialize_from::<spa::pod::Value>(&data)
                 .unwrap();
@@ -1613,7 +1713,7 @@ mod tests {
 
     #[test]
     fn software_stream_only_offers_memfd() {
-        let formats = format_pods(1920, 1080, &[]).expect("format PODs");
+        let formats = format_pods(1920, 1080, refresh_fraction(60_000), &[]).expect("format PODs");
         assert_eq!(formats.len(), 1);
         let memfd = spa::pod::Pod::from_bytes(&formats[0]).expect("MemFd POD");
         assert_eq!(negotiated_dmabuf_modifier(memfd), Ok(None));
@@ -1621,7 +1721,8 @@ mod tests {
 
     #[test]
     fn format_advertises_variable_rate_with_a_real_maximum() {
-        let data = format_pod(1920, 1080, None).expect("format POD");
+        let rate = refresh_fraction(143_981);
+        let data = format_pod(1920, 1080, rate, None).expect("format POD");
         let (_, value) =
             spa::pod::deserialize::PodDeserializer::deserialize_from::<spa::pod::Value>(&data)
                 .expect("deserialize format");
@@ -1647,9 +1748,75 @@ mod tests {
         else {
             panic!("maximum framerate is not a range");
         };
-        assert_eq!(*default, spa::utils::Fraction { num: 60, denom: 1 });
+        assert_eq!(*default, rate);
         assert_eq!(*min, spa::utils::Fraction { num: 1, denom: 1 });
-        assert_eq!(*max, spa::utils::Fraction { num: 60, denom: 1 });
+        assert_eq!(*max, rate);
+    }
+
+    fn monitor(name: &str, refresh_millihz: Option<i32>) -> halley_ipc::OutputInfo {
+        halley_ipc::OutputInfo {
+            name: name.into(),
+            modes: refresh_millihz
+                .map(|refresh_millihz| halley_ipc::ModeInfo {
+                    width: 1920,
+                    height: 1080,
+                    refresh_millihz,
+                    preferred: true,
+                })
+                .into_iter()
+                .collect(),
+            current_mode: refresh_millihz.map(|_| 0),
+            offset_x: 0,
+            offset_y: 0,
+            scale: 1.0,
+            vrr: "off".into(),
+            vrr_supported: false,
+            vrr_active: false,
+        }
+    }
+
+    #[test]
+    fn a_share_runs_at_the_refresh_rate_of_what_is_shared() {
+        let outputs = [
+            monitor("DP-1", Some(143_981)),
+            monitor("HDMI-1", Some(60_000)),
+            monitor("DP-2", None),
+        ];
+        let share = |name: &str| halley_ipc::CaptureSource::Monitor {
+            name: name.into(),
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let window = halley_ipc::CaptureSource::Window {
+            window_id: 1,
+            width: 800,
+            height: 600,
+        };
+        assert_eq!(source_refresh_millihz(&share("DP-1"), &outputs), 143_981);
+        assert_eq!(source_refresh_millihz(&share("HDMI-1"), &outputs), 60_000);
+        assert_eq!(source_refresh_millihz(&window, &outputs), 143_981);
+        assert_eq!(
+            source_refresh_millihz(&share("DP-2"), &outputs),
+            FALLBACK_REFRESH_MILLIHZ
+        );
+    }
+
+    #[test]
+    fn frames_keep_an_exact_rate_and_never_catch_up_in_a_burst() {
+        let interval = frame_interval(refresh_fraction(144_000)).unwrap();
+        assert_eq!(interval.as_micros(), 6_944);
+        assert_eq!(
+            frame_interval(spa::utils::Fraction { num: 0, denom: 1 }),
+            None
+        );
+
+        let start = Instant::now();
+        let slightly_late = start + Duration::from_millis(1);
+        assert_eq!(next_frame(start, interval, slightly_late), start + interval);
+        let stalled = start + Duration::from_secs(1);
+        assert_eq!(next_frame(start, interval, stalled), stalled + interval);
     }
 
     #[test]

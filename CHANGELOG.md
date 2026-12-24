@@ -66,6 +66,9 @@ All notable changes to this project will be documented in this file.
   instead of `nodes`. `halley-api` uses the new names too, such as
   `Client::windows`, `WindowId` and `EventTopic::Windows`, so programs built on
   it need updating.
+- Share screens at the monitor's own refresh rate instead of at most 60 frames
+  per second. A shared window uses the rate of the fastest connected monitor,
+  and an app that asks for a lower rate gets that rate.
 - Remove the built-in titlebar exception for the DankMaterialShell settings
   window. It is now treated like any other window.
 - Start without the "Configuration successfully loaded" notice. Halley now
