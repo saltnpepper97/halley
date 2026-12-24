@@ -145,6 +145,8 @@ All notable changes to this project will be documented in this file.
   key or gesture bound to either action does nothing.
 
 ### Fixed
+- Stop passing a variable to newly launched programs once it is removed from
+  `env:`, without restarting Halley.
 - Apply `damping-ratio` and `stiffness` in `animations.fullscreen` even when
   `motion "spring"` is left out, since spring is its default.
 - Stop touchpad scrolling in Chromium-based browsers from shooting far past

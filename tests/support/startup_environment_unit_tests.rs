@@ -23,15 +23,21 @@ fn cursor_assignments_use_the_validated_runtime_config() {
 }
 
 #[test]
-fn launch_environment_keeps_live_reload_values_until_restart() {
-    let mut environment =
-        LaunchEnvironment::new(&BTreeMap::from([("FIRST".to_string(), "one".to_string())]));
-    environment.reload(&BTreeMap::from([("SECOND".to_string(), "two".to_string())]));
+fn a_variable_removed_from_the_config_is_no_longer_set_after_a_reload() {
+    let mut environment = LaunchEnvironment::new(&BTreeMap::from([
+        ("FIRST".to_string(), "one".to_string()),
+        ("REMOVED".to_string(), "gone".to_string()),
+    ]));
+    environment.reload(&BTreeMap::from([
+        ("FIRST".to_string(), "one".to_string()),
+        ("SECOND".to_string(), "two".to_string()),
+    ]));
 
     let mut command = Command::new("true");
     environment.apply_to(&mut command);
     let env = command.get_envs().collect::<BTreeMap<_, _>>();
     assert_eq!(env.get(OsStr::new("FIRST")), Some(&Some(OsStr::new("one"))));
+    assert_eq!(env.get(OsStr::new("REMOVED")), None);
     assert_eq!(
         env.get(OsStr::new("SECOND")),
         Some(&Some(OsStr::new("two")))

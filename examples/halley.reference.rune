@@ -27,9 +27,8 @@
 # watched dependency set is refreshed after every accepted reload.
 
 # Optional environment variables for applications launched by Halley.
-# Additions and changes apply to future launches after a valid live reload;
+# Changes and removals apply to future launches after a valid live reload;
 # already-running applications keep the environment they started with.
-# Removing a variable takes effect after restarting Halley.
 #
 # env:
 #   QT_QPA_PLATFORM "wayland"

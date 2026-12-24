@@ -88,9 +88,9 @@ const SESSION_VARIABLES: [&str; 6] = [
 
 /// Effective environment overrides for every process launched by Halley.
 ///
-/// Reloads intentionally merge rather than replace: old Halley applied
-/// variables to its process environment, so removing a key from a live
-/// config did not unset it until the compositor restarted.
+/// They sit on top of the environment Halley itself was started with, so a
+/// variable removed from the config goes back to that value for programs
+/// launched from then on.
 #[derive(Clone, Debug, Default)]
 pub(super) struct LaunchEnvironment {
     values: BTreeMap<String, String>,
@@ -104,11 +104,7 @@ impl LaunchEnvironment {
     }
 
     pub fn reload(&mut self, values: &BTreeMap<String, String>) {
-        self.values.extend(
-            values
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone())),
-        );
+        self.values.clone_from(values);
     }
 
     /// The cursor section is authoritative over inherited and env-block values.
