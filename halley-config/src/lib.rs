@@ -16,6 +16,7 @@ pub mod effects;
 pub mod field;
 pub mod font;
 pub mod input;
+pub mod join;
 pub mod keybinds;
 pub mod launch;
 pub mod output;
@@ -66,6 +67,7 @@ pub use input::{
     GestureSettings, GestureSwipeDirection, Input, InputParseError, KeyboardConfig, MouseSettings,
     ScrollMethod, ScrollPanMode, TapButtonMap, parse_input,
 };
+pub use join::Join;
 pub use keybinds::{
     Action, BindingScope, Direction, FocusCycleDirection, Keybind, Keybinds, ModifierKey,
     Modifiers, MonitorTarget, TrailDirection,

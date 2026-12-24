@@ -64,6 +64,10 @@ pub(crate) fn set_window_user_pinned<D: SessionDriver>(
     id: halley_core::field::WindowId,
     pinned: bool,
 ) -> bool {
+    // Two joined windows are pinned together.
+    if let Some(partner) = session.joins.partner(id) {
+        session.windows.field_mut().set_pinned(partner, pinned);
+    }
     session.windows.field_mut().set_pinned(id, pinned)
 }
 

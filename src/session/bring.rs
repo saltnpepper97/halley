@@ -15,12 +15,13 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::seat::WaylandFocus;
 
 use super::travel::{
-    self, LocalRect, allowed, body, family, make_room, members, origin_of, output_named, settle,
-    unit_of, view,
+    self, LocalRect, allowed, family, make_room, members, origin_of, output_named, settle, unit_of,
+    view,
 };
 use super::{Session, SessionDriver, workspaces};
 use crate::shell::bring::{Candidate, layout};
-use crate::window::records::{Brought, Carried, Landed, WindowRecord};
+use crate::window::joins::Joins;
+use crate::window::records::{Brought, Carried, Landed, WindowRecord, WindowRecords};
 
 /// Room around text, on top of its own height.
 const LINE_PADDING: i32 = 14;
@@ -177,6 +178,25 @@ fn screen_of<D: SessionDriver>(session: &Session<D>, output: &Output) -> LocalRe
     )
 }
 
+/// What a window is called, together with the one it is joined to, so that
+/// either name finds the pair.
+fn names(
+    windows: &WindowRecords,
+    joins: &Joins,
+    record: &WindowRecord,
+    name: impl Fn(&WindowRecord) -> Option<String>,
+) -> String {
+    let partner = joins
+        .partner(record.id)
+        .and_then(|partner| windows.record(partner));
+    [Some(record), partner]
+        .into_iter()
+        .flatten()
+        .filter_map(name)
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
 fn candidate<D: SessionDriver>(
     session: &Session<D>,
     record: &WindowRecord,
@@ -187,8 +207,13 @@ fn candidate<D: SessionDriver>(
     Candidate {
         id: record.id,
         members,
-        title: record.title.clone(),
-        app: record.app_id.clone(),
+        title: names(&session.windows, &session.joins, record, |record| {
+            Some(record.title.clone())
+        }),
+        app: Some(names(&session.windows, &session.joins, record, |record| {
+            record.app_id.clone()
+        }))
+        .filter(|app| !app.is_empty()),
         place: place_name(session, record, output),
         size: picture_size(session, record),
         from: whereabouts(session, record, output, now),
@@ -199,11 +224,10 @@ fn picture_size<D: SessionDriver>(
     session: &Session<D>,
     record: &WindowRecord,
 ) -> smithay::utils::Size<i32, Logical> {
-    let client = Rectangle::from_size(record.window.geometry().size);
     if session.fullscreen.suppresses_window_chrome(&record.window) {
-        client.size
+        record.window.geometry().size
     } else {
-        body(session, record, client).size
+        travel::unit_body(session, record).size
     }
 }
 
@@ -245,7 +269,7 @@ fn whereabouts<D: SessionDriver>(
             .strip(&record.output)
             .and_then(|strip| strip.rect(unit, now))
     } else if record.shown() {
-        travel::seen_rect(session, record, &home, now)
+        travel::unit_seen(session, record, &home, now)
     } else {
         None
     };
@@ -284,7 +308,7 @@ pub(super) fn refresh<D: SessionDriver>(
     if !session.shell.bring.visible(&name) {
         return false;
     }
-    let windows = &session.windows;
+    let (windows, joins) = (&session.windows, &session.joins);
     session.shell.bring.update(|window| {
         let alive = |id: &WindowId| {
             windows.record(*id).filter(|record| {
@@ -294,8 +318,9 @@ pub(super) fn refresh<D: SessionDriver>(
         let Some(record) = alive(&window.id) else {
             return false;
         };
-        if window.title != record.title {
-            window.title.clone_from(&record.title);
+        let title = names(windows, joins, record, |record| Some(record.title.clone()));
+        if window.title != title {
+            window.title = title;
         }
         window.members.retain(|id| alive(id).is_some());
         true
@@ -502,7 +527,7 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
             continue;
         };
         make_room(session, &output, id);
-        let size = travel::frame_at_rest(session, &record).size;
+        let size = travel::unit_size(session, &record);
         let config = &session.settings.bring;
         let gap = config.landing_gap;
         let spot = layout::beside(size, view, in_use, &fresh, &others, gap).unwrap_or_else(|| {
@@ -592,7 +617,7 @@ fn fetch<D: SessionDriver>(
     let now = crate::frame_clock::monotonic_now();
     let landed = session.windows.record(id).and_then(|record| {
         let duration = Duration::from_millis(u64::from(session.settings.bring.duration_ms));
-        travel::seen_rect(session, record, output, now + duration)
+        travel::unit_seen(session, record, output, now + duration)
     });
     if let Some(to) = landed {
         session.shell.bring.land(id, to, motion, now);
@@ -624,7 +649,7 @@ fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Br
     let record = session.windows.record(id)?;
     let brought = record.brought.as_ref()?;
     let output = output_named(session, &record.output)?;
-    let frame = travel::frame_at_rest(session, record);
+    let size = travel::unit_size(session, record);
     let moved = travel::client_at_rest(session, record).loc
         - origin_of(session, &output)
         - brought.landed.location;
@@ -633,7 +658,7 @@ fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Br
         && record.carried.is_none()
         && record.output == brought.landed.output
         && session.workspaces.of(record) == brought.landed.workspace
-        && near(moved, frame.size, reach);
+        && near(moved, size, reach);
     still_there.then(|| brought.clone())
 }
 

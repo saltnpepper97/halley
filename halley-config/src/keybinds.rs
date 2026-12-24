@@ -44,6 +44,9 @@ pub enum BindingScope {
     #[default]
     Global,
     Field,
+    /// While the focused window is joined to another. Comes before the wider
+    /// scopes when a chord is bound in both.
+    Join,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +100,17 @@ pub enum Action {
     Bring,
     /// Send a brought window back where it came from.
     BringBack,
+    /// Choose a window to join to the focused one, or separate two that are.
+    Join,
+    /// Exchange two joined windows. With a direction, only when the other
+    /// window is on that side.
+    JoinSwap(Option<Direction>),
+    /// Turn joined windows from side by side to one above the other, or back.
+    JoinRotate,
+    /// Give both joined windows the same room.
+    JoinEqualize,
+    /// Move and zoom the view to show both joined windows.
+    JoinFit,
     /// Pick up the focused window.
     CarryPickUp,
     /// Put down the window picked up last.
@@ -182,6 +196,9 @@ impl Action {
             | Self::ToggleFocusedPin => BindingScope::Field,
             Self::PointerPanField | Self::PointerPanFieldAlways | Self::PointerDragPan => {
                 BindingScope::Field
+            }
+            Self::JoinSwap(_) | Self::JoinRotate | Self::JoinEqualize | Self::JoinFit => {
+                BindingScope::Join
             }
             _ => BindingScope::Global,
         }

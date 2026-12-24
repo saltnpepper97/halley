@@ -62,6 +62,8 @@ pub struct PointerRoutingContext<'a> {
     pub decorations: &'a halley_config::Decorations,
     pub font: &'a halley_config::Font,
     pub focused: Option<&'a WlSurface>,
+    /// The edge a joined window shares with its partner, and the space there.
+    pub divider: &'a dyn Fn(&WlSurface) -> Option<(crate::input::grab::ResizeHandle, i32)>,
     pub now: std::time::Duration,
 }
 
@@ -488,13 +490,23 @@ fn window_under(
                 },
                 |layout| layout.outer,
             );
-            if let Some(hit) = decoration_hit_at(
-                titlebar_layout.as_ref(),
-                outer,
-                screen_location,
-                border_resize_allowed,
-                border_resize_band(border_width),
-            ) {
+            let divider = surface
+                .as_ref()
+                .and_then(|surface| (context.divider)(surface.as_ref()))
+                .filter(|(handle, gap)| {
+                    divider_strip(outer, *handle, f64::from(*gap) * f64::from(visual_scale))
+                        .contains(screen_location)
+                })
+                .map(|(handle, _)| crate::titlebar::Hit::Resize(handle));
+            if let Some(hit) = divider.or_else(|| {
+                decoration_hit_at(
+                    titlebar_layout.as_ref(),
+                    outer,
+                    screen_location,
+                    border_resize_allowed,
+                    border_resize_band(border_width),
+                )
+            }) {
                 return Some(PointerRoute {
                     output: output.clone(),
                     location: presentation.source_from_screen(screen_location),
@@ -555,6 +567,37 @@ fn border_resize_band(border_width: i32) -> f64 {
     } else {
         3.0
     }
+}
+
+/// The narrowest a divider is to the mouse, in screen pixels.
+const DIVIDER_REACH: f64 = 8.0;
+
+/// The space between two joined windows, beside `outer` of one of them.
+pub(crate) fn divider_strip(
+    outer: Rectangle<i32, Logical>,
+    handle: crate::input::grab::ResizeHandle,
+    gap: f64,
+) -> Rectangle<f64, Logical> {
+    let outer = outer.to_f64();
+    let reach = gap.max(DIVIDER_REACH);
+    // The middle of the space stays in the middle.
+    let near = (gap - reach) / 2.0;
+    let far = near - gap;
+    let (x, w) = if handle.moves_left() {
+        (outer.loc.x + far, reach)
+    } else if handle.moves_right() {
+        (outer.loc.x + outer.size.w + near, reach)
+    } else {
+        (outer.loc.x, outer.size.w)
+    };
+    let (y, h) = if handle.moves_top() {
+        (outer.loc.y + far, reach)
+    } else if handle.moves_bottom() {
+        (outer.loc.y + outer.size.h + near, reach)
+    } else {
+        (outer.loc.y, outer.size.h)
+    };
+    Rectangle::new((x, y).into(), (w, h).into())
 }
 
 const TITLEBAR_CONTROL_RESIZE_BAND: f64 = 8.0;
@@ -819,6 +862,20 @@ mod tests {
     };
     use crate::input::keybinds::WheelDirection;
 
+    #[test]
+    fn a_divider_is_easy_to_grab_however_narrow_it_is() {
+        use crate::input::grab::ResizeHandle;
+        let outer = smithay::utils::Rectangle::new((100, 100).into(), (200, 50).into());
+        let strip = |handle, gap| {
+            let strip = super::divider_strip(outer, handle, gap);
+            (strip.loc.x, strip.loc.y, strip.size.w, strip.size.h)
+        };
+        assert_eq!(strip(ResizeHandle::Right, 20.0), (300.0, 100.0, 20.0, 50.0));
+        assert_eq!(strip(ResizeHandle::Left, 20.0), (80.0, 100.0, 20.0, 50.0));
+        assert_eq!(strip(ResizeHandle::Right, 0.0), (296.0, 100.0, 8.0, 50.0));
+        assert_eq!(strip(ResizeHandle::Bottom, 2.0), (100.0, 147.0, 200.0, 8.0));
+        assert_eq!(strip(ResizeHandle::Top, 2.0), (100.0, 95.0, 200.0, 8.0));
+    }
     #[test]
     fn x11_popups_cannot_capture_input_outside_their_visual_bounds() {
         assert!(visual_bounds_required(WindowHitKind::Popup, true));

@@ -27,6 +27,7 @@ pub(super) struct BringRenderContext<'a> {
     pub state: &'a crate::shell::bring::BringState,
     pub config: &'a Bring,
     pub windows: &'a crate::window::records::WindowRecords,
+    pub joins: &'a crate::window::joins::Joins,
     pub style: PictureStyle<'a>,
     pub shadow: halley_config::ShadowLayer,
     /// The monitor in the pixels the scene is built in.
@@ -63,6 +64,7 @@ pub(super) fn bring_elements(
         state,
         config,
         windows,
+        joins,
         style,
         shadow,
         screen,
@@ -148,6 +150,7 @@ pub(super) fn bring_elements(
             &style,
             UnitPicture {
                 root,
+                partner: joins.partner(root.id).and_then(|id| windows.record(id)),
                 dialogs,
                 rect,
                 alpha: picture.alpha,

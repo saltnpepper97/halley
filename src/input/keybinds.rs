@@ -178,7 +178,7 @@ pub fn resolve_trigger_name(name: &str) -> Option<ResolvedTrigger> {
 pub fn resolve_binds(keybinds: &Keybinds, backend: BackendKind) -> Vec<ResolvedBind> {
     let effective = effective_mod(keybinds.modifier, backend);
 
-    keybinds
+    let mut binds = keybinds
         .binds
         .iter()
         .filter_map(|bind| {
@@ -200,7 +200,10 @@ pub fn resolve_binds(keybinds: &Keybinds, backend: BackendKind) -> Vec<ResolvedB
                 repeat: bind.repeat,
             })
         })
-        .collect()
+        .collect::<Vec<_>>();
+    // Matching takes the first one that applies.
+    binds.sort_by_key(|bind| bind.scope != BindingScope::Join);
+    binds
 }
 
 /// The human-readable chord for the first binding of an action that can
@@ -236,11 +239,11 @@ fn first_label(
     drag_buttons: bool,
 ) -> Option<String> {
     binds.iter().enumerate().find_map(|(index, bind)| {
-        if !matches(&bind.action) || !context.allows(bind.scope) {
+        if !matches(&bind.action) || !context.allows(bind) {
             return None;
         }
         if binds[..index].iter().any(|other| {
-            context.allows(other.scope)
+            context.allows(other)
                 && other.modifiers == bind.modifiers
                 && other.trigger == bind.trigger
         }) {

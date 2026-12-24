@@ -40,6 +40,7 @@ mod grab;
 #[path = "capture/image_copy_capture.rs"]
 mod image_copy_capture;
 pub(crate) mod input;
+pub(crate) mod join;
 #[path = "startup/state.rs"]
 mod launch;
 #[path = "windows/lifecycle.rs"]

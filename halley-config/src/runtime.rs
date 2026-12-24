@@ -16,6 +16,7 @@ use crate::decorations::parse_decorations;
 use crate::effects::parse_effects;
 use crate::field::parse_field;
 use crate::font::parse_font;
+use crate::join::parse_join;
 use crate::overlays::parse_overlays;
 use crate::problem::Problem;
 use crate::reader::{Findings, Reader};
@@ -24,9 +25,9 @@ use crate::trail::parse_trail;
 use crate::workspaces::parse_workspaces;
 use crate::{
     Animations, Autostart, Background, Bearings, Bring, Carry, ConfigDiagnostic, Cursor, Debug,
-    Decay, Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
-    Screenshot, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env, parse_input,
-    parse_keybinds, parse_rules, parse_view_checked,
+    Decay, Decorations, Effects, Field, Font, Input, Join, Keybinds, LayerRule, OutputConfig,
+    Overlays, Screenshot, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env,
+    parse_input, parse_keybinds, parse_rules, parse_view_checked,
 };
 
 /// One validated snapshot of every setting the running compositor currently
@@ -52,6 +53,7 @@ pub struct RuntimeConfig {
     pub decay: Decay,
     pub bring: Bring,
     pub carry: Carry,
+    pub join: Join,
     pub font: Font,
     pub overlays: Overlays,
     pub effects: Effects,
@@ -118,6 +120,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         decay: parse_decay(&reader),
         bring: parse_bring(&reader),
         carry: parse_carry(&reader, carry_sides),
+        join: parse_join(&reader),
         font: parse_font(&reader),
         overlays: parse_overlays(&reader),
         effects: parse_effects(&reader),

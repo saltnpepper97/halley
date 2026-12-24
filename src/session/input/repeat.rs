@@ -75,7 +75,7 @@ impl Tracker {
             .active
             .as_ref()
             .filter(|active| active.generation == generation)?;
-        if !context.allows(active.bind.scope)
+        if !context.allows(&active.bind)
             || !crate::input::keyboard_modifiers_match(
                 modifiers,
                 sides,
@@ -205,6 +205,7 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     !session.shell.overlays.confirmation_modal_active()
         && !session.capture.is_active()
         && !session.shell.bring.is_open()
+        && !session.shell.join.is_open()
 }
 
 #[cfg(test)]

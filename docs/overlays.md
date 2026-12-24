@@ -44,6 +44,7 @@ overlays:
     offset-y 0
     success-duration-ms 4000
     error-duration-ms 9000
+    message-duration-ms 2000
   end
 
   zoom-indicator:

@@ -44,6 +44,17 @@ All notable changes to this project will be documented in this file.
   `carry-side` in a `view.output` block and
   `decorations.titlebars.show-carry-button` set it up. Apps still cannot
   minimize themselves. See `docs/carry.md`.
+- Add Join: put two windows side by side or one above the other and use them as
+  one, with a shared divider you can drag. Pick the other window by a letter, by
+  pointing or by dragging it, and the side with an arrow key. The two move,
+  resize, maximize and travel together, and can be swapped, rotated and shared
+  out equally. Separating them gives each its own size back. The actions `join`,
+  `join-swap`, `join-rotate`, `join-equalize` and `join-fit` have no default
+  keys, and the new `join:` section sets it up. `halleyctl window list` says what
+  a window is joined with. See `docs/join.md`.
+- Add the `join` keybind scope, for keys that only work in a join.
+- Add `overlays.notifications.message-duration-ms`, for short answers in the
+  middle of the monitor.
 - Add settings for values that were fixed: `field.move-step`,
   `field.resize-step`, `field.min-window-width` and `field.min-window-height`,
   the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms`,

@@ -212,6 +212,9 @@ fn format_window_fields(formatted: &mut String, window: &WindowInfo, indent: usi
     writeln!(formatted, "{pad}modal: {}", window.modal).unwrap();
     format_relation(formatted, "parent-window", window.parent, indent);
     format_relation(formatted, "transient-for", window.transient_for, indent);
+    if let Some(partner) = window.joined_with {
+        writeln!(formatted, "{pad}joined with: {partner}").unwrap();
+    }
     if window.child_popup_count > 0 {
         writeln!(formatted, "{pad}child-popups: {}", window.child_popup_count).unwrap();
     }
@@ -355,6 +358,7 @@ mod tests {
             parent: None,
             transient_for: Some(WindowId::new(4)),
             child_popup_count: 1,
+            joined_with: None,
             x: 12.0,
             y: 34.0,
             width: 1280.0,

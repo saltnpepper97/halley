@@ -35,5 +35,6 @@ impl<D: SessionDriver> Session<D> {
         self.maximize.translate_output(output, delta);
         self.fullscreen.translate_output(output, delta);
         self.interactions.translate_output_grab(output, delta);
+        super::join::follow(self);
     }
 }

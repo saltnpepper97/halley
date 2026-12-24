@@ -29,6 +29,7 @@ mod close_stack;
 mod decay_card;
 mod desktop;
 mod effects;
+mod join;
 mod live_collection;
 mod overview;
 mod picture;
@@ -347,6 +348,7 @@ fn build_logical(
             state: request.overlays.bring,
             config: request.visuals.bring,
             windows: request.desktop.windows,
+            joins: request.desktop.joins,
             style: picture::PictureStyle {
                 window_rules: request.desktop.window_rules,
                 decorations: request.visuals.decorations,
@@ -368,6 +370,21 @@ fn build_logical(
             text: request.resources.ui_text,
         },
         request.resources.shadow_renderer,
+    )?);
+    elements.extend(join::join_elements(
+        &mut crate::render::draw::DrawContext {
+            renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        join::JoinRenderContext {
+            state: request.overlays.join,
+            config: request.visuals.join,
+            overlays: request.overlays.overlay_config,
+            decorations: request.visuals.decorations,
+            output: &output.name(),
+            font_size: request.visuals.font.size,
+        },
     )?);
     // Native XDG and X11 override-redirect popups use a desktop popup plane.
     // It sits in front of panels (`Layer::Top`) so menus are not clipped by a
@@ -401,6 +418,7 @@ fn build_logical(
             state: request.overlays.carry,
             config: request.visuals.carry,
             windows: request.desktop.windows,
+            joins: request.desktop.joins,
             style: picture::PictureStyle {
                 window_rules: request.desktop.window_rules,
                 decorations: request.visuals.decorations,

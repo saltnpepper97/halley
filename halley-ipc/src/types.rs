@@ -343,6 +343,9 @@ pub struct WindowInfo {
     pub parent: Option<WindowRelationInfo>,
     pub transient_for: Option<WindowRelationInfo>,
     pub child_popup_count: usize,
+    /// The window it is joined to.
+    #[serde(default)]
+    pub joined_with: Option<u64>,
     pub pos_x: f32,
     pub pos_y: f32,
     pub width: f32,

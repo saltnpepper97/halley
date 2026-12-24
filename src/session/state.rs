@@ -124,6 +124,7 @@ pub struct Session<D: SessionDriver> {
     #[allow(dead_code)]
     pub(super) presentation_state: PresentationState,
     pub(super) commit_timing: super::commit_timing::Policy<D>,
+    pub(super) join_changes: super::join::Policy<D>,
     pub(super) dpms_requests: super::output_power::Requests<D>,
     pub(super) drm_syncobj_state: Option<DrmSyncobjState>,
     pub session_lock: crate::wayland::session_lock::State,
@@ -133,6 +134,7 @@ pub struct Session<D: SessionDriver> {
     pub shell: crate::shell::state::ShellState,
     pub settings: super::RuntimeSettings,
     pub windows: crate::window::records::WindowRecords,
+    pub(crate) joins: crate::window::joins::Joins,
     pub(crate) trail: crate::trail::TrailState,
     pub(crate) api_subscriptions: crate::ipc::ApiSubscriptions,
     pub window_rules: crate::window::rules::WindowRulesState,
@@ -237,6 +239,17 @@ impl<D: SessionDriver> Session<D> {
         if let Some(problem) = self.config_source.take_startup_error() {
             self.show_config_error(Some(&problem));
         }
+    }
+
+    pub fn show_message(&mut self, text: &str) {
+        let output = self.notification_output_name();
+        self.shell.overlays.show_message(
+            output,
+            text,
+            self.settings.overlays.notifications.message_duration_ms,
+            crate::frame_clock::monotonic_now(),
+        );
+        self.request_redraw();
     }
 
     pub fn show_config_error(&mut self, problem: Option<&halley_config::ConfigDiagnostic>) {

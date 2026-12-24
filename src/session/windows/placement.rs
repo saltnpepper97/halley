@@ -40,6 +40,10 @@ pub(crate) fn set_output<D: SessionDriver>(
             crate::wayland::focus::select_output(&mut session.wayland, output);
         }
     }
+    // Stops there: this window is on the monitor now.
+    if let Some(partner) = session.joins.partner(id) {
+        set_output(session, partner, output);
+    }
 }
 
 /// Moves a window so its centre is at `center` in the Field, without changing
@@ -60,6 +64,7 @@ pub(crate) fn move_window_center<D: SessionDriver>(
         return false;
     }
     let window = record.window.clone();
+    let record_location = record.geometry.loc;
     let geometry = centered_rect(center, record.geometry.size);
     if geometry == record.geometry {
         return false;
@@ -72,6 +77,8 @@ pub(crate) fn move_window_center<D: SessionDriver>(
         .wayland
         .space
         .relocate_element(&window, geometry.loc);
+    let delta = geometry.loc - record_location;
+    super::join::moved(session, id, delta);
     if let Some(record) = session.windows.record_mut(id) {
         record.geometry = geometry;
     }
@@ -142,7 +149,13 @@ pub(crate) fn transfer_window<D: SessionDriver>(
         .space
         .output_geometry(&target)
         .ok_or("destination geometry unavailable")?;
-    let center = transfer_center(center, (geometry.loc.x, geometry.loc.y));
+    let mut center = transfer_center(center, (geometry.loc.x, geometry.loc.y));
+    if let Some(join) = session.joins.of(id) {
+        // The middle of both windows goes to the middle of the view.
+        let (own, outer) = (super::travel::frame_at_rest(session, &record), join.outer());
+        center.x += (own.loc.x + own.size.w / 2 - outer.x - outer.w / 2) as f32;
+        center.y += (own.loc.y + own.size.h / 2 - outer.y - outer.h / 2) as f32;
+    }
     set_output(session, id, &target);
     move_window_center(session, id, center);
     crate::wayland::focus::select_output(&mut session.wayland, &target);
@@ -214,6 +227,9 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
     let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
+    if session.joins.of(id).is_some() {
+        return super::join::resize_by_step(session, id, direction);
+    }
     if super::window_user_pinned(session, id)
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
@@ -326,6 +342,7 @@ pub(super) fn place_window<D: SessionDriver>(
     if !frame_fits_coordinates(session, &record.window, Rectangle::new(next, current.size)) {
         return false;
     }
+    glide_partner(session, id, next - current.loc);
     if next != current.loc {
         session.window_animations.move_window(
             record.surface.clone(),
@@ -344,6 +361,30 @@ pub(super) fn place_window<D: SessionDriver>(
     }
     session.request_redraw();
     true
+}
+
+/// Move the window joined to `id` along with it.
+fn glide_partner<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    delta: Point<i32, Logical>,
+) {
+    let partner = session
+        .joins
+        .partner(id)
+        .and_then(|partner| session.windows.record(partner))
+        .cloned();
+    if let Some(partner) = partner
+        && let Some(current) = session.wayland.space.element_geometry(&partner.window)
+    {
+        session.window_animations.move_window(
+            partner.surface.clone(),
+            crate::frame_clock::monotonic_now(),
+            current,
+            Rectangle::new(current.loc + delta, current.size),
+        );
+        super::join::moved(session, id, delta);
+    }
 }
 
 /// Whether a window and its frame stay inside the coordinates the compositor

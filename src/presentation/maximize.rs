@@ -40,7 +40,7 @@ pub struct FieldRestore {
 pub struct FieldMaximizeChange {
     pub geometry: Rectangle<i32, Logical>,
     pub output: String,
-    pub displaced: Option<FieldRestore>,
+    pub displaced: Vec<FieldRestore>,
 }
 
 #[derive(Debug)]
@@ -71,10 +71,28 @@ struct Entry {
     pending_camera_motion: (f64, f64),
 }
 
+impl Entry {
+    fn into_restore(self) -> FieldRestore {
+        FieldRestore {
+            surface: self.surface,
+            geometry: self.restore_geometry,
+            output: self.restore_output,
+        }
+    }
+
+    fn animating(&self, now: Duration) -> bool {
+        [self.window_timeline, self.camera_timeline]
+            .into_iter()
+            .flatten()
+            .any(|timeline| !timeline.is_finished_at(now))
+    }
+}
+
 pub struct FieldMaximizeManager {
     field: Field,
     animations: Animations,
-    entries: HashMap<PresentationScope, Entry>,
+    /// One window on a workspace, or two that are joined.
+    entries: HashMap<PresentationScope, Vec<Entry>>,
 }
 
 impl FieldMaximizeManager {
@@ -83,7 +101,11 @@ impl FieldMaximizeManager {
         output: &str,
         delta: smithay::utils::Point<i32, Logical>,
     ) {
-        for (scope, entry) in &mut self.entries {
+        for (scope, entry) in self
+            .entries
+            .iter_mut()
+            .flat_map(|(scope, entries)| entries.iter_mut().map(move |entry| (scope, entry)))
+        {
             if entry.restore_output == output {
                 entry.restore_geometry.loc += delta;
                 if let Some(rect) = entry.presentation_windowed.as_mut() {
@@ -108,7 +130,7 @@ impl FieldMaximizeManager {
         self.field = field;
         self.animations = animations;
         if !animations_enabled(&self.animations) {
-            for entry in self.entries.values_mut() {
+            for entry in self.entries.values_mut().flatten() {
                 entry.active = entry.desired;
                 entry.window_timeline = None;
                 entry.camera_timeline = None;
@@ -126,8 +148,57 @@ impl FieldMaximizeManager {
         animations_enabled(&self.animations)
     }
 
+    fn entry(&self, surface: &WlSurface) -> Option<&Entry> {
+        self.entries
+            .values()
+            .flatten()
+            .find(|entry| &entry.surface == surface)
+    }
+
+    fn scope_of(&self, surface: &WlSurface) -> Option<PresentationScope> {
+        self.entries.iter().find_map(|(scope, entries)| {
+            entries
+                .iter()
+                .any(|entry| &entry.surface == surface)
+                .then(|| scope.clone())
+        })
+    }
+
+    /// Change where a maximized window is and where it goes back to.
+    pub(crate) fn set_rects(
+        &mut self,
+        surface: &WlSurface,
+        target: Rectangle<i32, Logical>,
+        restore: Rectangle<i32, Logical>,
+    ) {
+        for entry in self.entries.values_mut().flatten() {
+            if &entry.surface == surface {
+                entry.target_rect = target;
+                // The same view shows both places, so one maps to the other.
+                if let Some(seen) = entry.presentation_output.as_mut() {
+                    *seen = crate::animation::map_rect(
+                        restore.to_physical(1),
+                        entry.restore_geometry.to_physical(1),
+                        *seen,
+                    );
+                }
+                entry.restore_geometry = restore;
+            }
+        }
+    }
+
+    /// Whether an app has yet to answer a change to or from maximized.
+    pub(crate) fn is_changing(&self, surface: &WlSurface) -> bool {
+        self.entry(surface)
+            .is_some_and(|entry| entry.desired != entry.active)
+    }
+
+    /// `partner` is joined to the window and stays maximized beside it.
+    /// Anything else that is maximized there makes way.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn toggle(
         &mut self,
+        partner: Option<&WlSurface>,
         output: &Output,
         workspace: WorkspaceNumber,
         restore: FieldRestore,
@@ -143,14 +214,14 @@ impl FieldMaximizeManager {
         let output_name = output.name();
         let scope = PresentationScope::new(output_name.clone(), workspace);
         let (restore_geometry, restore_output) = authoritative_restore(
-            self.entries
-                .get(&scope)
-                .filter(|entry| entry.surface == surface)
+            self.entry(&surface)
                 .map(|entry| (entry.restore_geometry, entry.restore_output.clone())),
             (restore_geometry, restore_output),
         );
-        match self.entries.get_mut(&scope) {
-            Some(entry) if entry.surface == surface && entry.desired => {
+        let entries = self.entries.entry(scope).or_default();
+        let own = entries.iter().position(|entry| entry.surface == surface);
+        match own.map(|index| &mut entries[index]) {
+            Some(entry) if entry.desired => {
                 let (window_progress, window_velocity) = pending_aware_motion_state(
                     entry.window_timeline,
                     entry.pending_window_motion,
@@ -184,10 +255,10 @@ impl FieldMaximizeManager {
                 FieldMaximizeChange {
                     geometry: entry.restore_geometry,
                     output: entry.restore_output.clone(),
-                    displaced: None,
+                    displaced: Vec::new(),
                 }
             }
-            Some(entry) if entry.surface == surface => {
+            Some(entry) => {
                 let (window_progress, window_velocity) = pending_aware_motion_state(
                     entry.window_timeline,
                     entry.pending_window_motion,
@@ -222,18 +293,25 @@ impl FieldMaximizeManager {
                 FieldMaximizeChange {
                     geometry: target_rect,
                     output: output_name,
-                    displaced: None,
+                    displaced: Vec::new(),
                 }
             }
-            Some(entry) => {
-                let (camera_progress, camera_velocity) =
-                    motion_state(entry.camera_timeline, entry.active, now);
-                let displaced = FieldRestore {
-                    surface: entry.surface.clone(),
-                    geometry: entry.restore_geometry,
-                    output: entry.restore_output.clone(),
-                };
-                *entry = Entry {
+            None => {
+                // The camera is where whatever is maximized there has it.
+                let pending_camera_motion = entries.first().map_or((0.0, 0.0), |entry| {
+                    pending_aware_motion_state(
+                        entry.camera_timeline,
+                        entry.pending_camera_motion,
+                        entry.desired != entry.active,
+                        entry.active,
+                        now,
+                    )
+                });
+                let displaced = entries
+                    .extract_if(.., |entry| Some(&entry.surface) != partner)
+                    .map(Entry::into_restore)
+                    .collect();
+                entries.push(Entry {
                     surface,
                     restore_geometry,
                     restore_output,
@@ -246,37 +324,12 @@ impl FieldMaximizeManager {
                     window_timeline: None,
                     camera_timeline: None,
                     pending_window_motion: (0.0, 0.0),
-                    pending_camera_motion: (camera_progress, camera_velocity),
-                };
+                    pending_camera_motion,
+                });
                 FieldMaximizeChange {
                     geometry: target_rect,
                     output: output_name,
-                    displaced: Some(displaced),
-                }
-            }
-            None => {
-                self.entries.insert(
-                    scope,
-                    Entry {
-                        surface,
-                        restore_geometry,
-                        restore_output,
-                        target_rect,
-                        presentation_windowed: None,
-                        presentation_output,
-                        handoff_output: None,
-                        desired: true,
-                        active: false,
-                        window_timeline: None,
-                        camera_timeline: None,
-                        pending_window_motion: (0.0, 0.0),
-                        pending_camera_motion: (0.0, 0.0),
-                    },
-                );
-                FieldMaximizeChange {
-                    geometry: target_rect,
-                    output: output_name,
-                    displaced: None,
+                    displaced,
                 }
             }
         }
@@ -289,10 +342,7 @@ impl FieldMaximizeManager {
         output_geometry: Rectangle<i32, Logical>,
         now: Duration,
     ) -> Option<FieldMaximizePresentation> {
-        let entry = self
-            .entries
-            .values()
-            .find(|entry| &entry.surface == surface)?;
+        let entry = self.entry(surface)?;
         let pending = entry.desired != entry.active;
         let progress = if pending {
             entry.pending_window_motion.0
@@ -342,6 +392,7 @@ impl FieldMaximizeManager {
         if let Some(entry) = self
             .entries
             .values_mut()
+            .flatten()
             .find(|entry| &entry.surface == surface && entry.desired)
         {
             entry.presentation_windowed = Some(fullscreen_geometry);
@@ -357,7 +408,8 @@ impl FieldMaximizeManager {
     ) -> Option<f32> {
         let entry = self
             .entries
-            .get(&PresentationScope::new(output.name(), workspace))?;
+            .get(&PresentationScope::new(output.name(), workspace))?
+            .first()?;
         let progress = if entry.desired != entry.active {
             entry.pending_camera_motion.0
         } else {
@@ -366,15 +418,17 @@ impl FieldMaximizeManager {
         Some(progress.clamp(0.0, 1.0) as f32)
     }
 
-    /// The surface that is maximized, or changing to or from it, on one
+    /// The windows that are maximized, or changing to or from it, on one
     /// workspace.
-    pub(crate) fn surface_on(
+    pub(crate) fn surfaces_on(
         &self,
         output: &str,
         workspace: WorkspaceNumber,
-    ) -> Option<&WlSurface> {
+    ) -> impl Iterator<Item = &WlSurface> {
         self.entries
             .get(&PresentationScope::new(output, workspace))
+            .into_iter()
+            .flatten()
             .map(|entry| &entry.surface)
     }
 
@@ -384,7 +438,7 @@ impl FieldMaximizeManager {
         surface: &WlSurface,
         delta: smithay::utils::Point<i32, smithay::utils::Logical>,
     ) {
-        for entry in self.entries.values_mut() {
+        for entry in self.entries.values_mut().flatten() {
             if &entry.surface == surface {
                 entry.restore_geometry.loc += delta;
                 if let Some(rect) = entry.presentation_windowed.as_mut() {
@@ -397,23 +451,30 @@ impl FieldMaximizeManager {
     /// Carry a maximized window to another workspace on its monitor. The
     /// caller first releases whatever is maximized there.
     pub(crate) fn move_to_workspace(&mut self, surface: &WlSurface, workspace: WorkspaceNumber) {
-        let Some(scope) = self
-            .entries
-            .iter()
-            .find_map(|(scope, entry)| (&entry.surface == surface).then(|| scope.clone()))
-        else {
+        let Some(scope) = self.scope_of(surface) else {
             return;
         };
-        if let Some(entry) = self.entries.remove(&scope) {
+        if let Some(entry) = self.take_entry(surface) {
             self.entries
-                .insert(PresentationScope::new(scope.output, workspace), entry);
+                .entry(PresentationScope::new(scope.output, workspace))
+                .or_default()
+                .push(entry);
         }
     }
 
+    fn take_entry(&mut self, surface: &WlSurface) -> Option<Entry> {
+        let scope = self.scope_of(surface)?;
+        let entries = self.entries.get_mut(&scope)?;
+        let index = entries.iter().position(|entry| &entry.surface == surface)?;
+        let entry = entries.remove(index);
+        if entries.is_empty() {
+            self.entries.remove(&scope);
+        }
+        Some(entry)
+    }
+
     pub fn contains(&self, surface: &WlSurface) -> bool {
-        self.entries
-            .values()
-            .any(|entry| &entry.surface == surface && entry.desired)
+        self.entry(surface).is_some_and(|entry| entry.desired)
     }
 
     /// Whether maximize still owns this surface's Space geometry.
@@ -425,14 +486,16 @@ impl FieldMaximizeManager {
     /// presentation as owned until `handle_commit` settles, matching
     /// `FullscreenManager::is_fullscreen_or_pending`.
     pub fn is_maximized_or_pending(&self, surface: &WlSurface) -> bool {
-        self.entries.values().any(|entry| {
-            &entry.surface == surface && owns_client_geometry(entry.desired, entry.active)
-        })
+        self.entry(surface)
+            .is_some_and(|entry| owns_client_geometry(entry.desired, entry.active))
     }
 
     pub fn output_for_surface(&self, surface: &WlSurface) -> Option<&str> {
-        self.entries.iter().find_map(|(scope, entry)| {
-            (&entry.surface == surface && entry.desired).then_some(scope.output.as_str())
+        self.entries.iter().find_map(|(scope, entries)| {
+            entries
+                .iter()
+                .any(|entry| &entry.surface == surface && entry.desired)
+                .then_some(scope.output.as_str())
         })
     }
 
@@ -441,35 +504,27 @@ impl FieldMaximizeManager {
     }
 
     pub fn take_restore(&mut self, surface: &WlSurface) -> Option<FieldRestore> {
-        let scope = self
-            .entries
-            .iter()
-            .find_map(|(scope, entry)| (&entry.surface == surface).then(|| scope.clone()))?;
-        self.take_scope_restore(&scope.output, scope.workspace)
+        self.take_entry(surface).map(Entry::into_restore)
     }
 
     pub(crate) fn take_scope_restore(
         &mut self,
         output: &str,
         workspace: WorkspaceNumber,
-    ) -> Option<FieldRestore> {
-        let entry = self
-            .entries
-            .remove(&PresentationScope::new(output, workspace))?;
-        Some(FieldRestore {
-            surface: entry.surface,
-            geometry: entry.restore_geometry,
-            output: entry.restore_output,
-        })
+    ) -> Vec<FieldRestore> {
+        self.entries
+            .remove(&PresentationScope::new(output, workspace))
+            .into_iter()
+            .flatten()
+            .map(Entry::into_restore)
+            .collect()
     }
 
     pub fn restore(&self, surface: &WlSurface) -> Option<FieldRestore> {
-        self.entries.values().find_map(|entry| {
-            (&entry.surface == surface).then(|| FieldRestore {
-                surface: entry.surface.clone(),
-                geometry: entry.restore_geometry,
-                output: entry.restore_output.clone(),
-            })
+        self.entry(surface).map(|entry| FieldRestore {
+            surface: entry.surface.clone(),
+            geometry: entry.restore_geometry,
+            output: entry.restore_output.clone(),
         })
     }
 
@@ -477,9 +532,7 @@ impl FieldMaximizeManager {
         &self,
         surface: &WlSurface,
     ) -> Option<Rectangle<i32, Physical>> {
-        self.entries
-            .values()
-            .find(|entry| &entry.surface == surface)
+        self.entry(surface)
             .and_then(|entry| entry.presentation_output)
     }
 
@@ -492,7 +545,7 @@ impl FieldMaximizeManager {
     pub fn cleanup(&mut self, now: Duration) -> FieldMaximizeCleanup {
         let mut changed = false;
         let mut finished_surfaces = Vec::new();
-        self.entries.retain(|_, entry| {
+        let mut keep = |entry: &mut Entry| {
             if entry
                 .window_timeline
                 .is_some_and(|timeline| timeline.is_finished_at(now))
@@ -512,6 +565,10 @@ impl FieldMaximizeManager {
                 || entry.desired
                 || entry.window_timeline.is_some()
                 || entry.camera_timeline.is_some()
+        };
+        self.entries.retain(|_, entries| {
+            entries.retain_mut(&mut keep);
+            !entries.is_empty()
         });
         FieldMaximizeCleanup {
             visual_finished: changed,
@@ -520,14 +577,10 @@ impl FieldMaximizeManager {
     }
 
     pub fn is_animating(&self, now: Duration) -> bool {
-        self.entries.values().any(|entry| {
-            entry
-                .window_timeline
-                .is_some_and(|timeline| !timeline.is_finished_at(now))
-                || entry
-                    .camera_timeline
-                    .is_some_and(|timeline| !timeline.is_finished_at(now))
-        })
+        self.entries
+            .values()
+            .flatten()
+            .any(|entry| entry.animating(now))
     }
 
     pub(crate) fn is_animating_on_output(
@@ -538,14 +591,7 @@ impl FieldMaximizeManager {
     ) -> bool {
         self.entries
             .get(&PresentationScope::new(output.name(), workspace))
-            .is_some_and(|entry| {
-                entry
-                    .window_timeline
-                    .is_some_and(|timeline| !timeline.is_finished_at(now))
-                    || entry
-                        .camera_timeline
-                        .is_some_and(|timeline| !timeline.is_finished_at(now))
-            })
+            .is_some_and(|entries| entries.iter().any(|entry| entry.animating(now)))
     }
 
     pub fn handle_commit(
@@ -556,11 +602,7 @@ impl FieldMaximizeManager {
         target_repaint_ready: bool,
         now: Duration,
     ) -> bool {
-        let Some(scope) = self
-            .entries
-            .iter()
-            .find_map(|(scope, entry)| (&entry.surface == surface).then(|| scope.clone()))
-        else {
+        let Some(scope) = self.scope_of(surface) else {
             return false;
         };
         let output_name = scope.output.clone();
@@ -579,6 +621,9 @@ impl FieldMaximizeManager {
         let entry = self
             .entries
             .get_mut(&scope)
+            .into_iter()
+            .flatten()
+            .find(|entry| &entry.surface == surface)
             .expect("maximize output found above");
         if entry.desired == entry.active {
             return false;

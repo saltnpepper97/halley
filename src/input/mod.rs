@@ -64,17 +64,30 @@ impl SideModifiers {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BindingContext {
     pub field: bool,
+    /// The side of the focused window that the one it is joined to is on.
+    pub partner: Option<halley_config::Direction>,
 }
 
 impl BindingContext {
     pub const fn field() -> Self {
-        Self { field: true }
+        Self {
+            field: true,
+            partner: None,
+        }
     }
 
-    pub(crate) fn allows(self, scope: BindingScope) -> bool {
-        match scope {
+    pub(crate) fn allows(self, bind: &ResolvedBind) -> bool {
+        // Swapping towards a side without a partner leaves the chord to
+        // whatever else it is bound to.
+        if let Action::JoinSwap(Some(side)) = bind.action
+            && self.partner != Some(side)
+        {
+            return false;
+        }
+        match bind.scope {
             BindingScope::Global => true,
             BindingScope::Field => self.field,
+            BindingScope::Join => self.partner.is_some(),
         }
     }
 }
@@ -211,7 +224,7 @@ pub fn match_keyboard_binding<'a>(
             ResolvedTrigger::Keycode(expected) => expected == keycode,
             ResolvedTrigger::PointerButton(_) | ResolvedTrigger::Wheel(_) => false,
         };
-        context.allows(bind.scope)
+        context.allows(bind)
             && trigger_matches
             && keyboard_modifiers_match(mods, sides, bind.modifiers, bind.trigger, keycode)
     })?;
@@ -234,7 +247,7 @@ pub fn match_pointer_bind(
         matches!(
             bind.trigger,
             ResolvedTrigger::PointerButton(trigger) if trigger.matches(button)
-        ) && context.allows(bind.scope)
+        ) && context.allows(bind)
             && modifiers_match(mods, sides, bind.modifiers)
     })?;
     eventline::debug!(
@@ -254,7 +267,7 @@ pub fn match_wheel_bind(
 ) -> Option<Action> {
     let bind = binds.iter().find(|bind| {
         bind.trigger == ResolvedTrigger::Wheel(direction)
-            && context.allows(bind.scope)
+            && context.allows(bind)
             && modifiers_match(mods, sides, bind.modifiers)
     })?;
     Some(bind.action.clone())

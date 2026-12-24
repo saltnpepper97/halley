@@ -38,7 +38,7 @@ right-click to mark it, and click beside the pictures to bring nothing.
 ## Landing
 
 A window lands beside the one you are using if there is room, or else near the
-middle. Its dialogs come with it. A window that was maximized or fullscreen
+middle. Its dialogs come with it, and so does the window it is [joined](join.md) to. A window that was maximized or fullscreen
 comes as an ordinary one. If something covers the monitor, a game pauses, and
 other fullscreen or maximized windows step back.
 

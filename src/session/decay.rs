@@ -272,6 +272,10 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
             .wl_surface()
             .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
             .unwrap_or(record.id);
+        let group = session
+            .joins
+            .of(group)
+            .map_or(group, |join| join.members()[0]);
         candidates.push(Candidate {
             group,
             focused: record.surface == scene.focused,
@@ -279,7 +283,7 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
             exempt: (pinned && !config.pinned)
                 || session.fullscreen.is_fullscreen_or_pending(&record.surface),
         });
-        windows.push((record.surface.clone(), record.window.clone(), visual));
+        windows.push((record.id, record.window.clone(), visual));
     }
     let cards = cards(&candidates, config.keep_windows as usize);
     // Alone or in a pair there is nothing to quieten.
@@ -287,24 +291,37 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
         return;
     }
     let duration = Duration::from_millis(config.duration_ms.into());
-    for ((surface, window, visual), card) in windows.into_iter().zip(cards) {
-        let frame = Frame::around(session, &window);
+    let in_use = session.windows.id_for_surface(&scene.focused);
+    let frames = windows
+        .iter()
+        .map(|(id, window, visual)| (*id, Frame::around(session, window).on_screen(visual)))
+        .collect::<HashMap<_, _>>();
+    for ((id, window, visual), card) in windows.iter().zip(cards) {
+        let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) else {
+            continue;
+        };
+        // Joined windows change as one, around the middle of both.
+        let partner = session.joins.partner(*id);
+        let frame = partner
+            .and_then(|partner| frames.get(&partner))
+            .map_or(frames[id], |partner| frames[id].merge(*partner));
+        let focused = in_use.is_some() && (Some(*id) == in_use || partner == in_use);
         let target = if card {
             DecayTarget::Card {
                 scale: f64::from(config.decayed_scale),
             }
-        } else if surface == scene.focused {
+        } else if focused {
             let usable = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
             let largest = f64::from(config.focused_scale);
             DecayTarget::Focused {
-                scale: room_to_grow(frame.on_screen(&visual), usable.to_physical(1), largest),
+                scale: room_to_grow(frame, usable.to_physical(1), largest),
             }
         } else {
             continue;
         };
         session
             .window_animations
-            .decay(surface, target, frame.lift(), now, duration);
+            .decay(surface, target, pivot(frame, visual), now, duration);
     }
     session.request_redraw();
 }
@@ -364,11 +381,6 @@ impl Frame {
         self.titlebar.unwrap_or(self.border)
     }
 
-    /// How far the frame's centre is above the contents' centre.
-    fn lift(&self) -> f64 {
-        (self.above() - self.border) / 2.0
-    }
-
     fn on_screen(&self, visual: &WindowVisualState) -> Rectangle<f64, Physical> {
         let zoom = f64::from(visual.zoom_scale);
         let contents = visual.resting_rect.to_f64();
@@ -378,6 +390,14 @@ impl Frame {
             (contents.size.w + side * 2.0, contents.size.h + above + side).into(),
         )
     }
+}
+
+/// From the middle of a window's contents to the middle of `frame`, at 100%
+/// zoom.
+fn pivot(frame: Rectangle<f64, Physical>, visual: &WindowVisualState) -> Point<f64, Logical> {
+    let middle = |rect: Rectangle<f64, Physical>| rect.loc + rect.size.downscale(2.0).to_point();
+    let offset = middle(frame) - middle(visual.resting_rect.to_f64());
+    offset.to_logical(f64::from(visual.zoom_scale).max(f64::EPSILON))
 }
 
 /// How large a frame can get about its own centre, up to `largest`, without

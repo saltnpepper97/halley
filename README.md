@@ -257,6 +257,7 @@ halleyctl portal status
 - [Zoom to fit](docs/zoom-fit.md)
 - [Bring](docs/bring.md)
 - [Carry](docs/carry.md)
+- [Join](docs/join.md)
 - [Decay](docs/decay.md)
 - [Alt+Tab](docs/alt-tab.md)
 - [Animations](docs/animations.md)

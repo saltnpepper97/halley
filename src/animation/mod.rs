@@ -16,7 +16,7 @@ mod launch;
 mod motion;
 mod movement;
 
-pub(crate) use decay::scale_in_frame;
+pub(crate) use decay::scale_about;
 pub use decay::{DecayReturn, DecayTarget, DecayVisual};
 pub(crate) use glide::{RectGlide, motion, scaled};
 pub(crate) use motion::MotionTimeline;

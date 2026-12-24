@@ -202,6 +202,8 @@ pub struct WindowInfo {
     pub parent: Option<WindowId>,
     pub transient_for: Option<WindowId>,
     pub child_popup_count: usize,
+    /// The window it is joined to.
+    pub joined_with: Option<u64>,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -327,6 +329,7 @@ impl From<halley_ipc::WindowInfo> for WindowInfo {
             parent: v.parent.and_then(|r| r.window_id).map(WindowId),
             transient_for: v.transient_for.and_then(|r| r.window_id).map(WindowId),
             child_popup_count: v.child_popup_count,
+            joined_with: v.joined_with,
             x: v.pos_x,
             y: v.pos_y,
             width: v.width,

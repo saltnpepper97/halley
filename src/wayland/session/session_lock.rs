@@ -476,6 +476,7 @@ pub fn enter_secure_mode<D: SessionDriver>(session: &mut Session<D>) {
     crate::capture::cancel_selected(session);
     crate::shell::focus_cycle::cancel(session);
     crate::session::bring::cancel(session);
+    crate::session::join::choose::cancel(session);
     crate::session::pointer::release_for_compositor_warp(session);
     let old_cursor = session
         .cursor

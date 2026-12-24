@@ -18,7 +18,7 @@ use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::travel::{
     self, LocalRect, allowed, body, family, frame_corner, header, make_room, members, origin_of,
-    outer_size, output_named, settle, unit_of, view,
+    output_named, settle, unit_body, unit_of, unit_size, view,
 };
 use super::{Session, SessionDriver, parking, workspaces};
 use crate::animation::motion;
@@ -55,12 +55,7 @@ fn units_on<D: SessionDriver>(session: &Session<D>, output: &str) -> Vec<Unit> {
             let record = record?;
             Some(Unit {
                 id: record.id,
-                size: body(
-                    session,
-                    record,
-                    Rectangle::from_size(record.window.geometry().size),
-                )
-                .size,
+                size: unit_body(session, record).size,
                 urgent,
             })
         })
@@ -120,7 +115,8 @@ pub(super) fn refresh<D: SessionDriver>(
         Cover::Fullscreen
     } else if session
         .maximize
-        .surface_on(&name, session.workspaces.showing(&name))
+        .surfaces_on(&name, session.workspaces.showing(&name))
+        .next()
         .is_some()
     {
         Cover::Maximized
@@ -392,7 +388,7 @@ fn drop_in_view<D: SessionDriver>(
     let (Some(view), Some(record)) = (view(session, output), session.windows.record(unit)) else {
         return false;
     };
-    let size = outer_size(session, record);
+    let size = unit_size(session, record);
     let taken = travel::frames_on(session, &output.name())
         .into_iter()
         .map(|(_, frame)| frame)
@@ -449,7 +445,7 @@ fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
         .iter()
         .filter_map(|unit| {
             let record = session.windows.record(unit.id)?;
-            Some((outer_size(session, record), header(session, record)))
+            Some((unit_size(session, record), header(session, record)))
         })
         .collect::<Vec<_>>();
     let gap = session.settings.carry.scatter_gap;

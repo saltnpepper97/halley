@@ -39,13 +39,23 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
     serial: smithay::utils::Serial,
 ) -> bool {
     let surface = window.wl_surface();
+    let maximized = surface
+        .as_ref()
+        .is_some_and(|surface| session.maximize.contains(surface.as_ref()));
+    let id = surface
+        .as_ref()
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()));
+    // A maximized pair can only share the monitor differently.
+    let divider = id.and_then(|id| crate::session::join::divider_handle(session, id));
+    let handle = match (maximized, divider) {
+        (false, _) => handle,
+        (true, Some(divider)) => divider,
+        (true, None) => return false,
+    };
     if surface
         .as_ref()
-        .is_some_and(|surface| session.maximize.contains(surface.as_ref()))
-        || surface
-            .as_ref()
-            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| window_user_pinned(session, id))
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+        .is_some_and(|id| window_user_pinned(session, id))
     {
         return false;
     }
@@ -53,6 +63,7 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
     let Some(start_rect) = session.wayland.space.element_geometry(window) else {
         return false;
     };
+    let join = id.and_then(|id| session.joins.of(id));
     focus::focus_window_from_pointer(session, window, serial);
     session
         .interactions
@@ -74,16 +85,21 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
                     y: start_rect.size.h as f32,
                 },
                 last_smooth_tick: crate::frame_clock::monotonic_now(),
+                join,
             },
         ));
+    // A join places both of its windows itself.
     session.interactions.resize_anchor =
-        window.toplevel().map(|_| crate::input::grab::ResizeAnchor {
-            window: window.clone(),
-            handle,
-            phase: crate::input::grab::ResizePhase::Ongoing,
-            last_configure: None,
-            last_size: start_rect.size,
-        });
+        window
+            .toplevel()
+            .filter(|_| join.is_none())
+            .map(|_| crate::input::grab::ResizeAnchor {
+                window: window.clone(),
+                handle,
+                phase: crate::input::grab::ResizePhase::Ongoing,
+                last_configure: None,
+                last_size: start_rect.size,
+            });
     session.cursor.set_override(
         crate::cursor::OverrideSource::Grab,
         Some(handle.cursor_icon()),
@@ -399,6 +415,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
             if let Some(output) = maximize_output {
                 let _ = session.cameras.apply_field_maximize(&output, None);
             }
+            crate::session::join::leave_maximized(session, &expected.surface);
         }
     }
 

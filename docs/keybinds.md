@@ -89,7 +89,7 @@ Its physical side is preserved: `lsuper` becomes `lalt`, for example.
 
 Bindings are global unless their compositor action has a natural presentation
 scope: Field movement and resize actions are Field-scoped. Use
-`with scope "global|field"` to override an action's default scope.
+`with scope "global|field|join"` to override an action's default scope.
 
 ## Keyboard triggers
 
@@ -329,7 +329,9 @@ The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `maximize-focused`, `toggle-focused-pin`, `zoom-fit`,
 `bearings-show`, `bearings-toggle`, `decay-bounce-toggle`,
 `bring`, `bring-back` (see [Bring](bring.md)), `carry`, `carry-drop`,
-`carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `cycle-focus`, `cycle-focus-backward`,
+`carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `join`,
+`join-swap [DIRECTION]`, `join-rotate`, `join-equalize`, `join-fit` (see
+[Join](join.md)), `cycle-focus`, `cycle-focus-backward`,
 `trail-prev`, `trail-next`, `center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and

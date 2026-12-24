@@ -4,6 +4,8 @@
 //! change starts from what is on screen at that moment, so an animation can be
 //! interrupted at any point without a jump.
 
+use smithay::utils::Logical;
+
 use super::*;
 
 /// Parts of the settling animation, as fractions of its duration.
@@ -120,8 +122,9 @@ pub(super) struct DecayTimeline {
     started: Duration,
     from: DecayVisual,
     motion: Motion,
-    /// How far the frame's centre is above the contents' centre at 100%.
-    lift: f64,
+    /// From the middle of the contents to the point the window changes size
+    /// around, at 100%.
+    pivot: Point<f64, Logical>,
 }
 
 impl DecayTimeline {
@@ -142,7 +145,7 @@ impl DecayTimeline {
             started: now,
             from,
             motion: Motion::Settle { to, duration },
-            lift: 0.0,
+            pivot: Point::default(),
         }
     }
 
@@ -155,7 +158,7 @@ impl DecayTimeline {
                 // Only a window that grows back can overshoot.
                 bounce: back.bounce.filter(|_| from.scale < 1.0),
             },
-            lift: 0.0,
+            pivot: Point::default(),
         }
     }
 
@@ -224,20 +227,19 @@ impl DecayTimeline {
     }
 }
 
-/// Scale a window's contents about the centre of its whole frame.
-///
-/// `lift` is how far the frame's centre is above the contents' centre, in the
-/// same pixels as `rect`.
-pub(crate) fn scale_in_frame(
+/// Scale a window's contents about a point `pivot` away from their middle, in
+/// the same pixels as `rect`.
+pub(crate) fn scale_about(
     rect: Rectangle<i32, Physical>,
-    lift: f64,
+    pivot: Point<f64, Physical>,
     scale: f64,
 ) -> Rectangle<i32, Physical> {
     if scale == 1.0 {
         return rect;
     }
     let mut scaled = VisualRect::scaled(rect, scale);
-    scaled.y += lift * (scale - 1.0);
+    scaled.x -= pivot.x * (scale - 1.0);
+    scaled.y -= pivot.y * (scale - 1.0);
     scaled.round()
 }
 
@@ -247,14 +249,14 @@ impl WindowAnimations {
         &mut self,
         surface: WlSurface,
         target: DecayTarget,
-        lift: f64,
+        pivot: Point<f64, Logical>,
         now: Duration,
         duration: Duration,
     ) {
         let duration = self.decay_duration(duration);
         let from = self.decay_visual(&surface, now);
         let mut timeline = DecayTimeline::settle(from, target, now, duration);
-        timeline.lift = lift;
+        timeline.pivot = pivot;
         self.decaying.insert(surface, timeline);
     }
 
@@ -269,9 +271,9 @@ impl WindowAnimations {
         for timeline in self.decaying.values_mut() {
             // One that is already on its way back keeps going.
             if matches!(timeline.motion, Motion::Settle { .. }) {
-                let lift = timeline.lift;
+                let pivot = timeline.pivot;
                 *timeline = DecayTimeline::give_back(timeline.visual(now), now, back);
-                timeline.lift = lift;
+                timeline.pivot = pivot;
             }
         }
     }
@@ -291,10 +293,10 @@ impl WindowAnimations {
             .unwrap_or_default()
     }
 
-    pub(crate) fn decay_lift(&self, surface: &WlSurface) -> f64 {
+    pub(crate) fn decay_pivot(&self, surface: &WlSurface) -> Point<f64, Logical> {
         self.decaying
             .get(surface)
-            .map_or(0.0, |timeline| timeline.lift)
+            .map_or_else(Point::default, |timeline| timeline.pivot)
     }
 
     pub fn is_decay_moving(&self, surface: &WlSurface, now: Duration) -> bool {
@@ -463,11 +465,22 @@ mod tests {
     fn a_frame_shrinks_about_its_own_centre() {
         // Contents 400x300 under a 40 px title bar: the frame spans y 60..400.
         let contents = Rectangle::new((100, 100).into(), (400, 300).into());
-        let half = scale_in_frame(contents, 20.0, 0.5);
+        let half = scale_about(contents, (0.0, -20.0).into(), 0.5);
         assert_eq!(half, Rectangle::new((200, 165).into(), (200, 150).into()));
         // With its title bar at 20 px, the frame spans y 145..315, still
         // centred on 230.
         assert_eq!((half.loc.y - 20 + half.loc.y + half.size.h) / 2, 230);
-        assert_eq!(scale_in_frame(contents, 20.0, 1.0), contents);
+        assert_eq!(scale_about(contents, (0.0, -20.0).into(), 1.0), contents);
+    }
+
+    #[test]
+    fn joined_windows_shrink_toward_each_other() {
+        let left = Rectangle::new((0, 0).into(), (100, 100).into());
+        let right = Rectangle::new((120, 0).into(), (100, 100).into());
+        let left = scale_about(left, (60.0, 0.0).into(), 0.5);
+        let right = scale_about(right, (-60.0, 0.0).into(), 0.5);
+        assert_eq!(left, Rectangle::new((55, 25).into(), (50, 50).into()));
+        // The space between them shrinks along with them.
+        assert_eq!(right.loc.x, 55 + 50 + 10);
     }
 }

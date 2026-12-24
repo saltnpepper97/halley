@@ -184,6 +184,7 @@ pub(crate) fn window_info<D: SessionDriver>(
         modal,
         parent: parent.clone(),
         transient_for: parent,
+        joined_with: session.joins.partner(id).map(WindowId::as_u64),
         child_popup_count: PopupManager::popups_for_surface(&record.surface).count(),
         pos_x: field_window.pos.x,
         pos_y: field_window.pos.y,

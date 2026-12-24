@@ -197,15 +197,24 @@ pub(crate) fn prepare_field_maximize_fullscreen_handoff<D: SessionDriver>(
         })
         .flatten();
     let restore_output_rect = session.maximize.restore_presentation_output(surface);
-    let restore = session
+    let (mut own, others): (Vec<_>, Vec<_>) = session
         .maximize
-        .take_scope_restore(maximize_output, workspace)?;
-    let geometry = (restore.surface == *surface)
+        .take_scope_restore(maximize_output, workspace)
+        .into_iter()
+        .partition(|restore| restore.surface == *surface);
+    let own = own.pop();
+    if own.is_none() && others.is_empty() {
+        return None;
+    }
+    let geometry = own
+        .is_some()
         .then(|| session.wayland.space.element_geometry(window))
         .flatten();
 
-    session.render.fullscreen_textures.remove(&restore.surface);
-    let camera_handoff = restore.surface == *surface
+    for restore in own.iter().chain(&others) {
+        session.render.fullscreen_textures.remove(&restore.surface);
+    }
+    let camera_handoff = own.is_some()
         && maximize_output == fullscreen_output
         && session
             .cameras
@@ -213,16 +222,20 @@ pub(crate) fn prepare_field_maximize_fullscreen_handoff<D: SessionDriver>(
     if !camera_handoff {
         let _ = session.cameras.apply_field_maximize(maximize_output, None);
     }
-    if restore.surface != *surface {
-        configure_field_geometry(session, &restore);
+    for restore in &others {
+        configure_field_geometry(session, restore);
+    }
+    for restore in own.iter().chain(&others) {
+        super::join::left_maximized(session, &restore.surface);
     }
 
-    geometry.map(|geometry| FieldMaximizeFullscreenHandoff {
-        restore,
-        restore_output_rect,
-        geometry,
-        field_output_rect,
-    })
+    own.zip(geometry)
+        .map(|(restore, geometry)| FieldMaximizeFullscreenHandoff {
+            restore,
+            restore_output_rect,
+            geometry,
+            field_output_rect,
+        })
 }
 
 pub(super) fn displace_fullscreen_on_output<D: SessionDriver>(
@@ -310,6 +323,7 @@ pub(super) fn end_presentation_now<D: SessionDriver>(
         if record.parked.is_none() {
             let _ = session.cameras.apply_field_maximize(&record.output, None);
         }
+        super::join::leave_maximized(session, &record.surface);
     }
     if let Some(parked) = record.parked {
         session
@@ -372,21 +386,40 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
     else {
         return false;
     };
-    let Some(output_geometry) = session.wayland.space.output_geometry(&target_output) else {
+    let Some(outer_target) = maximized_area(session, &target_output) else {
         return false;
     };
-    let usable = smithay::desktop::layer_map_for_output(&target_output).non_exclusive_zone();
+    if session.joins.of(record.id).is_some() {
+        return super::join::toggle_maximized(session, &record, &target_output, outer_target);
+    }
+    toggle_one(session, record, &target_output, outer_target, None)
+}
+
+/// What a maximized window gets of a monitor, with its frame.
+pub(super) fn maximized_area<D: SessionDriver>(
+    session: &Session<D>,
+    output: &smithay::output::Output,
+) -> Option<Rectangle<i32, Logical>> {
+    let monitor = session.wayland.space.output_geometry(output)?;
+    let usable = smithay::desktop::layer_map_for_output(output).non_exclusive_zone();
     let gap = session.settings.field.gap.ceil() as i32;
-    let outer_target = Rectangle::new(
-        output_geometry.loc
-            + usable.loc
-            + smithay::utils::Point::<i32, smithay::utils::Logical>::from((gap, gap)),
-        (
-            usable.size.w.saturating_sub(gap.saturating_mul(2)).max(1),
-            usable.size.h.saturating_sub(gap.saturating_mul(2)).max(1),
-        )
-            .into(),
-    );
+    let inner = |length: i32| length.saturating_sub(gap.saturating_mul(2)).max(1);
+    Some(Rectangle::new(
+        monitor.loc + usable.loc + smithay::utils::Point::from((gap, gap)),
+        (inner(usable.size.w), inner(usable.size.h)).into(),
+    ))
+}
+
+/// Maximize one window into `outer_target`, or restore it. `partner` is the
+/// window it is joined to.
+pub(super) fn toggle_one<D: SessionDriver>(
+    session: &mut Session<D>,
+    record: crate::window::records::WindowRecord,
+    target_output: &smithay::output::Output,
+    outer_target: Rectangle<i32, Logical>,
+    partner: Option<&smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
+) -> bool {
+    let output_name = target_output.name();
     let target = crate::titlebar::client_rect_for_outer(
         &record.window,
         outer_target,
@@ -424,11 +457,11 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
 
     let handoff_from_fullscreen = session.fullscreen.has_presentation(&record.surface, now);
     let handoff_output_rect = handoff_from_fullscreen
-        .then(|| presented_window_rect(session, &record.window, &target_output, now))
+        .then(|| presented_window_rect(session, &record.window, target_output, now))
         .flatten();
     let presentation_output = inherited_restore_output_rect.or_else(|| {
         entering
-            .then(|| presented_window_rect(session, &record.window, &target_output, now))
+            .then(|| presented_window_rect(session, &record.window, target_output, now))
             .flatten()
     });
     if session.maximize.animations_enabled() {
@@ -473,13 +506,14 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
     if handoff_geometry.is_none() {
         let camera_progress = session
             .maximize
-            .camera_progress(&target_output, workspace, now);
+            .camera_progress(target_output, workspace, now);
         session
             .cameras
             .clear_field_maximize_handoff(&output_name, camera_progress);
     }
     let change = session.maximize.toggle(
-        &target_output,
+        partner,
+        target_output,
         workspace,
         crate::presentation::maximize::FieldRestore {
             surface: record.surface.clone(),
@@ -497,12 +531,13 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
             handoff_output_rect,
         );
     }
-    if let Some(displaced) = change.displaced.as_ref() {
+    for displaced in &change.displaced {
         session
             .render
             .fullscreen_textures
             .remove(&displaced.surface);
         configure_field_geometry(session, displaced);
+        super::join::left_maximized(session, &displaced.surface);
     }
     if entering {
         // Maximize takes the top stack slot once, matching fullscreen entry.

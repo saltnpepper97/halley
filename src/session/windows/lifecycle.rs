@@ -310,6 +310,9 @@ pub(crate) fn finish_window_unmap<D: SessionDriver>(
     preparation: WindowUnmapPreparation,
 ) {
     let WindowUnmapPreparation { surface, focus } = preparation;
+    if let Some(id) = session.windows.id_for_surface(&surface) {
+        super::join::part(session, id);
+    }
     session.wayland.managed_windows.remove(&surface);
     session
         .presentation_close_size_recovery

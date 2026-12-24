@@ -11,6 +11,8 @@ enum KeyboardOutcome {
     FocusCycleIntercept,
     Bring(crate::session::bring::Key),
     BringIntercept,
+    Join(crate::shell::join::Key),
+    JoinIntercept,
     Carry(crate::session::carry::SelectKey),
     CarryIntercept,
     CaptureAccept,
@@ -183,7 +185,7 @@ pub(super) fn handle<D, B>(
                 return FilterResult::Intercept(KeyboardOutcome::FocusCycleIntercept);
             }
             match modal_key_routing(
-                data.capture.is_active() || data.shell.bring.is_open(),
+                data.capture.is_active() || data.shell.bring.is_open() || data.shell.join.is_open(),
                 state,
                 release_is_suppressed,
             ) {
@@ -259,6 +261,29 @@ pub(super) fn handle<D, B>(
                 );
             }
             let sym = handle.raw_latin_sym_or_raw_current_sym();
+            if data.shell.join.is_open() {
+                let context = super::keyboard_binding_context(data);
+                let toggled = match_keyboard_binding(
+                    &data.keyboard.binds,
+                    modifiers,
+                    data.keyboard.side_modifiers,
+                    context,
+                    sym,
+                    keycode,
+                )
+                .filter(|bind| bind.action == halley_config::Action::Join);
+                if let Some(bind) = toggled {
+                    return FilterResult::Intercept(KeyboardOutcome::Action(bind.clone()));
+                }
+                let key = super::join::key(
+                    sym,
+                    modifiers.ctrl || modifiers.alt || modifiers.logo,
+                    data.settings.join.vim_keys,
+                );
+                return FilterResult::Intercept(
+                    key.map_or(KeyboardOutcome::JoinIntercept, KeyboardOutcome::Join),
+                );
+            }
             // A launcher or another panel in use gets its keys.
             let selecting =
                 data.shell.carry.selecting.is_some() && data.wayland.focused_layer.is_none();
@@ -362,6 +387,13 @@ pub(super) fn handle<D, B>(
             crate::session::bring::key(session, key);
         }
         Some(KeyboardOutcome::BringIntercept) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+        }
+        Some(KeyboardOutcome::Join(key)) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+            crate::session::join::choose::key(session, key);
+        }
+        Some(KeyboardOutcome::JoinIntercept) => {
             session.interactions.suppressed_keys.suppress(keycode);
         }
         Some(KeyboardOutcome::Carry(key)) => {

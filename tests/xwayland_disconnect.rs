@@ -58,6 +58,8 @@ mod fullscreen_navigation;
 mod image_copy_client;
 #[path = "support/image_copy_nested.rs"]
 mod image_copy_nested;
+#[path = "support/join.rs"]
+mod join;
 #[path = "support/keyboard_leds.rs"]
 mod keyboard_leds;
 #[path = "support/mouse_binds.rs"]
@@ -161,7 +163,7 @@ impl Fixture {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let config = path.join("halley.rune");
         let bindings = if two_outputs {
-            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n"
+            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n  \"Pause\" \"join\"\n  \"Prior\" \"join-swap\"\n  \"Next\" \"join-rotate\"\n  \"Delete\" \"join-equalize\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"F4\" \"maximize-focused\"\n"
         } else {
             ""
         };

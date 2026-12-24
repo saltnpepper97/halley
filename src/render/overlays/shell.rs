@@ -81,6 +81,13 @@ impl OverlayVisuals {
         }
     }
 
+    pub(crate) fn outlined(mut self, color: OverlayRgb, width: i32, radius: i32) -> Self {
+        self.border = color;
+        self.border_px = width.max(0) as f32;
+        self.radius = radius.max(0) as f32;
+        self
+    }
+
     /// For a card that says something is wrong.
     fn reporting_error(mut self) -> Self {
         self.border = self.error;
@@ -456,12 +463,19 @@ fn notification_elements(
         layout.card.height.round() as i32,
     )
         .into();
-    let card = crate::shell::screenshot::notification_rect(
-        Rectangle::<i32, Logical>::from_size(screen.size.to_logical(1)),
-        card_size,
-        config,
-        notification.mix,
-    )
+    let monitor = Rectangle::<i32, Logical>::from_size(screen.size.to_logical(1));
+    let card = if notification.centered {
+        Rectangle::new(
+            (
+                (monitor.size.w - card_size.w) / 2,
+                (monitor.size.h - card_size.h) / 2,
+            )
+                .into(),
+            card_size,
+        )
+    } else {
+        crate::shell::screenshot::notification_rect(monitor, card_size, config, notification.mix)
+    }
     .to_physical(1);
     for (text, color, top) in lines {
         ctx.push_text(

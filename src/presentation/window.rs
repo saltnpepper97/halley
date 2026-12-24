@@ -263,9 +263,11 @@ pub(crate) fn window_visual_state(
     };
     let mut resting_rect = animated_rect;
     let mut decay = window_animations.decay_visual(window_surface.as_ref(), now);
-    animated_rect = crate::animation::scale_in_frame(
+    animated_rect = crate::animation::scale_about(
         resting_rect,
-        window_animations.decay_lift(window_surface.as_ref()) * f64::from(inherited_zoom_scale),
+        window_animations
+            .decay_pivot(window_surface.as_ref())
+            .to_physical(f64::from(inherited_zoom_scale)),
         decay.scale,
     );
     if let Some(owner_xid) = crate::wayland::window_presentation_owner(window)

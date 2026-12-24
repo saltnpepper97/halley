@@ -389,6 +389,9 @@ overlays:
     offset-y 0
     success-duration-ms 4000
     error-duration-ms 9000
+    # Short answers in the middle of the monitor, such as why two windows cannot
+    # be joined.
+    message-duration-ms 2000
   end
 
   # Per-monitor camera scale shown while zooming. Activity keeps the card
@@ -653,6 +656,43 @@ decay:
   background-colour "#14161a"
   background-opacity 0.88
   icon-size 64
+end
+
+# Two windows used as one, side by side or one above the other, with a shared
+# divider. See docs/join.md. Bind the `join` actions under `keybinds:`.
+join:
+  # Space between the two windows. Left out, it is the same as `field.gap`.
+  # gap 20
+
+  # Whether both get back the size they had before when they are separated.
+  # When false, they keep the size they have.
+  restore-size true
+
+  # Letters that name the windows to choose from, the best ones first, and their
+  # text size. Left out, the size is that of the global font.
+  hint-letters "asdfghjklqwertyuiopzxcvbnm"
+  # hint-size 14
+
+  # Whether H, J, K and L pick a side like the arrow keys. They then name no
+  # windows.
+  vim-keys false
+
+  # How far to drag a window to pick a side, in screen pixels.
+  drag-distance 28
+
+  # How much windows that cannot be chosen are dimmed, from 0 to 1.
+  dim 0.62
+
+  # The outline of the windows being joined, and the handle on the divider,
+  # which shows when the mouse is there. A length of 0 hides it. Colours that are
+  # left out use the border of focused windows.
+  outline-width 3
+  # outline-colour "#d65d26"
+  handle-length 48
+  handle-width 4
+  # handle-colour "#d65d26"
+
+  duration-ms 220
 end
 
 # Fetch windows that are out of sight to where you are, from a mosaic of live
@@ -929,6 +969,19 @@ keybinds:
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
+
+  # Join: put another window beside the focused one, or separate the two. The
+  # rest only work in a join: rotate, share the space equally, show all of it,
+  # and swap toward the other window. Anywhere else Mod+Shift+Arrow focuses
+  # another monitor.
+  "$var.mod+j" "join"
+  "$var.mod+r" "join-rotate"
+  "$var.mod+ctrl+r" "join-equalize"
+  "$var.mod+shift+o" "join-fit"
+  "$var.mod+shift+left" "join-swap left"
+  "$var.mod+shift+right" "join-swap right"
+  "$var.mod+shift+up" "join-swap up"
+  "$var.mod+shift+down" "join-swap down"
 
   # Bring: choose windows out of sight to come here, and send the focused one
   # back where it came from.

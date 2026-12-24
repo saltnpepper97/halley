@@ -1,6 +1,7 @@
 pub(crate) mod closing;
 pub(crate) mod dialog;
 pub(crate) mod games;
+pub(crate) mod joins;
 pub(crate) mod records;
 pub(crate) mod recovery;
 pub(crate) mod routing;
@@ -21,6 +22,8 @@ use crate::wayland::WaylandState;
 #[derive(Debug, Default)]
 pub struct ManagedWindowStack {
     order: Vec<WlSurface>,
+    /// Joined windows, which keep each other's place in the order.
+    pairs: Vec<[WlSurface; 2]>,
 }
 
 fn raise_in_order<T: Eq>(order: &mut Vec<T>, item: T) {
@@ -29,11 +32,38 @@ fn raise_in_order<T: Eq>(order: &mut Vec<T>, item: T) {
 }
 
 impl ManagedWindowStack {
+    /// Raise a window, right above the one it is joined to.
     pub fn raise(&mut self, surface: WlSurface) {
+        if let Some(partner) = self.partner(&surface).cloned() {
+            raise_in_order(&mut self.order, partner);
+        }
         raise_in_order(&mut self.order, surface);
     }
 
+    pub fn pair(&mut self, first: WlSurface, second: WlSurface) {
+        self.part(&first);
+        self.part(&second);
+        self.pairs.push([first, second]);
+    }
+
+    pub fn part(&mut self, surface: &WlSurface) {
+        self.pairs.retain(|pair| !pair.contains(surface));
+    }
+
+    pub fn partner(&self, surface: &WlSurface) -> Option<&WlSurface> {
+        self.pairs.iter().find_map(|[first, second]| {
+            if first == surface {
+                Some(second)
+            } else if second == surface {
+                Some(first)
+            } else {
+                None
+            }
+        })
+    }
+
     pub fn remove(&mut self, surface: &WlSurface) {
+        self.part(surface);
         self.order.retain(|candidate| candidate != surface);
     }
 
@@ -85,6 +115,19 @@ pub fn raise_managed(wayland: &mut WaylandState, window: &Window) {
         return;
     }
     if let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) {
+        let partner = wayland
+            .managed_windows
+            .partner(&surface)
+            .and_then(|partner| {
+                wayland
+                    .space
+                    .elements()
+                    .find(|window| window.wl_surface().as_deref() == Some(partner))
+                    .cloned()
+            });
+        if let Some(partner) = partner {
+            wayland.space.raise_element(&partner, false);
+        }
         wayland.managed_windows.raise(surface);
     }
     if let Some(location) = wayland.space.element_location(window) {

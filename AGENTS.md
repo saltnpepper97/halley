@@ -11,9 +11,8 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
-nodes, physics and the old decay are gone; workspaces, the new Decay, Carry and
-Bring are in; docks and joining windows into pairs are still to come. As each
-change lands, update this section in the same branch so it always describes
+nodes, physics and the old decay are gone; workspaces, the new Decay, Carry,
+Bring and Join are in; docks are still to come. As each change lands, update this section in the same branch so it always describes
 Halley as it is.
 
 ### Workspaces
@@ -64,8 +63,8 @@ Halley as it is.
 - **Opens by choice:** The drawer opens by a click, a pull or a key, never by
   hovering. An empty one shows nothing at all. It hides itself for maximized
   and fullscreen windows.
-- **Units:** A window and its dialogs are carried as one, which is how pairs
-  will be carried.
+- **Units:** A window, its dialogs and the window it is joined to are carried as
+  one.
 - **Launching:** A carried window comes out by itself only with proof that the
   user launched it (an activation token tied to input). Otherwise it only asks
   for attention.
@@ -85,6 +84,26 @@ Halley as it is.
 - **Units and pins:** Windows move with their dialogs, by the same rules as Carry
   (`session::travel`). Pinned windows cannot be brought, only gone to.
 
+### Join
+- **Exactly two, by hand:** Two ordinary windows share one rectangle and one
+  divider, side by side or one above the other. No third window, no nesting, no
+  frame of its own, and nothing ever joins by itself.
+- **The focused window stays:** The other one comes to it and takes over its
+  height or width. The view never moves.
+- **Choosing changes nothing** until a window and a side are picked. Letters,
+  pointing and dragging can be mixed, and a mouse that is not moved never
+  overrides the keyboard.
+- **Never apart:** Both windows show a change of size in the same frame. They
+  are always on the same workspace and monitor and next to each other in the
+  stack. Everything that moves a window moves the pair.
+- **Maximized as a whole:** A pair shares the monitor as in a tiler, and goes
+  back to where it was with what was changed since. It cannot be separated until
+  then.
+- **Separating is not undo:** Both stay where they are. Only their own sizes come
+  back, unless `restore-size` is off.
+- **Saying no:** What cannot be done changes nothing and says why in the middle of
+  the monitor.
+
 ### Decay
 - **Only a picture:** Decay never changes a window's size, place, order or
   state, and clients are never told about it. Geometry sent to a client uses
@@ -94,7 +113,7 @@ Halley as it is.
   use starts it again.
 - **Focused and previous stay:** Everything else visible on the focused monitor
   decays. Pinned windows are left out by default. Windows that belong together
-  count as one group, which is how pairs will count.
+  count as one group. A joined pair decays around the middle of both.
 - **Back at once:** Using the mouse, or changing focus, workspace, monitor or
   view, restores every window from whatever is on screen at that moment. No
   animation may jump.

@@ -43,6 +43,8 @@ struct Notification {
     output: String,
     message: String,
     detail: Option<String>,
+    /// In the middle of the monitor instead of the configured place.
+    centered: bool,
     kind: NotificationKind,
     shown_at: Duration,
     enter_from: f32,
@@ -155,6 +157,7 @@ pub struct NotificationSnapshot {
     pub message: String,
     /// A second line that explains the first.
     pub detail: Option<String>,
+    pub centered: bool,
     pub screenshot: Option<std::sync::Arc<crate::capture::preview::ScreenshotPreview>>,
     pub hovered_action: Option<super::screenshot::ScreenshotAction>,
     pub kind: NotificationKind,
@@ -398,6 +401,22 @@ impl OverlayManager {
         );
     }
 
+    /// A short answer in the middle of the monitor, such as why something the
+    /// user asked for cannot be done.
+    pub fn show_message(&mut self, output: String, text: &str, duration_ms: u64, now: Duration) {
+        self.show_notification(
+            output,
+            text.to_string(),
+            None,
+            NotificationKind::Success,
+            duration_ms,
+            now,
+        );
+        if let Some(notification) = &mut self.notification {
+            notification.centered = true;
+        }
+    }
+
     pub fn clear_config_error(&mut self, now: Duration) -> bool {
         let Some(notification) = self.notification.as_mut() else {
             return false;
@@ -428,6 +447,7 @@ impl OverlayManager {
             output,
             message,
             detail,
+            centered: false,
             kind,
             shown_at: now,
             enter_from,
@@ -516,6 +536,7 @@ impl OverlayManager {
                     NotificationSnapshot {
                         message: notification.message.clone(),
                         detail: notification.detail.clone(),
+                        centered: notification.centered,
                         screenshot: notification.screenshot.clone(),
                         hovered_action: notification.hovered_action,
                         kind: notification.kind,

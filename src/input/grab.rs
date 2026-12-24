@@ -324,6 +324,8 @@ pub struct ResizeState {
     pub target_size: Size<i32, Logical>,
     pub preview_size: Vec2,
     pub last_smooth_tick: Duration,
+    /// The join the window was in when the drag began, which resizes instead.
+    pub join: Option<halley_core::join::Join>,
 }
 
 fn smooth_resize_value(
@@ -797,6 +799,7 @@ mod tests {
                 target_size: (700, 500).into(),
                 preview_size: offset,
                 last_smooth_tick: now,
+                join: None,
             }),
         ];
         for grab in &mut grabs {

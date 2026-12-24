@@ -228,6 +228,14 @@ where
         super::bring::press(session, screen, false);
         return;
     }
+    if session.shell.join.is_open() {
+        session
+            .interactions
+            .screenshot_touches
+            .suppress(event.slot());
+        crate::session::join::choose::press(session, screen);
+        return;
+    }
     if super::carry::tap(session, screen) {
         session
             .interactions
@@ -327,6 +335,16 @@ where
         .screenshot_touches
         .contains(event.slot())
     {
+        if session.shell.join.is_open()
+            && let Some(screen) = screen_position(
+                &session.settings.input,
+                &session.wayland,
+                session.driver.primary_output(),
+                event,
+            )
+        {
+            crate::session::join::choose::point(session, screen);
+        }
         return;
     }
 
@@ -406,6 +424,7 @@ where
         .screenshot_touches
         .release_is_suppressed(event.slot())
     {
+        crate::session::join::choose::release(session);
         return;
     }
     if let Some(decoration) = session.touch.finish_decoration(event.slot()) {
@@ -495,6 +514,7 @@ fn route<D: SessionDriver>(
             decorations: &session.settings.decorations,
             font: &session.settings.font,
             focused: session.wayland.focused_window.as_ref(),
+            divider: &|surface| crate::session::join::divider(session, surface),
             now: crate::frame_clock::monotonic_now(),
         },
         screen.into(),

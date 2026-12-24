@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use smithay::output::Output;
 use smithay::wayland::seat::WaylandFocus;
 
+use super::super::join;
 use super::{Session, SessionDriver, focus_output_target};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +205,31 @@ pub(crate) fn dispatch<D: SessionDriver>(
         }
         super::dispatch::SessionControl::BringBack => {
             super::super::bring::send_back(session);
+        }
+        super::dispatch::SessionControl::Join => {
+            if let Some(output) = action_output {
+                join::choose::toggle(session, &output);
+            }
+        }
+        super::dispatch::SessionControl::JoinSwap => {
+            if let Some(output) = action_output {
+                join::arrange(session, &output, join::Layout::Swap);
+            }
+        }
+        super::dispatch::SessionControl::JoinRotate => {
+            if let Some(output) = action_output {
+                join::arrange(session, &output, join::Layout::Rotate);
+            }
+        }
+        super::dispatch::SessionControl::JoinEqualize => {
+            if let Some(output) = action_output {
+                join::arrange(session, &output, join::Layout::Equalize);
+            }
+        }
+        super::dispatch::SessionControl::JoinFit => {
+            if let Some(output) = action_output {
+                join::fit_view(session, &output);
+            }
         }
         super::dispatch::SessionControl::CarryPickUp => {
             super::super::carry::pick_up_focused(session, action_output.as_deref());

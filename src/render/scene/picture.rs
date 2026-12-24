@@ -30,6 +30,8 @@ pub(super) struct PictureStyle<'a> {
 
 pub(super) struct UnitPicture<'a> {
     pub root: &'a WindowRecord,
+    /// The window it is joined to, which is also among the others.
+    pub partner: Option<&'a WindowRecord>,
     /// The windows over it, from front to back.
     pub dialogs: Vec<&'a WindowRecord>,
     pub rect: Rectangle<i32, Physical>,
@@ -62,8 +64,12 @@ pub(super) fn unit_picture(
         }
         .to_physical(1)
     };
-    let frame = body(picture.root);
-    // Dialogs keep their places over the window they belong to.
+    let frame = picture
+        .partner
+        .into_iter()
+        .map(body)
+        .fold(body(picture.root), |frame, partner| frame.merge(partner));
+    // Everything keeps its place within the whole.
     for record in picture.dialogs.into_iter().chain([picture.root]) {
         let rule = style.window_rules.applied(&record.surface);
         if style.privacy.redact_window(Some(&rule), false) {

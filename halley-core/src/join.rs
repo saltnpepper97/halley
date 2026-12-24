@@ -290,6 +290,8 @@ impl Join {
 
     /// Move the divider, which leaves the outer rectangle alone.
     pub fn with_divider_moved(self, by: i32, limits: [Limits; 2]) -> Self {
+        // Limits can only rule out every place for the divider when the join
+        // is already smaller than its windows accept. It stays put then.
         self.with_split(self.split.saturating_add(by), limits)
             .unwrap_or(self)
     }
@@ -321,6 +323,35 @@ impl Join {
     /// The same two windows in another rectangle, with the same shares.
     pub fn within(self, outer: Frame, limits: [Limits; 2]) -> Result<Self, DoesNotFit> {
         self.filling(outer, self.share(), limits)
+    }
+
+    /// [`within`](Self::within) for a rectangle that must be found: one that is
+    /// too small or too large for the windows changes until they fit.
+    pub fn within_about(self, outer: Frame, limits: [Limits; 2]) -> Self {
+        let share = self.share();
+        let [one, two] = limits.map(|limits| along_range(self.axis, limits));
+        let (along, across) = self.axis.oriented((outer.w, outer.h));
+        let range = (
+            one.0.saturating_add(two.0).saturating_add(self.gap),
+            one.1.saturating_add(two.1).saturating_add(self.gap),
+        );
+        let along = held(along, range);
+        let across = held(across, across_range(self.axis, limits));
+        let (w, h) = self.axis.oriented((along, across));
+        let mut next = Self {
+            outer: Frame { w, h, ..outer },
+            ..self
+        };
+        let room = next.room();
+        let split = (f64::from(room) * share).round() as i32;
+        next.split = held(
+            split,
+            (
+                one.0.max(room.saturating_sub(two.1)),
+                one.1.min(room.saturating_sub(two.0)),
+            ),
+        );
+        next
     }
 
     /// The first window's part of the room both have, from 0 to 1.
@@ -447,6 +478,17 @@ mod tests {
             NONE,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_rectangle_too_small_for_them_grows() {
+        let join = joined(Side::Right);
+        let limits = [at_least(300, 200), at_least(200, 250)];
+        let small = join.within_about(frame(5, 6, 100, 100), limits);
+        assert_eq!(small.outer(), frame(5, 6, 510, 250));
+        assert_whole(small);
+        let same = join.within_about(join.outer(), limits);
+        assert_eq!(same, join);
     }
 
     /// The two windows and the divider exactly fill the outer rectangle.
