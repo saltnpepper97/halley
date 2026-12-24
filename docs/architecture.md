@@ -39,8 +39,8 @@ state do not share implementation files.
   that claimed the press; client grabs retain their forwarding path.
   Field hit testing lives in `session::input::hit_test`.
 - `session::window_presentation` coordinates fullscreen and maximize
-  handoffs, `session::window_controls` finds the window a command means and owns
-  pinning, `session::placement` moves and resizes windows, and `session::reveal`
+  handoffs, `session::window_controls` finds the window a command means,
+  `session::pins` pins windows to their monitor and hides them, `session::placement` moves and resizes windows, and `session::reveal`
   brings them into view. `window::records` is only the record of every managed window and
   never depends on `session`.
   The `session/` source tree groups startup, onboarding, input, workspace,
