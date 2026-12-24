@@ -310,6 +310,16 @@ decorations:
     radius 8
     height 32
 
+    # Space at each end of the title and icon, the application icon's size and
+    # its distance from the title, the longest a title gets before it is cut
+    # off with an ellipsis, and the size of the button symbols. Large sizes
+    # raise the titlebar's height.
+    padding 8
+    icon-size 16
+    icon-gap 8
+    title-max-width 240
+    button-icon-size 16
+
     colour-focused "#d65d26"
     colour-unfocused "#474d59"
     foreground-colour-focused "#101418"

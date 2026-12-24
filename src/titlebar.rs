@@ -5,14 +5,9 @@ use smithay::utils::Rectangle;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
-pub const MIN_CONTENT_HEIGHT: i32 = 24;
-pub const TITLE_VERTICAL_PADDING: i32 = 8;
-pub const TITLE_HORIZONTAL_PADDING: i32 = 8;
-pub const APP_ICON_SIZE: i32 = 16;
-pub const APP_ICON_GAP: i32 = 8;
-const TITLE_MAX_WIDTH: i32 = 240;
-pub const BUTTON_GLYPH_MAX: i32 = 16;
-pub const BUTTON_GLYPH_PADDING: i32 = 6;
+/// Kept clear above and below a titlebar's contents, both sides together.
+const CONTENT_VERTICAL_PADDING: i32 = 8;
+const BUTTON_GLYPH_PADDING: i32 = 6;
 
 #[derive(Clone, Copy)]
 struct TitlebarExclusion {
@@ -173,6 +168,9 @@ pub struct DecorationLayout<K> {
     titlebar_center_x2: i32,
     pub border_width: i32,
     pub titlebar_height: i32,
+    icon_size: i32,
+    icon_gap: i32,
+    title_max_width: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -219,9 +217,9 @@ impl<K> DecorationLayout<K> {
             } else {
                 0
             };
-        let identity_x = titlebar.loc.x + left_controls_width + TITLE_HORIZONTAL_PADDING;
+        let identity_x = titlebar.loc.x + left_controls_width + config.padding_px;
         let identity_right =
-            titlebar.loc.x + titlebar.size.w - right_controls_width - TITLE_HORIZONTAL_PADDING;
+            titlebar.loc.x + titlebar.size.w - right_controls_width - config.padding_px;
         let identity_area = Rectangle::new(
             (identity_x, titlebar.loc.y).into(),
             ((identity_right - identity_x).max(0), titlebar_height).into(),
@@ -241,6 +239,9 @@ impl<K> DecorationLayout<K> {
                 .saturating_add(titlebar.size.w),
             border_width,
             titlebar_height,
+            icon_size: config.icon_size_px,
+            icon_gap: config.icon_gap_px,
+            title_max_width: config.title_max_width_px,
         }
     }
 
@@ -264,10 +265,10 @@ impl<K> DecorationLayout<K> {
         let available = self.max_title_width_with_metrics(
             position,
             has_icon,
-            scaled_identity_metric(APP_ICON_SIZE, scale),
-            scaled_identity_metric(APP_ICON_GAP, scale),
+            scaled_identity_metric(self.icon_size, scale),
+            scaled_identity_metric(self.icon_gap, scale),
         );
-        available.min(scaled_identity_metric(TITLE_MAX_WIDTH, scale))
+        available.min(scaled_identity_metric(self.title_max_width, scale))
     }
 
     pub fn identity_layout_scaled(
@@ -281,8 +282,8 @@ impl<K> DecorationLayout<K> {
             position,
             title_size,
             has_icon,
-            scaled_identity_metric(APP_ICON_SIZE, scale),
-            scaled_identity_metric(APP_ICON_GAP, scale),
+            scaled_identity_metric(self.icon_size, scale),
+            scaled_identity_metric(self.icon_gap, scale),
         )
     }
 
@@ -435,19 +436,23 @@ pub fn effective_text_size(config: &Titlebars, global_font_size_px: u16) -> u16 
 
 pub fn effective_height(config: &Titlebars, global_font_size_px: u16) -> i32 {
     let mut required = 1;
-    if config.show_buttons || config.show_icons {
-        required = required.max(MIN_CONTENT_HEIGHT);
+    if config.show_buttons {
+        required = required.max(config.button_icon_size_px + CONTENT_VERTICAL_PADDING);
+    }
+    if config.show_icons {
+        required = required.max(config.icon_size_px + CONTENT_VERTICAL_PADDING);
     }
     if config.show_title {
         let line_height =
             (f32::from(effective_text_size(config, global_font_size_px)) * 1.25).ceil() as i32;
-        required = required.max(line_height + TITLE_VERTICAL_PADDING);
+        required = required.max(line_height + CONTENT_VERTICAL_PADDING);
     }
     config.height_px.max(required).clamp(1, 96)
 }
 
-pub fn glyph_size(titlebar_height: i32) -> i32 {
-    BUTTON_GLYPH_MAX
+pub fn glyph_size(config: &Titlebars, titlebar_height: i32) -> i32 {
+    config
+        .button_icon_size_px
         .min(titlebar_height - BUTTON_GLYPH_PADDING * 2)
         .max(1)
 }
@@ -468,7 +473,7 @@ pub fn rendered_metrics(config: &Titlebars, font_size_px: u16, scale: f32) -> Re
     RenderedMetrics {
         height: crate::render::window_decoration::scaled_metric(native_height, scale),
         glyph_size: crate::render::window_decoration::scaled_metric(
-            glyph_size(native_height),
+            glyph_size(config, native_height),
             scale,
         ),
         radius: crate::render::window_decoration::scaled_metric(config.radius_px, scale),
@@ -701,6 +706,13 @@ mod tests {
         assert_eq!(effective_height(&text_only, 40), 58);
         assert_eq!(effective_height(&text_only, 200), 96);
 
+        let large_icon = Titlebars {
+            show_icons: true,
+            icon_size_px: 40,
+            ..compact
+        };
+        assert_eq!(effective_height(&large_icon, 11), 48);
+
         let overridden = Titlebars {
             text_size_px: Some(18),
             ..text_only
@@ -805,7 +817,7 @@ mod tests {
             let identity = layout.identity_layout_scaled(position, Some((120, 18)), true, 1.0);
             let icon = identity.app_icon.expect("icon fits");
             let title = identity.title.expect("title fits");
-            assert_eq!(title.loc.x - (icon.loc.x + icon.size.w), APP_ICON_GAP);
+            assert_eq!(title.loc.x - (icon.loc.x + icon.size.w), config.icon_gap_px);
             assert!(identity.group.loc.x >= layout.identity_area.loc.x);
             assert!(
                 identity.group.loc.x + identity.group.size.w

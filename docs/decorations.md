@@ -25,6 +25,12 @@ decorations:
     radius 8
     height 32
 
+    padding 8
+    icon-size 16
+    icon-gap 8
+    title-max-width 240
+    button-icon-size 16
+
     colour-focused "#d65d26"
     colour-unfocused "#474d59"
     foreground-colour-focused "#101418"
@@ -61,8 +67,8 @@ When border resizing is disabled or unavailable, buttons retain their full
 hitboxes. The rest of the titlebar keeps its existing move and double-click
 behavior.
 
-Title text is ellipsized at 240 pixels, scaled with the window, or sooner when
-buttons and the application icon leave less room. A centered title group stays
+Title text is ellipsized at `title-max-width` (16 to 4096 pixels), scaled with
+the window, or sooner when buttons and the application icon leave less room. A centered title group stays
 at the titlebar's true geometric center; controls and the pin badge reduce its
 width symmetrically rather than displacing it.
 
@@ -70,6 +76,11 @@ Buttons are ordered close/maximize on the left and maximize/close on the right.
 There is no minimize button, because Halley has no minimized state. Hover and pressed colors tint both the
 button glyph and a translucent backplate. A field-maximized window uses the
 unmaximize glyph so the button reflects the action it will perform.
+
+`padding` (0 to 96) is the space between the title group and the buttons or the
+titlebar's end. `icon-size` (8 to 64) and `icon-gap` (0 to 96) set the
+application icon and its distance from the title, and `button-icon-size` (8 to
+64) the symbols on the buttons, which shrink to fit a low titlebar.
 
 `title-position` accepts `"left"`, `"center"`, or `"right"`. The application
 icon, when enabled, sits immediately before the title and follows it as one

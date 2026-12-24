@@ -40,6 +40,14 @@ pub struct Titlebars {
     pub text_size_px: Option<u16>,
     pub radius_px: i32,
     pub height_px: i32,
+    /// Space between the title group and the buttons or the titlebar's end.
+    pub padding_px: i32,
+    pub icon_size_px: i32,
+    /// Space between the application icon and the title.
+    pub icon_gap_px: i32,
+    /// Longer titles end in an ellipsis.
+    pub title_max_width_px: i32,
+    pub button_icon_size_px: i32,
     pub color_focused: BorderColor,
     pub color_unfocused: BorderColor,
     pub foreground_color_focused: BorderColor,
@@ -60,6 +68,11 @@ impl Default for Titlebars {
             text_size_px: None,
             radius_px: 8,
             height_px: 32,
+            padding_px: 8,
+            icon_size_px: 16,
+            icon_gap_px: 8,
+            title_max_width_px: 240,
+            button_icon_size_px: 16,
             color_focused: BorderColor {
                 r: 0xd6 as f32 / 255.0,
                 g: 0x5d as f32 / 255.0,
@@ -205,6 +218,27 @@ fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
             .map(|size| size as u16),
         radius_px: config.ranged("decorations.titlebars.radius", defaults.radius_px, 0..=96),
         height_px: config.ranged("decorations.titlebars.height", defaults.height_px, 1..=96),
+        padding_px: config.ranged("decorations.titlebars.padding", defaults.padding_px, 0..=96),
+        icon_size_px: config.ranged(
+            "decorations.titlebars.icon-size",
+            defaults.icon_size_px,
+            8..=64,
+        ),
+        icon_gap_px: config.ranged(
+            "decorations.titlebars.icon-gap",
+            defaults.icon_gap_px,
+            0..=96,
+        ),
+        title_max_width_px: config.ranged(
+            "decorations.titlebars.title-max-width",
+            defaults.title_max_width_px,
+            16..=4096,
+        ),
+        button_icon_size_px: config.ranged(
+            "decorations.titlebars.button-icon-size",
+            defaults.button_icon_size_px,
+            8..=64,
+        ),
         color_focused: color(
             config,
             "decorations.titlebars.colour-focused",

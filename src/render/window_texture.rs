@@ -545,10 +545,10 @@ fn capture_decorated_inner(
             Some("snapshot"),
             content,
             crate::titlebar::effective_height(&decorations.titlebars, font.size),
-            crate::titlebar::glyph_size(crate::titlebar::effective_height(
+            crate::titlebar::glyph_size(
                 &decorations.titlebars,
-                font.size,
-            )),
+                crate::titlebar::effective_height(&decorations.titlebars, font.size),
+            ),
             1.0,
             maximized,
             border_width,

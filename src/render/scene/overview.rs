@@ -100,7 +100,7 @@ fn push_live_preview(
             Some("live-preview"),
             content,
             metrics.height,
-            crate::titlebar::glyph_size(metrics.height),
+            crate::titlebar::glyph_size(&decorations.titlebars, metrics.height),
             scale,
             maximized,
             crate::render::window_decoration::scaled_metric(chrome.border_width, scale),

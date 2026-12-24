@@ -28,8 +28,9 @@ All notable changes to this project will be documented in this file.
   `docs/decay.md`.
 - Add settings for values that were fixed: `field.move-step`,
   `field.resize-step`, `field.min-window-width` and `field.min-window-height`,
-  the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms` and
-  `input.drag-threshold`.
+  the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms`,
+  `input.drag-threshold`, and the `padding`, `icon-size`, `icon-gap`,
+  `title-max-width` and `button-icon-size` of `decorations.titlebars`.
 - Add `overlays.palette`, the colours behind `auto`, `light` and `dark` in all
   of Halley's own interface, and `overlays.backdrop`, what covers the desktop
   behind dialogs, the screenshot tools and Alt+Tab. The source picker and
