@@ -178,6 +178,7 @@ pub(super) fn unit_at_origin<D: SessionDriver>(session: &Session<D>, id: WindowI
                 location: record.geometry.loc,
                 maximized: session.maximize.contains(&record.surface),
                 fullscreen: session.fullscreen.is_fullscreen_or_pending(&record.surface),
+                behind: record.behind,
             };
             Some((
                 id,
@@ -383,7 +384,7 @@ pub(super) fn go_back<D: SessionDriver>(
             from,
             motion,
         );
-        super::tiling::arrive(session, unit);
+        super::tiling::arrive_again(session, unit, origin.behind);
         if covered {
             // It was under the window that covers the monitor, or belongs there
             // now.
@@ -435,7 +436,7 @@ pub(super) fn go_back<D: SessionDriver>(
             }
         }
     }
-    super::tiling::arrive(session, unit);
+    super::tiling::arrive_again(session, unit, origin.behind);
     session.request_redraw();
 }
 

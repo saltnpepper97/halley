@@ -44,7 +44,8 @@ bound to `Super+Alt+Shift+Arrow`.
 | Carry | `Super+Ctrl+C` | Open the drawer |
 | Tiling | `Super+G` | Turn [tiling](tiling.md) on or off on this workspace |
 | Tiling | `Super+Shift+G` | Let the focused tile float, or give a window a tile |
-| Tiling | `Super+X` | Drop a floating window behind the tiles, or get the last one back |
+| Tiling | `Super+X` | Drop the focused window behind the tiles |
+| Tiling | `Super+Shift+X` | Get the last one back |
 | Tiling | `Super+E` / `Super+Ctrl+R` | On a tile: rotate, or give all tiles equal shares |
 | Tiling | `Super+Shift+Arrow` | On a tile: move it that way |
 | Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
@@ -337,8 +338,8 @@ The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `decay-bounce-toggle`,
 `browse`, `bring-back` (see [Browse](browse.md)), `carry`, `carry-drop`,
 `carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,
-`tile-toggle`, `drop-behind`, `tile-rotate`, `tile-even`, `tile-move DIRECTION`
-(see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
+`tile-toggle`, `drop-behind`, `fetch-behind`, `tile-rotate`, `tile-even`,
+`tile-move DIRECTION` (see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
 `center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and

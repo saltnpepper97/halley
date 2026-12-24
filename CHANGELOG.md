@@ -64,7 +64,8 @@ All notable changes to this project will be documented in this file.
   and float on top after that. Drag a tile to trade places, split another or
   take a side of the monitor, and drag the gaps to resize. Tiles can also be
   rotated, evened out, moved and resized from the keyboard, any window can float,
-  and a floating one can be dropped behind the tiles. Tiles step back and fade
+  and one can be dropped behind the tiles (`Mod+X`) and got back as it was
+  (`Mod+Shift+X`). Tiles step back and fade
   away behind a maximized or fullscreen window. The new `tiling:` section
   and the `tile` window rule set it up, and `halleyctl window list` says which
   windows are tiles. See `docs/tiling.md`.

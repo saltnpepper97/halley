@@ -20,7 +20,7 @@ mod rise;
 
 pub(crate) use decay::scale_in_frame;
 pub use decay::{DecayReturn, DecayTarget, DecayVisual};
-pub(crate) use fade::way_out;
+pub(crate) use fade::{Way, way_out};
 pub(crate) use glide::{RectGlide, motion, scaled};
 pub(crate) use motion::MotionTimeline;
 

@@ -361,6 +361,7 @@ const ACTIONS: &[(&str, Action)] = &[
     ("tiling", Action::Tiling),
     ("tile-toggle", Action::TileToggle),
     ("drop-behind", Action::DropBehind),
+    ("fetch-behind", Action::FetchBehind),
     ("tile-rotate", Action::TileRotate),
     ("tile-even", Action::TileEven),
     ("carry", Action::CarryPickUp),

@@ -19,7 +19,7 @@ pub struct Tiling {
     pub lock_view: bool,
     /// Whether tiles fade away behind a maximized or fullscreen window.
     pub hide_covered: bool,
-    /// Their size once they are gone.
+    /// Their size once they are gone, and that of a window dropped behind them.
     pub covered_scale: f32,
     /// How close to the edge of the monitor a tile is let go to take that
     /// whole side, in screen pixels.

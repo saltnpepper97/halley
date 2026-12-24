@@ -651,6 +651,7 @@ fn fetch<D: SessionDriver>(
     spot: Point<i32, Logical>,
     picture: Option<LocalRect>,
 ) -> bool {
+    let floats = super::tiling::floats_again(session, id, output);
     let came_from: Vec<(WindowId, Carried)> = if unit_of(session, id) == Some(id) {
         // Out of the drawer, it can go back to where it was picked up.
         super::carry::take_thumbnail(session, id, output);
@@ -705,7 +706,11 @@ fn fetch<D: SessionDriver>(
             landed,
         });
     }
-    travel::arrive(session, output, id);
+    if floats {
+        super::tiling::arrive_floating(session, id);
+    } else {
+        travel::arrive(session, output, id);
+    }
     // The picture and the window under it take the same way down.
     let now = crate::frame_clock::monotonic_now();
     let landed = session.windows.record(id).and_then(|record| {
@@ -861,6 +866,7 @@ mod tests {
                 location: (x, 0).into(),
                 maximized: false,
                 fullscreen: false,
+                behind: None,
             },
         };
         let unit = [

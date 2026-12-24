@@ -216,6 +216,11 @@ pub(crate) fn dispatch<D: SessionDriver>(
                 tiling::drop_behind(session, &output);
             }
         }
+        super::dispatch::SessionControl::FetchBehind => {
+            if let Some(output) = action_output {
+                tiling::fetch_behind(session, &output);
+            }
+        }
         super::dispatch::SessionControl::TileRotate => {
             if let Some(output) = action_output {
                 tiling::rotate(session, &output);

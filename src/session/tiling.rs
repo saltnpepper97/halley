@@ -22,7 +22,7 @@ pub(super) mod drag;
 
 use super::resizing::{self, Target};
 use super::{Session, SessionDriver, browse, travel};
-use crate::animation::StepBack;
+use crate::animation::{StepBack, Way};
 use crate::window::Layer;
 use crate::window::records::{Behind, WindowRecord};
 use crate::window::tilings::{Floating, Place};
@@ -283,6 +283,37 @@ pub(super) fn arrive<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
         return;
     }
     settle_floating(session, id, false);
+}
+
+/// The same for one that goes back to where it was, which may be behind the
+/// tiles.
+pub(super) fn arrive_again<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    behind: Option<Behind>,
+) {
+    let tiled = session
+        .windows
+        .record(id)
+        .and_then(|record| place_of(session, record))
+        .is_some_and(|place| session.tilings.get(&place).is_some());
+    match behind {
+        Some(behind) if tiled => put_behind(session, id, behind.by_hand, behind.tiles),
+        _ => arrive(session, id),
+    }
+}
+
+/// Whether the user dropped a window behind the tiles a monitor is showing
+/// while it floated, so that it floats again when it is brought out.
+pub(super) fn floats_again<D: SessionDriver>(
+    session: &Session<D>,
+    id: WindowId,
+    output: &Output,
+) -> bool {
+    session.windows.record(id).is_some_and(|record| {
+        record.behind.is_some_and(|behind| !behind.tiles)
+            && place_of(session, record) == Some(showing(session, &output.name()))
+    })
 }
 
 /// Let a window that just came float at its own size, even if there is room for
@@ -589,7 +620,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     let maximized = session.maximize.surface_on(&name, place.1).cloned();
     session.tilings.start(place, middle, zoom, layout);
     for id in buried {
-        put_behind(session, id, false);
+        put_behind(session, id, false, true);
     }
     hold_view(session, &name);
     // Last, because until now it counted as covering the others.
@@ -694,16 +725,24 @@ fn next_behind<D: SessionDriver>(session: &Session<D>) -> u64 {
         .unwrap_or(0)
 }
 
-/// Hide a window and its dialogs behind the tiles.
-fn put_behind<D: SessionDriver>(session: &mut Session<D>, id: WindowId, by_hand: bool) {
+/// Hide a window and its dialogs behind the tiles. `tiles` says whether it gets
+/// a tile when it comes back.
+fn put_behind<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    by_hand: bool,
+    tiles: bool,
+) {
     let Some((_, family)) = travel::family(session, id) else {
         return;
     };
     let behind = Behind {
         order: next_behind(session),
         by_hand,
+        tiles,
     };
     for id in family {
+        fade(session, id, true);
         if let Some(record) = session.windows.record_mut(id) {
             record.behind = Some(behind);
             crate::wayland::set_window_hidden(&record.window, true);
@@ -712,11 +751,33 @@ fn put_behind<D: SessionDriver>(session: &mut Session<D>, id: WindowId, by_hand:
     session.request_redraw();
 }
 
+/// Let a window shrink and fade away on the spot as it goes behind the tiles,
+/// or come back the same way.
+fn fade<D: SessionDriver>(session: &mut Session<D>, id: WindowId, leaves: bool) {
+    let Some(surface) = session
+        .windows
+        .record(id)
+        .filter(|record| record.shown())
+        .map(|record| record.surface.clone())
+    else {
+        return;
+    };
+    let way = Way {
+        motion: session.settings.tiling.motion,
+        away: Point::default(),
+        scale: f64::from(session.settings.tiling.covered_scale),
+        chosen: true,
+    };
+    let now = crate::frame_clock::monotonic_now();
+    session.window_animations.fade(surface, now, leaves, way);
+}
+
 /// Show a window that was behind the tiles. Returns what it was like there.
 fn bring_out<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> Option<Behind> {
     let behind = session.windows.record(id)?.behind?;
     let family = travel::family(session, id).map_or_else(|| vec![id], |(_, family)| family);
     for id in family {
+        fade(session, id, false);
         if let Some(record) = session.windows.record_mut(id) {
             record.behind = None;
             crate::wayland::set_window_hidden(&record.window, false);
@@ -726,8 +787,9 @@ fn bring_out<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> Option
     Some(behind)
 }
 
-/// Runs when a window gets focus: one behind the tiles comes out. The user put
-/// some there, and those float again. Others get a tile if there is room.
+/// Runs when a window gets focus: one behind the tiles comes out. It floats
+/// again if it floated when the user dropped it. Others get a tile if there is
+/// room.
 pub(super) fn before_focus<D: SessionDriver>(
     session: &mut Session<D>,
     window: &smithay::desktop::Window,
@@ -736,14 +798,14 @@ pub(super) fn before_focus<D: SessionDriver>(
         .wl_surface()
         .and_then(|surface| session.windows.id_for_surface(surface.as_ref()));
     if let Some(id) = id
-        && bring_out(session, id).is_some_and(|behind| !behind.by_hand)
+        && bring_out(session, id).is_some_and(|behind| behind.tiles)
     {
         arrive(session, id);
     }
 }
 
-/// Put the focused floating window behind the tiles. From a tile, get the last
-/// one back.
+/// Put the focused window behind the tiles. The space of a tile goes to the
+/// others.
 pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     if !travel::allowed(session) {
         return;
@@ -753,37 +815,53 @@ pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &s
     let tiled = session.tilings.get(&place).is_some();
     let focused = super::focused_window_record(session, Some(output))
         .filter(|record| record.shown() && record.behind.is_none());
-    match focused {
-        Some(record) if !tiled => send_to_back(session, &record),
-        Some(record) if !is_tile(session, record.id) => {
-            // A dialog of a tile stays with it.
-            let root = travel::family(session, record.id).map(|(root, _)| root);
-            let Some(root) = root.filter(|root| !is_tile(session, *root)) else {
-                return;
-            };
-            if super::pins::is_pinned(&record) || !at_ease(session, &record) {
-                return;
-            }
-            put_behind(session, root, true);
-            focus_last_tile(session, &place);
+    let Some(record) = focused else {
+        return;
+    };
+    if tiled {
+        // Dialogs go with their window.
+        let Some(root) = travel::family(session, record.id)
+            .and_then(|(root, _)| session.windows.record(root))
+            .cloned()
+        else {
+            return;
+        };
+        if super::pins::is_pinned(&root) || !at_ease(session, &root) {
+            return;
         }
-        _ => {
-            let last = session
-                .windows
-                .records()
-                .filter(|record| place_of(session, record).as_ref() == Some(&place))
-                .filter_map(|record| Some((record.behind?, record)))
-                .filter(|(_, record)| {
-                    travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
-                })
-                .max_by_key(|(behind, _)| (behind.by_hand, behind.order))
-                .map(|(_, record)| record.window.clone());
-            if let Some(window) = last {
-                super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
-            }
+        let tile = is_tile(session, root.id);
+        if tile {
+            session.tilings.take_out(&place, root.id);
         }
+        put_behind(session, root.id, true, tile);
+        focus_last_tile(session, &place);
+    } else {
+        send_to_back(session, &record);
     }
     travel::settle(session);
+}
+
+/// Get the window back that went behind the tiles last.
+pub(super) fn fetch_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    if !travel::allowed(session) {
+        return;
+    }
+    session.windows.sync_from_space(&session.wayland.space);
+    let place = showing(session, output);
+    let last = session
+        .windows
+        .records()
+        .filter(|record| place_of(session, record).as_ref() == Some(&place))
+        .filter_map(|record| Some((record.behind?, record)))
+        .filter(|(_, record)| {
+            travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
+        })
+        .max_by_key(|(behind, _)| (behind.by_hand, behind.order))
+        .map(|(_, record)| record.window.clone());
+    if let Some(window) = last {
+        super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
+        travel::settle(session);
+    }
 }
 
 fn focus_last_tile<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
@@ -1052,6 +1130,8 @@ fn settle_departed<D: SessionDriver>(session: &mut Session<D>, output: &str) {
         .windows
         .records()
         .filter(|record| record.output == output && record.shown() && at_ease(session, record))
+        // One behind the tiles keeps its size until it comes back.
+        .filter(|record| record.behind.is_none())
         .map(|record| record.id)
         .filter(|id| session.tilings.floating(*id).is_some() && !is_tile(session, *id))
         .collect::<Vec<_>>();
@@ -1154,7 +1234,11 @@ fn stack<D: SessionDriver>(session: &mut Session<D>) {
     let mut layers = HashMap::new();
     let mut raised = Vec::new();
     for record in session.windows.records().filter(|record| record.shown()) {
-        let layer = if record.behind.is_some() {
+        let layer = if let Some(behind) = record.behind {
+            // One the user drops is on top until it is gone.
+            if behind.by_hand && session.window_animations.is_leaving(&record.surface) {
+                continue;
+            }
             Layer::Behind
         } else if super::pins::stays(session, record) {
             Layer::Pinned

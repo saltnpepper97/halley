@@ -26,7 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 78);
+    assert_eq!(keybinds.binds.len(), 79);
 
     let drag_pan = keybinds
         .binds
@@ -436,7 +436,7 @@ fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 74);
+    assert_eq!(keybinds.binds.len(), 75);
     let moves = keybinds
         .binds
         .iter()

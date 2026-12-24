@@ -117,8 +117,10 @@ update this section in the same branch so it always describes Halley as it is.
   their controls. Dragging one only moves it. Dialogs, pop-ups, pinned and
   fixed-size windows always float.
 - **Dropping behind is explicit:** Clicking a tile never hides a floating
-  window; only the key does. Windows behind the tiles are hidden, not
-  minimized, and focusing one brings it out.
+  window; only the key does, and it drops tiles too. Another key gets the last
+  one back. Windows behind the tiles are hidden, not minimized, and focusing one
+  brings it out. However it comes back, one that floated floats again, and a
+  tile gets a tile if there is room.
 - **The outline is the truth:** A dragged tile lands exactly where it shows.
 - **Together:** Tiles that change size show it in the same frame.
 - **At once:** Tiles set off the moment the user lets go or presses a key, and

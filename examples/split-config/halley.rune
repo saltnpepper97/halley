@@ -81,12 +81,14 @@ keybinds:
   "$var.mod+ctrl+c" "carry-drawer"
 
   # Tiling: turn it on or off for this workspace, let the focused window float or
-  # give it a tile, and drop a floating window behind the tiles or get it back.
+  # give it a tile, drop the focused one behind the tiles, and get the last one
+  # back.
   # The rest only work on a tile: rotate, share the space equally, and move it.
   # Anywhere else Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
+  "$var.mod+shift+x" "fetch-behind"
   "$var.mod+e" "tile-rotate"
   "$var.mod+ctrl+r" "tile-even"
   "$var.mod+shift+left" "tile-move left"

@@ -396,9 +396,19 @@ fn fade<D: SessionDriver>(
         crate::render::output_physical_size(output),
         session.settings.animations.pins.distance,
     );
-    session
-        .window_animations
-        .fade(surface, now, leaves, away, chosen);
+    let config = session.settings.animations.pins;
+    let motion = if config.enabled {
+        config.motion
+    } else {
+        halley_config::AnimationMotion::IMMEDIATE
+    };
+    let way = crate::animation::Way {
+        motion,
+        away,
+        scale: 1.0,
+        chosen,
+    };
+    session.window_animations.fade(surface, now, leaves, way);
 }
 
 /// Hide the pinned windows of a monitor, or show them again. Over a fullscreen

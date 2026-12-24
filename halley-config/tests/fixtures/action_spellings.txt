@@ -388,6 +388,7 @@
 "tile-toggle" => Ok(TileToggle)
 "tile_toggle" => Ok(TileToggle)
 "drop-behind" => Ok(DropBehind)
+"fetch-behind" => Ok(FetchBehind)
 "tile-rotate" => Ok(TileRotate)
 "tile-even" => Ok(TileEven)
 "tile-move left" => Ok(TileMove(Left))

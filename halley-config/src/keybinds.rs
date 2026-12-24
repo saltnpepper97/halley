@@ -98,8 +98,10 @@ pub enum Action {
     Tiling,
     /// Make the focused window float, or give it a tile.
     TileToggle,
-    /// Put the focused window behind the tiles, or get the last one back.
+    /// Put the focused window behind the tiles.
     DropBehind,
+    /// Get the window back that went behind the tiles last.
+    FetchBehind,
     /// Turn the split around the focused tile by a quarter.
     TileRotate,
     /// Give all tiles equal shares.

@@ -48,8 +48,10 @@ pub struct WindowRecord {
 pub struct Behind {
     /// Position in the order windows went there.
     pub order: u64,
-    /// The user put it there, so it floats when it comes back.
+    /// The user put it there, rather than turning tiling on.
     pub by_hand: bool,
+    /// Whether it gets a tile when it comes back, if there is room.
+    pub tiles: bool,
 }
 
 impl WindowRecord {
@@ -97,6 +99,8 @@ pub struct Origin {
     pub location: Point<i32, Logical>,
     pub maximized: bool,
     pub fullscreen: bool,
+    /// It was behind the tiles there.
+    pub behind: Option<Behind>,
 }
 
 /// A window the user brought from somewhere else.
@@ -387,7 +391,7 @@ impl WindowRecords {
             .filter(|id| {
                 self.records
                     .get(id)
-                    .is_some_and(|record| record.output == output && !record.tucked)
+                    .is_some_and(|record| record.output == output && record.in_sight())
             })
             .or_else(|| {
                 self.last_focus_ms

@@ -1,6 +1,19 @@
-//! Pinned windows fading away to the nearest edge of their monitor, and back.
+//! Windows fading away and back: pinned ones to the nearest edge of their
+//! monitor, and others on the spot as they go behind the tiles.
 
 use super::*;
+
+/// How a window goes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Way {
+    pub motion: AnimationMotion,
+    /// How far from its place it is when it is gone.
+    pub away: Point<f64, Physical>,
+    /// Its size when it is gone.
+    pub scale: f64,
+    /// The user hid or showed it, rather than a fullscreen window.
+    pub chosen: bool,
+}
 
 /// One window on its way. It goes on from wherever it is when it turns round.
 #[derive(Clone, Copy, Debug)]
@@ -8,9 +21,8 @@ pub(super) struct Fade {
     motion: MotionTimeline,
     from: f64,
     to: f64,
-    /// How far from its place it is when it is gone.
     away: Point<f64, Physical>,
-    /// The user hid or showed it, rather than a fullscreen window.
+    scale: f64,
     chosen: bool,
 }
 
@@ -25,21 +37,13 @@ impl Fade {
 }
 
 impl WindowAnimations {
-    /// Let a window fade away, or come back. `away` is how far it goes.
-    pub(crate) fn fade(
-        &mut self,
-        surface: WlSurface,
-        now: Duration,
-        leaves: bool,
-        away: Point<f64, Physical>,
-        chosen: bool,
-    ) {
-        let config = self.config.pins;
+    /// Let a window fade away, or come back.
+    pub(crate) fn fade(&mut self, surface: WlSurface, now: Duration, leaves: bool, way: Way) {
         let (from, away) = self.fading.get(&surface).map_or_else(
-            || (if leaves { 1.0 } else { 0.0 }, away),
+            || (if leaves { 1.0 } else { 0.0 }, way.away),
             |fade| (fade.shown(now), fade.away),
         );
-        let motion = motion(config.motion, self.config.enabled && config.enabled);
+        let motion = motion(way.motion, self.config.enabled);
         self.fading.insert(
             surface,
             Fade {
@@ -47,7 +51,8 @@ impl WindowAnimations {
                 from,
                 to: if leaves { 0.0 } else { 1.0 },
                 away,
-                chosen,
+                scale: way.scale,
+                chosen: way.chosen,
             },
         );
     }
@@ -69,13 +74,13 @@ impl WindowAnimations {
         self.fading.get(surface).is_some_and(Fade::leaving)
     }
 
-    /// How strongly a window shows, from 0 to 1, and how far it is from its
-    /// place.
+    /// How strongly a window shows, from 0 to 1, how far it is from its place,
+    /// and its size there.
     pub(crate) fn fade_visual(
         &self,
         surface: &WlSurface,
         now: Duration,
-    ) -> Option<(f32, Point<i32, Physical>)> {
+    ) -> Option<(f32, Point<i32, Physical>, f64)> {
         let fade = self.fading.get(surface)?;
         let shown = fade.shown(now);
         let gone = 1.0 - shown;
@@ -86,6 +91,7 @@ impl WindowAnimations {
                 (fade.away.y * gone).round() as i32,
             )
                 .into(),
+            1.0 - (1.0 - fade.scale) * gone,
         ))
     }
 
@@ -131,6 +137,7 @@ mod tests {
             from,
             to,
             away: (-60.0, 0.0).into(),
+            scale: 1.0,
             chosen: true,
         }
     }

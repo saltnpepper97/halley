@@ -50,9 +50,12 @@ Floating windows stay above the tiles, also when you click a tile. They move and
 resize as anywhere else, and dragging one never tiles it.
 
 - `Mod+Shift+G` lets the focused tile float, or gives a floating window a tile.
-- `Mod+X` drops the focused floating window behind the tiles. From a tile,
-  `Mod+X` gets the last one back. [Browse](browse.md) and Alt+Tab find them too.
-  When tiling is off, `Mod+X` puts a window behind the others.
+- `Mod+X` drops the focused window behind the tiles, floating or not. The others
+  share the space of a tile. When tiling is off, it puts a window behind the
+  others.
+- `Mod+Shift+X` gets the last one back. [Browse](browse.md) and Alt+Tab find them
+  too. One that floated floats again, where it was. One that was a tile gets a
+  tile if there is room.
 
 ## Moving tiles
 
@@ -76,7 +79,8 @@ the gap nearest to the mouse. Double-click a gap to give all tiles equal shares.
 |---|---|---|
 | `Mod+G` | `tiling` | Turn tiling on or off on this workspace |
 | `Mod+Shift+G` | `tile-toggle` | Let the focused tile float, or give the window a tile |
-| `Mod+X` | `drop-behind` | Drop a floating window behind the tiles, or get the last one back |
+| `Mod+X` | `drop-behind` | Drop the focused window behind the tiles |
+| `Mod+Shift+X` | `fetch-behind` | Get the last one back |
 | `Mod+E` | `tile-rotate` | Turn the split around the focused tile by a quarter |
 | `Mod+Ctrl+R` | `tile-even` | Give all tiles equal shares |
 | `Mod+Shift+Arrow` | `tile-move DIRECTION` | Trade places with the tile on that side, or take that whole side |
@@ -114,7 +118,7 @@ end
 | `visible` | 0.0 to 1.0 | 0.15 | How much of a window must show for it to be tiled when you turn tiling on |
 | `lock-view` | `true`, `false` | `true` | Whether the view stays on the tiles |
 | `hide-covered` | `true`, `false` | `true` | Whether tiles fade away behind a maximized or fullscreen window |
-| `covered-scale` | 0.2 to 1.0 | 0.9 | How small they get as they do; `1` only fades them |
+| `covered-scale` | 0.2 to 1.0 | 0.9 | How small they get as they do, and a window you drop behind; `1` only fades them |
 | `edge-distance` | 0 to 400 | 24 | How close to the edge of the monitor a tile takes that whole side, in screen pixels |
 | `outline-width` | 0 to 16 | 3 | Outline of where a dragged tile goes |
 | `outline-colour` | hex colour | focused border | Its colour |

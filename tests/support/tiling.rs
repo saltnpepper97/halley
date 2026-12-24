@@ -21,6 +21,7 @@ const BRING: u32 = 87; // F11
 const BACK: u32 = 110; // Insert
 const ENTER: u32 = 28;
 const ZOOM_OUT: u32 = 102; // Home
+const SHIFT: u32 = 42;
 const X: u32 = 45;
 const MOVE_RIGHT: u32 = 106;
 const MOD: u32 = 56; // Alt
@@ -119,6 +120,15 @@ impl Desk {
     fn chord(&mut self, key: u32) {
         self.input.key(MOD, true);
         self.tap(key);
+        self.input.key(MOD, false);
+    }
+
+    /// Get the last window back that went behind the tiles.
+    fn fetch(&mut self) {
+        self.input.key(MOD, true);
+        self.input.key(SHIFT, true);
+        self.tap(X);
+        self.input.key(SHIFT, false);
         self.input.key(MOD, false);
     }
 
@@ -245,14 +255,75 @@ fn windows_share_the_monitor_and_get_their_own_places_back() {
     desk.chord(X);
     assert!(!desk.drawn(RED));
     assert!(desk.fixture.window("green").focused);
-    desk.chord(X);
+    desk.fetch();
     assert!(desk.drawn(RED) && desk.fixture.window("red").focused);
+    assert!(!desk.fixture.window("red").tiled);
     desk.tap(TOGGLE);
     assert!(desk.fixture.window("red").tiled);
 
     desk.tap(TILING);
     desk.settle();
     assert_eq!(desk.both(), own);
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_dropped_window_comes_back_the_way_it_was() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    desk.open("green", [0, full, 0, full]);
+    let red = desk.open("red", [full, 0, 0, full]);
+    desk.focus(red);
+    // Next to each other, so that both become tiles.
+    let at = center(desk.rect(RED));
+    desk.pull(at, (300, 300), true);
+    let at = center(desk.rect(GREEN));
+    desk.pull(at, (800, 340), true);
+    desk.focus(red);
+    let own = desk.rect(RED);
+    desk.tap(TILING);
+    let tiles = desk.both();
+
+    // A tile leaves its space to the others and gets it back.
+    desk.input.key(MOD, true);
+    desk.input.key(X, true);
+    desk.input.key(X, false);
+    desk.input.key(MOD, false);
+    thread::sleep(Duration::from_millis(40));
+    let (pixels, _) = capture_frame_pixels_on(&mut desk.fixture, Some("winit"));
+    let fading = pixels
+        .chunks_exact(4)
+        .any(|pixel| pixel[2] > 40 && pixel[2] < 250 && pixel[0] < 20);
+    assert!(fading, "it fades instead of vanishing");
+    desk.settle();
+    assert!(!desk.drawn(RED));
+    assert!(desk.rect(GREEN)[2] > tiles.1[2]);
+    desk.fetch();
+    assert!(desk.fixture.window("red").tiled);
+    assert_eq!(desk.both(), tiles);
+
+    // One that floated floats again, by the key and through Browse.
+    desk.tap(TOGGLE);
+    let floating = desk.rect(RED);
+    assert_eq!(floating[2..], own[2..]);
+    desk.chord(X);
+    desk.fetch();
+    assert!(!desk.fixture.window("red").tiled);
+    assert_eq!(desk.rect(RED), floating);
+    desk.chord(X);
+    assert!(!desk.drawn(RED));
+    desk.tap(BRING);
+    desk.tap(ENTER);
+    desk.settle();
+    assert!(desk.drawn(RED) && !desk.fixture.window("red").tiled);
+    assert_eq!(desk.rect(RED)[2..], own[2..]);
+
+    // Dropped as a tile and left there, it is itself again without tiling.
+    desk.tap(TOGGLE);
+    desk.chord(X);
+    desk.tap(TILING);
+    desk.settle();
+    assert_eq!(desk.rect(RED), own);
 }
 
 #[test]
