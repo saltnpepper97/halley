@@ -45,7 +45,7 @@ pub(crate) fn slots(
     }
 }
 
-/// The slots of a layout with `count` columns, and how much it had to shrink
+/// The slots of a layout with `count` columns, whose rows line up, and how much it had to shrink
 /// thumbnails to fit the monitor's height.
 fn columns(
     sizes: &[Size<i32, Logical>],
@@ -69,38 +69,38 @@ fn columns(
         })
         .collect::<Vec<_>>();
     let rows = sizes.len().div_ceil(count);
-    let shrink = fitted
-        .chunks(rows)
-        .map(|column| {
-            let room = usable.size.h - gap * (column.len() + 1) as f64;
-            room.max(1.0) / column.iter().map(|size| size.1).sum::<f64>()
+    // A row is as high as the tallest thumbnail in it.
+    let heights = (0..rows)
+        .map(|row| {
+            fitted[row..]
+                .iter()
+                .step_by(rows)
+                .map(|size| size.1)
+                .fold(0.0, f64::max)
         })
-        .fold(1.0, f64::min);
+        .collect::<Vec<_>>();
+    let total = heights.iter().sum::<f64>();
+    let room = usable.size.h - gap * (rows + 1) as f64;
+    let shrink = (room.max(1.0) / total).min(1.0);
     let step = width * shrink + gap;
+    let top = usable.loc.y + (usable.size.h - total * shrink - gap * (rows - 1) as f64) / 2.0;
     let slots = fitted
-        .chunks(rows)
+        .iter()
         .enumerate()
-        .flat_map(|(index, column)| {
-            let height = column.iter().map(|size| size.1 * shrink).sum::<f64>()
-                + gap * (column.len() - 1) as f64;
-            let mut y = usable.loc.y + (usable.size.h - height) / 2.0;
-            let from_edge = gap + step * index as f64 + width * shrink / 2.0;
-            let center = match place.side {
+        .map(|(index, (w, h))| {
+            let (column, row) = (index / rows, index % rows);
+            let from_edge = gap + step * column as f64 + width * shrink / 2.0;
+            let x = match place.side {
                 CarrySide::Left => usable.loc.x + from_edge,
                 CarrySide::Right => usable.loc.x + usable.size.w - from_edge,
             };
-            column
-                .iter()
-                .map(|(w, h)| {
-                    let (w, h) = (w * shrink, h * shrink);
-                    let slot = Rectangle::new(
-                        ((center - w / 2.0).round() as i32, y.round() as i32).into(),
-                        ((w.round() as i32).max(1), (h.round() as i32).max(1)).into(),
-                    );
-                    y += h + gap;
-                    slot
-                })
-                .collect::<Vec<_>>()
+            let above = heights[..row].iter().sum::<f64>() * shrink + gap * row as f64;
+            let y = top + above + heights[row] * shrink / 2.0;
+            let (w, h) = (w * shrink, h * shrink);
+            Rectangle::new(
+                ((x - w / 2.0).round() as i32, (y - h / 2.0).round() as i32).into(),
+                ((w.round() as i32).max(1), (h.round() as i32).max(1)).into(),
+            )
         })
         .collect();
     (slots, shrink)
@@ -287,6 +287,21 @@ mod tests {
         assert_eq!(used(1), 1);
         assert_eq!(used(8), 1);
         assert_eq!(used(config.max_windows as usize + 4), 2);
+    }
+
+    #[test]
+    fn rows_line_up_across_columns() {
+        let config = Carry::default();
+        let middle = |slot: &Rectangle<i32, Physical>| slot.loc.y * 2 + slot.size.h;
+        for count in [15, 16, 19] {
+            let slots = slots(&sizes(count), place(CarrySide::Right), &config);
+            let rows = count.div_ceil(2);
+            for index in rows..count {
+                let (first, second) = (&slots[index - rows], &slots[index]);
+                assert!(second.loc.x < first.loc.x, "{count}: two columns");
+                assert!((middle(first) - middle(second)).abs() <= 2, "{count}");
+            }
+        }
     }
 
     #[test]

@@ -105,6 +105,18 @@ fn carried_windows_travel_come_down_and_go_back_where_they_were() {
     tap(&input, DROP);
     assert!(fixture.window("red").focused);
 
+    // From a hidden drawer too, which opens first.
+    tap(&input, CARRY);
+    tap(&input, DRAWER);
+    tap(&input, DRAWER);
+    assert_eq!(bounds(&mut fixture, RED), None, "hidden");
+    input.key(DROP, true);
+    input.key(DROP, false);
+    assert!(!fixture.window("red").visible, "the drawer opens first");
+    settle();
+    settle();
+    assert!(fixture.window("red").focused);
+
     // Pulled out by hand, it stays where it is let go.
     tap(&input, CARRY);
     let held = (thumbnail[0] as f64 + 10.0, thumbnail[1] as f64 + 10.0);
@@ -140,7 +152,15 @@ fn carried_windows_travel_come_down_and_go_back_where_they_were() {
     settle();
     request_native_focus(&mut fixture, green_id);
     tap(&input, CARRY);
+    tap(&input, DRAWER);
+    tap(&input, DRAWER);
+    tap(&input, DROP);
+    settle();
+    assert!(fixture.window("green").focused);
+    assert_eq!(bounds(&mut fixture, RED), None, "the drawer hides again");
+    tap(&input, CARRY);
     tap(&input, SCATTER);
+    settle();
     let (red_info, green_info) = (fixture.window("red"), fixture.window("green"));
     assert!(red_info.visible && green_info.visible && green_info.focused);
     assert_eq!((red_info.workspace, green_info.workspace), (1, 1));

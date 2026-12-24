@@ -41,6 +41,7 @@ pub(super) fn push_live_preview(
     decorations: &halley_config::Decorations,
     font: &halley_config::Font,
     chrome_visible: bool,
+    border_visible: bool,
     maximized: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
@@ -56,7 +57,12 @@ pub(super) fn push_live_preview(
     }
 
     let native_client = Rectangle::<i32, Physical>::from_size(geometry.size.to_physical(1));
-    let chrome = crate::titlebar::WindowChrome::for_window(window, decorations, font);
+    let mut chrome = crate::titlebar::WindowChrome::for_window(window, decorations, font);
+    if !border_visible {
+        // Whatever frames the preview stands in for the border, so the
+        // titlebar has to end where the content does.
+        chrome.border_width = 0;
+    }
     let native_outer = if chrome_visible {
         chrome
             .outer_rect(Rectangle::<i32, Logical>::from_size(geometry.size))
@@ -94,13 +100,19 @@ pub(super) fn push_live_preview(
 
     if server_titlebar {
         let metrics = crate::titlebar::rendered_metrics(&decorations.titlebars, font.size, scale);
+        let height = if border_visible {
+            metrics.height
+        } else {
+            // Rounded any other way it would miss the top of its frame.
+            (content.loc.y - destination.loc.y).max(1)
+        };
         append_titlebar_elements(
             renderer,
             window,
             Some("live-preview"),
             content,
-            metrics.height,
-            crate::titlebar::glyph_size(&decorations.titlebars, metrics.height),
+            height,
+            crate::titlebar::glyph_size(&decorations.titlebars, height),
             scale,
             maximized,
             crate::render::window_decoration::scaled_metric(chrome.border_width, scale),
@@ -362,6 +374,7 @@ pub(super) fn focus_cycle_elements(
             context.decorations,
             context.font,
             chrome_visible,
+            true,
             maximized,
             titlebar_renderer,
             window_decoration_renderer,

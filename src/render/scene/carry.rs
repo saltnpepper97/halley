@@ -97,23 +97,17 @@ pub(super) fn carry_elements(
             continue;
         };
         let mut card = Vec::new();
-        let outer = |record: &crate::window::records::WindowRecord| {
+        // The thumbnail has a border of its own in place of the window's.
+        let body = |record: &crate::window::records::WindowRecord| {
             let client = Rectangle::new(record.geometry.loc, record.window.geometry().size);
             if preview_chrome_visible(&record.window, fullscreen) {
-                crate::titlebar::outer_rect_for_client(&record.window, client, decorations, font)
+                crate::titlebar::body_rect_for_client(&record.window, client, decorations, font)
             } else {
                 client
             }
             .to_physical(1)
         };
-        // The thumbnail has a border of its own in place of the window's.
-        let client = Rectangle::new(root.geometry.loc, root.window.geometry().size);
-        let frame = if preview_chrome_visible(&root.window, fullscreen) {
-            crate::titlebar::body_rect_for_client(&root.window, client, decorations, font)
-        } else {
-            client
-        }
-        .to_physical(1);
+        let frame = body(root);
         // Dialogs keep their places over the window they belong to.
         let mut unit = windows
             .records()
@@ -139,12 +133,13 @@ pub(super) fn carry_elements(
                 &mut card,
                 renderer,
                 &record.window,
-                crate::animation::map_rect(outer(record), frame, thumbnail.rect),
+                crate::animation::map_rect(body(record), frame, thumbnail.rect),
                 thumbnail.alpha,
                 config.radius as f32,
                 decorations,
                 font,
                 preview_chrome_visible(&record.window, fullscreen),
+                false,
                 false,
                 titlebar,
                 decoration,

@@ -46,6 +46,9 @@ With the keyboard, open the drawer to select in it:
 | `Backspace` | Send the selected window back where it came from |
 | `Esc` | Go back to work and leave the drawer open |
 
+If the drawer is hidden when you use `carry-drop` or `carry-scatter`, it opens
+first so you see where the windows come from, and hides again afterwards.
+
 Putting a window down while something covers the monitor uncovers it: a game
 pauses, and other fullscreen or maximized windows step back.
 
@@ -119,7 +122,7 @@ end
 | `attention-seconds` | 1 to 600 | 6 | How long a handle that is off shows for attention |
 | `duration-ms` | 0 to 2000 | 280 | How long windows take to move in, out and around |
 | `open-duration-ms` | 0 to 2000 | 140 | How long the drawer takes to open and hide |
-| `launch-pause-ms` | 0 to 5000 | 260 | How long an opened drawer shows a launched window before it comes out |
+| `launch-pause-ms` | 0 to 5000 | 260 | How long a drawer that was hidden shows the windows leaving it before they come out |
 | `scatter-gap` | 0 to 256 | 10 | Extra space between windows put down together |
 
 To put the drawer on another side of one monitor, set `carry-side` in its

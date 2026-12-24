@@ -57,14 +57,23 @@ pub(crate) struct Dragged {
     pub members: Vec<(WindowId, crate::window::records::Carried)>,
 }
 
-/// A window an app launcher asked for, shown in its drawer before it comes
-/// out.
+/// Windows about to leave a drawer that was opened to show where they were.
 #[derive(Clone, Debug)]
 pub(crate) struct Call {
-    pub unit: WindowId,
+    pub what: Called,
+    pub drawer: String,
     pub at: Duration,
-    /// The drawer to hide again afterwards.
-    pub hide: Option<String>,
+    /// Whether the drawer was hidden before, and is again afterwards.
+    pub hide: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Called {
+    /// One a launcher asked for. It goes to the monitor in use.
+    Unit(WindowId),
+    /// The one picked up last.
+    Last,
+    All,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

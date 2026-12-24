@@ -17,7 +17,7 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::{Session, SessionDriver, parking, workspaces};
-use crate::shell::carry::{Arrangement, Call, Cover, Dragged, Hit, Place, Unit, motion};
+use crate::shell::carry::{Arrangement, Call, Called, Cover, Dragged, Hit, Place, Unit, motion};
 use crate::window::records::{Carried, Origin, WindowRecord};
 
 /// What stands in for a titlebar on windows that draw their own.
@@ -691,8 +691,17 @@ fn clear_spot(
     spot
 }
 
-/// Put down the window picked up last on a monitor.
+/// Put down the window picked up last on a monitor, opening its drawer first.
 pub(super) fn drop_last<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    leave(session, output, Called::Last);
+}
+
+/// Put down everything a monitor carries, opening its drawer first.
+pub(super) fn scatter<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    leave(session, output, Called::All);
+}
+
+fn drop_last_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     let Some(output) = output_named(session, output) else {
         return;
     };
@@ -702,7 +711,7 @@ pub(super) fn drop_last<D: SessionDriver>(session: &mut Session<D>, output: &str
 }
 
 /// Put down everything a monitor carries, spread out from the middle.
-pub(super) fn scatter<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     let Some(output) = output_named(session, output) else {
         return;
     };
@@ -850,45 +859,80 @@ pub(super) fn call<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> 
     else {
         return false;
     };
-    let config = &session.settings.carry;
-    let wait = u64::from(config.open_duration_ms) + u64::from(config.launch_pause_ms);
-    let strip = session.shell.carry.strip_mut(&name);
-    let shown = strip.shown();
-    if !shown {
-        strip.show();
-    }
-    let now = crate::frame_clock::monotonic_now();
-    session.shell.carry.calls.push(Call {
-        unit,
-        at: if shown {
-            now
-        } else {
-            now + Duration::from_millis(wait)
-        },
-        hide: (!shown).then_some(name),
-    });
-    session.request_redraw();
+    leave(session, &name, Called::Unit(unit));
     true
 }
 
-/// Work due without any input: windows a launcher called, and the handle
-/// going out again.
+/// Bring windows out of a drawer. A hidden one opens for a moment first, so
+/// that it shows where they come from.
+fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called) {
+    if !allowed(session) || units_on(session, drawer).is_empty() {
+        return;
+    }
+    let now = crate::frame_clock::monotonic_now();
+    let config = &session.settings.carry;
+    let wait = u64::from(config.open_duration_ms) + u64::from(config.launch_pause_ms);
+    let carry = &mut session.shell.carry;
+    // Asked again while the drawer is still opening: they leave together.
+    let opening = carry
+        .calls
+        .iter()
+        .find(|call| call.drawer == drawer)
+        .map(|call| call.at);
+    let strip = carry.strip_mut(drawer);
+    let hide = opening.is_none() && !strip.shown();
+    let at = match opening {
+        Some(at) => at,
+        None if hide => {
+            strip.show();
+            now + Duration::from_millis(wait)
+        }
+        None => {
+            bring_out(session, drawer, what);
+            return;
+        }
+    };
+    carry.calls.push(Call {
+        what,
+        drawer: drawer.to_string(),
+        at,
+        hide,
+    });
+    session.request_redraw();
+}
+
+fn bring_out<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called) {
+    match what {
+        Called::Last => drop_last_now(session, drawer),
+        Called::All => scatter_now(session, drawer),
+        Called::Unit(unit) => {
+            let output = crate::wayland::focus::selected_output(&session.wayland).cloned();
+            if let Some(output) = output
+                && unit_of(session, unit).is_some()
+            {
+                drop_in_view(session, unit, &output);
+            }
+        }
+    }
+}
+
+/// Work due without any input: windows leaving a drawer that has opened, and
+/// the handle going out again.
 pub(super) fn tick<D: SessionDriver>(session: &mut Session<D>, now: Duration) {
     if session.shell.carry.calls.iter().any(|call| call.at <= now) {
         let (due, waiting) = std::mem::take(&mut session.shell.carry.calls)
             .into_iter()
             .partition::<Vec<_>, _>(|call| call.at <= now);
         session.shell.carry.calls = waiting;
-        for call in due {
-            let output = crate::wayland::focus::selected_output(&session.wayland).cloned();
-            if let Some(output) = output
-                && unit_of(session, call.unit).is_some()
-            {
-                drop_in_view(session, call.unit, &output);
-            }
-            if let Some(name) = call.hide {
-                session.shell.carry.strip_mut(&name).close_after_call();
-            }
+        for call in &due {
+            bring_out(session, &call.drawer, call.what);
+        }
+        for call in due.iter().filter(|call| call.hide) {
+            session
+                .shell
+                .carry
+                .strip_mut(&call.drawer)
+                .close_after_call();
             session.request_redraw();
         }
     }

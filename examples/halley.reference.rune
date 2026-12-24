@@ -691,8 +691,8 @@ carry:
   attention-seconds 6
 
   # How long windows take to move in, out and around, how long the drawer takes
-  # to open and hide, and how long it shows a window you launched before that
-  # comes out.
+  # to open and hide, and how long a hidden one shows the windows leaving it
+  # before they come out.
   duration-ms 280
   open-duration-ms 140
   launch-pause-ms 260
