@@ -11,6 +11,7 @@ Commands:
   workspace      List or switch workspaces, or move a window to one
   pan            Pan the selected Field: left|right|up|down
   monitor        Focus a monitor or transfer the selected Field window
+  events         Print changes as they happen, one JSON object a line
   portal         Inspect the desktop portal backend
   config         Edit or verify the selected configuration
   quit           Open Halley's exit confirmation
@@ -94,6 +95,20 @@ Markers:
   * focused window
   + latest window
   - other window
+";
+
+pub const EVENTS_HELP: &str = "\
+Usage:
+  halleyctl events [TOPIC...]
+
+Prints one JSON object a line until Halley stops or the reader goes away. The
+first is a `snapshot` of everything, and each one after it is a change.
+
+Topics:
+  workspaces, windows, outputs, config, geometry
+
+Without a topic, all of them but geometry, which changes with every frame while
+windows move.
 ";
 
 pub const WORKSPACE_HELP: &str = "\

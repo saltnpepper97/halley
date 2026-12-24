@@ -524,6 +524,7 @@ rules:
   #   blur true
   #   game false  # Optional override; omit for automatic game detection.
   #   spawn-placement "cursor"
+  #   tile false  # Never a tile; `true` lets a window of a fixed size be one.
   #   open-on-workspace 3  # Or a name in quotes.
   # end
   #

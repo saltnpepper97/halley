@@ -208,14 +208,10 @@ sessions, while dinit and direct init-agnostic launch paths are also packaged.
 
 ## API and External Tools
 
-[`halley-api`](docs/api.md) is the supported Rust boundary for launchers,
-panels, automation, tests, and desktop components. It provides typed commands
-and queries, structured errors, capability negotiation, persistent clients,
-and sequenced state subscriptions.
-
-The postcard-based `halley-ipc` crate is Halley's private transport codec, not
-an external compatibility contract. External programs should use
-`halley-api`; `halleyctl` is the reference consumer of that API.
+`halleyctl` is how scripts and bars talk to Halley. It controls windows,
+workspaces, monitors and captures, answers in JSON with `--json`, and
+`halleyctl events` prints every change as it happens. See
+[Scripts and bars](docs/scripting.md).
 
 ---
 
@@ -238,7 +234,7 @@ halleyctl portal status
 - [Complete configuration reference](examples/halley.reference.rune)
 - [Keybind triggers and actions](docs/keybinds.md)
 - [Older configuration and action spellings](docs/older-spellings.md)
-- [Compositor API](docs/api.md)
+- [Scripts and bars](docs/scripting.md)
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
 - [Controlling windows with `halleyctl window`](docs/window-control.md)
 - [Zoom to fit](docs/zoom-fit.md)

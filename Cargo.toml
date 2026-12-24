@@ -13,7 +13,7 @@ publish = false
 
 [workspace]
 resolver = "2"
-members = ["halley-api", "halley-cli", "halley-config", "halley-core", "halley-ipc", "halley-portal"]
+members = ["halley-cli", "halley-config", "halley-core", "halley-ipc", "halley-portal"]
 
 [workspace.package]
 authors = ["Dustin Pilgrim <dustin.pilgrim1997@gmail.com>"]

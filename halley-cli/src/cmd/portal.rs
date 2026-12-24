@@ -2,7 +2,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use halley_api::Client;
+use crate::api::Client;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortalCommand {

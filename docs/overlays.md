@@ -134,11 +134,10 @@ Existing application drags and pointer constraints retain their input ownership.
 The card stays visible while hovered, then restarts `success-duration-ms` when
 the pointer leaves. Other notifications retain their normal timeout. Portal screenshot requests
 return their saved path to the requesting application without displaying this local card.
-Explicit output, window-ID, and rectangle captures through the SDK or CLI show
-the same card without first opening selection UI. Add `--silent` to a CLI capture
-or use SDK `CaptureOptions { silent: true }` to suppress the saved-image
+Explicit output, window-ID, and rectangle captures through `halleyctl` show
+the same card without first opening selection UI. Add `--silent` to suppress the saved-image
 notification. Silent mode does not suppress interactive selection. See
-[screenshot automation](api.md#screenshots-and-automation).
+[screenshots in scripts](scripting.md#screenshots).
 
 ## Zoom indicator
 

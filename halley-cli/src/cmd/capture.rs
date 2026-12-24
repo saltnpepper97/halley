@@ -1,4 +1,4 @@
-use halley_api::{CaptureRect, CaptureTarget, WindowId};
+use crate::api::{CaptureRect, CaptureTarget, WindowId};
 
 use super::Action;
 

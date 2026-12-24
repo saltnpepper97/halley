@@ -80,14 +80,6 @@ pub enum MonitorTarget {
     Output(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CaptureMode {
-    Menu,
-    Region,
-    Screen,
-    Window,
-}
-
 /// Rectangle relative to an output's top-left, measured in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureRect {

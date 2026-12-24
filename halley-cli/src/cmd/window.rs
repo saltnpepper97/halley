@@ -1,4 +1,4 @@
-use halley_api::{WindowId, WindowMoveDirection, WindowSelector};
+use crate::api::{WindowId, WindowMoveDirection, WindowSelector};
 
 use super::{Action, WindowOutput};
 

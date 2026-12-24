@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::process::ExitCode;
 
-use halley_api::{
-    ModeInfo, OutputInfo, WindowInfo, WindowProtocolFamily, WindowRole, WorkspaceInfo,
+use crate::api::{
+    ModeInfo, OutputInfo, Snapshot, Subscription, WindowInfo, WindowProtocolFamily, WindowRole,
+    WorkspaceInfo,
 };
 use serde::Serialize;
 
@@ -37,6 +38,31 @@ pub fn workspaces(workspaces: Vec<WorkspaceInfo>, json: bool) -> ExitCode {
     }
     print!("{}", format_workspaces(&workspaces));
     ExitCode::SUCCESS
+}
+
+/// The state now and then every change, one JSON object a line.
+pub fn events(mut subscription: Subscription) -> crate::api::Result<ExitCode> {
+    #[derive(Serialize)]
+    #[serde(tag = "event", rename_all = "kebab-case")]
+    enum First {
+        Snapshot(Snapshot),
+    }
+    let mut out = std::io::stdout().lock();
+    if !print_line(&mut out, &First::Snapshot(subscription.initial)) {
+        return Ok(ExitCode::SUCCESS);
+    }
+    loop {
+        let event = subscription.events.next_event()?;
+        if !print_line(&mut out, &event) {
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
+}
+
+/// Returns whether anyone still reads.
+fn print_line(out: &mut impl std::io::Write, value: &impl Serialize) -> bool {
+    serde_json::to_string(value).is_ok_and(|json| writeln!(out, "{json}").is_ok())
+        && out.flush().is_ok()
 }
 
 pub fn outputs(outputs: Vec<OutputInfo>) -> ExitCode {
@@ -208,7 +234,7 @@ fn format_window_fields(formatted: &mut String, window: &WindowInfo, indent: usi
 fn format_relation(
     formatted: &mut String,
     label: &str,
-    relation: Option<halley_api::WindowId>,
+    relation: Option<crate::api::WindowId>,
     indent: usize,
 ) {
     let pad = " ".repeat(indent);
@@ -314,7 +340,7 @@ fn mode_qualifier(preferred: bool, current: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_api::{WindowId, WindowKind};
+    use crate::api::{WindowId, WindowKind};
 
     fn sample_window(id: u64, focused: bool, latest: bool) -> WindowInfo {
         WindowInfo {

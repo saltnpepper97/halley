@@ -2,7 +2,7 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use halley_api::{Client, ErrorKind};
+use crate::api::{Client, ErrorKind};
 
 pub fn edit(explicit: Option<PathBuf>) -> ExitCode {
     let path = match resolve_config_path(explicit) {

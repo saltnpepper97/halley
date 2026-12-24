@@ -1,3 +1,4 @@
+mod api;
 mod cmd;
 mod config;
 mod help;
@@ -5,8 +6,8 @@ mod print;
 
 use std::process::ExitCode;
 
+use crate::api::{CaptureOptions, CaptureOutcome, Client};
 use cmd::{Action, WindowCommand, WorkspaceCommand};
-use halley_api::{CaptureOptions, CaptureOutcome, Client};
 
 fn main() -> ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -22,7 +23,7 @@ fn main() -> ExitCode {
         }),
         Ok(Action::BasicsHelp) => show(help::BASICS_HELP),
         Ok(Action::Capture { target, silent }) => with_client(|client| {
-            match client.capture_target_with_options(target, CaptureOptions { silent })? {
+            match client.capture_target(target, CaptureOptions { silent })? {
                 CaptureOutcome::Saved(path) => println!("saved: {}", path.display()),
                 CaptureOutcome::Cancelled => println!("cancelled"),
             }
@@ -112,6 +113,10 @@ fn main() -> ExitCode {
             client.focus_monitor(target)?;
             Ok(ExitCode::SUCCESS)
         }),
+        Ok(Action::Events(topics)) => {
+            with_client(|client| print::events(client.subscribe(topics)?))
+        }
+        Ok(Action::EventsHelp) => show(help::EVENTS_HELP),
         Ok(Action::MonitorHelp) => show(help::MONITOR_HELP),
         Ok(Action::Portal { command, json }) => cmd::portal::run(command, json),
         Ok(Action::PortalHelp) => show(help::PORTAL_HELP),
@@ -131,7 +136,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn with_client(operation: impl FnOnce(&Client) -> halley_api::Result<ExitCode>) -> ExitCode {
+fn with_client(operation: impl FnOnce(&Client) -> crate::api::Result<ExitCode>) -> ExitCode {
     let client = match Client::connect() {
         Ok(client) => client,
         Err(error) => {

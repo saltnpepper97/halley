@@ -98,9 +98,9 @@ All notable changes to this project will be documented in this file.
 - Add `animations.overlay` and `animations.alt-tab` for the timing of notices,
   cards and the Alt+Tab rail. They now also follow `animations.enabled`, which
   they ignored before.
-- Release `halley-api` 0.6.0 independently, with optional Wayland protocol
-  bindings, semantic consumer-test fixtures, and explicit-socket connection
-  support without a runtime-directory environment variable.
+- Add `halleyctl events`, which prints every change of windows, workspaces,
+  monitors and the config as a line of JSON, for bars and scripts. See
+  `docs/scripting.md`.
 - Add `debug.disable-explicit-sync` as a session-wide graphics compatibility
   workaround. It defaults to `false` and requires restarting Halley; existing
   user configurations are not rewritten.
@@ -131,9 +131,7 @@ All notable changes to this project will be documented in this file.
 - Call windows "windows" instead of "nodes" everywhere. `halleyctl node` is now
   `halleyctl window` and the `node-move` action is now `window-move`; the older
   names keep working. With `--json`, `list` now groups windows under `windows`
-  instead of `nodes`. `halley-api` uses the new names too, such as
-  `Client::windows`, `WindowId` and `EventTopic::Windows`, so programs built on
-  it need updating.
+  instead of `nodes`.
 - Share screens at the monitor's own refresh rate instead of at most 60 frames
   per second. A shared window uses the rate of the fastest connected monitor,
   and an app that asks for a lower rate gets that rate.
@@ -240,12 +238,12 @@ All notable changes to this project will be documented in this file.
   `cluster-participation` window rule, `halleyctl cluster`, `halleyctl stack`
   and `halleyctl tile`, and the default cluster keys. Configs that still have
   the settings load normally. Keys bound to `cluster-slot-N` now switch to
-  workspace N; a key bound to any other cluster action does nothing. The API
-  no longer has cluster types, so `HALLEY_API_VERSION` is now 2 and
-  tools built on `halley-api` need an update.
+  workspace N; a key bound to any other cluster action does nothing.
+- Remove the `halley-api` crate. Only `halleyctl` still used it, and scripts and
+  bars are better served by `--json` and `halleyctl events`.
 - Remove Trail, the walk through recent windows, because Alt+Tab does the same
   and shows where you are going. This takes out `trail:`, `trail-prev`,
-  `trail-next`, `halleyctl trail` and the Trail calls in `halley-api`, and frees
+  `trail-next` and `halleyctl trail`, and frees
   `Mod+,` and `Mod+.`. Configs that still have them load normally, and the keys do
   nothing.
 - Remove Arrange (`Mod+A`), its `undo-arrange` action and the

@@ -1,4 +1,4 @@
-use halley_api::{Direction, MonitorTarget};
+use crate::api::{Direction, MonitorTarget};
 
 use super::Action;
 

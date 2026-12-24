@@ -1,20 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Duration;
 
-use crate::{
-    CaptureMode, CaptureOptions, CaptureOutcome, CaptureTarget, Direction, DpmsCommand, Error,
-    ErrorKind, EventStream, EventTopic, HALLEY_API_VERSION, MonitorTarget, OutputInfo, Result,
-    ServerInfo, Subscription, WindowInfo, WindowMoveDirection, WindowSelector, WorkspaceInfo,
-    WorkspaceTarget,
+use halley_ipc::HALLEY_API_VERSION;
+
+use super::{
+    CaptureOptions, CaptureOutcome, CaptureTarget, Direction, DpmsCommand, Error, ErrorKind,
+    EventStream, EventTopic, MonitorTarget, OutputInfo, Result, ServerInfo, Subscription,
+    WindowInfo, WindowMoveDirection, WindowSelector, WorkspaceInfo, WorkspaceTarget,
 };
-
-#[derive(Clone, Debug, Default)]
-pub struct ConnectOptions {
-    pub socket_path: Option<PathBuf>,
-    pub read_timeout: Option<Duration>,
-    pub write_timeout: Option<Duration>,
-}
 
 pub struct Client {
     connection: Mutex<halley_ipc::Connection>,
@@ -24,29 +17,13 @@ pub struct Client {
 
 impl Client {
     pub fn connect() -> Result<Self> {
-        Self::connect_with(ConnectOptions::default())
+        let path = halley_ipc::default_socket_path()
+            .map_err(|e| Error::new(ErrorKind::Connection, e.to_string()))?;
+        Self::connect_to(path)
     }
 
-    pub fn connect_to(path: impl AsRef<Path>) -> Result<Self> {
-        Self::connect_with(ConnectOptions {
-            socket_path: Some(path.as_ref().to_path_buf()),
-            ..Default::default()
-        })
-    }
-
-    pub fn connect_with(options: ConnectOptions) -> Result<Self> {
-        let path = match options.socket_path {
-            Some(path) => path,
-            None => halley_ipc::default_socket_path()
-                .map_err(|e| Error::new(ErrorKind::Connection, e.to_string()))?,
-        };
+    fn connect_to(path: PathBuf) -> Result<Self> {
         let mut connection = halley_ipc::Connection::connect_to(&path)?;
-        connection
-            .set_read_timeout(options.read_timeout)
-            .map_err(|e| Error::new(ErrorKind::Connection, e.to_string()))?;
-        connection
-            .set_write_timeout(options.write_timeout)
-            .map_err(|e| Error::new(ErrorKind::Connection, e.to_string()))?;
         let response = request_on(
             &mut connection,
             halley_ipc::Request::Hello(halley_ipc::HelloRequest {
@@ -290,14 +267,8 @@ impl Client {
     pub fn reload_config(&self) -> Result<()> {
         self.ack(halley_ipc::Request::ConfigReload)
     }
-    /// Capture a target and wait for the saved file or interactive cancellation.
-    /// Requires `direct-capture-v1`. Explicit targets skip selection and show the saved preview.
-    pub fn capture_target(&self, target: CaptureTarget) -> Result<CaptureOutcome> {
-        self.capture_target_with_options(target, CaptureOptions::default())
-    }
-
     /// Capture with optional suppression of the saved notification (`silent-capture-v1`).
-    pub fn capture_target_with_options(
+    pub fn capture_target(
         &self,
         target: CaptureTarget,
         options: CaptureOptions,
@@ -349,22 +320,6 @@ impl Client {
         } else {
             halley_ipc::Request::Capture(request)
         })
-    }
-
-    /// Compatibility API. Window mode retains its interactive picker.
-    pub fn capture(&self, mode: CaptureMode, output: Option<&str>) -> Result<CaptureOutcome> {
-        let mode = match mode {
-            CaptureMode::Menu => halley_ipc::LocalCaptureMode::Menu,
-            CaptureMode::Region => halley_ipc::LocalCaptureMode::Region,
-            CaptureMode::Screen => halley_ipc::LocalCaptureMode::Screen,
-            CaptureMode::Window => halley_ipc::LocalCaptureMode::Window,
-        };
-        self.capture_response(halley_ipc::Request::LocalCapture(
-            halley_ipc::LocalCaptureRequest {
-                mode,
-                output: output.map(str::to_owned),
-            },
-        ))
     }
 
     fn capture_response(&self, request: halley_ipc::Request) -> Result<CaptureOutcome> {
@@ -512,9 +467,10 @@ fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
 #[cfg(test)]
 mod capture_tests {
     use super::*;
-    use crate::{CaptureRect, WindowId};
+    use crate::api::{CaptureRect, WindowId};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
 
     static NEXT_SOCKET: AtomicU64 = AtomicU64::new(0);
 
@@ -552,7 +508,7 @@ mod capture_tests {
             .unwrap();
             run(stream);
         });
-        let client = Client::connect_to(&path).unwrap();
+        let client = Client::connect_to(path.clone()).unwrap();
         std::fs::remove_file(path).unwrap();
         (client, server)
     }
@@ -564,9 +520,12 @@ mod capture_tests {
             assert_eq!(stream.read(&mut [0]).unwrap(), 0);
         });
         let error = client
-            .capture_target(CaptureTarget::Window {
-                window_id: WindowId::new(42),
-            })
+            .capture_target(
+                CaptureTarget::Window {
+                    window_id: WindowId::new(42),
+                },
+                CaptureOptions::default(),
+            )
             .unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Unsupported);
         drop(client);
@@ -692,7 +651,7 @@ mod capture_tests {
         });
         assert!(!CaptureOptions::default().silent);
         let error = client
-            .capture_target_with_options(
+            .capture_target(
                 CaptureTarget::Screen {
                     output: Some("DP-1".into()),
                 },
@@ -763,36 +722,45 @@ mod capture_tests {
         );
         assert_eq!(
             client
-                .capture_target(CaptureTarget::Window {
-                    window_id: WindowId::new(42)
-                })
+                .capture_target(
+                    CaptureTarget::Window {
+                        window_id: WindowId::new(42)
+                    },
+                    CaptureOptions::default()
+                )
                 .unwrap(),
             CaptureOutcome::Saved("/tmp/captured.png".into())
         );
         assert_eq!(
             client
-                .capture_target(CaptureTarget::Region {
-                    output: Some("DP-2".into()),
-                    rect: Some(CaptureRect {
-                        x: 10,
-                        y: 20,
-                        width: 300,
-                        height: 400
-                    })
-                })
+                .capture_target(
+                    CaptureTarget::Region {
+                        output: Some("DP-2".into()),
+                        rect: Some(CaptureRect {
+                            x: 10,
+                            y: 20,
+                            width: 300,
+                            height: 400
+                        })
+                    },
+                    CaptureOptions::default()
+                )
                 .unwrap_err()
                 .kind(),
             ErrorKind::InvalidRequest
         );
         assert_eq!(
             client
-                .capture_target(CaptureTarget::Screen { output: None })
+                .capture_target(
+                    CaptureTarget::Screen { output: None },
+                    CaptureOptions::default()
+                )
                 .unwrap(),
             CaptureOutcome::Cancelled
         );
         assert_eq!(
             client
-                .capture_target_with_options(
+                .capture_target(
                     CaptureTarget::Window {
                         window_id: WindowId::new(42)
                     },

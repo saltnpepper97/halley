@@ -1,4 +1,4 @@
-use crate::{Error, ErrorKind, OutputInfo, Result, Snapshot, WindowId, WindowInfo, WorkspaceInfo};
+use super::{Error, ErrorKind, OutputInfo, Result, Snapshot, WindowId, WindowInfo, WorkspaceInfo};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -10,7 +10,9 @@ pub enum EventTopic {
     Workspaces,
 }
 
+/// One change, as `halleyctl events` prints it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "kebab-case")]
 pub enum Event {
     OutputAdded {
         sequence: u64,
@@ -107,13 +109,6 @@ impl EventStream {
         }
         self.last_sequence = sequence;
         Ok(event)
-    }
-}
-
-impl Iterator for EventStream {
-    type Item = Result<Event>;
-    fn next(&mut self) -> Option<Self::Item> {
-        Some(self.next_event())
     }
 }
 

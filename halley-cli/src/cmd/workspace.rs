@@ -1,4 +1,4 @@
-use halley_api::{WindowSelector, WorkspaceTarget};
+use crate::api::{WindowSelector, WorkspaceTarget};
 
 use super::{Action, window};
 

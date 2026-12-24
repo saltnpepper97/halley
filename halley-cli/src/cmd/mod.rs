@@ -1,13 +1,14 @@
 mod capture;
 mod control;
+mod events;
 pub mod portal;
 mod window;
 mod workspace;
 
 use std::path::PathBuf;
 
-use halley_api::DpmsCommand;
-use halley_api::{CaptureTarget, MonitorTarget};
+use crate::api::DpmsCommand;
+use crate::api::{CaptureTarget, MonitorTarget};
 
 pub use portal::PortalCommand;
 pub use window::WindowCommand;
@@ -35,9 +36,11 @@ pub enum Action {
     Workspace(WorkspaceCommand),
     WorkspaceHelp,
     MonitorFocus(MonitorTarget),
-    WindowTransfer(halley_api::Direction),
-    PanField(halley_api::Direction),
+    WindowTransfer(crate::api::Direction),
+    PanField(crate::api::Direction),
     PanHelp,
+    Events(Vec<crate::api::EventTopic>),
+    EventsHelp,
     MonitorHelp,
     Portal {
         command: PortalCommand,
@@ -79,6 +82,7 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("workspace") => return workspace::parse(&args[1..]),
         Some("pan") => return control::parse_pan(&args[1..]),
         Some("monitor") => return control::parse_monitor(&args[1..]),
+        Some("events") => return events::parse(&args[1..]),
         Some("portal") => return portal::parse(&args[1..]),
         Some("config") => return parse_config(&args[1..]),
         Some("basics") => {
@@ -193,7 +197,7 @@ fn set_config_path(path: &mut Option<PathBuf>, value: &str, command: &str) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_api::{WindowMoveDirection, WindowSelector};
+    use crate::api::{WindowMoveDirection, WindowSelector};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()

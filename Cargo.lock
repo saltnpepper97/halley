@@ -1181,19 +1181,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "halley-api"
-version = "0.6.0"
-dependencies = [
- "halley-ipc",
- "serde",
-]
-
-[[package]]
 name = "halley-cli"
 version = "0.9.0"
 dependencies = [
- "halley-api",
  "halley-config",
+ "halley-ipc",
  "serde",
  "serde_json",
  "shlex 1.3.0",
