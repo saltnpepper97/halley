@@ -257,6 +257,8 @@ All notable changes to this project will be documented in this file.
   key or gesture bound to either action does nothing.
 
 ### Fixed
+- Build on systems with libdisplay-info 0.4, such as Arch Linux. Halley never
+  used that library and no longer needs it.
 - Alt+Tab cards no longer jump from one side to the other, most visibly with
   two windows, and tabbing quickly goes on from where they are.
 - Blur what is really behind a window on a rotated monitor. Halley copied the

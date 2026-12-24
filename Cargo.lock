@@ -1606,40 +1606,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
-name = "libdisplay-info"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59fd96dbb2381ff31f314f07accbdf8550febdcc5cd8761ecaf7c1763361c359"
-dependencies = [
- "bitflags 2.13.1",
- "libc",
- "libdisplay-info-derive",
- "libdisplay-info-sys",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "libdisplay-info-derive"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dc2c710cf5819e91220a446d9e64acc6814386cc22c509c3f0df83c0b874a98"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "libdisplay-info-sys"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26590d55b8819f9c6b0d95d9d12dc9edbfd1f2413e88814a33b631ac049bb51f"
-dependencies = [
- "semver",
- "system-deps",
-]
-
-[[package]]
 name = "libloading"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2863,7 +2829,6 @@ version = "0.1.0"
 source = "git+https://github.com/Smithay/smithay.git?rev=82b88fd40dfe0c15bf2823d20964082911909d1c#82b88fd40dfe0c15bf2823d20964082911909d1c"
 dependencies = [
  "drm",
- "libdisplay-info",
 ]
 
 [[package]]

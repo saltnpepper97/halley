@@ -42,7 +42,8 @@ smithay = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0
   "use_system_lib",
   "desktop",
 ] }
-smithay-drm-extras = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0c15bf2823d20964082911909d1c" }
+# Only its scanner for monitors: reading their EDID needs libdisplay-info.
+smithay-drm-extras = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0c15bf2823d20964082911909d1c", default-features = false }
 calloop = "0.14.4"
 # The version Smithay uses, so that its matrices can be used as they are.
 glam = { version = "0.34", default-features = false, features = ["std"] }

@@ -9,7 +9,6 @@ Three GitHub Actions workflows run on pull requests and manual dispatch:
 Pull request updates start one set of workflows; direct branch pushes do not.
 A branch without a pull request can be checked with manual dispatch. Each
 job uses a fresh GitHub-hosted VM.
-The Ubuntu jobs use 26.04 because the pinned Smithay needs libdisplay-info 0.3.
 
 The checks cover:
 
