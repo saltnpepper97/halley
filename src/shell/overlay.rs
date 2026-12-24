@@ -995,7 +995,7 @@ mod tests {
     #[test]
     fn basics_card_is_visible_only_on_its_output_and_fades_when_dismissed() {
         let mut overlays = OverlayManager::default();
-        let rows = vec![("Super+D".to_string(), "Launch or search with Lift")];
+        let rows = vec![("Super+D".to_string(), "Launch an app")];
         assert!(overlays.show_basics_card("DP-1".into(), rows.clone(), Duration::ZERO));
         assert!(overlays.basics_card_visible());
         assert!(overlays.basics_card_accepts_input());

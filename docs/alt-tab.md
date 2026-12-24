@@ -2,8 +2,8 @@
 
 `Alt+Tab` recalls recent work: it cycles through your windows, most recently
 used first. It is one of Halley's ways to find a
-window. `Mod+Arrow` moves one step in the Field, [zoom to fit](zoom-fit.md) shows everything at
-once, and Halley Lift searches by name.
+window. `Mod+Arrow` moves one step in the Field, and
+[zoom to fit](zoom-fit.md) shows everything at once.
 
 ## What Alt+Tab lists
 

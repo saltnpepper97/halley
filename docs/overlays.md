@@ -167,14 +167,14 @@ remain configured but have no visible effect while `background false`.
 
 Each Halley package version's first native session shows a **Halley
 basics** card: the Field-first mental model plus the essential operations
-(Lift, moving a window, closing a window, and zoom to fit).
+(the launcher, moving a window, closing a window, and zoom to fit).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,
 `Mod+Left-drag`, `Mod+Q` and `Mod+O`, with `Mod` spelled as the
 effective key: `Super` on a native session, `Alt` while nested under `--winit`.
 A rebinding renames its row, and an unbound action reads **No shortcut**. When
-no binding launches `halley-lift`, the first row names the terminal binding
+no binding opens a common launcher, the first row names the terminal binding
 instead. It reuses the
 shared overlay surface,
 typography, and transition timing described above, is centered on the focused
@@ -200,7 +200,7 @@ The dismissed version lives in `$XDG_STATE_HOME/halley/state.rune` (falling back
 to `~/.local/state/halley/state.rune`), separate from configuration. Config
 loading never rewrites it, and deleting it re-offers the card. Older unversioned
 dismissal flags do not suppress the new version's introduction. Manual reopening always works,
-from Halley Lift's **Show Halley basics** action or `halleyctl basics`.
+with `halleyctl basics`.
 
 ## Configuration lifecycle
 

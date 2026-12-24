@@ -2,9 +2,8 @@
 
 The Field is where the normal Halley workflow happens: launch freely, position
 windows so they overlap naturally, and retrieve them spatially — one step with
-directional focus, recently with `Alt+Tab`, all at once with zoom to fit, and by
-name with Halley Lift. [Keybind triggers and
-actions](keybinds.md) owns the action reference and the README opens with the
+directional focus, recently with `Alt+Tab`, and all at once with zoom to fit.
+[Keybind triggers and actions](keybinds.md) owns the action reference and the README opens with the
 same loop; this document owns the shared spatial policy.
 
 Each monitor has numbered [workspaces](workspaces.md), and each workspace is a

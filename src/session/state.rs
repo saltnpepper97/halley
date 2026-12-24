@@ -312,8 +312,8 @@ impl<D: SessionDriver> Session<D> {
     }
 
     /// Shows (or reopens) the basics card without touching the one-time
-    /// automatic state. Used by the manual Lift action, `halleyctl basics`, and
-    /// the first-run path.
+    /// automatic state. Used by `halleyctl basics` and the first-run
+    /// path.
     pub fn show_basics_card(&mut self) -> bool {
         let output = self.notification_output_name();
         let rows = crate::render::overlays::basics::rows(&self.keyboard.binds);

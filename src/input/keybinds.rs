@@ -399,7 +399,7 @@ mod tests {
 
         for (action, key) in [
             (Action::OpenTerminal, "t"),
-            (Action::Spawn("halley-lift".to_string()), "d"),
+            (Action::Spawn("fuzzel".to_string()), "d"),
         ] {
             let bind = native.iter().find(|bind| bind.action == action).unwrap();
             assert!(bind.modifiers.super_key, "{key}");
@@ -415,12 +415,6 @@ mod tests {
                 assert!(!bind.modifiers.alt);
             }
         }
-        assert!(
-            native
-                .iter()
-                .all(|bind| bind.action != Action::Spawn("fuzzel".to_string())),
-            "Fuzzel is an opt-in alternative, not a default binding"
-        );
     }
 
     #[test]

@@ -28,9 +28,8 @@ Install the package in a user profile with `nix profile add .`. Installing the
 package alone does not register a display-manager session or configure system
 portals. On NixOS, use the module below for a native desktop session.
 
-Halley Lift is a separate project and is not included. Install it separately
-for the default launcher binding, or change that binding in your Halley
-configuration to a launcher you already have. The same applies to your
+No launcher is included. Install Fuzzel for the default launcher binding, or
+change that binding in your Halley configuration to a launcher you already have. The same applies to your
 terminal, bar, notification daemon, and authentication agent.
 
 ## NixOS module

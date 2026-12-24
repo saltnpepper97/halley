@@ -114,9 +114,11 @@ All notable changes to this project will be documented in this file.
 - Start without the "Configuration successfully loaded" notice. Halley now
   shows a configuration notice at startup only when the configuration fails
   to load.
-- Remove Lift-specific outside-click handling from compositor input. Lift opts
-  into the generic surface interface; update Lift alongside this compositor.
-  Retire the old launcher source label without changing private wire slots.
+- Retire Halley Lift. `Mod+D` opens Fuzzel in new configs, the basics card says
+  "Launch an app" for whichever common launcher is bound, and it is reopened with
+  `halleyctl basics`. Existing configs keep their launcher; one that still
+  binds `halley-lift` works only while Lift is installed. Halley no longer treats
+  clicks outside Lift specially.
 - Docs: describe behaviour rather than older Halley versions. The top-level
   `zoom:` section and `field.gap-px` are now listed with the other older
   spellings, which also notes that the current spelling wins when a config
@@ -163,11 +165,10 @@ All notable changes to this project will be documented in this file.
   name such as `overlay:` now reaches every key in its section.
 - Label the Halley basics card from the configured keybinds instead of fixed
   letters, so a rebound action shows its real chord, an unbound one reads "No
-  shortcut", and the launcher row names the terminal binding when Lift is not
+  shortcut", and the launcher row names the terminal binding when no launcher is
   bound. Orca reads the same labels.
-- Rewrite the README around what Halley does: a new headline, Lift as an
-  explicit install step (with `Super+T` working without it),
-  retrieval as four questions that now include Trail, the core concepts, and a
+- Rewrite the README around what Halley does: a new headline,
+  retrieval as three questions that now include Trail, the core concepts, and a
   short essential keybinds table. The full default keybinds table moved to
   `docs/keybinds.md`.
 - Update both official Smithay dependencies to the November 4 revision and

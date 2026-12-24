@@ -60,22 +60,10 @@ For CI coverage and local checks, see [testing](docs/testing.md).
      ~/.local/bin/xdg-desktop-portal-halley
    ```
 
-3. **Install Lift.** [Lift](https://github.com/saltnpepper97/halley-lift#install)
-   is Halley's launcher, packaged separately, and `Super+D` opens it. Without
-   it, `Super+T` still opens a terminal.
-
-   This quickstart builds Halley from `main`, so install Lift from `main` too:
-
-   ```sh
-   cargo install --git https://github.com/saltnpepper97/halley-lift \
-     --branch main --locked --force halley-lift
-   ```
-
-   Released Lift 0.4.1 lacks the new outside-click dismissal support required
-   by current Halley `main`. `--force` replaces an existing installation even
-   while Lift's version number is unchanged. Ensure the installed binary is
-   on your `PATH`; see Lift's install guide for release pairing and source
-   revision details.
+3. **Install a launcher.** `Super+D` opens
+   [Fuzzel](https://codeberg.org/dnkl/fuzzel), which most distributions package.
+   To use another one, put its command in the config. Without a launcher,
+   `Super+T` still opens a terminal.
 
 4. **Run it.** `halley --winit` starts a nested development compositor inside
    your current desktop. Use `halley-session` or `halley --session` for a
@@ -89,7 +77,7 @@ For CI coverage and local checks, see [testing](docs/testing.md).
 
 Your first native session shows a **Halley basics** card with the essential
 controls, labelled with your own keybinds. Dismiss it with `Enter`, `Escape`,
-or a click, and reopen it from Lift or with `halleyctl basics`. Nested
+or a click, and reopen it with `halleyctl basics`. Nested
 `halley --winit` sessions do not show it automatically.
 
 ---
@@ -102,15 +90,15 @@ one loop:
 
 > Launch freely → position and overlap naturally → retrieve it spatially.
 
-1. **Launch freely.** `Super+D` opens Lift, so whatever you start lands
-   directly on the Field.
+1. **Launch freely.** `Super+D` opens your launcher, and whatever you start
+   lands directly on the Field.
 2. **Position and overlap naturally.** `Super+Left-drag` moves a window, and
    ordinary windows are free to overlap instead of being solved into slots.
 3. **Retrieve it spatially.** See [Retrieval](#retrieval) below.
 
 ### Retrieval
 
-Finding a window again comes down to four questions:
+Finding a window again comes down to three questions:
 
 - **What's next to this?** `Super+Arrow` moves focus to the nearest window in
   that direction.
@@ -119,8 +107,6 @@ Finding a window again comes down to four questions:
   `Super+H` centers the last-focused window.
 - **What's out there?** `Super+O` zooms out until you can see every window on
   every monitor; click one to zoom back in on it.
-- **What's it called?** `Super+D` opens Lift to search applications, running
-  windows, and compositor actions by name.
 
 ---
 
@@ -133,7 +119,6 @@ Finding a window again comes down to four questions:
 | **Pin** | Keeps a window fixed in place on the Field. |
 | **Trail** | Per-monitor focus history you can walk backward and forward. |
 | **Bearings** | Optional edge chips pointing to offscreen windows on this monitor. No key shows them by default. |
-| **Lift** | Halley's separately installed launcher and search. |
 
 ---
 
@@ -163,7 +148,7 @@ See [Field behavior](docs/field.md) for configuration and behavior.
 
 | Keybind | Action |
 |---|---|
-| `Super+D` | Open Lift |
+| `Super+D` | Open the launcher |
 | `Super+T` | Open a terminal |
 | `Super+Q` | Close the focused window |
 | `Super+Left-drag` | Move a window |
@@ -227,7 +212,7 @@ and sequenced state subscriptions.
 
 The postcard-based `halley-ipc` crate is Halley's private transport codec, not
 an external compatibility contract. External programs should use
-`halley-api`; `halleyctl` and Lift are reference consumers of that API.
+`halley-api`; `halleyctl` is the reference consumer of that API.
 
 ---
 

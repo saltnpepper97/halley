@@ -43,10 +43,8 @@ Without `winit`, `--winit` and automatic nested-session selection report a
 clear error instead of attempting to acquire the real DRM session. An explicit
 `--session` still selects the TTY backend.
 
-Halley Lift is built and packaged separately from
-[its own repository](https://github.com/saltnpepper97/halley-lift). The default
-launcher binding still calls `halley-lift`; ecosystem bundles should depend on
-that package. Historical monorepo release tags continue to contain older Lift sources.
+The default launcher binding calls `fuzzel`, so packages should suggest it as an
+optional dependency.
 
 ## Installed resources
 

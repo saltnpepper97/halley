@@ -103,10 +103,10 @@ keybinds:
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+shift+r" "reload"
 
-  # Launch. `default-terminal` opens the first terminal it finds; Lift is
-  # Halley's launcher, installed separately.
+  # Launch. `default-terminal` opens the first terminal it finds. Any other
+  # launcher works too: put its command in place of "fuzzel".
   "$var.mod+t" "default-terminal"
-  "$var.mod+d" "halley-lift"
+  "$var.mod+d" "fuzzel"
 
   # Finding things: zoom-fit zooms out to show everything, Alt+Tab and the
   # Trail walk recent windows.

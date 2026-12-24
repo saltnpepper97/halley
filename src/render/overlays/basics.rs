@@ -28,11 +28,11 @@ pub(crate) const TITLE: &str = "Halley basics";
 pub(crate) const MODEL: &str = "Windows live on the Field.";
 pub(crate) const MODEL_SUBTEXT: &str = "Zoom out to see everything, zoom in to work.";
 pub(crate) const FOOTER: &str =
-    "Enter, Esc, or click to dismiss. Reopen it anytime from Lift: Show Halley basics.";
+    "Enter, Esc, or click to dismiss. Reopen it anytime with: halleyctl basics";
 
 /// Shown in place of a chord when the user has no binding for that row.
 pub(crate) const NO_SHORTCUT: &str = "No shortcut";
-const LIFT: &str = "Launch or search with Lift";
+const LAUNCHER: &str = "Launch an app";
 const TERMINAL: &str = "Open a terminal";
 
 /// One card row: the chord the session actually listens for, and what it does.
@@ -45,12 +45,11 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
     let context = crate::input::BindingContext::field();
     let key =
         |action: halley_config::Action| shortcut_label(binds, context, |bound| *bound == action);
-    let lift = shortcut_label(binds, context, is_lift);
-    let launcher = match lift {
-        Some(chord) => (chord, LIFT),
+    let launcher = match shortcut_label(binds, context, is_launcher) {
+        Some(chord) => (chord, LAUNCHER),
         None => match key(halley_config::Action::OpenTerminal) {
             Some(chord) => (chord, TERMINAL),
-            None => (NO_SHORTCUT.into(), LIFT),
+            None => (NO_SHORTCUT.into(), LAUNCHER),
         },
     };
     let or_none = |chord: Option<String>| chord.unwrap_or_else(|| NO_SHORTCUT.into());
@@ -73,11 +72,29 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
     ]
 }
 
-/// A binding that launches Halley Lift: a command whose program is
-/// `halley-lift`, with or without arguments.
-fn is_lift(action: &halley_config::Action) -> bool {
-    matches!(action, halley_config::Action::Spawn(command)
-        if command.split_whitespace().next() == Some("halley-lift"))
+/// Common launchers, to tell which binding opens one.
+const LAUNCHERS: [&str; 11] = [
+    "fuzzel",
+    "rofi",
+    "wofi",
+    "tofi",
+    "tofi-drun",
+    "tofi-run",
+    "walker",
+    "anyrun",
+    "bemenu",
+    "bemenu-run",
+    "wmenu-run",
+];
+
+/// A binding that opens a launcher, with or without arguments or a path.
+fn is_launcher(action: &halley_config::Action) -> bool {
+    let halley_config::Action::Spawn(command) = action else {
+        return false;
+    };
+    let program = command.split_whitespace().next().unwrap_or_default();
+    let name = program.rsplit('/').next().unwrap_or(program);
+    LAUNCHERS.contains(&name)
 }
 
 struct Row {
@@ -275,22 +292,25 @@ mod tests {
     }
 
     #[test]
-    fn without_lift_the_launcher_row_names_the_terminal() {
+    fn without_a_launcher_the_first_row_names_the_terminal() {
         let mut keybinds = Keybinds::default();
-        keybinds.binds.retain(|bind| !is_lift(&bind.action));
+        keybinds.binds.retain(|bind| !is_launcher(&bind.action));
         let rows = rows_for(&keybinds, BackendKind::Tty);
         assert_eq!(rows[0], ("Super+T".into(), TERMINAL));
         keybinds
             .binds
             .retain(|bind| bind.action != Action::OpenTerminal);
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[0], (NO_SHORTCUT.into(), LIFT));
+        assert_eq!(rows[0], (NO_SHORTCUT.into(), LAUNCHER));
     }
 
     #[test]
-    fn lift_with_arguments_still_counts_as_lift() {
-        assert!(is_lift(&Action::Spawn("halley-lift --toggle".into())));
-        assert!(!is_lift(&Action::Spawn("halley-lifter".into())));
-        assert!(!is_lift(&Action::OpenTerminal));
+    fn launchers_are_known_by_their_program() {
+        let spawn = |command: &str| is_launcher(&Action::Spawn(command.into()));
+        assert!(spawn("fuzzel"));
+        assert!(spawn("/usr/bin/rofi -show drun"));
+        assert!(!spawn("fuzzel-wrapper"));
+        assert!(!spawn("firefox"));
+        assert!(!is_launcher(&Action::OpenTerminal));
     }
 }

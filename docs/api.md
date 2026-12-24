@@ -237,8 +237,8 @@ strings allow optional extensions to be detected without guessing from the
 compositor version. Changes to the private IPC codec do not by themselves
 change the API version.
 
-The workspace's `halleyctl` and the standalone [Halley Lift](https://github.com/saltnpepper97/halley-lift) are reference consumers: neither
-constructs low-level wire messages.
+The workspace's `halleyctl` is the reference consumer: it never constructs
+low-level wire messages.
 
 ## Surface dismissal
 
@@ -265,8 +265,7 @@ no pointer coordinates, target identities, or events for another client's
 surface. Surface references are scoped to the requesting Wayland connection.
 
 An absent global is normal on older compositors. Applications retain their
-Escape and optional focus-loss paths. Older Lift builds do not opt in, so update
-Lift together with a compositor that removes its old application-specific rule.
+Escape and optional focus-loss paths.
 
 ## Consumer tests
 

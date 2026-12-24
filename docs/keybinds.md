@@ -44,7 +44,7 @@ shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 | Monitor | `Super+Shift+Arrow` | Focus an adjacent monitor |
 | Resize | `Super+Ctrl+Arrow` | Resize the focused Field window |
 | Launch | `Super+T` | Open the first supported terminal |
-| Launch | `Super+D` | Open Lift to search applications, windows, and compositor actions (Fuzzel is a commented alternative) |
+| Launch | `Super+D` | Open the Fuzzel launcher |
 | Reload | `Super+Shift+R` | Reload the selected configuration |
 | Zoom | `Super+-` / `Super+=` / `Super+Ctrl+0` | Zoom out, in, or reset |
 | Pointer | `Super+Left Mouse` | Move a window |
@@ -57,14 +57,12 @@ scopes. Left/right Super, Alt, Ctrl, and Shift can be matched
 independently. Compositor move, resize, and pan grabs are ordinary remappable
 bindings rather than hardcoded mouse policy.
 
-`Super+D` opens [Lift](https://github.com/saltnpepper97/halley-lift),
-the independently packaged search and action launcher. It searches applications,
-running windows, compositor actions, and config files from one field, and it can
-run terminal commands. Prefer a separate launcher? Any non-built-in action
-string is a command line, so replacing one line is enough:
+`Super+D` opens [Fuzzel](https://codeberg.org/dnkl/fuzzel), which is installed
+separately. Any action that is not built in is a command line, so using another
+launcher takes one line:
 
 ```rune
-"$var.mod+d" "fuzzel"
+"$var.mod+d" "rofi -show drun"
 ```
 
 ## Modifiers
@@ -376,10 +374,9 @@ fit, or back in; see [Zoom to fit](zoom-fit.md). The [Alt+Tab visibility
 policy](alt-tab.md#alttab-visibility-and-presentation-policy) defines when
 retrieval pans and releases fullscreen or maximize.
 
-The four retrieval layers are meant to be used together: `Mod+Arrow` walks to
-the nearest window, `Alt+Tab` navigates recent work, `Mod+O` zooms out to show
-everything, and `Mod+D` Lift searches directly by application, window, or
-action. None of them replaces another.
+The three retrieval layers are meant to be used together: `Mod+Arrow` walks to
+the nearest window, `Alt+Tab` navigates recent work, and `Mod+O` zooms out to
+show everything. None of them replaces another.
 
 `default-terminal` launches the first
 available built-in terminal in this order:
@@ -388,25 +385,19 @@ available built-in terminal in this order:
 `terminator`, `mate-terminal`, `qterminal`, `lxterminal`, then `xterm`.
 To choose an exact terminal instead, bind its command directly—for example,
 `"$var.mod+t" "kitty"`.
-The default `$var.mod+d` binding launches `halley-lift`, Halley's separately packaged search
-and action launcher. Lift searches applications, running windows,
-compositor actions, and config files in one field, and its `term` mode runs a
-terminal command line. Any other launcher works the same way, because a
-non-built-in action string is a command line: replace the binding with
-`"$var.mod+d" "fuzzel"` to use Fuzzel instead. Freshly generated configs ship
-the Lift binding and keep Fuzzel as a comment. Existing configs keep their own
-launcher binding. Halley never backs up, migrates, or replaces an existing
+The default `$var.mod+d` binding launches `fuzzel`. Existing configs keep their
+own launcher binding. Halley never backs up, migrates, or replaces an existing
 config; edit it manually and check it with `halleyctl config verify`.
 The interactive screenshot menu and its area, screen, and window selectors
 force the compositor cursor visible even if a client or inactivity policy had
 hidden it.
 The first native session of each Halley package version also shows the
 basics card: the Field-first mental model and only the essential chords
-(`Mod+D` Lift, `Mod+Left-drag` move, `Mod+Q` close,
+(`Mod+D` launcher, `Mod+Left-drag` move, `Mod+Q` close,
 `Mod+O` zoom to fit). It appears until dismissed for that version, captures just
 `Enter`, `Escape`, and the first pointer press or touch, and records the
-dismissed version so it stays hidden on later launches of that same version. Reopen it by hand from Lift's
-**Show Halley basics** action or `halleyctl basics`. See
+dismissed version so it stays hidden on later launches of that same version. Reopen it by hand
+with `halleyctl basics`. See
 [Compositor overlays](overlays.md) for the card itself and the user-state file
 that remembers the dismissal.
 `quit` opens Halley's modal exit confirmation instead of stopping the

@@ -1056,13 +1056,9 @@ keybinds:
   # one command explicitly.
   "$var.mod+t" "default-terminal"
 
-  # Open Halley Lift, the separately installed search and action launcher. Lift searches
-  # applications, running windows, actions, and config files, and it can run
-  # terminal commands.
-  "$var.mod+d" "halley-lift"
-
-  # Prefer a separate launcher instead? Fuzzel is an easy alternative:
-  # "$var.mod+d" "fuzzel"
+  # Open a launcher. Fuzzel is installed separately; any other launcher works by
+  # putting its command here.
+  "$var.mod+d" "fuzzel"
 
   # Any action string that is not a built-in action is executed as a command
   # line. These bindings control the default PipeWire sink through `wpctl`.

@@ -234,7 +234,7 @@ fn surface_dismissal_does_not_notify_passive_layers_or_special_case_names() {
     let (_window_queue, _window) = native_window(&fixture);
     let (mut queue, mut client, manager, watch, _layer) = layer(
         &fixture,
-        "halley-lift",
+        "test.launcher",
         layer_surface::KeyboardInteractivity::None,
     );
     manager.destroy();

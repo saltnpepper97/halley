@@ -632,7 +632,7 @@ keybinds:
   "$var.mod+q" "close-focsed"
   "$var.mod+left" "focus-lft"
   "$var.mod+1" "workspace-11"
-  "$var.mod+d" "halley-lift"
+  "$var.mod+d" "fuzzel"
   "$var.mod+f" "firefox --new-window"
   "$var.mod+x" "toggle-state"
 end
