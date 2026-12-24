@@ -28,6 +28,7 @@ Everything else visible on that monitor decays. Other monitors are left alone.
 - Pinned windows stay, without taking the place of another window.
 - Fullscreen windows stay, and nothing decays while you are in a fullscreen or
   maximized window.
+- Nothing decays on a [tiled](tiling.md) workspace.
 - With two windows or fewer, nothing changes.
 
 ## Bringing windows back

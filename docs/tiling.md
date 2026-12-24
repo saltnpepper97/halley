@@ -90,8 +90,7 @@ for tiles.
 
 - **Fullscreen and maximize** cover the tiles, and the window returns to its
   tile afterwards.
-- **[Decay](decay.md)** shrinks the tiles you are not using, as it does other
-  windows. Their real size and place do not change.
+- **[Decay](decay.md)** leaves a tiled workspace alone.
 - **A different monitor size** scales the tiles. Those that no longer fit float.
 
 ## Configuration

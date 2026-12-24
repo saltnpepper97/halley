@@ -134,8 +134,8 @@ update this section in the same branch so it always describes Halley as it is.
   reaches a window after the mouse was last used, and needs a few keys. Mouse
   use starts it again.
 - **Focused and previous stay:** Everything else visible on the focused monitor
-  decays. Pinned windows never do. A window and its dialogs
-  count as one group.
+  decays. Pinned windows never do, and nothing does on a tiled workspace. A
+  window and its dialogs count as one group.
 - **Back at once:** Using the mouse, or changing focus, workspace, monitor or
   view, restores every window from whatever is on screen at that moment. No
   animation may jump.

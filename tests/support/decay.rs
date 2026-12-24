@@ -9,6 +9,8 @@ const RED: [u8; 3] = [0, 0, 255];
 const GREEN: [u8; 3] = [0, 255, 0];
 const BLUE: [u8; 3] = [255, 0, 0];
 
+const TILING: u32 = 119; // Pause
+
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; decay with real clients"]
 fn typing_decays_unused_windows_and_the_mouse_brings_them_back() {
@@ -90,4 +92,17 @@ fn typing_decays_unused_windows_and_the_mouse_brings_them_back() {
     thread::sleep(Duration::from_millis(500));
     let back = [RED, GREEN, BLUE].map(|colour| bounds(&mut fixture, colour).expect("drawn"));
     assert_eq!(back, home);
+
+    // Tiles are left alone, however long the user types.
+    input.key(TILING, true);
+    input.key(TILING, false);
+    thread::sleep(Duration::from_millis(1000));
+    let tiles = [RED, GREEN, BLUE].map(|colour| bounds(&mut fixture, colour).expect("a tile"));
+    for _ in 0..4 {
+        type_key();
+    }
+    thread::sleep(Duration::from_millis(1800));
+    for (colour, tile) in [RED, GREEN, BLUE].into_iter().zip(tiles) {
+        assert_eq!(bounds(&mut fixture, colour), Some(tile));
+    }
 }

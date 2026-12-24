@@ -184,9 +184,14 @@ fn scene<D: SessionDriver>(session: &Session<D>, now: Duration) -> Option<Scene>
     if record.output != output {
         return None;
     }
+    let workspace = session.workspaces.showing(&output);
+    // Tiles are all there to be seen at once.
+    if session.tilings.get(&(output.clone(), workspace)).is_some() {
+        return None;
+    }
     let camera = session.cameras.get(&output)?;
     Some(Scene {
-        workspace: session.workspaces.showing(&output),
+        workspace,
         geometry: session.wayland.space.element_geometry(&record.window)?,
         view: (camera.target_center, camera.target_view_size),
         output,
