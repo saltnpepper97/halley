@@ -157,7 +157,8 @@ See [Field behavior](docs/field.md) for configuration and behavior.
 | `Super+Q` | Close the focused window |
 | `Super+Left-drag` | Move a window |
 | `Super+Right-drag` | Resize a window |
-| `Super+P` | Pin or unpin the focused window |
+| `Super+P` | Pin the focused window to its monitor, or unpin it |
+| `Super+Shift+P` | Hide pinned windows, or show them |
 | `Super+F` | Toggle fullscreen |
 | `Super+Arrow` | Focus the nearest window in that direction |
 | `Alt+Tab` | Cycle recent windows |

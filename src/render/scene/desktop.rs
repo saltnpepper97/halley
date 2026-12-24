@@ -27,7 +27,7 @@ pub(super) fn append_sliding(
     let popup = placement.popup;
     let privacy = placement.privacy;
     let front = elements.len();
-    let popups = append(
+    let Appended { popups, pinned } = append(
         renderer,
         output,
         primary_output,
@@ -39,7 +39,8 @@ pub(super) fn append_sliding(
     let Some((offset, leaving)) = slide else {
         return Ok(());
     };
-    let desktop = elements.split_off(front + popups);
+    // Pinned windows belong to the monitor and stay.
+    let desktop = elements.split_off(front + popups + pinned);
     let above = elements.split_off(popup + popups);
     let popups = elements.split_off(popup);
     let moved = |element| crate::render::workspace_slide::slide(element, offset);
@@ -53,7 +54,14 @@ pub(super) fn append_sliding(
     Ok(())
 }
 
-/// Adds the desktop and returns how many elements went into the popup plane.
+struct Appended {
+    /// How many elements went into the popup plane.
+    popups: usize,
+    /// How many of the desktop's first are pinned windows.
+    pinned: usize,
+}
+
+/// Adds the desktop.
 fn append(
     renderer: &mut GlesRenderer,
     output: &Output,
@@ -62,7 +70,7 @@ fn append(
     request: &mut RenderRequest<'_>,
     placement: DesktopPlacement,
     elements: &mut Vec<SceneElement>,
-) -> Result<usize, Box<dyn Error>> {
+) -> Result<Appended, Box<dyn Error>> {
     let privacy = placement.privacy;
     let stack = close_stack::stack_groups(
         renderer,
@@ -121,6 +129,7 @@ fn append(
         privacy,
     )?;
     let planes = window_stack::arrange(request.desktop.space, stack, live_windows);
+    let pinned = planes.pinned;
     elements.extend(planes.desktop);
     let mut popup_stack = planes.popups;
 
@@ -136,5 +145,8 @@ fn append(
     let popup_count = popups.len();
     elements.splice(placement.popup..placement.popup, popups);
 
-    Ok(popup_count)
+    Ok(Appended {
+        popups: popup_count,
+        pinned,
+    })
 }

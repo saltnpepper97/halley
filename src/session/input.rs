@@ -522,7 +522,7 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
         .find(|output| output.name() == edge_pan.output)?
         .clone();
     let output_geometry = session.wayland.space.output_geometry(&output)?;
-    let camera = *session.cameras.get(&edge_pan.output)?;
+    let camera = session.cameras.camera_of(&edge_pan.output, &window)?;
     let size = drag_size.unwrap_or_else(|| {
         session
             .wayland
@@ -776,6 +776,15 @@ where
         return;
     }
     if carry::handle_pointer(session, event) {
+        return;
+    }
+    if let InputEvent::PointerButton { event } = event
+        && event.state() == ButtonState::Pressed
+        && event.button_code() == BTN_LEFT
+        && super::pins::press(session, session.pointer.position().into())
+    {
+        let button = event.button_code();
+        session.interactions.screenshot_buttons.suppress(button);
         return;
     }
     if super::zoom_fit::handle_pointer(session, event) {

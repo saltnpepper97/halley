@@ -103,9 +103,6 @@ pub struct FieldWindow {
 
     pub intrinsic_size: Vec2,
 
-    /// Pinned in place (movement constraint).
-    pub pinned: bool,
-
     /// Semantic visibility / participation flags.
     pub visibility: Visibility,
 }
@@ -123,7 +120,6 @@ impl Field {
             label,
             pos,
             intrinsic_size: size,
-            pinned: false,
             visibility: Visibility::NONE,
         }
     }
@@ -167,23 +163,11 @@ impl Field {
         self.windows.keys().copied().collect()
     }
 
-    /// Set/unset movement pinning.
-    pub fn set_pinned(&mut self, id: WindowId, on: bool) -> bool {
-        let Some(n) = self.window_mut(id) else {
-            return false;
-        };
-        n.pinned = on;
-        true
-    }
-
-    /// Carry a window to a new position (respects pinning).
+    /// Carry a window to a new position.
     pub fn carry(&mut self, id: WindowId, to: Vec2) -> bool {
         let Some(n) = self.window_mut(id) else {
             return false;
         };
-        if n.pinned {
-            return false;
-        }
         n.pos = to;
         true
     }
@@ -262,15 +246,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn carry_respects_pinned() {
+    fn carry_moves_a_window() {
         let mut f = Field::new();
         let id = f.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
 
         assert!(f.carry(id, Vec2 { x: 5.0, y: 5.0 }));
-        assert_eq!(f.window(id).unwrap().pos, Vec2 { x: 5.0, y: 5.0 });
-
-        assert!(f.set_pinned(id, true));
-        assert!(!f.carry(id, Vec2 { x: 9.0, y: 9.0 }));
         assert_eq!(f.window(id).unwrap().pos, Vec2 { x: 5.0, y: 5.0 });
     }
 

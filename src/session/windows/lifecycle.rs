@@ -115,7 +115,7 @@ fn select_focus_successor<D: SessionDriver>(
             windows
                 .id_for_surface(surface)
                 .and_then(|id| windows.record(id))
-                .filter(|record| record.shown() && record.behind.is_none())
+                .filter(|record| record.in_sight())
                 .filter(|record| !super::tiling::out_of_reach(session, record))
                 .filter(|record| !crate::window::closing::pending(&record.window))
                 .map(|record| Some(record.output.clone()))

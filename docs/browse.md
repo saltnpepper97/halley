@@ -64,8 +64,9 @@ comes as an ordinary one.
 If you are using a fullscreen or maximized window, it stays that way, and what
 you bring lands on top of it.
 
-Pinned windows cannot be moved, so choosing one goes to it instead. A pinned
-window marked with others is left where it is.
+[Pinned](field.md#pinning) windows belong to their monitor, so choosing one goes
+to it instead. A pinned window marked with others is left where it is. Ones that
+are hidden are listed too, and going to one shows them.
 
 ## Sending back
 

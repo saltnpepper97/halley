@@ -87,7 +87,7 @@ Movement:
   Field units are logical coordinates at native zoom, not physical pixels.
   to X Y: exact Field placement.
   X/Y are the client top-left. Negative values work.
-  Windows may overlap each other; pinned windows cannot move.
+  Windows may overlap each other; pinned ones move on their monitor.
   Window movement uses animations.window-move; no animation flag is needed.
   Fullscreen, maximized, or currently grabbed windows cannot move.
 

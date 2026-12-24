@@ -521,14 +521,13 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         .space
         .output_geometry(&output)
         .and_then(|output_geometry| {
-            presentation::opening_target_bounds(session, &output, opening_geometry, false).map(
-                |target| {
+            presentation::opening_target_bounds(session, &output, &window, opening_geometry, false)
+                .map(|target| {
                     Rectangle::new(
                         output_geometry.loc + target.loc.to_logical(1),
                         opening_geometry.size,
                     )
-                },
-            )
+                })
         })
         .unwrap_or(opening_geometry);
     let presentation_configures =

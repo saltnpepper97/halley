@@ -374,8 +374,9 @@ pub(super) fn request_opening_fullscreen<D: SessionDriver>(
     };
     match request {
         Some(ExternalTransactionRequest::Configure(geometry)) => {
-            let target_bounds = opening_target_bounds(session, &output, geometry, fullscreen)
-                .unwrap_or_else(|| Rectangle::new((0, 0).into(), geometry.size.to_physical(1)));
+            let target_bounds =
+                opening_target_bounds(session, &output, window, geometry, fullscreen)
+                    .unwrap_or_else(|| Rectangle::new((0, 0).into(), geometry.size.to_physical(1)));
             let Some(wl_surface) = window.wl_surface() else {
                 settle_external_immediately(session, surface, window, fullscreen, origin);
                 return;
@@ -440,6 +441,7 @@ pub(super) fn opening_presentation_bounds<D: SessionDriver>(
 pub(super) fn opening_target_bounds<D: SessionDriver>(
     session: &Session<D>,
     output: &Output,
+    window: &Window,
     geometry: Rectangle<i32, Logical>,
     fullscreen: bool,
 ) -> Option<Rectangle<i32, smithay::utils::Physical>> {
@@ -448,7 +450,7 @@ pub(super) fn opening_target_bounds<D: SessionDriver>(
     if fullscreen {
         return Some(Rectangle::new((0, 0).into(), output_size));
     }
-    let view = session.cameras.view(&output.name())?;
+    let view = session.cameras.view_of(&output.name(), window)?;
     Some(crate::render::camera_rect(
         geometry.to_physical(1),
         crate::presentation::camera::global_center(view.center, output_geometry),
@@ -754,13 +756,16 @@ fn presentation_geometry_is_moving<D: SessionDriver>(
     output: &Output,
     now: std::time::Duration,
 ) -> bool {
-    let camera_moving = session.cameras.get(&output.name()).is_some_and(|camera| {
-        camera.center != camera.target_center
-            || camera.view_size != camera.target_view_size
-            || camera.pan_vel.x != 0.0
-            || camera.pan_vel.y != 0.0
-            || camera.zoom_log_vel != 0.0
-    });
+    let camera_moving = session
+        .cameras
+        .camera_of(&output.name(), window)
+        .is_some_and(|camera| {
+            camera.center != camera.target_center
+                || camera.view_size != camera.target_view_size
+                || camera.pan_vel.x != 0.0
+                || camera.pan_vel.y != 0.0
+                || camera.zoom_log_vel != 0.0
+        });
     let opening = window.wl_surface().is_some_and(|surface| {
         session
             .window_animations
@@ -890,7 +895,11 @@ fn fitting_fullscreen_restore<D: SessionDriver>(
         .outputs()
         .find(|output| output.name() == output_name)?;
     let output_geometry = session.wayland.space.output_geometry(output)?;
-    let view = session.cameras.field_restore_view(&output_name)?;
+    let view = if crate::wayland::window_pinned(window) {
+        session.cameras.view_of(&output_name, window)?
+    } else {
+        session.cameras.field_restore_view(&output_name)?
+    };
     let viewport = crate::presentation::camera::world_viewport(view, output_geometry);
     let usable = smithay::desktop::layer_map_for_output(output).non_exclusive_zone();
     let gap = session.settings.field.gap.ceil() as i32;

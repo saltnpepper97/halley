@@ -7,7 +7,6 @@
 #
 #   halleyctl config edit     open this file in $VISUAL or $EDITOR
 #   halleyctl config verify   check it for mistakes
-#
 # Valid saves apply immediately. An invalid save is rejected and the last
 # valid configuration stays active. Halley never rewrites this file.
 
@@ -100,6 +99,7 @@ keybinds:
   "$var.mod+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
   "$var.mod+p" "toggle-focused-pin"
+  "$var.mod+shift+p" "toggle-pins-hidden"
   "$var.mod+shift+r" "reload"
 
   # Launch. Any other launcher works too: put its command in place of "fuzzel".

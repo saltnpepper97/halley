@@ -37,6 +37,7 @@ keybinds:
   "$var.mod+m" "maximize-focused"
   "$var.mod+n" "toggle-state"
   "$var.mod+p" "toggle-focused-pin"
+  "$var.mod+shift+p" "toggle-pins-hidden"
   "$var.mod+o" "zoom-fit"
   "$var.mod+space" "center-last-focused"
 

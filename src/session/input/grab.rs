@@ -1,6 +1,6 @@
 //! Pointer-driven window movement and resize transactions.
 
-use super::{Session, SessionDriver, configure_field_geometry, focus, pointer, window_user_pinned};
+use super::{Session, SessionDriver, configure_field_geometry, focus, pointer};
 use smithay::utils::Rectangle;
 use smithay::wayland::seat::WaylandFocus;
 
@@ -43,10 +43,6 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
     if surface
         .as_ref()
         .is_some_and(|surface| session.maximize.contains(surface.as_ref()))
-        || surface
-            .as_ref()
-            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| window_user_pinned(session, id))
     {
         return false;
     }
@@ -179,10 +175,6 @@ fn begin_pending_pointer_move<D: SessionDriver>(
 ) -> bool {
     if session.interactions.has_grab()
         || !crate::window::accepts_compositor_grab(window)
-        || window
-            .wl_surface()
-            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| window_user_pinned(session, id))
         || window.wl_surface().is_some_and(|surface| {
             session
                 .fullscreen
@@ -274,11 +266,9 @@ fn begin_pointer_move_active<D: SessionDriver>(
     pending: Option<crate::input::grab::PendingWindowMove>,
     edge_pan_requested: bool,
 ) -> bool {
+    // The view cannot follow a window that belongs to the monitor.
+    let edge_pan_requested = edge_pan_requested && !crate::wayland::window_pinned(window);
     if !crate::window::accepts_compositor_grab(window)
-        || window
-            .wl_surface()
-            .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| window_user_pinned(session, id))
         || window.wl_surface().is_some_and(|surface| {
             session
                 .fullscreen
@@ -336,7 +326,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
     let Some(output_geometry) = session.wayland.space.output_geometry(&output) else {
         return false;
     };
-    let Some(camera) = session.cameras.get(&output_name) else {
+    let Some(camera) = session.cameras.camera_of(&output_name, window) else {
         return false;
     };
     if edge_pan_requested && was_maximized {
@@ -344,10 +334,10 @@ fn begin_pointer_move_active<D: SessionDriver>(
     }
     let pointer_position = session.pointer.position();
     let pointer_world =
-        crate::input::grab::screen_to_world_on_output(pointer_position, camera, output_geometry);
+        crate::input::grab::screen_to_world_on_output(pointer_position, &camera, output_geometry);
     let press_world = crate::input::grab::screen_to_world_on_output(
         (press_screen.x, press_screen.y),
-        camera,
+        &camera,
         output_geometry,
     );
     let world = halley_core::field::Vec2 {
@@ -429,7 +419,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
     let drag_size = restore.as_ref().map(|restore| restore.geometry.size);
     let center = drag_size
         .and_then(|size| {
-            let camera = session.cameras.get(&output_name)?;
+            let camera = &session.cameras.camera_of(&output_name, window)?;
             let location = anchor.world_location(pointer_position, camera, output_geometry);
             Some(halley_core::field::Vec2 {
                 x: location.x as f32 + size.w as f32 * 0.5,

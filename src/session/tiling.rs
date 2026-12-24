@@ -204,7 +204,7 @@ fn in_sight<D: SessionDriver>(session: &Session<D>, place: &Place) -> bool {
 
 /// Dialogs, pinned windows and windows of one fixed size always float.
 fn may_tile<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> bool {
-    !super::window_user_pinned(session, record.id)
+    !super::pins::is_pinned(record)
         && travel::family(session, record.id).is_none_or(|(root, _)| root == record.id)
         && suits_a_tile(session, &record.window)
 }
@@ -441,6 +441,7 @@ pub(super) fn closed<D: SessionDriver>(
     session.tilings.offered.remove(surface);
     if let Some(record) = session.windows.record_mut(id) {
         record.behind = None;
+        record.tucked = false;
         crate::wayland::set_window_hidden(&record.window, false);
     }
     resizing::forget(session, surface);
@@ -510,7 +511,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
         if tileable && seen {
             tiles.push(record.id);
         } else if !seen
-            && !super::window_user_pinned(session, record.id)
+            && !super::pins::is_pinned(record)
             && travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
         {
             buried.push(record.id);
@@ -652,11 +653,13 @@ fn let_float<D: SessionDriver>(session: &mut Session<D>, place: &Place, id: Wind
     session.request_redraw();
 }
 
-/// A pinned window stays where it is, so it cannot be a tile.
-pub(super) fn before_pin<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
+/// Take a window that is about to be pinned out of the tiles, or from behind
+/// them. The caller puts it somewhere.
+pub(super) fn release<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
     if let Some(place) = tile_place(session, id) {
-        let_float(session, &place, id);
+        session.tilings.take_out(&place, id);
     }
+    bring_out(session, id);
 }
 
 fn next_behind<D: SessionDriver>(session: &Session<D>) -> u64 {
@@ -736,7 +739,7 @@ pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &s
             let Some(root) = root.filter(|root| !is_tile(session, *root)) else {
                 return;
             };
-            if super::window_user_pinned(session, root) || !at_ease(session, &record) {
+            if super::pins::is_pinned(&record) || !at_ease(session, &record) {
                 return;
             }
             put_behind(session, root, true);
@@ -1056,14 +1059,20 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
 /// Keep tiles below everything that floats.
 #[allow(clippy::mutable_key_type)]
 fn stack<D: SessionDriver>(session: &mut Session<D>) {
-    if session.tilings.is_empty() && session.wayland.managed_windows.layers().is_empty() {
+    if session.tilings.is_empty()
+        && session.wayland.managed_windows.layers().is_empty()
+        && !session.windows.records().any(super::pins::is_pinned)
+    {
         return;
     }
+    super::pins::show_presented(session);
     let mut layers = HashMap::new();
     let mut raised = Vec::new();
     for record in session.windows.records().filter(|record| record.shown()) {
         let layer = if record.behind.is_some() {
             Layer::Behind
+        } else if super::pins::stays(session, record) {
+            Layer::Pinned
         } else if is_tile(session, record.id) {
             if at_ease(session, record) {
                 Layer::Tile

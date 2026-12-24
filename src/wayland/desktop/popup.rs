@@ -134,7 +134,7 @@ fn unconstrain(wayland: &WaylandState, context: UnconstrainContext<'_>, popup: &
         )
         .map(|presentation| presentation.popup_constraint_target(output_geometry, popup_coords))
         .or_else(|| {
-            let view = context.cameras.view(&output.name())?;
+            let view = context.cameras.view_of(&output.name(), window)?;
             let mut target = crate::presentation::camera::world_viewport(view, output_geometry);
             target.loc -= window_geometry.loc;
             target.loc -= popup_coords;

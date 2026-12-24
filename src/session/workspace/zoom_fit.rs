@@ -230,7 +230,9 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
     session
         .windows
         .records()
-        .filter(|record| record.shown() && record.behind.is_none() && record.output == output)
+        .filter(|record| {
+            record.in_sight() && !super::pins::is_pinned(record) && record.output == output
+        })
         .filter_map(|record| {
             let client = session.wayland.space.element_geometry(&record.window)?;
             Some(Bounds::around(crate::titlebar::outer_rect_for_client(
@@ -269,10 +271,11 @@ fn pick_at<D: SessionDriver>(
                 .windows
                 .id_for_surface(window.wl_surface()?.as_ref())?;
             let record = session.windows.record(id)?;
-            if record.output != output.name() || !record.shown() {
+            if record.output != output.name() || !record.in_sight() {
                 return None;
             }
             let client = session.wayland.space.element_geometry(window)?;
+            let client = super::pins::in_field(session, record, client);
             crate::titlebar::outer_rect_for_client(
                 window,
                 client,

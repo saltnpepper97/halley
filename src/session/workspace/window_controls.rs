@@ -1,4 +1,4 @@
-//! Finding the window a command means, and pinning.
+//! Finding the window a command means.
 
 use super::*;
 
@@ -33,70 +33,6 @@ pub(super) fn focused_window_record<D: SessionDriver>(
                 .filter(belongs_to_output)
                 .cloned()
         })
-}
-
-pub(super) fn window_belongs_to_output<D: SessionDriver>(
-    session: &Session<D>,
-    id: halley_core::field::WindowId,
-    output: Option<&str>,
-) -> bool {
-    output.is_none_or(|output| {
-        session
-            .windows
-            .record(id)
-            .is_some_and(|record| record.output == output)
-    })
-}
-
-pub(crate) fn window_user_pinned<D: SessionDriver>(
-    session: &Session<D>,
-    id: halley_core::field::WindowId,
-) -> bool {
-    session
-        .windows
-        .field()
-        .window(id)
-        .is_some_and(|field_window| field_window.pinned)
-}
-
-pub(crate) fn set_window_user_pinned<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::WindowId,
-    pinned: bool,
-) -> bool {
-    if pinned {
-        super::tiling::before_pin(session, id);
-    }
-    session.windows.field_mut().set_pinned(id, pinned)
-}
-
-pub(super) fn toggle_focused_pin<D: SessionDriver>(
-    session: &mut Session<D>,
-    output: Option<&str>,
-) -> bool {
-    let live_focus = session
-        .wayland
-        .focused_window
-        .as_ref()
-        .and_then(|surface| session.windows.id_for_surface(surface))
-        .filter(|id| window_belongs_to_output(session, *id, output));
-    let logical_focus = session
-        .windows
-        .focused()
-        .filter(|id| window_belongs_to_output(session, *id, output));
-    let output_focus = output.and_then(|name| session.windows.focused_on_output(name));
-    let Some(id) = live_focus.or(logical_focus).or(output_focus) else {
-        return false;
-    };
-    if !session.windows.field().is_visible(id) {
-        return false;
-    }
-    let pinned = !window_user_pinned(session, id);
-    if !set_window_user_pinned(session, id, pinned) {
-        return false;
-    }
-    session.request_redraw();
-    true
 }
 
 pub(super) fn requested_outputs<D: SessionDriver>(

@@ -21,6 +21,19 @@ pub(super) fn capture<D: SessionDriver>(
     }
     let geometry = session.wayland.space.output_geometry(output)?;
     let size = crate::render::output_physical_size(output);
+    // Pinned windows stay while the picture slides away.
+    let pinned = session
+        .windows
+        .records()
+        .filter(|record| !record.tucked && super::pins::stays(session, record))
+        .map(|record| record.window.clone())
+        .collect::<Vec<_>>();
+    let hide = |hidden| {
+        for window in &pinned {
+            crate::wayland::set_window_hidden(window, hidden);
+        }
+    };
+    hide(true);
     let captured =
         crate::capture::with_render_request(session, false, |renderer, primary, request| {
             let elements = crate::render::scene::build_desktop_picture(
@@ -28,6 +41,7 @@ pub(super) fn capture<D: SessionDriver>(
             )?;
             crate::render::workspace_slide::picture(renderer, size, &elements)
         });
+    hide(false);
     match captured {
         Ok(picture) => Some(picture),
         Err(err) => {

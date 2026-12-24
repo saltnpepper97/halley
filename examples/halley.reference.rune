@@ -561,14 +561,18 @@ field:
     min 0.1
   end
 
-  # Pinned windows stay locked in place. A window
-  # with a server titlebar shows its badge opposite the control buttons;
-  # fullscreen hides it with the rest of the compositor chrome.
+  # Pinned windows stay in their place on the monitor, above everything else. A
+  # window with a server titlebar shows its badge opposite the control buttons;
+  # fullscreen hides it with the rest of the compositor chrome. While they are
+  # hidden, a sign says how many there are: "top-left", "top-right",
+  # "bottom-left" or "bottom-right".
   pins:
     corner "top-right"
     colour "#d65d26"
     background-colour "auto"
     size 1.0
+    hidden-corner "bottom-left"
+    hidden-margin 12
   end
 
   # After the focused window closes, focus the most recently used window on
@@ -650,9 +654,6 @@ decay:
   # Windows left alone, counting the focused one. The most recently used ones
   # stay. A window and its dialogs count as one.
   keep-windows 2
-
-  # Whether pinned windows decay too. They never count towards keep-windows.
-  pinned false
 
   # Size of the focused window, if there is room around it, and of the cards.
   # Above 1.0 the focused window grows.
@@ -1023,6 +1024,7 @@ keybinds:
   "$var.mod+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
   "$var.mod+p" "toggle-focused-pin"
+  "$var.mod+shift+p" "toggle-pins-hidden"
   "$var.mod+o" "zoom-fit"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"

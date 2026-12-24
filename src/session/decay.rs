@@ -263,11 +263,6 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
         let Some(visual) = visible_on(session, &record.window, &output, now) else {
             continue;
         };
-        let pinned = session
-            .windows
-            .field()
-            .window(record.id)
-            .is_some_and(|field_window| field_window.pinned);
         let group = root_window(session, &record.window)
             .wl_surface()
             .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
@@ -276,7 +271,7 @@ fn settle<D: SessionDriver>(session: &mut Session<D>, scene: &Scene, now: Durati
             group,
             focused: record.surface == scene.focused,
             last_focus: session.windows.last_focus_ms().get(&record.id).copied(),
-            exempt: (pinned && !config.pinned)
+            exempt: super::pins::is_pinned(record)
                 || session.fullscreen.is_fullscreen_or_pending(&record.surface),
         });
         windows.push((record.surface.clone(), record.window.clone(), visual));

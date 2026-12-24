@@ -38,6 +38,8 @@ field:
     colour "#d65d26"
     background-colour "auto"
     size 1.0
+    hidden-corner "bottom-left"
+    hidden-margin 12
   end
 
   zoom:
@@ -66,16 +68,36 @@ belongs to [zoom to fit](zoom-fit.md).
 
 ## Pinning
 
-The default `Mod+P` binding runs `toggle-focused-pin`. A pinned field window
-stays fixed in Field space: pointer and IPC movement and interactive resize are
-rejected. Focus, field maximize, fullscreen, and
-close continue to work. Maximize and fullscreen are temporary presentations;
-leaving either returns the window to the same pinned field placement. Pin state
-is runtime-only and is reported by `halleyctl window list` and `window info`.
+`Mod+P` (`toggle-focused-pin`) pins the focused window to its monitor, with its
+dialogs, and pressing it again lets it go. A pinned window stays where it is on
+the screen while you pan, zoom and switch workspaces, above every other window,
+also a fullscreen or maximized one. You can still move and resize it, maximize
+it or make it fullscreen. It never decays and is never a tile.
+
+It belongs to one monitor. Sending it to another works as for any window, and
+if that monitor goes away the window comes along to one that is left. Unpinned,
+it is an ordinary window on the workspace that is showing, in the same place on
+the screen. Pins last until you log out. `halleyctl window list` and `window info`
+report them, with their place on the monitor as the position.
+
+### Hiding pins
+
+`Mod+Shift+P` (`toggle-pins-hidden`) hides the pinned windows of the monitor you
+are on, and shows them again. While they are hidden, a small sign in a corner
+says how many there are. Clicking it shows them, and so does focusing one of
+them, from a taskbar or [Browse](browse.md), which still lists them. There is
+no sign when nothing is hidden or a fullscreen window covers the monitor.
+
+`hidden-corner` is where the sign goes: `top-left`, `top-right`, `bottom-left`
+or `bottom-right`. `hidden-margin` is its distance from the edges, 0 to 512, clear
+of panels.
+
+### The badge
 
 The badge uses the original Halley pin artwork. `corner` accepts `top-left`
 or `top-right`; `colour` and `background-colour` accept `auto`, `light`,
-`dark`, or a hex colour; and `size` is clamped from 0.5 through 3.0. A
+`dark`, or a hex colour; and `size` is clamped from 0.5 through 3.0. The
+colours and the size count for the sign too. A
 server-decorated window moves the badge into its titlebar opposite the window
 controls, reserving that space from the title and app icon. Fullscreen hides
 the window badge with the rest of the compositor chrome.

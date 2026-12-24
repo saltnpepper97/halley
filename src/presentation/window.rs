@@ -150,7 +150,7 @@ pub(crate) fn window_visual_state(
     } = context;
     let output_geometry = space.output_geometry(output)?;
     let output_size = output_geometry.size.to_physical(1);
-    let view = cameras.view(&output.name())?;
+    let view = cameras.view_of(&output.name(), window)?;
     let camera_center = crate::presentation::camera::global_center(view.center, output_geometry);
     let source_geometry = space.element_geometry(window)?;
     let window_surface = window.wl_surface()?;
@@ -184,7 +184,9 @@ pub(crate) fn window_visual_state(
                 || presentation.fullscreen_rect(output_size),
                 |geometry| {
                     let windowed_output_rect = presentation.windowed_output_rect.map(|mut rect| {
-                        rect.loc += cameras.fullscreen_pan_translation(&output.name());
+                        if !crate::wayland::window_pinned(window) {
+                            rect.loc += cameras.fullscreen_pan_translation(&output.name());
+                        }
                         rect
                     });
                     output_local_or_field_rect(

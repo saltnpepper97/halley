@@ -65,6 +65,10 @@ All notable changes to this project will be documented in this file.
   and a floating one can be dropped behind the tiles. The new `tiling:` section
   and the `tile` window rule set it up, and `halleyctl window list` says which
   windows are tiles. See `docs/tiling.md`.
+- Add `Mod+Shift+P` (`toggle-pins-hidden`) to hide the pinned windows of a
+  monitor and show them again. A small sign in a corner counts them meanwhile
+  and brings them back with a click. `field.pins.hidden-corner` and
+  `hidden-margin` place it.
 - Add the `tile` keybind scope, for keys that only work on a tile, and
   `Mod+Alt+Arrow` for focusing another monitor from anywhere.
 - Add `overlays.notifications.message-duration-ms`, for short answers in the
@@ -98,6 +102,9 @@ All notable changes to this project will be documented in this file.
   user configurations are not rewritten.
 
 ### Changed
+- Pinned windows (`Mod+P`) belong to their monitor instead of a place on the
+  Field. They stay put while you pan, zoom and switch workspaces, above every
+  other window, and can now be moved and resized. See `docs/field.md`.
 - Alt+Tab lists the windows on the monitor you are using and shows only there.
   Browse finds the rest. `alt-tab.all-monitors true` lists every monitor again.
 - Windows rise into place and sink away by default instead of growing out of and

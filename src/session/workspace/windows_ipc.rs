@@ -178,7 +178,7 @@ pub(crate) fn window_info<D: SessionDriver>(
         visible: record.shown(),
         focused: session.windows.focused() == Some(id),
         latest,
-        pinned: super::window_user_pinned(session, id),
+        pinned: super::pins::is_pinned(record),
         role,
         protocol_family: family,
         modal,

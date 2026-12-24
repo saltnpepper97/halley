@@ -16,12 +16,25 @@ pub enum PinBadgeCorner {
     TopRight,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScreenCorner {
+    TopLeft,
+    TopRight,
+    #[default]
+    BottomLeft,
+    BottomRight,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pins {
     pub corner: PinBadgeCorner,
     pub color: OverlayColorMode,
     pub background_color: OverlayColorMode,
     pub size: f32,
+    /// Where the sign goes that says how many pinned windows are hidden.
+    pub hidden_corner: ScreenCorner,
+    /// Its distance from the edges of the free part of the monitor.
+    pub hidden_margin: i32,
 }
 
 impl Default for Pins {
@@ -37,6 +50,8 @@ impl Default for Pins {
             },
             background_color: OverlayColorMode::Auto,
             size: 1.0,
+            hidden_corner: ScreenCorner::BottomLeft,
+            hidden_margin: 12,
         }
     }
 }
@@ -178,6 +193,17 @@ pub(crate) fn parse_field(config: &Reader) -> Field {
                 pins.background_color,
             ),
             size: config.ranged("field.pins.size", pins.size, 0.5..=3.0),
+            hidden_corner: config.choice(
+                "field.pins.hidden-corner",
+                pins.hidden_corner,
+                &[
+                    ("top-left", ScreenCorner::TopLeft),
+                    ("top-right", ScreenCorner::TopRight),
+                    ("bottom-left", ScreenCorner::BottomLeft),
+                    ("bottom-right", ScreenCorner::BottomRight),
+                ],
+            ),
+            hidden_margin: config.ranged("field.pins.hidden-margin", pins.hidden_margin, 0..=512),
         },
         close_restore_focus: config.get("field.close-restore-focus", defaults.close_restore_focus),
         close_restore_pan: config.choice(

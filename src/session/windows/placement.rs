@@ -137,8 +137,10 @@ pub(crate) fn transfer_window<D: SessionDriver>(
         .ok_or("no monitor in that direction")?;
     let center = session
         .cameras
-        .get(&target.name())
-        .filter(|_| !session.cameras.is_presenting(&target.name()))
+        .camera_of(&target.name(), &record.window)
+        .filter(|_| {
+            super::pins::is_pinned(&record) || !session.cameras.is_presenting(&target.name())
+        })
         .ok_or("destination camera unavailable")?
         .center;
     let geometry = session
@@ -222,8 +224,7 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
     if super::tiling::is_tile(session, id) {
         return super::tiling::resize_by_step(session, id, direction);
     }
-    if super::window_user_pinned(session, id)
-        || session.fullscreen.is_fullscreen_or_pending(&record.surface)
+    if session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
     {
         return false;
@@ -321,8 +322,7 @@ pub(super) fn place_window<D: SessionDriver>(
     let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    if super::window_user_pinned(session, id)
-        || !record.shown()
+    if !record.shown()
         || super::tiling::is_tile(session, id)
         || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)

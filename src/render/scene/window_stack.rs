@@ -6,6 +6,8 @@ use smithay::desktop::{Space, Window};
 pub(super) struct WindowStackPlanes {
     pub desktop: Vec<SceneElement>,
     pub popups: Vec<StackGroup>,
+    /// How many of the first in `desktop` belong to pinned windows.
+    pub pinned: usize,
 }
 
 pub(super) fn arrange(
@@ -32,11 +34,27 @@ pub(super) fn arrange(
     }
     sort_stack_groups(&mut stack);
     crate::window::stacking::sort_above_parents(space, &mut stack, |group| group.window.as_ref());
+    let pinned = |group: &StackGroup| {
+        group
+            .window
+            .as_ref()
+            .is_some_and(crate::wayland::window_pinned)
+    };
+    let pinned = stack
+        .iter()
+        .rev()
+        .take_while(|group| pinned(group))
+        .map(|group| group.elements.len())
+        .sum();
     let desktop = stack
         .into_iter()
         .rev()
         .flat_map(|group| group.elements)
         .collect();
 
-    WindowStackPlanes { desktop, popups }
+    WindowStackPlanes {
+        desktop,
+        popups,
+        pinned,
+    }
 }

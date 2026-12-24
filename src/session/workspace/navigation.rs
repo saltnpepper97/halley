@@ -122,7 +122,7 @@ fn field_window_is_eligible_on_output<D: SessionDriver>(
         .windows
         .record(id)
         .filter(|record| {
-            record.behind.is_none()
+            record.in_sight()
                 && !super::tiling::out_of_reach(session, record)
                 && !crate::window::closing::pending(&record.window)
         })
@@ -132,6 +132,24 @@ fn field_window_is_eligible_on_output<D: SessionDriver>(
         session.windows.field().is_visible(id),
         record,
     )
+}
+
+/// Where a window is in the Field, as it is seen.
+fn window_rect<D: SessionDriver>(
+    session: &Session<D>,
+    id: halley_core::field::WindowId,
+) -> Option<halley_core::focus::Rect> {
+    let record = session.windows.record(id)?;
+    if !super::pins::is_pinned(record) {
+        return halley_core::focus::window_field_rect(session.windows.field(), id);
+    }
+    let rect = super::pins::in_field(session, record, record.geometry);
+    Some(halley_core::focus::Rect {
+        x: rect.loc.x as f32,
+        y: rect.loc.y as f32,
+        w: rect.size.w as f32,
+        h: rect.size.h as f32,
+    })
 }
 
 /// Selects a directional neighbour in the output's Field. Windows
@@ -159,9 +177,7 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
     let Some(current) = current else {
         return false;
     };
-    let Some(current_rect) =
-        halley_core::focus::window_field_rect(session.windows.field(), current)
-    else {
+    let Some(current_rect) = window_rect(session, current) else {
         return false;
     };
     let direction = focus_direction(direction);
@@ -175,7 +191,7 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
             *id != current && field_window_is_eligible_on_output(session, *id, output_name)
         })
         .filter_map(|id| {
-            let rect = halley_core::focus::window_field_rect(session.windows.field(), id)?;
+            let rect = window_rect(session, id)?;
             let score =
                 halley_core::focus::directional_candidate_score(current_rect, rect, direction)?;
             Some((score, id.as_u64(), id))
@@ -216,7 +232,7 @@ pub(super) fn center_last_focused<D: SessionDriver>(
     let Some(field_window) = session.windows.field().window(id) else {
         return false;
     };
-    if !record.shown() || record.output != output_name {
+    if !record.shown() || record.output != output_name || super::pins::is_pinned(&record) {
         return false;
     }
     let Some(output) = session

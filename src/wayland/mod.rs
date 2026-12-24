@@ -80,6 +80,9 @@ struct WindowOutput(Arc<WindowOutputState>);
 /// Set while a window is hidden behind others, although it stays mapped.
 struct WindowHidden(AtomicBool);
 
+/// Set while a window belongs to its monitor instead of the Field.
+struct WindowPinned(AtomicBool);
+
 struct WindowPresentationOwner(RwLock<Option<u32>>);
 
 fn new_window_output(name: String) -> WindowOutput {
@@ -165,6 +168,23 @@ pub fn window_hidden(window: &Window) -> bool {
         .user_data()
         .get::<WindowHidden>()
         .is_some_and(|hidden| hidden.0.load(Ordering::Relaxed))
+}
+
+/// Say whether a window belongs to its monitor instead of the Field. Its place
+/// in the `Space` then means the place on screen.
+pub fn set_window_pinned(window: &Window, pinned: bool) {
+    window
+        .user_data()
+        .get_or_insert_threadsafe(|| WindowPinned(AtomicBool::new(pinned)))
+        .0
+        .store(pinned, Ordering::Relaxed);
+}
+
+pub fn window_pinned(window: &Window) -> bool {
+    window
+        .user_data()
+        .get::<WindowPinned>()
+        .is_some_and(|pinned| pinned.0.load(Ordering::Relaxed))
 }
 
 /// Associates an override-redirect X11 surface with the managed X11 window

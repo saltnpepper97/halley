@@ -618,7 +618,20 @@ impl<D: SessionDriver> Session<D> {
             .wayland
             .space
             .output_geometry(output)
-            .and_then(|geometry| self.fullscreen.camera_frame(output, geometry, now));
+            .and_then(|geometry| self.fullscreen.camera_frame(output, geometry, now))
+            .map(|mut frame| {
+                // The Field stays where it is behind a pinned window.
+                let pinned = self.windows.records().any(|record| {
+                    super::pins::is_pinned(record)
+                        && record.shown()
+                        && record.output == output.name()
+                        && self.fullscreen.is_fullscreen_or_pending(&record.surface)
+                });
+                if pinned && let Some(view) = self.cameras.field_restore_view(&output.name()) {
+                    frame.center = view.center;
+                }
+                frame
+            });
         if let Some(frame) = frame {
             let field_changed = self.cameras.apply_field_maximize(&output.name(), None);
             field_changed | self.cameras.apply_fullscreen(&output.name(), Some(frame))

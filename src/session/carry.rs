@@ -190,7 +190,7 @@ fn pointer_on<D: SessionDriver>(
 
 /// A place on screen in a monitor's own pixels, if the drawer may use input
 /// there.
-fn usable_point<D: SessionDriver>(
+pub(super) fn usable_point<D: SessionDriver>(
     session: &Session<D>,
     output: &Output,
     position: Point<f64, Logical>,

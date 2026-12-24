@@ -51,7 +51,13 @@ update this section in the same branch so it always describes Halley as it is.
   ask are refused in a way they understand. Only the user carries.
 - **No collisions:** Windows overlap freely, except tiles. Nothing on the Field
   pushes or blocks a window.
-- **Pinned windows:** A pinned window cannot be moved or resized.
+- **Pinned windows:** A pinned window belongs to its monitor, not to the Field or
+  a workspace. It keeps its place on the screen while panning, zooming and
+  switching workspaces, above every other window, and can be moved and resized.
+  Going to another workspace leaves it; it changes monitor only when sent there.
+- **Hiding pins:** The user can hide all pinned windows of a monitor at once, and
+  only then does a sign in a corner count them. Clicking it, or focusing one,
+  shows them all. Nothing else hides a pin.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
 
@@ -123,7 +129,7 @@ update this section in the same branch so it always describes Halley as it is.
   reaches a window after the mouse was last used, and needs a few keys. Mouse
   use starts it again.
 - **Focused and previous stay:** Everything else visible on the focused monitor
-  decays. Pinned windows are left out by default. A window and its dialogs
+  decays. Pinned windows never do. A window and its dialogs
   count as one group.
 - **Back at once:** Using the mouse, or changing focus, workspace, monitor or
   view, restores every window from whatever is on screen at that moment. No

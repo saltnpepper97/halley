@@ -74,6 +74,7 @@ const RETIRED: &[&str] = &[
     "decay-zone",
     "decay.inside-delay-seconds",
     "decay.outside-delay-seconds",
+    "decay.pinned",
     "effects.shadows.node",
     "field.close-restore-nodes",
     "focus-ring",
@@ -371,6 +372,7 @@ physics:
 end
 decay:
   enabled true
+  pinned true
   outside-delay-seconds 45
   inside-delay-seconds 90
 end

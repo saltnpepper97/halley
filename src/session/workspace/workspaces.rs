@@ -65,6 +65,8 @@ impl WorkspacesState {
             .filter(|record| {
                 record.attached
                     && record.carried.is_none()
+                    // Pinned windows are on the monitor, not on a workspace.
+                    && !super::pins::stays(session, record)
                     && record.output == output
                     && self.of(record) == number
             })
@@ -136,7 +138,10 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
         return false;
     };
 
-    for id in ids_on(session, name, |record| record.parked.is_none()) {
+    let leaving = ids_on(session, name, |record| {
+        record.parked.is_none() && !super::pins::stays(session, record)
+    });
+    for id in leaving {
         parking::park(session, id, change.from);
     }
     session.render.window_close_animations.remove_output(name);
@@ -163,13 +168,38 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
 
     session.wayland.space.refresh();
     if owned_focus {
-        super::focus_last_on_output(session, &output);
+        // The workspace comes before windows that are on all of them.
+        let own = last_used_here(session, name);
+        match own {
+            Some(window) => {
+                crate::wayland::focus::select_output(&mut session.wayland, &output);
+                super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
+            }
+            None => super::focus_last_on_output(session, &output),
+        }
     } else {
         super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
     }
     super::pointer::update_client_state(session, session.start_time.elapsed().as_millis() as u32);
     session.request_redraw();
     true
+}
+
+/// The window used last on the workspace a monitor shows, pinned ones aside.
+fn last_used_here<D: SessionDriver>(
+    session: &Session<D>,
+    output: &str,
+) -> Option<smithay::desktop::Window> {
+    let used = session.windows.last_focus_ms();
+    session
+        .windows
+        .records()
+        .filter(|record| {
+            record.in_sight() && record.output == output && !super::pins::stays(session, record)
+        })
+        .filter_map(|record| Some((*used.get(&record.id)?, record.id.as_u64(), record)))
+        .max_by_key(|(used, id, _)| (*used, *id))
+        .map(|(.., record)| record.window.clone())
 }
 
 pub(super) fn dismiss_popup<D: SessionDriver>(session: &mut Session<D>) {
@@ -234,6 +264,10 @@ pub(crate) fn move_window<D: SessionDriver>(
         || session.workspaces.of(&record) == to
         || !session.workspaces.on(&record.output).contains(to)
     {
+        return false;
+    }
+    if super::pins::stays(session, &record) {
+        session.show_message("A pinned window is on every workspace");
         return false;
     }
     let had_focus = session.windows.focused() == Some(id);
@@ -470,6 +504,7 @@ pub(crate) fn settle_new_window<D: SessionDriver>(
     if super::carry::keep_new_window(session, id, first_map) {
         return true;
     }
+    super::pins::adopt_dialog(session, id);
     // A window that was parked when it unmapped is back in the `Space` now.
     if !first_map {
         session.windows.unpark(id);
@@ -609,8 +644,8 @@ pub(super) fn return_to_output<D: SessionDriver>(session: &mut Session<D>, outpu
             let home = record.home.as_ref().filter(|home| home.output == name)?;
             // The fallback may have fewer workspaces.
             let refuge = session.workspaces.on(&home.fallback).clamp(home.workspace);
-            let untouched =
-                record.output == home.fallback && session.workspaces.of(record) == refuge;
+            let untouched = record.output == home.fallback
+                && (session.workspaces.of(record) == refuge || super::pins::stays(session, record));
             Some((
                 record.id,
                 home.workspace,
@@ -653,7 +688,12 @@ fn change_output<D: SessionDriver>(
     else {
         return;
     };
-    let workspace = session.workspaces.on(&target.name()).clamp(workspace);
+    // A pinned window comes along to whatever that monitor shows.
+    let workspace = if super::pins::stays(session, &record) {
+        session.workspaces.showing(&target.name())
+    } else {
+        session.workspaces.on(&target.name()).clamp(workspace)
+    };
     // Its maximized size belongs to the other monitor.
     if let Some(restore) = session.maximize.take_restore(&record.surface) {
         session.render.fullscreen_textures.remove(&record.surface);
@@ -697,5 +737,6 @@ fn change_output<D: SessionDriver>(
     if record.carried.is_none() && session.workspaces.showing(&target.name()) == workspace {
         let wanted = parking::unpark(session, vec![id]);
         parking::apply_wants(session, wanted);
+        super::pins::arrived_on(session, id, target);
     }
 }

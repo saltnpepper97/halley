@@ -113,6 +113,12 @@ fn focus_window_with_raise<D: SessionDriver>(
     raise: bool,
 ) {
     super::tiling::before_focus(session, window);
+    if let Some(id) = window
+        .wl_surface()
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+    {
+        super::pins::before_focus(session, id);
+    }
     let modal = modal_focus_target(session, window);
     let raise = raise || modal.is_some();
     let window = modal.unwrap_or_else(|| window.clone());
@@ -193,7 +199,7 @@ fn modal_focus_target<D: SessionDriver>(
         else {
             return false;
         };
-        record.shown() && crate::window::accepts_wm_focus(candidate)
+        record.shown() && !record.tucked && crate::window::accepts_wm_focus(candidate)
     })
 }
 

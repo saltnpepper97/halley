@@ -464,10 +464,34 @@ impl OutputCameras {
     }
 
     pub fn view(&self, output_name: &str) -> Option<OutputView> {
-        self.get(output_name).map(|camera| OutputView {
-            center: Point::from((camera.center.x, camera.center.y)),
-            scale: scale(camera),
+        self.get(output_name).map(view_through)
+    }
+
+    /// The camera a window is seen through: its output's, or one that never
+    /// moves for a pinned window.
+    pub(crate) fn camera_of(
+        &self,
+        output_name: &str,
+        window: &smithay::desktop::Window,
+    ) -> Option<Camera> {
+        let camera = *self.get(output_name)?;
+        Some(if crate::wayland::window_pinned(window) {
+            let size = camera.base_size;
+            camera_at_rest((size.x.round() as i32, size.y.round() as i32).into())
+        } else {
+            camera
         })
+    }
+
+    /// [`Self::view`], for one window.
+    pub(crate) fn view_of(
+        &self,
+        output_name: &str,
+        window: &smithay::desktop::Window,
+    ) -> Option<OutputView> {
+        self.camera_of(output_name, window)
+            .as_ref()
+            .map(view_through)
     }
 
     /// Where something seen on an output will be once its camera comes to rest.
@@ -829,6 +853,13 @@ pub fn world_viewport(
     let bottom = (center.y + half_height).ceil() as i32;
 
     Rectangle::new((left, top).into(), (right - left, bottom - top).into())
+}
+
+fn view_through(camera: &Camera) -> OutputView {
+    OutputView {
+        center: Point::from((camera.center.x, camera.center.y)),
+        scale: scale(camera),
+    }
 }
 
 fn camera_at_rest(output_size: Size<i32, Physical>) -> Camera {

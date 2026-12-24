@@ -351,6 +351,7 @@ const ACTIONS: &[(&str, Action)] = &[
     ("toggle-fullscreen", Action::ToggleFullscreen),
     ("maximize-focused", Action::ToggleFieldMaximize),
     ("toggle-focused-pin", Action::ToggleFocusedPin),
+    ("toggle-pins-hidden", Action::TogglePinsHidden),
     ("zoom-fit", Action::ZoomFit),
     ("decay-bounce-toggle", Action::DecayBounceToggle),
     ("browse", Action::Browse),

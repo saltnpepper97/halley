@@ -60,6 +60,8 @@ mod output_power;
 mod output_rebase;
 #[path = "windows/parking.rs"]
 pub(crate) mod parking;
+#[path = "windows/pins.rs"]
+pub(crate) mod pins;
 #[path = "windows/placement.rs"]
 pub(crate) mod placement;
 #[path = "input/pointer/mod.rs"]

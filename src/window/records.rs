@@ -39,6 +39,8 @@ pub struct WindowRecord {
     pub home: Option<Home>,
     /// Set while the window is hidden behind the tiles of its workspace.
     pub behind: Option<Behind>,
+    /// Set while the pinned windows of its monitor are hidden.
+    pub tucked: bool,
 }
 
 /// A window under the tiles. Focusing it brings it out.
@@ -54,6 +56,11 @@ impl WindowRecord {
     /// Whether the window is mapped and on a workspace that is showing.
     pub fn shown(&self) -> bool {
         self.attached && self.parked.is_none()
+    }
+
+    /// Whether it is also neither behind the tiles nor hidden with the pins.
+    pub fn in_sight(&self) -> bool {
+        self.shown() && self.behind.is_none() && !self.tucked
     }
 }
 
@@ -247,6 +254,7 @@ impl WindowRecords {
                 brought: None,
                 home: None,
                 behind: None,
+                tucked: false,
             },
         );
     }
@@ -380,7 +388,7 @@ impl WindowRecords {
             .filter(|id| {
                 self.records
                     .get(id)
-                    .is_some_and(|record| record.output == output)
+                    .is_some_and(|record| record.output == output && !record.tucked)
             })
             .or_else(|| {
                 self.last_focus_ms
@@ -389,8 +397,7 @@ impl WindowRecords {
                         self.records
                             .get(id)
                             .filter(|record| {
-                                record.shown()
-                                    && record.behind.is_none()
+                                record.in_sight()
                                     && record.output == output
                                     && self.field.is_visible(*id)
                             })

@@ -213,13 +213,7 @@ pub(super) fn live_window_elements(
     let titlebar_alpha = chrome_alpha * decay.content as f32;
     let server_titlebar = chrome_visible && chrome.has_server_titlebar();
     let window_id = context.windows.id_for_surface(window_surface.as_ref());
-    let user_pinned = window_id.is_some_and(|id| {
-        context
-            .windows
-            .field()
-            .window(id)
-            .is_some_and(|field_window| field_window.pinned)
-    });
+    let user_pinned = window_id.is_some() && crate::wayland::window_pinned(window);
     let presentation_scale_y =
         decoration_presentation_scale(visual.presentation_rect.size.h, visual.animated_rect.size.h);
     let decoration_scale = visual.zoom_scale * presentation_scale_y.max(0.0);

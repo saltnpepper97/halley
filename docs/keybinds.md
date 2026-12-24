@@ -33,7 +33,8 @@ bound to `Super+Alt+Shift+Arrow`.
 | Basic | `Super+Q` | Close the focused window |
 | Basic | `Super+F` | Toggle fullscreen |
 | Basic | `Super+M` | Toggle Field maximize |
-| Basic | `Super+P` | Pin or unpin the focused window |
+| Basic | `Super+P` | Pin the focused window to its monitor, or unpin it |
+| Basic | `Super+Shift+P` | Hide the pinned windows of this monitor, or show them |
 | Zoom to fit | `Super+O` | Zoom out until every window fits, or zoom back in |
 | Focus | `Alt+Tab` / `Alt+Shift+Tab` | Recent-work navigation: cycle the focus carousel forward/backward |
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
@@ -333,7 +334,7 @@ resolving `keycode-N`.
 ## Actions
 
 The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
-`maximize-focused`, `toggle-focused-pin`, `zoom-fit`,
+`maximize-focused`, `toggle-focused-pin`, `toggle-pins-hidden`, `zoom-fit`,
 `decay-bounce-toggle`,
 `browse`, `bring-back` (see [Browse](browse.md)), `carry`, `carry-drop`,
 `carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,

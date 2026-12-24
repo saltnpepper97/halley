@@ -36,7 +36,8 @@ form for scripts.
 
 Without `--distance`, `move` shifts a window by 80 Field units. With
 `--distance UNITS` (or `--distance=UNITS`), it shifts it by that many. Windows
-may overlap, so nothing on the Field blocks a move.
+may overlap, so nothing on the Field blocks a move. A pinned window moves on its
+monitor instead of the Field.
 
 ```sh
 halleyctl window move right --distance 10

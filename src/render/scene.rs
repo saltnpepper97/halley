@@ -33,6 +33,7 @@ mod effects;
 mod live_collection;
 mod overview;
 mod picture;
+mod pins;
 mod privacy;
 mod tiling;
 mod window_stack;
@@ -416,6 +417,30 @@ fn build_logical(
         },
         request.resources.shadow_renderer,
     )?);
+    if !request
+        .desktop
+        .fullscreen
+        .presents_immersive_on_output(output)
+        && let Some(sign) = crate::shell::pins::sign(
+            request.desktop.windows,
+            request.visuals.pins,
+            request.visuals.font.size,
+            output,
+        )
+    {
+        elements.extend(pins::sign_elements(
+            &mut crate::render::draw::DrawContext {
+                renderer,
+                ui: request.resources.ui_renderer,
+                text: request.resources.ui_text,
+            },
+            request.resources.pin_renderer,
+            &output.name(),
+            sign,
+            request.visuals.pins,
+            request.overlays.overlay_config,
+        )?);
+    }
     desktop::append_sliding(
         renderer,
         output,

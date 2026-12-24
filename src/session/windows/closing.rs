@@ -246,8 +246,8 @@ fn capture_window_inner<D: SessionDriver>(
         &session.settings.decorations,
         &session.settings.font,
     );
-    let anchor = if visual.presentation_space
-        == crate::presentation::window::PresentationSpace::OutputLocal
+    let anchor = if crate::wayland::window_pinned(window)
+        || visual.presentation_space == crate::presentation::window::PresentationSpace::OutputLocal
     {
         crate::render::close::CloseAnchor::OutputLocal
     } else {

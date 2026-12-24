@@ -11,8 +11,6 @@ pub struct Decay {
     pub min_keys: u32,
     /// Windows left alone, counting the focused one.
     pub keep_windows: u32,
-    /// Whether pinned windows decay too.
-    pub pinned: bool,
     pub focused_scale: f32,
     pub decayed_scale: f32,
     pub duration_ms: u32,
@@ -33,7 +31,6 @@ impl Default for Decay {
             delay_seconds: 45,
             min_keys: 4,
             keep_windows: 2,
-            pinned: false,
             focused_scale: 1.0,
             decayed_scale: 0.62,
             duration_ms: 1500,
@@ -58,7 +55,6 @@ pub(crate) fn parse_decay(config: &Reader) -> Decay {
         delay_seconds: config.ranged("decay.delay-seconds", defaults.delay_seconds, 1..=86_400),
         min_keys: config.ranged("decay.min-keys", defaults.min_keys, 1..=1000),
         keep_windows: config.ranged("decay.keep-windows", defaults.keep_windows, 1..=20),
-        pinned: config.get("decay.pinned", defaults.pinned),
         focused_scale: config.ranged("decay.focused-scale", defaults.focused_scale, 1.0..=1.08),
         decayed_scale: config.ranged("decay.decayed-scale", defaults.decayed_scale, 0.2..=1.0),
         duration_ms: config.ranged("decay.duration-ms", defaults.duration_ms, 0..=10_000),
@@ -107,7 +103,6 @@ decay:
   delay-seconds 600
   min-keys 12
   keep-windows 3
-  pinned true
   focused-scale 1.0
   decayed-scale 0.5
   duration-ms 900
@@ -125,7 +120,6 @@ end
                 delay_seconds: 600,
                 min_keys: 12,
                 keep_windows: 3,
-                pinned: true,
                 focused_scale: 1.0,
                 decayed_scale: 0.5,
                 duration_ms: 900,

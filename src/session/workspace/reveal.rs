@@ -18,7 +18,8 @@ pub(crate) fn pan_after_close_restore<D: SessionDriver>(
     let Some(record) = session.windows.record(id).cloned() else {
         return;
     };
-    if session.fullscreen.is_fullscreen_or_pending(&record.surface)
+    if super::pins::is_pinned(&record)
+        || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface)
     {
         return;
@@ -177,7 +178,11 @@ fn focus_navigation_window<D: SessionDriver>(
     if super::tiling::out_of_reach(session, &record) && super::browse::come_here(session, id) {
         return true;
     }
-    let presented = session.fullscreen.is_fullscreen_or_pending(&record.surface)
+    // A pinned window is in view wherever the view goes.
+    let pinned = super::pins::is_pinned(&record);
+    let center = center && !pinned;
+    let presented = pinned
+        || session.fullscreen.is_fullscreen_or_pending(&record.surface)
         || session.maximize.contains(&record.surface);
     let target_geometry = session
         .wayland
@@ -225,8 +230,7 @@ fn focus_navigation_window<D: SessionDriver>(
     // Presentation owners already place their window at the output center.
     // Rewriting the parked Field camera underneath them would make their later
     // restore jump to an unrelated selection.
-    if !session.fullscreen.is_fullscreen_or_pending(&record.surface)
-        && !session.maximize.contains(&record.surface)
+    if !presented
         && let Some(output) = selected_output
         && let Some(output_geometry) = session.wayland.space.output_geometry(&output)
     {
@@ -302,7 +306,7 @@ pub(crate) fn focus_or_reveal_window<D: SessionDriver>(
         .space
         .element_geometry(&record.window)
         .unwrap_or(record.geometry);
-    if pan {
+    if pan && !super::pins::is_pinned(&record) {
         let delta = minimal_reveal_delta(
             crate::presentation::camera::world_viewport(view, output_geometry),
             geometry,

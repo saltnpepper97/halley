@@ -66,6 +66,7 @@ These are no longer read. A config that still has them loads normally;
 - `decay.outside-delay-seconds` and `decay.inside-delay-seconds`: `decay:` is
   now a [different feature](decay.md) with one `delay-seconds`. It still follows
   `decay.enabled`.
+- `decay.pinned`: pinned windows never decay.
 - `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
   because windows no longer collapse into nodes.
 - `zoom.max`, `zoom.smooth`, `zoom.filter` and `zoom.sharpen` in a top-level

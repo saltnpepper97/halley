@@ -99,7 +99,12 @@ pub(crate) fn dispatch<D: SessionDriver>(
             super::super::toggle_focused_field_maximize(session, action_output.as_deref())
         }
         super::dispatch::SessionControl::ToggleFocusedPin => {
-            super::super::toggle_focused_pin(session, action_output.as_deref());
+            super::super::pins::toggle_focused(session, action_output.as_deref());
+        }
+        super::dispatch::SessionControl::TogglePinsHidden => {
+            if let Some(output) = action_output {
+                super::super::pins::toggle_hidden(session, &output);
+            }
         }
         super::dispatch::SessionControl::ZoomFit => {
             crate::session::zoom_fit::toggle(session);

@@ -162,7 +162,8 @@ pub(super) fn unit_at_origin<D: SessionDriver>(session: &Session<D>, id: WindowI
     let (root, family) = family(session, id)?;
     if family
         .iter()
-        .any(|id| super::window_user_pinned(session, *id))
+        .filter_map(|id| session.windows.record(*id))
+        .any(super::pins::is_pinned)
     {
         return None;
     }
@@ -586,8 +587,10 @@ pub(super) fn frames_on<D: SessionDriver>(
             let surface = smithay::wayland::seat::WaylandFocus::wl_surface(window)?;
             let id = session.windows.id_for_surface(&surface)?;
             let record = session.windows.record(id)?;
-            (record.shown() && record.output == output)
-                .then(|| (id, frame_at_rest(session, record)))
+            (record.in_sight() && record.output == output).then(|| {
+                let frame = frame_at_rest(session, record);
+                (id, super::pins::in_field(session, record, frame))
+            })
         })
         .collect()
 }

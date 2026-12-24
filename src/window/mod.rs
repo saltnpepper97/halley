@@ -35,6 +35,8 @@ pub enum Layer {
     Tile,
     #[default]
     Front,
+    /// Above everything else, also what covers the monitor.
+    Pinned,
 }
 
 fn raise_in_order<T: Eq>(order: &mut Vec<T>, item: T) {

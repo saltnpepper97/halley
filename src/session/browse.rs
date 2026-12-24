@@ -135,9 +135,7 @@ fn in_view<D: SessionDriver>(
     session
         .windows
         .record(id)
-        .filter(|record| {
-            record.shown() && record.behind.is_none() && record.output == output.name()
-        })
+        .filter(|record| record.in_sight() && record.output == output.name())
         .is_some_and(|record| {
             share_seen(session, record, output, now)
                 >= session.settings.browse.in_view.max(f32::EPSILON)
@@ -156,7 +154,12 @@ pub(super) fn share_seen<D: SessionDriver>(
     // A zoom or pan may still be under way. What counts is where it ends.
     let seen = |record: &WindowRecord| {
         let rect = travel::seen_rect(session, record, output, now)?;
-        Some(session.cameras.once_settled(&output.name(), rect))
+        // Pinned windows do not move with the view.
+        Some(if super::pins::is_pinned(record) {
+            rect
+        } else {
+            session.cameras.once_settled(&output.name(), rect)
+        })
     };
     let Some(rect) = seen(record) else {
         return 0.0;
@@ -173,7 +176,7 @@ pub(super) fn share_seen<D: SessionDriver>(
             let other = session
                 .windows
                 .record(session.windows.id_for_surface(&surface)?)?;
-            (other.output == record.output && other.behind.is_none() && !family.contains(&other.id))
+            (other.output == record.output && other.in_sight() && !family.contains(&other.id))
                 .then(|| seen(other))
                 .flatten()
         })
@@ -192,7 +195,7 @@ pub(super) fn out_of_view<D: SessionDriver>(
     session
         .windows
         .records()
-        .filter(|record| record.shown() && record.behind.is_none())
+        .filter(|record| record.in_sight() && !super::pins::is_pinned(record))
         .filter(|record| record.output == output.name())
         .filter(|record| !crate::window::closing::pending(&record.window))
         .filter_map(|record| travel::seen_rect(session, record, output, now))
@@ -251,6 +254,9 @@ fn place_name<D: SessionDriver>(
 ) -> Option<String> {
     if record.carried.is_some() {
         return Some("carried".into());
+    }
+    if record.tucked {
+        return Some("hidden".into());
     }
     let workspace = session.workspaces.of(record);
     let elsewhere = record.output != output.name();
@@ -474,11 +480,10 @@ pub(super) fn press<D: SessionDriver>(
 }
 
 fn pinned<D: SessionDriver>(session: &Session<D>, id: WindowId) -> bool {
-    family(session, id).is_some_and(|(_, family)| {
-        family
-            .iter()
-            .any(|id| super::window_user_pinned(session, *id))
-    })
+    session
+        .windows
+        .record(id)
+        .is_some_and(super::pins::is_pinned)
 }
 
 /// Go to a window where it is. One being carried has nowhere to go to, so it
@@ -489,7 +494,8 @@ fn visit<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
         return;
     }
     put_away(session, &[]);
-    super::activate_window(session, id, true);
+    let center = !pinned(session, id);
+    super::activate_window(session, id, center);
     settle(session);
 }
 

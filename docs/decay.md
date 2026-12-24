@@ -47,7 +47,6 @@ decay:
   delay-seconds 45
   min-keys 4
   keep-windows 2
-  pinned false
   focused-scale 1.0
   decayed-scale 0.62
   duration-ms 1500
@@ -66,7 +65,6 @@ end
 | `delay-seconds` | 1 to 86400 | How long to wait; `300` is five minutes |
 | `min-keys` | 1 to 1000 | Keys to type during the wait |
 | `keep-windows` | 1 to 20 | Windows left alone, counting the focused one |
-| `pinned` | `true`, `false` | Whether pinned windows decay too |
 | `focused-scale` | 1.0 to 1.08 | Size of the focused window; above `1.0` it grows |
 | `decayed-scale` | 0.2 to 1.0 | Size of the cards |
 | `duration-ms` | 0 to 10000 | How long windows take to decay |

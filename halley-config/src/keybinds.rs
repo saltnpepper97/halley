@@ -89,6 +89,8 @@ pub enum Action {
     ToggleFullscreen,
     ToggleFieldMaximize,
     ToggleFocusedPin,
+    /// Hide the pinned windows of a monitor, or show them again.
+    TogglePinsHidden,
     /// Zoom every Field monitor out to fit everything on it, or zoom back.
     ZoomFit,
     /// Turn the bounce of windows returning from Decay on or off until the
