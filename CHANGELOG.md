@@ -70,6 +70,9 @@ All notable changes to this project will be documented in this file.
 - Hide Bearings by default: `Mod+Z` and `Mod+Shift+Z` are no longer bound in
   new configs. Bind `bearings-show` or `bearings-toggle` to use it. Existing
   configs keep their own keys.
+- Shut down cleanly when asked to terminate. `SIGTERM`, `SIGINT` and `SIGHUP`
+  now end the session the same way as quitting, stopping its services and
+  handing the display back, instead of killing Halley on the spot.
 - Move windows exactly as far as asked with `node-move` and
   `halleyctl node move`. Nothing on the Field blocks or redirects a move.
 - Refuse minimize requests from apps and taskbars. Apps that respect it hide

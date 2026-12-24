@@ -58,6 +58,7 @@ halley-ipc = { version = "0.8.0", path = "halley-ipc" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libc = "0.2"
 png = "0.17"
+signal-hook = "0.4.6"
 resvg = { version = "0.47", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = [

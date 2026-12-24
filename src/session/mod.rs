@@ -66,6 +66,8 @@ mod protocol_setup;
 mod render_completion;
 #[path = "capture/screenshot.rs"]
 mod screenshot;
+#[path = "startup/shutdown.rs"]
+mod shutdown;
 #[path = "startup/spawn.rs"]
 mod spawn;
 #[path = "display/timing.rs"]

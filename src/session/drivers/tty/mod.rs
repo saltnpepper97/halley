@@ -683,6 +683,11 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     if let Err(err) = super::install_overlay_timer(&event_loop.handle()) {
         eventline::warn!("overlays: failed to start lifecycle timer: {err}");
     }
+    let _termination_signals = super::shutdown::install(&event_loop.handle())
+        .inspect_err(|err| {
+            eventline::warn!("session: cannot listen for termination signals: {err}")
+        })
+        .ok();
     super::install_frame_callback_fallback_timer(&event_loop.handle())
         .expect("failed to start frame-callback and FIFO progress timer");
 
