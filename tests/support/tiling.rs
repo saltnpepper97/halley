@@ -481,3 +481,31 @@ fn a_new_window_splits_the_tile_in_use() {
         assert_eq!(desk.rect(split), before.0, "{title} closed");
     }
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn the_zoom_from_before_comes_back() {
+    let mut desk = Desk::new();
+    desk.open("red", [u32::MAX, 0, 0, u32::MAX]);
+    let full_size = desk.rect(RED);
+    desk.tap(ZOOM_OUT);
+    let zoomed_out = desk.rect(RED);
+    assert!(zoomed_out[2] < full_size[2]);
+
+    desk.tap(TILING);
+    let tile = desk.rect(RED);
+    assert!(tile[2] > full_size[2]);
+    desk.tap(TILING);
+    desk.settle();
+    assert_eq!(desk.rect(RED), zoomed_out);
+
+    // Also when a fullscreen window covers it at the time.
+    desk.tap(TILING);
+    assert_eq!(desk.rect(RED), tile);
+    desk.tap(FULLSCREEN);
+    desk.settle();
+    desk.tap(TILING);
+    desk.tap(FULLSCREEN);
+    desk.settle();
+    assert_eq!(desk.rect(RED), zoomed_out);
+}

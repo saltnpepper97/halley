@@ -13,7 +13,8 @@ the edge of the monitor hide the rest. Windows you could hardly see wait out of
 sight behind the tiles. With only one window in view, it fills the space.
 
 `Mod+G` again turns tiling off. Every window goes back to the size and place it
-had, and those that waited behind are visible again.
+had, the view zooms back to where it was, and those that waited behind are
+visible again.
 
 A workspace stays tiled when its last window closes.
 

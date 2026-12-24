@@ -16,6 +16,8 @@ pub struct Tiling {
     /// The middle of the monitor's part of the Field that the tiles fill, from
     /// its top-left corner.
     pub middle: Point<f64, Logical>,
+    /// How far the view was zoomed in before.
+    pub zoom: f32,
     pub layout: Layout,
     /// Where each app was last put. A tile missing here is still to be placed.
     pub placed: HashMap<WindowId, Rectangle<i32, Logical>>,
@@ -65,11 +67,12 @@ impl Tilings {
         self.tilings.get_mut(place)
     }
 
-    pub fn start(&mut self, place: Place, middle: Point<f64, Logical>, layout: Layout) {
+    pub fn start(&mut self, place: Place, middle: Point<f64, Logical>, zoom: f32, layout: Layout) {
         self.tilings.insert(
             place,
             Tiling {
                 middle,
+                zoom,
                 layout,
                 placed: HashMap::new(),
             },
@@ -147,7 +150,7 @@ mod tests {
             layout.with(id(new), None, &room, limits).unwrap()
         });
         let mut tilings = Tilings::default();
-        tilings.start(place.clone(), Point::default(), layout.clone());
+        tilings.start(place.clone(), Point::default(), 1.0, layout.clone());
 
         tilings.take_out(&place, id(1));
         assert_eq!(tilings.way_back(&place, id(1)), Some(layout));

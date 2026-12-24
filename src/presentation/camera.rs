@@ -335,6 +335,41 @@ impl OutputCameras {
         self.held.contains(output_name)
     }
 
+    /// How far an output is zoomed in, or will be once nothing covers it.
+    pub fn zoom(&self, output_name: &str) -> Option<f32> {
+        let camera = self.cameras.get(output_name)?;
+        let fullscreen = self.fullscreen.get(output_name);
+        let maximize = self.field_maximize.get(output_name);
+        let view_size = fullscreen
+            .map(|restore| restore.view_size)
+            .or(maximize.map(|restore| restore.view_size))
+            .unwrap_or(camera.target_view_size);
+        Some(camera.base_size.x / view_size.x.max(1.0))
+    }
+
+    /// Zoom an output, now or once nothing covers it.
+    pub fn zoom_to(&mut self, output_name: &str, zoom: f32) {
+        let Some(camera) = self.cameras.get_mut(output_name) else {
+            return;
+        };
+        let view_size = Vec2 {
+            x: camera.base_size.x / zoom,
+            y: camera.base_size.y / zoom,
+        };
+        let fullscreen = self.fullscreen.get_mut(output_name);
+        let maximize = self.field_maximize.get_mut(output_name);
+        if fullscreen.is_none() && maximize.is_none() {
+            camera.zoom_log_vel = 0.0;
+            camera.target_view_size = view_size;
+        }
+        if let Some(restore) = fullscreen {
+            restore.view_size = view_size;
+        }
+        if let Some(restore) = maximize {
+            restore.view_size = view_size;
+        }
+    }
+
     /// Whether fullscreen or Field maximize currently owns this output's
     /// camera and therefore rejects mutation.
     pub fn is_presenting(&self, output_name: &str) -> bool {

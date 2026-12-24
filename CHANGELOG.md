@@ -58,7 +58,7 @@ All notable changes to this project will be documented in this file.
   `decorations.titlebars.show-carry-button` set it up. Apps still cannot
   minimize themselves. See `docs/carry.md`.
 - Add Tiling: `Mod+G` lets the windows you see share the monitor without
-  overlapping, and puts them back where they were when you turn it off. It is a
+  overlapping, and puts them and the zoom back as they were when you turn it off. It is a
   mode of one workspace, whose view then stays put. New windows take a tile while there is room to work in,
   and float on top after that. Drag a tile to trade places, split another or
   take a side of the monitor, and drag the gaps to resize. Tiles can also be

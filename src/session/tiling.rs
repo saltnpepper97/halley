@@ -537,10 +537,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     tiles.sort_by_key(|id| std::cmp::Reverse((Some(*id) == focused, recency(*id))));
 
     let center = match session.cameras.get_mut_for_pan(&name) {
-        Some(camera) => {
-            camera.reset_zoom_target();
-            Some(camera.target_center)
-        }
+        Some(camera) => Some(camera.target_center),
         // A maximized window has the camera for now.
         None => session.cameras.workspace_center(&name, place.1, place.1),
     };
@@ -573,6 +570,8 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
             break;
         }
     }
+    let zoom = session.cameras.zoom(&name).unwrap_or(1.0);
+    session.cameras.zoom_to(&name, 1.0);
     // What did not fit goes under the tiles, along with what nobody could see.
     buried.extend(tiles.iter().filter(|id| !layout.contains(**id)));
     let area = rectangle(room.area);
@@ -587,7 +586,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
         remember(session, id);
     }
     let maximized = session.maximize.surface_on(&name, place.1).cloned();
-    session.tilings.start(place, middle, layout);
+    session.tilings.start(place, middle, zoom, layout);
     for id in buried {
         put_behind(session, id, false);
     }
@@ -604,6 +603,11 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
         return;
     };
     hold_view(session, &place.0);
+    // Without `lock-view` the user may have zoomed since, and that stays.
+    let untouched = |zoom: f32| (zoom - 1.0).abs() < 0.001;
+    if session.cameras.zoom(&place.0).is_some_and(untouched) {
+        session.cameras.zoom_to(&place.0, tiling.zoom);
+    }
     let behind = session
         .windows
         .records()
@@ -997,7 +1001,13 @@ fn settle_departed<D: SessionDriver>(session: &mut Session<D>, output: &str) {
         .filter(|id| session.tilings.floating(*id).is_some() && !is_tile(session, *id))
         .collect::<Vec<_>>();
     for id in departed {
-        settle_floating(session, id, false);
+        // One that was busy when tiling ended goes back like the others did.
+        let ended = session
+            .windows
+            .record(id)
+            .and_then(|record| place_of(session, record))
+            .is_some_and(|place| session.tilings.get(&place).is_none());
+        settle_floating(session, id, ended);
     }
 }
 
