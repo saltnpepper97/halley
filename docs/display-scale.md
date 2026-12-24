@@ -42,6 +42,11 @@ the next monitor at `offset-x 1920`, rather than `3840`. Existing positions
 remain unchanged when scale is `1.0`. Position, refresh, VRR, and transform
 settings still require an explicit width/height pair.
 
+A monitor with neither offset is placed for you: at the origin if nothing is
+there, and otherwise to the right of the rightmost monitor, with their tops
+level. Monitors are placed in the order `halleyctl outputs` lists them, after
+the ones that have offsets. Giving only one offset leaves the other at zero.
+
 Negative monitor offsets are accepted. Halley translates the active layout as
 one group so its effective coordinates are nonnegative, preserving monitor
 spacing and relative positions. The config file keeps the offsets you wrote;

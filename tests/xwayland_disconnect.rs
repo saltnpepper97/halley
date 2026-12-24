@@ -56,6 +56,8 @@ mod image_copy_client;
 mod image_copy_nested;
 #[path = "support/keyboard_leds.rs"]
 mod keyboard_leds;
+#[path = "support/mouse_binds.rs"]
+mod mouse_binds;
 #[path = "support/multi_keyboard.rs"]
 mod multi_keyboard;
 #[path = "support/offscreen_pointer.rs"]
@@ -161,7 +163,7 @@ impl Fixture {
         };
         let bindings = if output_layout.is_some() {
             format!(
-                "{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n"
+                "{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"$var.mod+click-right\" \"resize-window\"\n"
             )
         } else {
             bindings.to_string()

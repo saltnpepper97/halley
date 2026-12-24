@@ -169,6 +169,9 @@ All notable changes to this project will be documented in this file.
   key or gesture bound to either action does nothing.
 
 ### Fixed
+- Place monitors without an `offset-x` or `offset-y` side by side. They were
+  all put at the same spot, which showed the pointer on every monitor at once
+  and kept windows on the covered ones from being clicked, moved or resized.
 - Stop passing a variable to newly launched programs once it is removed from
   `env:`, without restarting Halley.
 - Apply `damping-ratio` and `stiffness` in `animations.fullscreen` even when

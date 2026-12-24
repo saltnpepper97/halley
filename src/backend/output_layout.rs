@@ -4,7 +4,79 @@
 //! when a configured output is left of or above that origin, rather than
 //! clamping individual outputs and destroying their relative placement.
 
-use smithay::utils::{Logical, Point};
+use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
+
+/// One monitor to place: its logical size, and its position if the config
+/// gives one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Monitor {
+    pub offset: Option<(i32, i32)>,
+    pub size: Size<i32, Logical>,
+}
+
+impl Monitor {
+    pub(crate) fn new(
+        offset: Option<(i32, i32)>,
+        mode: Size<i32, Physical>,
+        transform: Transform,
+        scale: f64,
+    ) -> Self {
+        // The same rounding as `Space::output_geometry`, so neighbours touch.
+        let size = transform
+            .transform_size(mode)
+            .to_f64()
+            .to_logical(scale)
+            .to_i32_ceil();
+        Self { offset, size }
+    }
+}
+
+/// Effective positions for every monitor, in order. Configured positions are
+/// kept relative to each other. The rest go to the origin if it is free, and
+/// otherwise to the right of the rightmost monitor with their tops level, so
+/// a monitor nobody positioned never lies on top of another.
+pub(crate) fn arrange(monitors: &[Monitor]) -> Result<Vec<Point<i32, Logical>>, String> {
+    let mut placed = monitors
+        .iter()
+        .filter_map(|monitor| Some(Rectangle::new(monitor.offset?.into(), monitor.size)))
+        .collect::<Vec<_>>();
+    let locations = monitors
+        .iter()
+        .map(|monitor| {
+            if let Some(offset) = monitor.offset {
+                return offset.into();
+            }
+            let origin = Rectangle::from_size(monitor.size);
+            let location = if placed.iter().any(|other| overlap(origin, *other)) {
+                placed
+                    .iter()
+                    .map(|other| (other.loc.x.saturating_add(other.size.w), other.loc.y))
+                    .max_by_key(|(right, _)| *right)
+                    .unwrap_or_default()
+                    .into()
+            } else {
+                origin.loc
+            };
+            placed.push(Rectangle::new(location, monitor.size));
+            location
+        })
+        .collect::<Vec<Point<i32, Logical>>>();
+    let origin = LayoutOrigin::for_locations(locations.iter().copied());
+    locations
+        .into_iter()
+        .map(|location| origin.effective(location))
+        .collect()
+}
+
+/// Whether two monitors share any area. Widened, because a configured offset
+/// may be anywhere in the `i32` range.
+fn overlap(a: Rectangle<i32, Logical>, b: Rectangle<i32, Logical>) -> bool {
+    let crosses = |a: i32, a_len: i32, b: i32, b_len: i32| {
+        i64::from(a) < i64::from(b) + i64::from(b_len)
+            && i64::from(b) < i64::from(a) + i64::from(a_len)
+    };
+    crosses(a.loc.x, a.size.w, b.loc.x, b.size.w) && crosses(a.loc.y, a.size.h, b.loc.y, b.size.h)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LayoutOrigin(Point<i32, Logical>);
@@ -41,6 +113,67 @@ mod tests {
             .into_iter()
             .map(|point| origin.effective(point).unwrap())
             .collect()
+    }
+
+    type Pair = (i32, i32);
+
+    fn arranged(monitors: &[(Option<Pair>, Pair)]) -> Vec<Pair> {
+        let monitors = monitors
+            .iter()
+            .map(|&(offset, size)| Monitor::new(offset, size.into(), Transform::Normal, 1.0))
+            .collect::<Vec<_>>();
+        arrange(&monitors)
+            .unwrap()
+            .into_iter()
+            .map(|point| (point.x, point.y))
+            .collect()
+    }
+
+    #[test]
+    fn monitors_without_positions_go_side_by_side() {
+        assert_eq!(
+            arranged(&[
+                (None, (2560, 1440)),
+                (None, (1920, 1200)),
+                (None, (1024, 768))
+            ]),
+            [(0, 0), (2560, 0), (4480, 0)]
+        );
+    }
+
+    #[test]
+    fn configured_positions_win_and_the_rest_fit_around_them() {
+        // The configured one leaves the origin free.
+        assert_eq!(
+            arranged(&[(None, (2560, 1440)), (Some((2560, 200)), (1920, 1200))]),
+            [(0, 0), (2560, 200)]
+        );
+        // It takes the origin, although it is listed second.
+        assert_eq!(
+            arranged(&[(None, (2560, 1440)), (Some((0, 0)), (1920, 1200))]),
+            [(1920, 0), (0, 0)]
+        );
+        // Left of the origin, so the whole layout shifts together.
+        assert_eq!(
+            arranged(&[(None, (2560, 1440)), (Some((-1920, 0)), (1920, 1200))]),
+            [(1920, 0), (0, 0)]
+        );
+        // Overlapping on purpose is the user's choice.
+        assert_eq!(
+            arranged(&[(Some((0, 0)), (2560, 1440)), (Some((0, 0)), (1920, 1200))]),
+            [(0, 0), (0, 0)]
+        );
+    }
+
+    #[test]
+    fn neighbours_touch_after_scaling_and_rotation() {
+        let scaled = Monitor::new(None, (3840, 2160).into(), Transform::Normal, 1.5);
+        let turned = Monitor::new(None, (1920, 1200).into(), Transform::_90, 1.0);
+        let last = Monitor::new(None, (1024, 768).into(), Transform::Normal, 1.0);
+        assert_eq!(
+            arrange(&[scaled, turned, last]).unwrap(),
+            [(0, 0).into(), (2560, 0).into(), (3760, 0).into()]
+        );
     }
 
     #[test]

@@ -430,7 +430,8 @@ impl TtyBackend {
                     let name = connector_name(&connector);
                     let configured = outputs_config.iter().find(|cfg| cfg.name == name);
                     let target = output_target(&connector, configured);
-                    let offset = target.offset;
+                    // Provisional: `arrange` settles every position once all are up.
+                    let offset = target.offset.unwrap_or_default();
                     let vrr = target.vrr;
                     if connector.modes().is_empty() {
                         eventline::warn!(
@@ -637,16 +638,17 @@ impl TtyBackend {
         }
         // No globals or clients exist yet. Publish one consistent nonnegative
         // layout, so XWayland's root includes heads configured left/above zero.
-        let origin = super::output_layout::LayoutOrigin::for_locations(
-            drm_outputs
-                .iter()
-                .filter(|entry| entry.enabled)
-                .map(|entry| entry.output.current_location()),
-        );
-        let effective = drm_outputs
+        // Monitors the config does not position go beside the others.
+        let monitors = drm_outputs
             .iter()
-            .map(|entry| origin.effective(entry.output.current_location()))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|entry| {
+                let configured = outputs_config
+                    .iter()
+                    .find(|cfg| cfg.name == entry.output.name());
+                output_target(&entry.connector, configured).monitor()
+            })
+            .collect::<Vec<_>>();
+        let effective = super::output_layout::arrange(&monitors)?;
         for (entry, location) in drm_outputs.iter().zip(effective) {
             entry
                 .output
@@ -1222,7 +1224,7 @@ impl TtyBackend {
 
         // Resolve the entire requested layout before comparing any output.
         // Always use raw config offsets here, never previously shifted ones.
-        let mut targets = self
+        let targets = self
             .drm_outputs
             .iter()
             .map(|entry| {
@@ -1232,20 +1234,19 @@ impl TtyBackend {
                 output_target(&entry.connector, configured)
             })
             .collect::<Vec<_>>();
-        let origin = super::output_layout::LayoutOrigin::for_locations(
-            targets.iter().map(|target| target.offset.into()),
-        );
-        for target in &mut targets {
-            match origin.effective(target.offset.into()) {
-                Ok(location) => target.offset = (location.x, location.y),
-                Err(error) => {
-                    eventline::error!("output layout unchanged: {error}");
-                    return changes;
-                }
+        let monitors = targets
+            .iter()
+            .map(output::OutputTarget::monitor)
+            .collect::<Vec<_>>();
+        let locations = match super::output_layout::arrange(&monitors) {
+            Ok(locations) => locations,
+            Err(error) => {
+                eventline::error!("output layout unchanged: {error}");
+                return changes;
             }
-        }
+        };
 
-        for (index, target) in targets.into_iter().enumerate() {
+        for (index, (target, location)) in targets.into_iter().zip(locations).enumerate() {
             let (target, diff, enable_changed) = {
                 let entry = &self.drm_outputs[index];
                 let location = entry.output.current_location();
@@ -1258,7 +1259,7 @@ impl TtyBackend {
                 };
                 let requested = HardwareOutputState {
                     mode: drm_output_mode(&target.mode),
-                    offset: target.offset,
+                    offset: (location.x, location.y),
                     transform: target.transform,
                     vrr: target.vrr,
                     scale: target.scale,
@@ -1295,7 +1296,7 @@ impl TtyBackend {
                     diff.transform_changed.then_some(target.transform),
                     diff.scale_changed
                         .then_some(smithay::output::Scale::Fractional(target.scale)),
-                    diff.offset_changed.then(|| target.offset.into()),
+                    diff.offset_changed.then_some(location),
                 );
                 entry.current_mode = target.mode;
                 entry.configured_vrr = target.vrr;

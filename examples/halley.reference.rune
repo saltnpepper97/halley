@@ -64,6 +64,7 @@ view:
     # are only valid when both are present.
     # width 2560
     # height 1440
+    # Leave out both offsets to have Halley place monitors side by side.
     # offset-x 0
     # offset-y 0
 

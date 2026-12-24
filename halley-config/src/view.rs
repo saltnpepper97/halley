@@ -201,10 +201,19 @@ end
 
         assert_eq!(view.outputs.len(), 1);
         assert_eq!(view.outputs[0].name, "DP-1");
-        assert_eq!(view.outputs[0].offset_x, 40);
+        assert_eq!(view.outputs[0].offset, Some((40, 0)));
         assert_eq!(view.outputs[0].rate, Some(179.998));
         assert_eq!(view.outputs[0].transform, 90);
         assert_eq!(view.outputs[0].vrr, Vrr::Auto);
+    }
+
+    #[test]
+    fn a_monitor_without_offsets_is_left_for_halley_to_place() {
+        let view = parse(
+            "view:\n  output:\n    name \"DP-1\"\n    width 2560\n    height 1440\n  end\nend\n",
+        )
+        .unwrap();
+        assert_eq!(view.outputs[0].offset, None);
     }
 
     #[test]
