@@ -24,7 +24,7 @@ count.
 Two windows stay as they are: the one you are in and the one you used before it.
 Everything else visible on that monitor decays. Other monitors are left alone.
 
-- A window and its dialogs count as one, and so do two [joined](join.md) windows.
+- A window and its dialogs count as one.
 - Pinned windows stay, without taking the place of another window.
 - Fullscreen windows stay, and nothing decays while you are in a fullscreen or
   maximized window.

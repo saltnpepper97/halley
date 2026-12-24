@@ -121,7 +121,9 @@ fn field_window_is_eligible_on_output<D: SessionDriver>(
     let record = session
         .windows
         .record(id)
-        .filter(|record| !crate::window::closing::pending(&record.window))
+        .filter(|record| {
+            record.behind.is_none() && !crate::window::closing::pending(&record.window)
+        })
         .map(|record| (record.output.as_str(), record.shown()));
     directional_field_window_is_eligible(
         output_name,

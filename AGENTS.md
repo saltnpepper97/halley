@@ -11,9 +11,9 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
-nodes, physics, Bearings and the old decay are gone; workspaces, the new Decay, Carry,
-Bring and Join are in; docks are still to come. As each change lands, update this section in the same branch so it always describes
-Halley as it is.
+nodes, physics, Bearings and the old decay are gone; workspaces, the new Decay,
+Carry, Bring and Tiling are in; docks are still to come. As each change lands,
+update this section in the same branch so it always describes Halley as it is.
 
 ### Workspaces
 - **Fixed set per monitor:** Every monitor has its own workspaces, numbered
@@ -44,8 +44,8 @@ Halley as it is.
 - **No minimized state:** A window is on its workspace's Field, carried, or
   closed. Halley does not collapse or minimize windows; apps and taskbars that
   ask are refused in a way they understand. Only the user carries.
-- **No collisions:** Windows overlap freely. Nothing on the Field pushes or
-  blocks a window.
+- **No collisions:** Windows overlap freely, except tiles. Nothing on the Field
+  pushes or blocks a window.
 - **Pinned windows:** A pinned window cannot be moved or resized.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
@@ -61,8 +61,7 @@ Halley as it is.
 - **Opens by choice:** The drawer opens by a click, a pull or a key, never by
   hovering. An empty one shows nothing at all. It hides itself for maximized
   and fullscreen windows.
-- **Units:** A window, its dialogs and the window it is joined to are carried as
-  one.
+- **Units:** A window and its dialogs are carried as one.
 - **Launching:** A carried window comes out by itself only with proof that the
   user launched it (an activation token tied to input). Otherwise it only asks
   for attention.
@@ -76,31 +75,33 @@ Halley as it is.
   nothing is closed or rearranged in it.
 - **An ordinary window:** A brought window stays for as long as the user likes.
   Nothing times out, pulls it back or asks whether to keep it.
+- **Fullscreen stays:** A brought window lands on top of a fullscreen one, game
+  or not, which neither pauses nor leaves fullscreen.
 - **The way back:** It can be sent back exactly where it was until the user makes
   it at home: moved well away from where it landed, sent to another workspace or
   monitor, or carried. Resizing, focusing and a nudge do not count.
 - **Units and pins:** Windows move with their dialogs, by the same rules as Carry
   (`session::travel`). Pinned windows cannot be brought, only gone to.
 
-### Join
-- **Exactly two, by hand:** Two ordinary windows share one rectangle and one
-  divider, side by side or one above the other. No third window, no nesting, no
-  frame of its own, and nothing ever joins by itself.
-- **The focused window stays:** The other one comes to it and takes over its
-  height or width. The view never moves.
-- **Choosing changes nothing** until a window and a side are picked. Letters,
-  pointing and dragging can be mixed, and a mouse that is not moved never
-  overrides the keyboard.
-- **Never apart:** Both windows show a change of size in the same frame. They
-  are always on the same workspace and monitor and next to each other in the
-  stack. Everything that moves a window moves the pair.
-- **Maximized as a whole:** A pair shares the monitor as in a tiler, and goes
-  back to where it was with what was changed since. It cannot be separated until
-  then.
-- **Separating is not undo:** Both stay where they are. Only their own sizes come
-  back, unless `restore-size` is off.
-- **Saying no:** What cannot be done changes nothing and says why in the middle of
-  the monitor.
+### Tiling
+- **A mode of one workspace:** The user turns it on and off. On, it takes the
+  windows they can see; off, every window goes back to its floating size and
+  place. Nothing else turns it on.
+- **For work, so there is a limit:** New windows take a tile only while every
+  tile stays a useful size and the most tiles is not reached. After that they
+  float on top. An arriving window never makes a tile float.
+- **One rule:** The biggest tile is split across its longer side, the newest one
+  if several are that big. There are no layouts to choose from.
+- **Floating stays normal:** Floating windows stay above the tiles and keep all
+  their controls. Dragging one only moves it. Dialogs, pop-ups, pinned and
+  fixed-size windows always float.
+- **Dropping behind is explicit:** Clicking a tile never hides a floating
+  window; only the key does. Windows behind the tiles are hidden, not
+  minimized, and focusing one brings it out.
+- **The outline is the truth:** A dragged tile lands exactly where it shows.
+- **Together:** Tiles that change size show it in the same frame.
+- **Fields still work:** Tiles stay at their place in the Field while the user
+  pans and zooms.
 
 ### Decay
 - **Only a picture:** Decay never changes a window's size, place, order or
@@ -110,8 +111,8 @@ Halley as it is.
   reaches a window after the mouse was last used, and needs a few keys. Mouse
   use starts it again.
 - **Focused and previous stay:** Everything else visible on the focused monitor
-  decays. Pinned windows are left out by default. Windows that belong together
-  count as one group. A joined pair decays around the middle of both.
+  decays. Pinned windows are left out by default. A window and its dialogs
+  count as one group.
 - **Back at once:** Using the mouse, or changing focus, workspace, monitor or
   view, restores every window from whatever is on screen at that moment. No
   animation may jump.

@@ -326,8 +326,8 @@ fn parse_current(s: &str) -> Action {
         ["pan-field", direction] if let Some(direction) = parse_direction(direction) => {
             return Action::PanField(direction);
         }
-        ["join-swap", direction] if let Some(direction) = parse_direction(direction) => {
-            return Action::JoinSwap(Some(direction));
+        ["tile-move", direction] if let Some(direction) = parse_direction(direction) => {
+            return Action::TileMove(direction);
         }
         ["monitor-focus", target] => {
             return Action::MonitorFocus(
@@ -355,11 +355,11 @@ const ACTIONS: &[(&str, Action)] = &[
     ("decay-bounce-toggle", Action::DecayBounceToggle),
     ("bring", Action::Bring),
     ("bring-back", Action::BringBack),
-    ("join", Action::Join),
-    ("join-swap", Action::JoinSwap(None)),
-    ("join-rotate", Action::JoinRotate),
-    ("join-equalize", Action::JoinEqualize),
-    ("join-fit", Action::JoinFit),
+    ("tiling", Action::Tiling),
+    ("tile-toggle", Action::TileToggle),
+    ("drop-behind", Action::DropBehind),
+    ("tile-rotate", Action::TileRotate),
+    ("tile-even", Action::TileEven),
     ("carry", Action::CarryPickUp),
     ("carry-drop", Action::CarryDrop),
     ("carry-scatter", Action::CarryScatter),
@@ -402,7 +402,7 @@ const ACTION_FAMILIES: &[&str] = &[
     "resize-window-up",
     "resize-window-down",
     "window-transfer",
-    "join-swap",
+    "tile-move",
 ];
 
 const WORKSPACE_ACTIONS: &[&str] = &["workspace-", "move-to-workspace-"];
@@ -698,11 +698,11 @@ fn parse_scope(chord: &str, scope: &str) -> Result<ParsedScope, ParseError> {
     match scope {
         "global" => Ok(ParsedScope::Live(BindingScope::Global)),
         "field" => Ok(ParsedScope::Live(BindingScope::Field)),
-        "join" => Ok(ParsedScope::Live(BindingScope::Join)),
-        "cluster" | "tile" | "tiling" | "stack" | "stacking" => Ok(ParsedScope::Retired),
+        "tile" => Ok(ParsedScope::Live(BindingScope::Tile)),
+        "cluster" | "tiling" | "stack" | "stacking" => Ok(ParsedScope::Retired),
         _ => Err(ParseError::InvalidBinding {
             chord: chord.to_string(),
-            message: format!("scope must be global, field or join, got {scope:?}"),
+            message: format!("scope must be global, field or tile, got {scope:?}"),
         }),
     }
 }

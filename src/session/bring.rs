@@ -15,13 +15,12 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::seat::WaylandFocus;
 
 use super::travel::{
-    self, LocalRect, allowed, family, make_room, members, origin_of, output_named, settle, unit_of,
-    view,
+    self, LocalRect, allowed, body, family, make_room, members, origin_of, output_named, settle,
+    unit_of, view,
 };
 use super::{Session, SessionDriver, workspaces};
 use crate::shell::bring::{Candidate, layout};
-use crate::window::joins::Joins;
-use crate::window::records::{Brought, Carried, Landed, WindowRecord, WindowRecords};
+use crate::window::records::{Brought, Carried, Landed, WindowRecord};
 
 /// Room around text, on top of its own height.
 const LINE_PADDING: i32 = 14;
@@ -132,13 +131,26 @@ fn in_view<D: SessionDriver>(
     output: &Output,
     now: Duration,
 ) -> bool {
-    let Some(record) = session
+    session
         .windows
         .record(id)
-        .filter(|record| record.shown() && record.output == output.name())
-    else {
-        return false;
-    };
+        .filter(|record| {
+            record.shown() && record.behind.is_none() && record.output == output.name()
+        })
+        .is_some_and(|record| {
+            share_seen(session, record, output, now)
+                >= session.settings.bring.in_view.max(f32::EPSILON)
+        })
+}
+
+/// How much of a window shows on its monitor, from 0 to 1. Its own dialogs
+/// don't count as covering it.
+pub(super) fn share_seen<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+    output: &Output,
+    now: Duration,
+) -> f32 {
     let screen = screen_of(session, output).size;
     // A zoom or pan may still be under way. What counts is where it ends.
     let seen = |record: &WindowRecord| {
@@ -146,8 +158,9 @@ fn in_view<D: SessionDriver>(
         Some(session.cameras.once_settled(&output.name(), rect))
     };
     let Some(rect) = seen(record) else {
-        return false;
+        return 0.0;
     };
+    let family = family(session, record.id).map_or_else(Vec::new, |(_, family)| family);
     let over = session
         .wayland
         .space
@@ -159,12 +172,12 @@ fn in_view<D: SessionDriver>(
             let other = session
                 .windows
                 .record(session.windows.id_for_surface(&surface)?)?;
-            (other.output == record.output)
+            (other.output == record.output && other.behind.is_none() && !family.contains(&other.id))
                 .then(|| seen(other))
                 .flatten()
         })
         .collect::<Vec<_>>();
-    layout::share_in_view(rect, screen, &over) >= session.settings.bring.in_view.max(f32::EPSILON)
+    layout::share_in_view(rect, screen, &over)
 }
 
 /// Whether a window of the workspace on show is entirely outside the view.
@@ -178,7 +191,8 @@ pub(super) fn out_of_view<D: SessionDriver>(
     session
         .windows
         .records()
-        .filter(|record| record.attached && record.shown() && record.output == output.name())
+        .filter(|record| record.shown() && record.behind.is_none())
+        .filter(|record| record.output == output.name())
         .filter(|record| !crate::window::closing::pending(&record.window))
         .filter_map(|record| travel::seen_rect(session, record, output, now))
         .map(|rect| session.cameras.once_settled(&output.name(), rect))
@@ -196,25 +210,6 @@ fn screen_of<D: SessionDriver>(session: &Session<D>, output: &Output) -> LocalRe
     )
 }
 
-/// What a window is called, together with the one it is joined to, so that
-/// either name finds the pair.
-fn names(
-    windows: &WindowRecords,
-    joins: &Joins,
-    record: &WindowRecord,
-    name: impl Fn(&WindowRecord) -> Option<String>,
-) -> String {
-    let partner = joins
-        .partner(record.id)
-        .and_then(|partner| windows.record(partner));
-    [Some(record), partner]
-        .into_iter()
-        .flatten()
-        .filter_map(name)
-        .collect::<Vec<_>>()
-        .join(" + ")
-}
-
 fn candidate<D: SessionDriver>(
     session: &Session<D>,
     record: &WindowRecord,
@@ -225,13 +220,8 @@ fn candidate<D: SessionDriver>(
     Candidate {
         id: record.id,
         members,
-        title: names(&session.windows, &session.joins, record, |record| {
-            Some(record.title.clone())
-        }),
-        app: Some(names(&session.windows, &session.joins, record, |record| {
-            record.app_id.clone()
-        }))
-        .filter(|app| !app.is_empty()),
+        title: record.title.clone(),
+        app: record.app_id.clone(),
         place: place_name(session, record, output),
         size: picture_size(session, record),
         from: whereabouts(session, record, output, now),
@@ -242,10 +232,11 @@ fn picture_size<D: SessionDriver>(
     session: &Session<D>,
     record: &WindowRecord,
 ) -> smithay::utils::Size<i32, Logical> {
+    let client = Rectangle::from_size(record.window.geometry().size);
     if session.fullscreen.suppresses_window_chrome(&record.window) {
-        record.window.geometry().size
+        client.size
     } else {
-        travel::unit_body(session, record).size
+        body(session, record, client).size
     }
 }
 
@@ -287,7 +278,7 @@ fn whereabouts<D: SessionDriver>(
             .strip(&record.output)
             .and_then(|strip| strip.rect(unit, now))
     } else if record.shown() {
-        travel::unit_seen(session, record, &home, now)
+        travel::seen_rect(session, record, &home, now)
     } else {
         None
     };
@@ -326,7 +317,7 @@ pub(super) fn refresh<D: SessionDriver>(
     if !session.shell.bring.visible(&name) {
         return false;
     }
-    let (windows, joins) = (&session.windows, &session.joins);
+    let windows = &session.windows;
     session.shell.bring.update(|window| {
         let alive = |id: &WindowId| {
             windows.record(*id).filter(|record| {
@@ -336,9 +327,8 @@ pub(super) fn refresh<D: SessionDriver>(
         let Some(record) = alive(&window.id) else {
             return false;
         };
-        let title = names(windows, joins, record, |record| Some(record.title.clone()));
-        if window.title != title {
-            window.title = title;
+        if window.title != record.title {
+            window.title.clone_from(&record.title);
         }
         window.members.retain(|id| alive(id).is_some());
         true
@@ -517,7 +507,14 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
 
     // Everything is measured before anything covering the monitor steps back,
     // because apps take a moment to get their old size again.
-    let Some(view) = view(session, &output) else {
+    // Windows come down on top of a fullscreen one, which stays as it is.
+    let fullscreen = travel::fullscreen_on(session, &output);
+    let view = if fullscreen.is_some() {
+        travel::live_view(session, &output)
+    } else {
+        view(session, &output)
+    };
+    let Some(view) = view else {
         return;
     };
     let coming = chosen
@@ -525,7 +522,11 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
         .filter_map(|id| family(session, *id))
         .flat_map(|(_, family)| family)
         .collect::<Vec<_>>();
-    let (in_use, others): (Vec<_>, Vec<_>) = travel::frames_on(session, &output.name())
+    let mut frames = travel::frames_on(session, &output.name());
+    if let Some(under) = frames.iter().position(|(id, _)| Some(*id) == fullscreen) {
+        frames.drain(..=under);
+    }
+    let (in_use, others): (Vec<_>, Vec<_>) = frames
         .into_iter()
         .filter(|(id, _)| !coming.contains(id))
         .partition(|(id, _)| Some(*id) == session.windows.focused());
@@ -544,8 +545,10 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
         let Some(record) = session.windows.record(id).cloned() else {
             continue;
         };
-        make_room(session, &output, id);
-        let size = travel::unit_size(session, &record);
+        if fullscreen.is_none() {
+            make_room(session, &output, id);
+        }
+        let size = travel::floating_size(session, &record);
         let config = &session.settings.bring;
         let gap = config.landing_gap;
         let spot = layout::beside(size, view, in_use, &fresh, &others, gap).unwrap_or_else(|| {
@@ -631,11 +634,17 @@ fn fetch<D: SessionDriver>(
             landed,
         });
     }
+    if travel::fullscreen_on(session, output).is_some() {
+        // A tile would be out of sight.
+        super::tiling::arrive_floating(session, id);
+    } else {
+        super::tiling::arrive(session, id);
+    }
     // The picture and the window under it take the same way down.
     let now = crate::frame_clock::monotonic_now();
     let landed = session.windows.record(id).and_then(|record| {
         let duration = Duration::from_millis(u64::from(session.settings.bring.duration_ms));
-        travel::unit_seen(session, record, output, now + duration)
+        travel::seen_rect(session, record, output, now + duration)
     });
     if let Some(to) = landed {
         session.shell.bring.land(id, to, motion, now);
@@ -667,7 +676,7 @@ fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Br
     let record = session.windows.record(id)?;
     let brought = record.brought.as_ref()?;
     let output = output_named(session, &record.output)?;
-    let size = travel::unit_size(session, record);
+    let frame = travel::frame_at_rest(session, record);
     let moved = travel::client_at_rest(session, record).loc
         - origin_of(session, &output)
         - brought.landed.location;
@@ -676,7 +685,7 @@ fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Br
         && record.carried.is_none()
         && record.output == brought.landed.output
         && session.workspaces.of(record) == brought.landed.workspace
-        && near(moved, size, reach);
+        && near(moved, frame.size, reach);
     still_there.then(|| brought.clone())
 }
 

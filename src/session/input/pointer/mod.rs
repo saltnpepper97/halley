@@ -220,7 +220,7 @@ fn route_client_at<D: SessionDriver>(
             decorations: &session.settings.decorations,
             font: &session.settings.font,
             focused: session.wayland.focused_window.as_ref(),
-            divider: &|surface| crate::session::join::divider(session, surface),
+            gaps: &|surface| crate::session::tiling::drag::gaps(session, surface),
             now,
         },
         position,
@@ -651,7 +651,8 @@ pub(super) fn cursor_override<D: SessionDriver>(
         .or_else(|| {
             session
                 .shell
-                .choosing_with_pointer()
+                .bring
+                .is_open()
                 .then_some(smithay::input::pointer::CursorIcon::Default)
         })
 }

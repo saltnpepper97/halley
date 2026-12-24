@@ -26,7 +26,6 @@ pub enum UiSlot {
     SessionLockBackdrop,
     FocusCycleBackdrop,
     BringBackdrop,
-    JoinShade(usize),
     ShellBackdrop,
     SourceChooserBackdrop,
     /// One of the four dimmed regions around the capture selection.

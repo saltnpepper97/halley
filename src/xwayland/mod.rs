@@ -82,6 +82,14 @@ pub struct State<D: SessionDriver> {
 }
 
 impl<D: SessionDriver> State<D> {
+    /// A window that has been given a place is no longer kept centred where it
+    /// opened.
+    pub(crate) fn forget_opening_placement(&mut self, window: &Window) {
+        if let Some(surface) = window.x11_surface() {
+            self.opening_placements.remove(&surface.window_id());
+        }
+    }
+
     pub(crate) fn translate_window(&mut self, window: &Window, delta: Point<i32, Logical>) {
         let Some(surface) = window.x11_surface() else {
             return;

@@ -19,7 +19,7 @@ pub struct RuntimeSettings {
     pub decay: halley_config::Decay,
     pub bring: halley_config::Bring,
     pub carry: halley_config::Carry,
-    pub join: halley_config::Join,
+    pub tiling: halley_config::Tiling,
     pub zoom: halley_config::Zoom,
     pub screenshot: halley_config::Screenshot,
     pub debug: halley_config::Debug,
@@ -55,7 +55,7 @@ impl RuntimeSettings {
             decay: config.decay,
             bring: config.bring.clone(),
             carry: config.carry.clone(),
-            join: config.join.clone(),
+            tiling: config.tiling.clone(),
             zoom: config.field.zoom,
             screenshot: config.screenshot.clone(),
             debug: config.debug,
@@ -74,7 +74,7 @@ impl RuntimeSettings {
             || self.decay != config.decay
             || self.bring != config.bring
             || self.carry != config.carry
-            || self.join != config.join
+            || self.tiling != config.tiling
             || self.configured_overlays != config.overlays
             || self.debug.overlay_fps != config.debug.overlay_fps
             || self.layer_rules != config.layer_rules
@@ -94,7 +94,7 @@ impl RuntimeSettings {
         self.decay = config.decay;
         self.bring = config.bring.clone();
         self.carry = config.carry.clone();
-        self.join = config.join.clone();
+        self.tiling = config.tiling.clone();
         self.configured_overlays = config.overlays;
         self.overlays = config
             .overlays

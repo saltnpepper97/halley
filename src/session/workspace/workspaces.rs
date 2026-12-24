@@ -121,7 +121,6 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
     super::zoom_fit::leave_output(session, name);
     crate::shell::focus_cycle::cancel(session);
     super::bring::cancel(session);
-    super::join::choose::cancel(session);
     session.windows.sync_from_space(&session.wayland.space);
 
     let owned_focus = crate::wayland::focus::selected_output(&session.wayland) == Some(&output)
@@ -235,21 +234,13 @@ pub(crate) fn move_window<D: SessionDriver>(
     }
     let had_focus = session.windows.focused() == Some(id);
     dismiss_popup(session);
-    let mut members = with_dialogs(session, &record);
-    if let Some(partner) = session
-        .joins
-        .partner(id)
-        .and_then(|partner| session.windows.record(partner))
-    {
-        members.extend(with_dialogs(session, partner));
-    }
-    for member in members {
+    for member in with_dialogs(session, &record) {
         relocate(session, member, to);
         if let Some(record) = session.windows.record_mut(member) {
             record.home = None;
         }
     }
-    super::join::follow(session);
+    super::tiling::arrive(session, id);
     let Some(output) = output_named(session, &record.output) else {
         return true;
     };
@@ -330,20 +321,11 @@ fn relocate<D: SessionDriver>(session: &mut Session<D>, id: WindowId, to: Worksp
     let surface = &record.surface;
 
     if session.maximize.contains(surface) {
-        let partner = session
-            .joins
-            .partner(id)
-            .and_then(|partner| session.windows.record(partner))
-            .map(|partner| partner.surface.clone());
-        let arrived_first = session
-            .maximize
-            .surfaces_on(&record.output, to)
-            .any(|surface| Some(surface) == partner.as_ref());
-        if !arrived_first {
-            for restore in session.maximize.take_scope_restore(&record.output, to) {
-                super::configure_field_geometry(session, &restore);
-                super::join::left_maximized(session, &restore.surface);
-            }
+        let resident = session.maximize.surface_on(&record.output, to).cloned();
+        if let Some(restore) =
+            resident.and_then(|_| session.maximize.take_scope_restore(&record.output, to))
+        {
+            super::configure_field_geometry(session, &restore);
         }
         session.maximize.move_to_workspace(surface, to);
         session.maximize.translate_restore(surface, delta);
@@ -555,6 +537,7 @@ pub(super) fn leave_output<D: SessionDriver>(
             },
         };
         change_output(session, id, origin, fallback);
+        super::tiling::arrive(session, id);
         if let Some(record) = session.windows.record_mut(id) {
             record.home = Some(home);
         }
@@ -583,12 +566,12 @@ pub(super) fn return_to_output<D: SessionDriver>(session: &mut Session<D>, outpu
             .map(|geometry| geometry.loc);
         if let Some(origin) = origin {
             change_output(session, id, origin, output);
+            super::tiling::arrive(session, id);
         }
         if let Some(record) = session.windows.record_mut(id) {
             record.home = None;
         }
     }
-    super::join::follow(session);
 }
 
 /// Take a window to the same workspace of another monitor, at the same place
@@ -618,7 +601,6 @@ fn change_output<D: SessionDriver>(
         if record.parked.is_none() {
             let _ = session.cameras.apply_field_maximize(&record.output, None);
         }
-        super::join::leave_maximized(session, &record.surface);
     }
     parking::park(session, id, workspace);
     crate::wayland::set_window_output(&record.window, target);

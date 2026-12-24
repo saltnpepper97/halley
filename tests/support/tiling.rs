@@ -1,0 +1,292 @@
+//! Tiling with real clients: windows share the monitor, take each other's
+//! places, and are back where they were when it is turned off.
+use super::fullscreen_multi_output::{Input, place};
+use super::*;
+
+// Captured pixels are blue first.
+const RED: [u8; 3] = [0, 0, 255];
+const GREEN: [u8; 3] = [0, 255, 0];
+const BLUE: [u8; 3] = [255, 0, 0];
+
+const TILING: u32 = 119; // Pause
+const TOGGLE: u32 = 104; // Page Up
+const ROTATE: u32 = 109; // Page Down
+const EVEN: u32 = 111; // Delete
+const WIDER: u32 = 66; // F8
+const FULLSCREEN: u32 = 68; // F10
+const CARRY: u32 = 59; // F1
+const DROP: u32 = 60; // F2
+const BRING: u32 = 87; // F11
+const BACK: u32 = 110; // Insert
+const ENTER: u32 = 28;
+const X: u32 = 45;
+const MOVE_RIGHT: u32 = 106;
+const MOD: u32 = 56; // Alt
+const LEFT: u32 = 272;
+
+struct Client {
+    queue: EventQueue<NativeState>,
+    state: NativeState,
+}
+
+struct Desk {
+    fixture: Fixture,
+    input: Input,
+    clients: Vec<Client>,
+}
+
+/// Left, top, width and height of what is drawn in one colour.
+type Rect = [i32; 4];
+
+impl Desk {
+    fn new() -> Self {
+        let fixture = Fixture::with_two_outputs(
+            "tiling:\n  min-width 150\n  min-height 100\n  max-tiles 3\nend\n",
+        );
+        let input = Input::new(&fixture);
+        Self {
+            fixture,
+            input,
+            clients: Vec::new(),
+        }
+    }
+
+    fn open(&mut self, title: &str, rgba: [u32; 4]) -> u64 {
+        let (queue, state) = native_window_that_resizes(&self.fixture, title, rgba);
+        self.clients.push(Client { queue, state });
+        let id = self.fixture.window(title).id;
+        place(&mut self.fixture, id, false);
+        self.settle();
+        id
+    }
+
+    /// Wait for animations while the apps answer.
+    fn settle(&mut self) {
+        for _ in 0..25 {
+            for client in &mut self.clients {
+                client.queue.roundtrip(&mut client.state).unwrap();
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn tap(&mut self, key: u32) {
+        self.input.key(key, true);
+        self.input.key(key, false);
+        self.settle();
+    }
+
+    #[track_caller]
+    fn rect(&mut self, rgb: [u8; 3]) -> Rect {
+        let (pixels, width) = capture_frame_pixels_on(&mut self.fixture, Some("winit"));
+        let mut found: Option<Rect> = None;
+        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+            if pixel[..3] == rgb {
+                let (x, y) = ((index % width) as i32, (index / width) as i32);
+                let [left, top, right, bottom] = found.unwrap_or([x, y, x, y]);
+                found = Some([left.min(x), top.min(y), right.max(x), bottom.max(y)]);
+            }
+        }
+        let Some([left, top, right, bottom]) = found else {
+            panic!("{rgb:?} is not drawn");
+        };
+        [left, top, right + 1 - left, bottom + 1 - top]
+    }
+
+    /// Hold a window with the modifier, or a gap without, and pull it.
+    fn pull(&mut self, from: (i32, i32), to: (i32, i32), modifier: bool) {
+        self.input.motion(from.0.into(), from.1.into());
+        if modifier {
+            self.input.key(MOD, true);
+        }
+        self.input.button(LEFT, true);
+        let middle = ((from.0 + to.0) / 2, (from.1 + to.1) / 2);
+        self.input.motion(middle.0.into(), middle.1.into());
+        self.settle();
+        self.input.motion(to.0.into(), to.1.into());
+        self.settle();
+        self.input.button(LEFT, false);
+        if modifier {
+            self.input.key(MOD, false);
+        }
+        self.settle();
+    }
+
+    fn chord(&mut self, key: u32) {
+        self.input.key(MOD, true);
+        self.tap(key);
+        self.input.key(MOD, false);
+    }
+
+    fn drawn(&mut self, rgb: [u8; 3]) -> bool {
+        let (pixels, _) = capture_frame_pixels_on(&mut self.fixture, Some("winit"));
+        pixels.chunks_exact(4).any(|pixel| pixel[..3] == rgb)
+    }
+
+    fn focus(&mut self, id: u64) {
+        request_native_focus(&mut self.fixture, id);
+        self.settle();
+    }
+
+    #[track_caller]
+    fn both(&mut self) -> (Rect, Rect) {
+        (self.rect(RED), self.rect(GREEN))
+    }
+}
+
+/// The space between two windows that line up side by side.
+fn beside(left: Rect, right: Rect) -> i32 {
+    assert_eq!(
+        (left[1], left[3]),
+        (right[1], right[3]),
+        "{left:?} {right:?}"
+    );
+    right[0] - left[0] - left[2]
+}
+
+fn center(rect: Rect) -> (i32, i32) {
+    (rect[0] + rect[2] / 2, rect[1] + rect[3] / 2)
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn windows_share_the_monitor_and_get_their_own_places_back() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    desk.open("green", [0, full, 0, full]);
+    let red = desk.open("red", [full, 0, 0, full]);
+    desk.focus(red);
+    // Next to each other, whichever way they opened.
+    let at = center(desk.rect(RED));
+    desk.pull(at, (300, 300), true);
+    let at = center(desk.rect(GREEN));
+    desk.pull(at, (800, 340), true);
+    desk.focus(red);
+    let own = desk.both();
+
+    // Red is further left, so it stays on the left.
+    desk.tap(TILING);
+    let (left, right) = desk.both();
+    let gap = beside(left, right);
+    assert!(
+        gap >= 0 && (left[2] - right[2]).abs() <= 1,
+        "{left:?} {right:?}"
+    );
+    assert!(left[2] > own.0[2]);
+    assert!(desk.fixture.window("red").tiled && desk.fixture.window("green").tiled);
+
+    // The key makes the focused one bigger, and evens them out again.
+    desk.tap(WIDER);
+    let (wider, narrower) = desk.both();
+    assert!(wider[2] > left[2] && narrower[2] < right[2]);
+    assert_eq!(beside(wider, narrower), gap);
+    desk.tap(EVEN);
+    assert_eq!(desk.both(), (left, right));
+
+    // So does the mouse, with the gap.
+    let grip = (left[0] + left[2] + gap / 2, left[1] + left[3] / 2);
+    desk.pull(grip, (grip.0 - 80, grip.1), false);
+    let (narrower, wider) = desk.both();
+    assert!((left[2] - narrower[2] - 80).abs() <= 2, "{narrower:?}");
+    assert_eq!(beside(narrower, wider), gap);
+    desk.tap(EVEN);
+
+    // Trading places, by key and by dragging one onto the middle of the other.
+    desk.chord(MOVE_RIGHT);
+    assert_eq!(desk.both(), (right, left));
+    desk.pull(center(right), center(left), true);
+    assert_eq!(desk.both(), (left, right));
+
+    desk.tap(ROTATE);
+    let (red_now, green_now) = desk.both();
+    assert_eq!(red_now[2], green_now[2]);
+    assert!(red_now[2] > left[2] && red_now[3] < left[3]);
+    desk.tap(ROTATE);
+    desk.tap(ROTATE);
+    desk.tap(ROTATE);
+    assert_eq!(desk.both(), (left, right));
+
+    // Fullscreen covers everything and returns to its tile.
+    desk.tap(FULLSCREEN);
+    desk.settle();
+    assert!(!desk.drawn(GREEN));
+    desk.tap(FULLSCREEN);
+    desk.settle();
+    assert_eq!(desk.both(), (left, right));
+
+    // One floats above the other, which fills the space. It can be dropped
+    // behind and got back.
+    desk.tap(TOGGLE);
+    assert!(!desk.fixture.window("red").tiled);
+    let alone = desk.rect(GREEN);
+    assert_eq!(alone[2], left[2] + gap + right[2]);
+    assert_eq!(desk.rect(RED)[2], own.0[2]);
+    desk.chord(X);
+    assert!(!desk.drawn(RED));
+    assert!(desk.fixture.window("green").focused);
+    desk.chord(X);
+    assert!(desk.drawn(RED) && desk.fixture.window("red").focused);
+    desk.tap(TOGGLE);
+    assert!(desk.fixture.window("red").tiled);
+
+    desk.tap(TILING);
+    desk.settle();
+    assert_eq!(desk.both(), own);
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn new_and_brought_windows_take_tiles_while_there_is_room() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    let green = desk.open("green", [0, full, 0, full]);
+    let own = desk.rect(GREEN);
+    super::workspaces::switch(&mut desk.fixture, "winit", 2);
+    desk.settle();
+    desk.tap(TILING);
+    desk.open("red", [full, 0, 0, full]);
+    let alone = desk.rect(RED);
+    assert!(desk.fixture.window("red").tiled);
+
+    // Brought here it takes a tile, and sent back it is what it was.
+    desk.tap(BRING);
+    desk.tap(ENTER);
+    desk.settle();
+    let (left, right) = desk.both();
+    let gap = beside(left, right);
+    assert_eq!(left[2] + gap + right[2], alone[2]);
+    desk.tap(BACK);
+    desk.settle();
+    assert_eq!(desk.rect(RED), alone);
+    super::workspaces::switch(&mut desk.fixture, "winit", 1);
+    desk.settle();
+    assert_eq!(desk.rect(GREEN), own);
+
+    // Carried over there.
+    desk.focus(green);
+    desk.tap(CARRY);
+    super::workspaces::switch(&mut desk.fixture, "winit", 2);
+    desk.settle();
+    desk.tap(DROP);
+    desk.settle();
+    let (left, right) = desk.both();
+    assert_eq!(beside(left, right), gap);
+
+    // The third splits a tile. The fourth is one too many, floats on top, and
+    // moves nothing.
+    desk.open("blue", [0, 0, full, full]);
+    assert!(desk.fixture.window("blue").tiled);
+    let before = (desk.rect(RED), desk.rect(BLUE));
+    let (queue, state) =
+        native_window_that_resizes(&desk.fixture, "white", [full, full, full, full]);
+    desk.clients.push(Client { queue, state });
+    desk.settle();
+    assert!(!desk.fixture.window("white").tiled);
+    for title in ["red", "green", "blue"] {
+        assert!(desk.fixture.window(title).tiled, "{title}");
+    }
+    desk.tap(TOGGLE);
+    assert!(!desk.fixture.window("white").tiled, "there is no room");
+    desk.chord(X);
+    assert_eq!((desk.rect(RED), desk.rect(BLUE)), before);
+}

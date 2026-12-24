@@ -15,7 +15,6 @@ pub mod effects;
 pub mod field;
 pub mod font;
 pub mod input;
-pub mod join;
 pub mod keybinds;
 pub mod launch;
 pub mod output;
@@ -28,6 +27,7 @@ pub mod runtime;
 pub mod screenshot;
 mod suggest;
 pub mod terminal;
+pub mod tiling;
 pub mod trail;
 pub mod view;
 pub mod workspaces;
@@ -63,7 +63,6 @@ pub use input::{
     GestureSettings, GestureSwipeDirection, Input, InputParseError, KeyboardConfig, ScrollMethod,
     ScrollPanMode, TapButtonMap, parse_input,
 };
-pub use join::Join;
 pub use keybinds::{
     Action, BindingScope, Direction, FocusCycleDirection, Keybind, Keybinds, ModifierKey,
     Modifiers, MonitorTarget, TrailDirection,
@@ -88,6 +87,7 @@ pub use runtime::{
 };
 pub use screenshot::Screenshot;
 pub use terminal::{TERMINAL_PRIORITY, resolve_default_terminal, resolve_default_terminal_in_path};
+pub use tiling::Tiling;
 pub use trail::Trail;
 pub use view::{ViewConfig, ViewParseError, parse_view_checked};
 pub use workspaces::Workspaces;

@@ -604,6 +604,12 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 .map_or(initial_size, |restore| restore.geometry.size),
         ),
     );
+    if let Some(id) = window
+        .wl_surface()
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+    {
+        crate::session::tiling::opened(session, id);
+    }
     if hidden {
         settle_on_hidden_workspace(
             session,

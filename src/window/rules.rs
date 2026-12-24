@@ -24,6 +24,7 @@ pub struct ResolvedWindowRule {
     pub block_screencast: bool,
     pub block_screenshot: bool,
     pub game: Option<bool>,
+    pub tile: Option<bool>,
     pub spawn_placement: WindowSpawnPlacement,
     pub matched: bool,
 }
@@ -46,6 +47,7 @@ impl Default for ResolvedWindowRule {
             block_screencast: false,
             block_screenshot: false,
             game: None,
+            tile: None,
             spawn_placement: WindowSpawnPlacement::Default,
             matched: false,
         }
@@ -189,6 +191,9 @@ impl WindowRulesState {
             if let Some(v) = rule.game {
                 resolved.game = Some(v);
             }
+            if let Some(v) = rule.tile {
+                resolved.tile = Some(v);
+            }
             if let Some(v) = rule.spawn_placement {
                 resolved.spawn_placement = v;
             }
@@ -294,6 +299,7 @@ mod tests {
                 open_position: None,
                 open_fullscreen: None,
                 open_maximized: None,
+                tile: None,
                 compose: false,
                 match_all: false,
                 matches_any: vec![],
@@ -318,6 +324,7 @@ mod tests {
                 open_position: None,
                 open_fullscreen: None,
                 open_maximized: None,
+                tile: None,
                 compose: false,
                 match_all: false,
                 matches_any: vec![],

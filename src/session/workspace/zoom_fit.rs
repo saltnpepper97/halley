@@ -68,7 +68,7 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
-    pub(crate) fn around(rect: Rectangle<i32, Logical>) -> Self {
+    fn around(rect: Rectangle<i32, Logical>) -> Self {
         Self {
             min: Vec2 {
                 x: rect.loc.x as f32,
@@ -142,39 +142,6 @@ pub(crate) fn toggle<D: SessionDriver>(session: &mut Session<D>) -> bool {
         return leave(session);
     }
     enter(session)
-}
-
-/// Moves and zooms one monitor's view to show `bounds`. There is no view to go
-/// back to, so the user pans and zooms from there as usual.
-pub(crate) fn show<D: SessionDriver>(session: &mut Session<D>, output: &str, bounds: Bounds) {
-    let Some(monitor) = super::travel::output_named(session, output) else {
-        return;
-    };
-    let Some(geometry) = session.wayland.space.output_geometry(&monitor) else {
-        return;
-    };
-    let (center, scale) = fit(
-        bounds,
-        Vec2 {
-            x: geometry.size.w as f32,
-            y: geometry.size.h as f32,
-        },
-        &session.settings.field.zoom_fit,
-    );
-    let Some(camera) = session.cameras.get_mut_for_pan(output) else {
-        return;
-    };
-    camera.zoom_log_vel = 0.0;
-    camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
-    camera.target_center = Vec2 {
-        x: center.x - geometry.loc.x as f32,
-        y: center.y - geometry.loc.y as f32,
-    };
-    camera.target_view_size = Vec2 {
-        x: camera.base_size.x / scale,
-        y: camera.base_size.y / scale,
-    };
-    session.request_redraw();
 }
 
 /// Zooms every Field monitor out to fit everything on it.
@@ -263,7 +230,7 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
     session
         .windows
         .records()
-        .filter(|record| record.shown() && record.output == output)
+        .filter(|record| record.shown() && record.behind.is_none() && record.output == output)
         .filter_map(|record| {
             let client = session.wayland.space.element_geometry(&record.window)?;
             Some(Bounds::around(crate::titlebar::outer_rect_for_client(

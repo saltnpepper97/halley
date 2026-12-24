@@ -215,21 +215,6 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             announcement: None,
         };
     }
-    if let Some(choosing) = session.shell.join.choosing() {
-        let partner = choosing
-            .partner
-            .and_then(|partner| session.windows.record(partner));
-        return Snapshot {
-            role: Role::Group,
-            label: match partner {
-                Some(partner) => format!("Join {}, pick a side", partner.title),
-                None => "Pick a window to join".into(),
-            },
-            focused: true,
-            identity: choosing.partner.map_or(0, |id| id.as_u64()),
-            announcement: None,
-        };
-    }
     if session.shell.bring.is_open() {
         return Snapshot {
             role: Role::Group,

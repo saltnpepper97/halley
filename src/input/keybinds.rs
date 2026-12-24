@@ -202,7 +202,7 @@ pub fn resolve_binds(keybinds: &Keybinds, backend: BackendKind) -> Vec<ResolvedB
         })
         .collect::<Vec<_>>();
     // Matching takes the first one that applies.
-    binds.sort_by_key(|bind| bind.scope != BindingScope::Join);
+    binds.sort_by_key(|bind| bind.scope != BindingScope::Tile);
     binds
 }
 
@@ -239,11 +239,11 @@ fn first_label(
     drag_buttons: bool,
 ) -> Option<String> {
     binds.iter().enumerate().find_map(|(index, bind)| {
-        if !matches(&bind.action) || !context.allows(bind) {
+        if !matches(&bind.action) || !context.allows(bind.scope) {
             return None;
         }
         if binds[..index].iter().any(|other| {
-            context.allows(other)
+            context.allows(other.scope)
                 && other.modifiers == bind.modifiers
                 && other.trigger == bind.trigger
         }) {
@@ -468,7 +468,7 @@ mod tests {
                 super_key: true,
                 ..Modifiers::default()
             },
-            key: "x".to_string(),
+            key: "z".to_string(),
             action: Action::Spawn("fuzzel --show-actions".to_string()),
             repeat: false,
         });
@@ -478,7 +478,7 @@ mod tests {
             .iter()
             .find(|bind| {
                 bind.trigger
-                    == ResolvedTrigger::Keysym(xkb::keysym_from_name("x", xkb::KEYSYM_NO_FLAGS))
+                    == ResolvedTrigger::Keysym(xkb::keysym_from_name("z", xkb::KEYSYM_NO_FLAGS))
             })
             .expect("spawn bind resolves");
         assert!(command.modifiers.alt);

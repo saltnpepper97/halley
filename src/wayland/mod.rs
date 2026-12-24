@@ -27,7 +27,7 @@ pub use surface::{
 };
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use smithay::desktop::{LayerSurface, PopupManager, Space, Window};
@@ -76,6 +76,9 @@ struct WindowOutputState {
 }
 
 struct WindowOutput(Arc<WindowOutputState>);
+
+/// Set while a window is hidden behind others, although it stays mapped.
+struct WindowHidden(AtomicBool);
 
 struct WindowPresentationOwner(RwLock<Option<u32>>);
 
@@ -147,6 +150,23 @@ pub fn window_output_name(window: &Window) -> Option<String> {
         .map(|owner| window_output_state_name(&owner.0, 0))
 }
 
+/// Hide a mapped window from every output, or show it again. A hidden one is
+/// neither drawn nor given input.
+pub fn set_window_hidden(window: &Window, hidden: bool) {
+    window
+        .user_data()
+        .get_or_insert_threadsafe(|| WindowHidden(AtomicBool::new(hidden)))
+        .0
+        .store(hidden, Ordering::Relaxed);
+}
+
+pub fn window_hidden(window: &Window) -> bool {
+    window
+        .user_data()
+        .get::<WindowHidden>()
+        .is_some_and(|hidden| hidden.0.load(Ordering::Relaxed))
+}
+
 /// Associates an override-redirect X11 surface with the managed X11 window
 /// whose presentation transform it must inherit.
 pub fn set_window_presentation_owner(window: &Window, owner: Option<u32>) {
@@ -172,6 +192,9 @@ pub fn window_presentation_owner(window: &Window) -> Option<u32> {
 }
 
 pub fn window_is_on_output(window: &Window, output: &Output, primary: &Output) -> bool {
+    if window_hidden(window) {
+        return false;
+    }
     window_output_name(window)
         .map(|owner| owner == output.name())
         // Windows are assigned during their initial map. Retaining this

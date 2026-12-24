@@ -168,8 +168,8 @@ remain configured but have no visible effect while `background false`.
 ## Hints
 
 Halley points out three features, once each, at the moment they would first
-help: [Bring](bring.md) when a window ends up out of view, [Join](join.md) when
-two windows stand next to each other, and [Carry](carry.md) when a window is
+help: [Bring](bring.md) when a window ends up out of view, [Tiling](tiling.md)
+when two windows are open, and [Carry](carry.md) when a window is
 sent to another workspace. A hint names the key you have bound, and one without
 a key is not shown. A feature you have already used is never pointed out.
 
@@ -183,11 +183,11 @@ remembered in the same state file as the basics card.
 
 Each Halley package version's first native session shows a **Halley
 basics** card: the Field-first mental model plus the essential operations
-(the launcher, moving a window, closing a window, zoom to fit, Bring, Join and Carry).
+(the launcher, moving a window, closing a window, zoom to fit, Bring, Tiling and Carry).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,
-`Mod+Left-drag`, `Mod+Q`, `Mod+O`, `Mod+B`, `Mod+J` and `Mod+C`, with `Mod` spelled as the
+`Mod+Left-drag`, `Mod+Q`, `Mod+O`, `Mod+B`, `Mod+G` and `Mod+C`, with `Mod` spelled as the
 effective key: `Super` on a native session, `Alt` while nested under `--winit`.
 A rebinding renames its row, and an unbound action reads **No shortcut**. When
 no binding opens a common launcher, the first row names the terminal binding

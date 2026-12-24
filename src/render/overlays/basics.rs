@@ -74,8 +74,8 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
             "Bring windows here from out of sight",
         ),
         (
-            or_none(key(halley_config::Action::Join)),
-            "Join two windows side by side",
+            or_none(key(halley_config::Action::Tiling)),
+            "Tile the windows you see",
         ),
         (
             or_none(key(halley_config::Action::CarryPickUp)),
@@ -281,7 +281,7 @@ mod tests {
                 "Super+Q",
                 "Super+O",
                 "Super+B",
-                "Super+J",
+                "Super+G",
                 "Super+C"
             ]
         );
@@ -293,7 +293,7 @@ mod tests {
                 "Alt+Q",
                 "Alt+O",
                 "Alt+B",
-                "Alt+J",
+                "Alt+G",
                 "Alt+C"
             ]
         );

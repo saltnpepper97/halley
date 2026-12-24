@@ -389,10 +389,10 @@ overlays:
     offset-y 0
     success-duration-ms 4000
     error-duration-ms 9000
-    # Short answers in the middle of the monitor, such as why two windows cannot
-    # be joined.
+    # Short answers in the middle of the monitor, such as why a window cannot
+    # be a tile.
     message-duration-ms 2000
-    # Point out Bring, Join and Carry, once each, when they would first help.
+    # Point out Bring, Tiling and Carry, once each, when they would first help.
     # One you have already used is never pointed out.
     hints true
     hint-duration-ms 7000
@@ -646,43 +646,6 @@ decay:
   icon-size 64
 end
 
-# Two windows used as one, side by side or one above the other, with a shared
-# divider. See docs/join.md. Bind the `join` actions under `keybinds:`.
-join:
-  # Space between the two windows. Left out, it is the same as `field.gap`.
-  # gap 20
-
-  # Whether both get back the size they had before when they are separated.
-  # When false, they keep the size they have.
-  restore-size true
-
-  # Letters that name the windows to choose from, the best ones first, and their
-  # text size. Left out, the size is that of the global font.
-  hint-letters "asdfghjklqwertyuiopzxcvbnm"
-  # hint-size 14
-
-  # Whether H, J, K and L pick a side like the arrow keys. They then name no
-  # windows.
-  vim-keys false
-
-  # How far to drag a window to pick a side, in screen pixels.
-  drag-distance 28
-
-  # How much windows that cannot be chosen are dimmed, from 0 to 1.
-  dim 0.62
-
-  # The outline of the windows being joined, and the handle on the divider,
-  # which shows when the mouse is there. A length of 0 hides it. Colours that are
-  # left out use the border of focused windows.
-  outline-width 3
-  # outline-colour "#d65d26"
-  handle-length 48
-  handle-width 4
-  # handle-colour "#d65d26"
-
-  duration-ms 220
-end
-
 # Fetch windows that are out of sight to where you are, from a mosaic of live
 # pictures. See docs/bring.md. Bind the `bring` actions under `keybinds:`.
 bring:
@@ -715,6 +678,40 @@ bring:
   forget-distance 0.5
 
   duration-ms 260
+end
+
+# Windows that share the monitor without overlapping, on the workspaces where
+# you turn it on. See docs/tiling.md. Its actions are bound under `keybinds:`.
+tiling:
+  # Space between tiles, and around them. Left out, it is the same as
+  # `field.gap`.
+  # gap 20
+
+  # The most tiles on a workspace, and the size below which a new tile never
+  # brings any of them. A window that does not fit floats.
+  max-tiles 6
+  min-width 480
+  min-height 300
+
+  # How much of a window must show for it to become a tile when tiling is turned
+  # on, from 0 to 1.
+  visible 0.5
+
+  # How close to the edge of the monitor a dragged tile takes that whole side,
+  # in screen pixels.
+  edge-distance 24
+
+  # The outline of where a dragged tile goes and how strongly it is filled in,
+  # and the handle in a gap, which shows when the mouse is there. A length of 0
+  # hides it. Colours that are left out use the border of focused windows.
+  outline-width 3
+  # outline-colour "#d65d26"
+  outline-fill 0.15
+  handle-length 48
+  handle-width 4
+  # handle-colour "#d65d26"
+
+  duration-ms 220
 end
 
 # Pick windows up, go somewhere else and put them down there. Carried windows
@@ -915,7 +912,7 @@ end
 # A keybind entry is `"chord" "action"`. Continuous built-in actions repeat
 # automatically. Override any keyboard bind on one line with
 # `"chord" "action" with repeat true|false`. A binding may also use
-# `with scope "global|field"`. Modifiers are matched
+# `with scope "global|field|tile"`. Modifiers are matched
 # exactly: extra held modifiers prevent a chord from matching unless they are
 # written into that chord. Trigger names are case-insensitive.
 keybinds:
@@ -947,6 +944,10 @@ keybinds:
   "$var.mod+shift+right" "monitor-focus right"
   "$var.mod+shift+up" "monitor-focus up"
   "$var.mod+shift+down" "monitor-focus down"
+  "$var.mod+alt+left" "monitor-focus left"
+  "$var.mod+alt+right" "monitor-focus right"
+  "$var.mod+alt+up" "monitor-focus up"
+  "$var.mod+alt+down" "monitor-focus down"
   # Example exact connector target: "monitor-focus DP-1".
 
   # Focus the nearest window in that direction.
@@ -954,19 +955,6 @@ keybinds:
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
-
-  # Join: put another window beside the focused one, or separate the two. The
-  # rest only work in a join: rotate, share the space equally, show all of it,
-  # and swap toward the other window. Anywhere else Mod+Shift+Arrow focuses
-  # another monitor.
-  "$var.mod+j" "join"
-  "$var.mod+r" "join-rotate"
-  "$var.mod+ctrl+r" "join-equalize"
-  "$var.mod+shift+o" "join-fit"
-  "$var.mod+shift+left" "join-swap left"
-  "$var.mod+shift+right" "join-swap right"
-  "$var.mod+shift+up" "join-swap up"
-  "$var.mod+shift+down" "join-swap down"
 
   # Bring: choose windows out of sight to come here, and send the focused one
   # back where it came from.
@@ -978,6 +966,20 @@ keybinds:
   "$var.mod+c" "carry"
   "$var.mod+shift+c" "carry-drop"
   "$var.mod+ctrl+c" "carry-drawer"
+
+  # Tiling: turn it on or off for this workspace, let the focused window float or
+  # give it a tile, and drop a floating window behind the tiles or get it back.
+  # The rest only work on a tile: rotate, share the space equally, and move it.
+  # Anywhere else Mod+Shift+Arrow focuses another monitor.
+  "$var.mod+g" "tiling"
+  "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+x" "drop-behind"
+  "$var.mod+e" "tile-rotate"
+  "$var.mod+ctrl+r" "tile-even"
+  "$var.mod+shift+left" "tile-move left"
+  "$var.mod+shift+right" "tile-move right"
+  "$var.mod+shift+up" "tile-move up"
+  "$var.mod+shift+down" "tile-move down"
 
   # Workspaces 1 to 10 on this monitor. Shift sends the focused window there
   # and leaves you where you are.
@@ -1014,11 +1016,10 @@ keybinds:
 
   # Move the focused or most-recent Field window by 80 Field units.
   # Optional distance: "window-move right 10".
-  # Alt keeps this distinct from directional focus.
-  "$var.mod+alt+left" "window-move left"
-  "$var.mod+alt+right" "window-move right"
-  "$var.mod+alt+up" "window-move up"
-  "$var.mod+alt+down" "window-move down"
+  "$var.mod+ctrl+shift+left" "window-move left"
+  "$var.mod+ctrl+shift+right" "window-move right"
+  "$var.mod+ctrl+shift+up" "window-move up"
+  "$var.mod+ctrl+shift+down" "window-move down"
 
 
   # Send the selected Field window to an adjacent monitor and follow it.

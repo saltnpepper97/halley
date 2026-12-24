@@ -64,30 +64,23 @@ impl SideModifiers {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BindingContext {
     pub field: bool,
-    /// The side of the focused window that the one it is joined to is on.
-    pub partner: Option<halley_config::Direction>,
+    /// The focused window is a tile.
+    pub tile: bool,
 }
 
 impl BindingContext {
     pub const fn field() -> Self {
         Self {
             field: true,
-            partner: None,
+            tile: false,
         }
     }
 
-    pub(crate) fn allows(self, bind: &ResolvedBind) -> bool {
-        // Swapping towards a side without a partner leaves the chord to
-        // whatever else it is bound to.
-        if let Action::JoinSwap(Some(side)) = bind.action
-            && self.partner != Some(side)
-        {
-            return false;
-        }
-        match bind.scope {
+    pub(crate) fn allows(self, scope: BindingScope) -> bool {
+        match scope {
             BindingScope::Global => true,
             BindingScope::Field => self.field,
-            BindingScope::Join => self.partner.is_some(),
+            BindingScope::Tile => self.tile,
         }
     }
 }
@@ -224,7 +217,7 @@ pub fn match_keyboard_binding<'a>(
             ResolvedTrigger::Keycode(expected) => expected == keycode,
             ResolvedTrigger::PointerButton(_) | ResolvedTrigger::Wheel(_) => false,
         };
-        context.allows(bind)
+        context.allows(bind.scope)
             && trigger_matches
             && keyboard_modifiers_match(mods, sides, bind.modifiers, bind.trigger, keycode)
     })?;
@@ -247,7 +240,7 @@ pub fn match_pointer_bind(
         matches!(
             bind.trigger,
             ResolvedTrigger::PointerButton(trigger) if trigger.matches(button)
-        ) && context.allows(bind)
+        ) && context.allows(bind.scope)
             && modifiers_match(mods, sides, bind.modifiers)
     })?;
     tracing::debug!(
@@ -267,7 +260,7 @@ pub fn match_wheel_bind(
 ) -> Option<Action> {
     let bind = binds.iter().find(|bind| {
         bind.trigger == ResolvedTrigger::Wheel(direction)
-            && context.allows(bind)
+            && context.allows(bind.scope)
             && modifiers_match(mods, sides, bind.modifiers)
     })?;
     Some(bind.action.clone())

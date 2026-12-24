@@ -84,5 +84,5 @@ The name is never run as a shell command.
 - `bearings-show`, `bearings-toggle`: Bearings is gone.
 - `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
   `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`
-  and their older spellings, and any binding with `scope "cluster"`, `"tile"`
-  or `"stack"`: clusters are gone.
+  and their older spellings, and any binding with `scope "cluster"` or `"stack"`:
+  clusters are gone. `scope "tile"` now means a [tile](tiling.md).

@@ -42,7 +42,6 @@ mod hints;
 #[path = "capture/image_copy_capture.rs"]
 mod image_copy_capture;
 pub(crate) mod input;
-pub(crate) mod join;
 #[path = "startup/state.rs"]
 mod launch;
 #[path = "windows/lifecycle.rs"]
@@ -77,6 +76,7 @@ mod screenshot;
 mod shutdown;
 #[path = "startup/spawn.rs"]
 mod spawn;
+pub(crate) mod tiling;
 #[path = "display/timing.rs"]
 mod timing;
 #[path = "input/touch.rs"]

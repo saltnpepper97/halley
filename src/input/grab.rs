@@ -324,8 +324,18 @@ pub struct ResizeState {
     pub target_size: Size<i32, Logical>,
     pub preview_size: Vec2,
     pub last_smooth_tick: Duration,
-    /// The join the window was in when the drag began, which resizes instead.
-    pub join: Option<halley_core::join::Join>,
+    /// Set when the window is a tile: the gaps around it move instead.
+    pub tile: Option<TileResize>,
+}
+
+/// A resize of a tile, from how the tiles were when it began.
+#[derive(Clone)]
+pub struct TileResize {
+    pub id: halley_core::field::WindowId,
+    pub place: crate::window::tilings::Place,
+    pub layout: halley_core::tiling::Layout,
+    /// The sides whose gaps move.
+    pub sides: Vec<halley_core::tiling::Side>,
 }
 
 fn smooth_resize_value(
@@ -799,7 +809,7 @@ mod tests {
                 target_size: (700, 500).into(),
                 preview_size: offset,
                 last_smooth_tick: now,
-                join: None,
+                tile: None,
             }),
         ];
         for grab in &mut grabs {

@@ -152,7 +152,7 @@ See [Field behavior](docs/field.md) for configuration and behavior.
 | `Super+D` | Open the launcher |
 | `Super+T` | Open a terminal |
 | `Super+B` | Bring windows here from out of sight |
-| `Super+J` | Join two windows side by side |
+| `Super+G` | Tile the windows you see, or turn tiling off |
 | `Super+C` | Carry a window with you |
 | `Super+Q` | Close the focused window |
 | `Super+Left-drag` | Move a window |
@@ -245,7 +245,7 @@ halleyctl portal status
 - [Zoom to fit](docs/zoom-fit.md)
 - [Bring](docs/bring.md)
 - [Carry](docs/carry.md)
-- [Join](docs/join.md)
+- [Tiling](docs/tiling.md)
 - [Decay](docs/decay.md)
 - [Alt+Tab](docs/alt-tab.md)
 - [Animations](docs/animations.md)

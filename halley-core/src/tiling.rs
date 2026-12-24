@@ -1,0 +1,824 @@
+//! Tiles: windows that share a rectangle without overlapping.
+//!
+//! A [`Layout`] is a tree of splits. Every split divides its room among two or
+//! more parts, side by side or one above the other, by the share each one has.
+//! Nothing here knows about monitors or apps: callers bring the area, the gap
+//! and the smallest size of every window.
+
+use std::collections::HashMap;
+
+use crate::field::WindowId;
+
+/// How far from the edge of a tile, as a part of its size, a window let go
+/// there goes beside it instead of trading places with it.
+const BESIDE: f64 = 0.28;
+
+/// A window's rectangle, with its titlebar and border.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Frame {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Frame {
+    fn area(self) -> i64 {
+        i64::from(self.w) * i64::from(self.h)
+    }
+
+    fn contains(self, (x, y): (f64, f64)) -> bool {
+        x >= f64::from(self.x)
+            && x < f64::from(self.x + self.w)
+            && y >= f64::from(self.y)
+            && y < f64::from(self.y + self.h)
+    }
+
+    /// The part of a frame that belongs to a stretch along `axis`.
+    fn along(self, axis: Axis, start: i32, length: i32) -> Self {
+        match axis {
+            Axis::Horizontal => Self {
+                x: self.x + start,
+                w: length,
+                ..self
+            },
+            Axis::Vertical => Self {
+                y: self.y + start,
+                h: length,
+                ..self
+            },
+        }
+    }
+
+    fn length(self, axis: Axis) -> i32 {
+        match axis {
+            Axis::Horizontal => self.w,
+            Axis::Vertical => self.h,
+        }
+    }
+
+    fn start(self, axis: Axis) -> i32 {
+        match axis {
+            Axis::Horizontal => self.x,
+            Axis::Vertical => self.y,
+        }
+    }
+
+    fn end(self, axis: Axis) -> i32 {
+        self.start(axis) + self.length(axis)
+    }
+
+    /// Whether two frames lie next to each other when looking along `axis`.
+    fn faces(self, other: Self, axis: Axis) -> bool {
+        let across = axis.other();
+        self.start(across) < other.end(across) && other.start(across) < self.end(across)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    /// Side by side.
+    Horizontal,
+    /// One above the other.
+    Vertical,
+}
+
+impl Axis {
+    fn other(self) -> Self {
+        match self {
+            Self::Horizontal => Self::Vertical,
+            Self::Vertical => Self::Horizontal,
+        }
+    }
+
+    fn longer(frame: Frame) -> Self {
+        if frame.w >= frame.h {
+            Self::Horizontal
+        } else {
+            Self::Vertical
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Side {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl Side {
+    pub const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Up, Self::Down];
+
+    pub fn axis(self) -> Axis {
+        match self {
+            Self::Left | Self::Right => Axis::Horizontal,
+            Self::Up | Self::Down => Axis::Vertical,
+        }
+    }
+
+    /// Whether this side comes after the other one along its axis.
+    pub fn after(self) -> bool {
+        matches!(self, Self::Right | Self::Down)
+    }
+
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+            Self::Up => Self::Down,
+            Self::Down => Self::Up,
+        }
+    }
+}
+
+/// The room tiles share, and what limits how.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Room {
+    pub area: Frame,
+    /// Space between tiles.
+    pub gap: i32,
+    /// The smallest frame each app accepts.
+    pub least: HashMap<WindowId, (i32, i32)>,
+}
+
+impl Room {
+    fn least(&self, id: WindowId) -> (i32, i32) {
+        self.least.get(&id).copied().unwrap_or((1, 1))
+    }
+}
+
+/// How many tiles there may be, and how small a new one may make any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub most: usize,
+    pub smallest: (i32, i32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Node {
+    Tile(WindowId),
+    Split { axis: Axis, parts: Vec<Part> },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Part {
+    share: f64,
+    node: Node,
+}
+
+impl Part {
+    fn new(share: f64, node: Node) -> Self {
+        Self { share, node }
+    }
+}
+
+fn even(parts: &[Part]) -> bool {
+    parts
+        .iter()
+        .all(|part| (part.share - parts[0].share).abs() <= parts[0].share * 0.001)
+}
+
+fn total(parts: &[Part]) -> f64 {
+    parts.iter().map(|part| part.share).sum()
+}
+
+impl Node {
+    fn split(axis: Axis, parts: Vec<Part>) -> Self {
+        Self::Split { axis, parts }
+    }
+
+    fn halves(axis: Axis, first: Self, second: Self) -> Self {
+        Self::split(axis, vec![Part::new(1.0, first), Part::new(1.0, second)])
+    }
+
+    fn contains(&self, id: WindowId) -> bool {
+        match self {
+            Self::Tile(tile) => *tile == id,
+            Self::Split { parts, .. } => parts.iter().any(|part| part.node.contains(id)),
+        }
+    }
+
+    fn collect(&self, into: &mut Vec<WindowId>) {
+        match self {
+            Self::Tile(id) => into.push(*id),
+            Self::Split { parts, .. } => parts.iter().for_each(|part| part.node.collect(into)),
+        }
+    }
+
+    fn count(&self) -> usize {
+        match self {
+            Self::Tile(_) => 1,
+            Self::Split { parts, .. } => parts.iter().map(|part| part.node.count()).sum(),
+        }
+    }
+
+    /// The smallest room every app in it still accepts.
+    fn least(&self, room: &Room) -> (i32, i32) {
+        match self {
+            Self::Tile(id) => room.least(*id),
+            Self::Split { axis, parts } => {
+                let gaps = room.gap * (parts.len() as i32 - 1);
+                let least = parts.iter().map(|part| part.node.least(room));
+                match axis {
+                    Axis::Horizontal => {
+                        least.fold((gaps, 0), |sum, (w, h)| (sum.0 + w, sum.1.max(h)))
+                    }
+                    Axis::Vertical => {
+                        least.fold((0, gaps), |sum, (w, h)| (sum.0.max(w), sum.1 + h))
+                    }
+                }
+            }
+        }
+    }
+
+    fn least_along(&self, axis: Axis, room: &Room) -> i32 {
+        let (w, h) = self.least(room);
+        match axis {
+            Axis::Horizontal => w,
+            Axis::Vertical => h,
+        }
+    }
+
+    fn frames(&self, frame: Frame, room: &Room, into: &mut Vec<(WindowId, Frame)>) {
+        match self {
+            Self::Tile(id) => into.push((*id, frame)),
+            Self::Split { axis, parts } => {
+                for (part, frame) in parts.iter().zip(part_frames(*axis, parts, frame, room)) {
+                    part.node.frames(frame, room, into);
+                }
+            }
+        }
+    }
+
+    /// Without a tile. What is left of a split with one part takes its place.
+    fn without(self, id: WindowId) -> Option<Self> {
+        let Self::Split { axis, parts } = self else {
+            return (self != Self::Tile(id)).then_some(self);
+        };
+        let mut left = Vec::new();
+        for Part { share, node } in parts {
+            let had = node.contains(id);
+            match node.without(id) {
+                // A split that came up to a level going the same way joins it.
+                Some(Self::Split { axis: own, parts }) if had && own == axis => {
+                    let sum = total(&parts);
+                    left.extend(
+                        parts
+                            .into_iter()
+                            .map(|part| Part::new(share * part.share / sum, part.node)),
+                    );
+                }
+                Some(node) => left.push(Part::new(share, node)),
+                None => {}
+            }
+        }
+        if left.len() > 1 {
+            Some(Self::split(axis, left))
+        } else {
+            left.pop().map(|part| part.node)
+        }
+    }
+
+    /// With `id` beside the tile `at`. Where everything is even it stays so.
+    /// Otherwise only `at` gives up room.
+    fn beside(self, at: WindowId, id: WindowId, side: Side) -> Self {
+        let pair = |tile, share| {
+            let (tile, new) = (Part::new(share, tile), Part::new(share, Self::Tile(id)));
+            if side.after() {
+                [tile, new]
+            } else {
+                [new, tile]
+            }
+        };
+        match self {
+            Self::Tile(tile) if tile == at => {
+                Self::split(side.axis(), pair(self, 1.0).into_iter().collect())
+            }
+            Self::Tile(_) => self,
+            Self::Split { axis, parts } => {
+                let was_even = even(&parts);
+                let mut next = Vec::with_capacity(parts.len() + 1);
+                for Part { share, node } in parts {
+                    if node == Self::Tile(at) && axis == side.axis() {
+                        next.extend(pair(node, if was_even { share } else { share / 2.0 }));
+                    } else {
+                        next.push(Part::new(share, node.beside(at, id, side)));
+                    }
+                }
+                Self::split(axis, next)
+            }
+        }
+    }
+
+    fn renamed(self, name: &impl Fn(WindowId) -> WindowId) -> Self {
+        match self {
+            Self::Tile(id) => Self::Tile(name(id)),
+            Self::Split { axis, parts } => Self::split(
+                axis,
+                parts
+                    .into_iter()
+                    .map(|part| Part::new(part.share, part.node.renamed(name)))
+                    .collect(),
+            ),
+        }
+    }
+
+    /// Turn the split a tile is directly in by a quarter, clockwise.
+    fn turned(self, id: WindowId) -> Self {
+        let Self::Split { axis, mut parts } = self else {
+            return self;
+        };
+        if parts.iter().any(|part| part.node == Self::Tile(id)) {
+            if axis == Axis::Vertical {
+                parts.reverse();
+            }
+            return Self::split(axis.other(), parts);
+        }
+        let parts = parts
+            .into_iter()
+            .map(|part| Part::new(part.share, part.node.turned(id)))
+            .collect();
+        Self::split(axis, parts)
+    }
+
+    fn equalized(self) -> Self {
+        match self {
+            Self::Tile(_) => self,
+            Self::Split { axis, parts } => Self::split(
+                axis,
+                parts
+                    .into_iter()
+                    .map(|part| Part::new(1.0, part.node.equalized()))
+                    .collect(),
+            ),
+        }
+    }
+
+    /// Whether a tile has something beside it on a side.
+    fn has_gap(&self, id: WindowId, side: Side) -> bool {
+        let Self::Split { axis, parts } = self else {
+            return false;
+        };
+        let Some(index) = parts.iter().position(|part| part.node.contains(id)) else {
+            return false;
+        };
+        let beside = if side.after() {
+            index + 1 < parts.len()
+        } else {
+            index > 0
+        };
+        (*axis == side.axis() && beside) || parts[index].node.has_gap(id, side)
+    }
+
+    /// Move the gap nearest to a tile on a side. Only what is directly on
+    /// either side of it changes.
+    fn gap_moved(&mut self, id: WindowId, side: Side, travel: i32, frame: Frame, room: &Room) {
+        let Self::Split { axis, parts } = self else {
+            return;
+        };
+        let Some(index) = parts.iter().position(|part| part.node.contains(id)) else {
+            return;
+        };
+        let frames = part_frames(*axis, parts, frame, room);
+        if parts[index].node.has_gap(id, side) {
+            return parts[index]
+                .node
+                .gap_moved(id, side, travel, frames[index], room);
+        }
+        let first = if side.after() {
+            Some(index)
+        } else {
+            index.checked_sub(1)
+        };
+        let Some(first) = first.filter(|first| *axis == side.axis() && first + 1 < parts.len())
+        else {
+            return;
+        };
+        let mut lengths = frames
+            .iter()
+            .map(|frame| frame.length(*axis))
+            .collect::<Vec<_>>();
+        let both = lengths[first] + lengths[first + 1];
+        let least = parts[first].node.least_along(*axis, room);
+        let most = both - parts[first + 1].node.least_along(*axis, room);
+        if least > most {
+            return;
+        }
+        lengths[first] = (lengths[first] + travel).clamp(least, most);
+        lengths[first + 1] = both - lengths[first];
+        for (part, length) in parts.iter_mut().zip(lengths) {
+            part.share = f64::from(length.max(1));
+        }
+    }
+
+    /// Put windows into the tiles of a shape, so that what is further left or
+    /// up stays there.
+    fn filled(self, mut windows: Vec<(WindowId, (i32, i32))>) -> Self {
+        match self {
+            Self::Tile(_) => Self::Tile(windows[0].0),
+            Self::Split { axis, parts } => {
+                windows.sort_by_key(|(_, (x, y))| match axis {
+                    Axis::Horizontal => *x,
+                    Axis::Vertical => *y,
+                });
+                let parts = parts
+                    .into_iter()
+                    .map(|part| {
+                        let own = windows.drain(..part.node.count()).collect();
+                        Part::new(part.share, part.node.filled(own))
+                    })
+                    .collect();
+                Self::split(axis, parts)
+            }
+        }
+    }
+}
+
+/// Where each part of a split is.
+fn part_frames(axis: Axis, parts: &[Part], frame: Frame, room: &Room) -> Vec<Frame> {
+    let length = frame.length(axis) - room.gap * (parts.len() as i32 - 1);
+    let least = parts
+        .iter()
+        .map(|part| part.node.least_along(axis, room))
+        .collect::<Vec<_>>();
+    let mut start = 0;
+    divide(parts, &least, length.max(0))
+        .into_iter()
+        .map(|length| {
+            let part = frame.along(axis, start, length);
+            start += length + room.gap;
+            part
+        })
+        .collect()
+}
+
+/// Divide a length by share. Parts that would be too small get what they need,
+/// and the others give way.
+fn divide(parts: &[Part], least: &[i32], length: i32) -> Vec<i32> {
+    let mut held = vec![false; parts.len()];
+    if least.iter().map(|least| i64::from(*least)).sum::<i64>() <= i64::from(length) {
+        while let Some(short) = {
+            let (room, sum) = left_over(parts, least, &held, length);
+            (0..parts.len()).find(|&index| {
+                !held[index] && room * parts[index].share / sum < f64::from(least[index])
+            })
+        } {
+            held[short] = true;
+        }
+    }
+    let (room, sum) = left_over(parts, least, &held, length);
+    let mut lengths = parts
+        .iter()
+        .zip(least)
+        .zip(&held)
+        .map(|((part, least), held)| match held {
+            true => *least,
+            // The nudge keeps whole numbers whole.
+            false => (room * part.share / sum + 1e-6).floor() as i32,
+        })
+        .collect::<Vec<_>>();
+    // Pixels lost to rounding.
+    let mut lost = length - lengths.iter().sum::<i32>();
+    for (length, held) in lengths.iter_mut().zip(&held) {
+        if lost > 0 && !held {
+            *length += 1;
+            lost -= 1;
+        }
+    }
+    lengths
+}
+
+fn left_over(parts: &[Part], least: &[i32], held: &[bool], length: i32) -> (f64, f64) {
+    let mut room = f64::from(length);
+    let mut sum = 0.0;
+    for ((part, least), held) in parts.iter().zip(least).zip(held) {
+        if *held {
+            room -= f64::from(*least);
+        } else {
+            sum += part.share;
+        }
+    }
+    (room, sum)
+}
+
+/// Which windows are tiles, and how they share their room.
+#[derive(Clone, Debug, Default)]
+pub struct Layout {
+    root: Option<Node>,
+    /// The tiles in the order they came.
+    order: Vec<WindowId>,
+}
+
+impl PartialEq for Layout {
+    /// Two layouts are the same when they look the same.
+    fn eq(&self, other: &Self) -> bool {
+        self.root == other.root
+    }
+}
+
+impl Layout {
+    /// Tiles for windows that are already somewhere, given by their middles.
+    pub fn around(windows: Vec<(WindowId, (i32, i32))>, room: &Room) -> Self {
+        // The shape is the one they would get by opening one after another.
+        let shape = Room {
+            least: HashMap::new(),
+            ..room.clone()
+        };
+        let no_limits = Limits {
+            most: usize::MAX,
+            smallest: (0, 0),
+        };
+        let mut layout = Self::default();
+        for index in 0..windows.len() {
+            if let Some(next) = layout.with(WindowId::new(index as u64), &shape, no_limits) {
+                layout = next;
+            }
+        }
+        Self {
+            order: windows.iter().map(|(id, _)| *id).collect(),
+            root: layout.root.map(|root| root.filled(windows)),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.root.is_none()
+    }
+
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub fn contains(&self, id: WindowId) -> bool {
+        self.order.contains(&id)
+    }
+
+    /// The tiles from left to right and top to bottom.
+    pub fn tiles(&self) -> Vec<WindowId> {
+        let mut tiles = Vec::new();
+        if let Some(root) = &self.root {
+            root.collect(&mut tiles);
+        }
+        tiles
+    }
+
+    pub fn frames(&self, room: &Room) -> Vec<(WindowId, Frame)> {
+        let mut frames = Vec::new();
+        if let Some(root) = &self.root {
+            root.frames(room.area, room, &mut frames);
+        }
+        frames
+    }
+
+    pub fn frame(&self, id: WindowId, room: &Room) -> Option<Frame> {
+        find(&self.frames(room), id)
+    }
+
+    /// Whether every app gets the room it needs.
+    pub fn fits(&self, room: &Room) -> bool {
+        self.root.as_ref().is_none_or(|root| {
+            let (w, h) = root.least(room);
+            w <= room.area.w && h <= room.area.h
+        })
+    }
+
+    fn changed(&self, change: impl FnOnce(Node) -> Node) -> Self {
+        Self {
+            root: self.root.clone().map(change),
+            order: self.order.clone(),
+        }
+    }
+
+    /// With one more tile: it takes half of the biggest one, or of the newest
+    /// of several that big. `None` when there is no room.
+    pub fn with(&self, id: WindowId, room: &Room, limits: Limits) -> Option<Self> {
+        if self.len() >= limits.most || self.contains(id) {
+            return None;
+        }
+        let before = self.frames(room);
+        if before.is_empty() {
+            return self.only(id, room);
+        }
+        let mut biggest = before.clone();
+        let age = |id: &WindowId| self.order.iter().position(|known| known == id);
+        biggest.sort_by_key(|(id, _)| std::cmp::Reverse(age(id)));
+        // A stable sort, so that the newest stays first. Rounding makes tiles
+        // of the same size differ by a line of pixels.
+        biggest.sort_by(|(_, a), (_, b)| {
+            let line = i64::from(a.w.max(a.h).max(b.w).max(b.h)) * 2;
+            let (a, b) = (a.area(), b.area());
+            if (a - b).abs() <= line {
+                std::cmp::Ordering::Equal
+            } else {
+                b.cmp(&a)
+            }
+        });
+        let useful = |next: &Self| {
+            next.frames(room).iter().all(|(tile, frame)| {
+                let shrank = find(&before, *tile)
+                    .is_none_or(|before| frame.w < before.w || frame.h < before.h);
+                !shrank || (frame.w >= limits.smallest.0 && frame.h >= limits.smallest.1)
+            })
+        };
+        biggest.into_iter().find_map(|(at, frame)| {
+            let longer = match Axis::longer(frame) {
+                Axis::Horizontal => [Side::Right, Side::Down],
+                Axis::Vertical => [Side::Down, Side::Right],
+            };
+            // The shorter side is only for an app that does not fit otherwise.
+            longer
+                .into_iter()
+                .map(|side| self.beside(at, id, side))
+                .find(|next| next.fits(room))
+                .filter(useful)
+        })
+    }
+
+    fn only(&self, id: WindowId, room: &Room) -> Option<Self> {
+        let next = Self {
+            root: Some(Node::Tile(id)),
+            order: vec![id],
+        };
+        next.fits(room).then_some(next)
+    }
+
+    pub fn without(&self, id: WindowId) -> Self {
+        Self {
+            root: self.root.clone().and_then(|root| root.without(id)),
+            order: self
+                .order
+                .iter()
+                .copied()
+                .filter(|tile| *tile != id)
+                .collect(),
+        }
+    }
+
+    fn beside(&self, at: WindowId, id: WindowId, side: Side) -> Self {
+        let mut next = self.changed(|root| root.beside(at, id, side));
+        next.order.push(id);
+        next
+    }
+
+    pub fn swapped(&self, first: WindowId, second: WindowId) -> Self {
+        self.changed(|root| {
+            root.renamed(&|id| {
+                if id == first {
+                    second
+                } else if id == second {
+                    first
+                } else {
+                    id
+                }
+            })
+        })
+    }
+
+    /// Turn the split around a tile by a quarter. Four turns change nothing.
+    pub fn turned(&self, id: WindowId) -> Self {
+        self.changed(|root| root.turned(id))
+    }
+
+    /// Everything back to equal shares.
+    pub fn equalized(&self) -> Self {
+        self.changed(Node::equalized)
+    }
+
+    /// Whether there is a gap between a tile and another one on a side.
+    pub fn has_gap(&self, id: WindowId, side: Side) -> bool {
+        self.root
+            .as_ref()
+            .is_some_and(|root| root.has_gap(id, side))
+    }
+
+    /// Move the gap on a side of a tile right or down, or back with a negative
+    /// distance.
+    pub fn gap_moved(&self, id: WindowId, side: Side, travel: i32, room: &Room) -> Self {
+        let mut next = self.clone();
+        if let Some(root) = &mut next.root {
+            root.gap_moved(id, side, travel, room.area, room);
+        }
+        next
+    }
+
+    /// The tile next to another on a side. `recency` decides between several.
+    pub fn neighbour(
+        &self,
+        id: WindowId,
+        side: Side,
+        room: &Room,
+        recency: impl Fn(WindowId) -> u64,
+    ) -> Option<WindowId> {
+        let frames = self.frames(room);
+        let own = find(&frames, id)?;
+        let axis = side.axis();
+        frames
+            .into_iter()
+            .filter(|(other, frame)| *other != id && own.faces(*frame, axis))
+            .filter_map(|(other, frame)| {
+                let distance = if side.after() {
+                    frame.start(axis) - own.end(axis)
+                } else {
+                    own.start(axis) - frame.end(axis)
+                };
+                (distance >= 0).then_some((other, distance))
+            })
+            .min_by_key(|(other, distance)| (*distance, std::cmp::Reverse(recency(*other))))
+            .map(|(other, _)| other)
+    }
+
+    /// With a tile, new or not, along a whole side of the area. `None` when it
+    /// is there already.
+    pub fn along_side(&self, id: WindowId, side: Side, room: &Room) -> Option<Self> {
+        let axis = side.axis();
+        if let Some(own) = self.frame(id, room) {
+            let at_edge = if side.after() {
+                own.end(axis) == room.area.end(axis)
+            } else {
+                own.start(axis) == room.area.start(axis)
+            };
+            if at_edge && own.length(axis.other()) == room.area.length(axis.other()) {
+                return None;
+            }
+        }
+        let mut next = self.without(id);
+        next.root = Some(match next.root.take() {
+            None => Node::Tile(id),
+            Some(Node::Split {
+                axis: own,
+                mut parts,
+            }) if own == axis => {
+                let share = total(&parts) / parts.len() as f64;
+                let part = Part::new(share, Node::Tile(id));
+                if side.after() {
+                    parts.push(part);
+                } else {
+                    parts.insert(0, part);
+                }
+                Node::split(axis, parts)
+            }
+            Some(rest) if side.after() => Node::halves(axis, rest, Node::Tile(id)),
+            Some(rest) => Node::halves(axis, Node::Tile(id), rest),
+        });
+        next.order.push(id);
+        next.fits(room).then_some(next)
+    }
+
+    /// What letting go of a window at a point does. `edge` is how close to the
+    /// edge of `screen` takes that whole side. A tile let go in the middle of
+    /// another trades places with it, and a new window goes beside it.
+    pub fn dropped(
+        &self,
+        id: WindowId,
+        point: (f64, f64),
+        screen: Frame,
+        edge: f64,
+        room: &Room,
+    ) -> Option<Self> {
+        if !screen.contains(point) {
+            return None;
+        }
+        if self.is_empty() {
+            return self.only(id, room);
+        }
+        let from_edge = |side: Side, frame: Frame| match side {
+            Side::Left => point.0 - f64::from(frame.x),
+            Side::Right => f64::from(frame.x + frame.w) - point.0,
+            Side::Up => point.1 - f64::from(frame.y),
+            Side::Down => f64::from(frame.y + frame.h) - point.1,
+        };
+        let nearest = |depth: &dyn Fn(Side) -> f64| {
+            Side::ALL
+                .into_iter()
+                .map(|side| (side, depth(side)))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+        };
+        let (side, depth) = nearest(&|side| from_edge(side, screen))?;
+        if depth < edge {
+            return self.along_side(id, side, room);
+        }
+        let (at, frame) = self
+            .frames(room)
+            .into_iter()
+            .find(|(other, frame)| *other != id && frame.contains(point))?;
+        let (side, depth) =
+            nearest(&|side| from_edge(side, frame) / f64::from(frame.length(side.axis()).max(1)))?;
+        let next = if self.contains(id) && depth > BESIDE {
+            self.swapped(id, at)
+        } else {
+            self.without(id).beside(at, id, side)
+        };
+        next.fits(room).then_some(next)
+    }
+}
+
+fn find(frames: &[(WindowId, Frame)], id: WindowId) -> Option<Frame> {
+    frames
+        .iter()
+        .find(|(tile, _)| *tile == id)
+        .map(|(_, frame)| *frame)
+}
+
+#[cfg(test)]
+mod tests;

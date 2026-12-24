@@ -37,6 +37,17 @@ pub struct WindowRecord {
     pub brought: Option<Brought>,
     /// Where the window goes back to when its unplugged monitor returns.
     pub home: Option<Home>,
+    /// Set while the window is hidden behind the tiles of its workspace.
+    pub behind: Option<Behind>,
+}
+
+/// A window under the tiles. Focusing it brings it out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Behind {
+    /// Position in the order windows went there.
+    pub order: u64,
+    /// The user put it there, so it floats when it comes back.
+    pub by_hand: bool,
 }
 
 impl WindowRecord {
@@ -235,6 +246,7 @@ impl WindowRecords {
                 carried: None,
                 brought: None,
                 home: None,
+                behind: None,
             },
         );
     }
@@ -378,6 +390,7 @@ impl WindowRecords {
                             .get(id)
                             .filter(|record| {
                                 record.shown()
+                                    && record.behind.is_none()
                                     && record.output == output
                                     && self.field.is_visible(*id)
                             })

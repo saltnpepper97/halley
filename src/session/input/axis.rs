@@ -18,7 +18,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         let bindings_enabled = bindings_enabled(session);
         let modifiers = session.keyboard_handle().modifier_state();
         let sides = session.keyboard.side_modifiers;
-        let binding_context = binding_context_for_output(output_name.as_deref());
+        let binding_context = binding_context_for_output(session, output_name.as_deref());
         let result = process_wheel_bindings(
             axis_event,
             &mut session.interactions.wheel_accumulator,

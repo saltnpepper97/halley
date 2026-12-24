@@ -56,8 +56,6 @@ mod fullscreen_navigation;
 mod image_copy_client;
 #[path = "support/image_copy_nested.rs"]
 mod image_copy_nested;
-#[path = "support/join.rs"]
-mod join;
 #[path = "support/keyboard_leds.rs"]
 mod keyboard_leds;
 #[path = "support/mouse_binds.rs"]
@@ -76,6 +74,8 @@ mod pointer_warp;
 mod resize_drag;
 #[path = "support/steam_close.rs"]
 mod steam_close;
+#[path = "support/tiling.rs"]
+mod tiling;
 #[path = "support/commit_timing_nested.rs"]
 mod timing_nested;
 #[path = "support/window_movement.rs"]
@@ -159,13 +159,13 @@ impl Fixture {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let config = path.join("halley.rune");
         let bindings = if two_outputs {
-            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n  \"Pause\" \"join\"\n  \"Prior\" \"join-swap\"\n  \"Next\" \"join-rotate\"\n  \"Delete\" \"join-equalize\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"F4\" \"maximize-focused\"\n"
+            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n  \"Pause\" \"tiling\"\n  \"Prior\" \"tile-toggle\"\n  \"Next\" \"tile-rotate\"\n  \"Delete\" \"tile-even\"\n  \"alt+x\" \"drop-behind\"\n  \"alt+right\" \"tile-move right\"\n  \"alt+left\" \"tile-move left\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"$var.mod+click-right\" \"resize-window\"\n"
         } else {
             ""
         };
         let bindings = if output_layout.is_some() {
             format!(
-                "{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"$var.mod+click-right\" \"resize-window\"\n"
+                "{bindings}  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n"
             )
         } else {
             bindings.to_string()
@@ -682,6 +682,15 @@ fn native_window_named(
     native_window_named_with_startup_maximize(fixture, title, app_id, rgba, false)
 }
 
+/// A window that takes every size it is given, also the first.
+fn native_window_that_resizes(
+    fixture: &Fixture,
+    title: &str,
+    rgba: [u32; 4],
+) -> (EventQueue<NativeState>, NativeState) {
+    native_window_with(fixture, title, &format!("test.{title}"), rgba, false, true)
+}
+
 fn native_window_named_with_startup_maximize(
     fixture: &Fixture,
     title: &str,
@@ -689,8 +698,26 @@ fn native_window_named_with_startup_maximize(
     rgba: [u32; 4],
     startup_maximize: bool,
 ) -> (EventQueue<NativeState>, NativeState) {
+    native_window_with(
+        fixture,
+        title,
+        app_id,
+        rgba,
+        startup_maximize,
+        startup_maximize,
+    )
+}
+
+fn native_window_with(
+    fixture: &Fixture,
+    title: &str,
+    app_id: &str,
+    rgba: [u32; 4],
+    startup_maximize: bool,
+    resizes: bool,
+) -> (EventQueue<NativeState>, NativeState) {
     let (mut queue, mut state) = native_connection(fixture);
-    state.resize_for_configures = startup_maximize;
+    state.resize_for_configures = resizes;
     let handle = queue.handle();
     let registry = state.registry.as_ref().unwrap().clone();
     let compositor: wl_compositor::WlCompositor =

@@ -1,0 +1,117 @@
+# Tiling
+
+Tiling lets the windows you see share the monitor without overlapping. It is a
+mode of one workspace: turn it on when you want it, and off again when you
+don't. Everything else on that workspace, and every other workspace, stays as it
+is.
+
+## On and off
+
+`Mod+G` tiles the windows you can see. Windows on the left stay on the left, and
+those above stay above. Windows that were mostly covered are left alone and wait
+out of sight behind the tiles. With only one window in view, it fills the space.
+
+`Mod+G` again turns tiling off. Every window goes back to the size and place it
+had, and those that waited behind are visible again.
+
+A workspace stays tiled when its last window closes.
+
+## New windows
+
+While there is room, a new window takes a tile. The biggest tile is split across
+its longer side, and if several are that big, the newest one. Windows that you
+[carry](carry.md) or [bring](bring.md) here, or send here from another
+workspace, take a tile too. Closing a tile gives its space back to the tiles
+beside it.
+
+There is a limit, so that every tile stays big enough to work in: at most
+`max-tiles`, and none smaller than `min-width` by `min-height`. A window that
+does not fit opens floating on top of the tiles, and nothing that is already
+there moves.
+
+These always float: dialogs, pop-ups, [pinned](field.md) windows and windows of
+one fixed size. The `tile` [window rule](window-rules.md) decides for an app.
+
+If you pan away from the tiles, they stay where they are, and windows you open
+there float.
+
+## Floating windows
+
+Floating windows stay above the tiles, also when you click a tile. They move and
+resize as anywhere else, and dragging one never tiles it.
+
+- `Mod+Shift+G` lets the focused tile float, or gives a floating window a tile.
+- `Mod+X` drops the focused floating window behind the tiles. From a tile,
+  `Mod+X` gets the last one back. [Bring](bring.md) and Alt+Tab find them too.
+  When tiling is off, `Mod+X` puts a window behind the others.
+
+## Moving tiles
+
+Drag a tile and an outline shows exactly where it goes:
+
+- in the **middle** of another tile, the two trade places
+- near an **edge** of another tile, it goes beside that one
+- at the **edge of the monitor**, it takes that whole side
+
+A window you drag out of the [Carry](carry.md) drawer goes between the tiles in
+the same way.
+
+## Resizing tiles
+
+Drag the gap between tiles, or right-drag inside a tile with `Mod` held to move
+the gap nearest to the mouse. Double-click a gap to give all tiles equal shares.
+
+## Keys
+
+| Keybind | Action | What it does |
+|---|---|---|
+| `Mod+G` | `tiling` | Turn tiling on or off on this workspace |
+| `Mod+Shift+G` | `tile-toggle` | Let the focused tile float, or give the window a tile |
+| `Mod+X` | `drop-behind` | Drop a floating window behind the tiles, or get the last one back |
+| `Mod+E` | `tile-rotate` | Turn the split around the focused tile by a quarter |
+| `Mod+Ctrl+R` | `tile-even` | Give all tiles equal shares |
+| `Mod+Shift+Arrow` | `tile-move DIRECTION` | Trade places with the tile on that side, or take that whole side |
+| `Mod+Ctrl+Arrow` | `resize-window-DIRECTION` | Right and down make a tile bigger, left and up smaller |
+
+`tile-rotate`, `tile-even` and `tile-move` only work while the focused window is
+a tile. Their keys can do something else the rest of the time: `Mod+Shift+Arrow`
+moves a tile, and otherwise focuses another monitor. `Mod+Alt+Arrow` focuses
+another monitor everywhere. Use `with scope "tile"` to bind any other action only
+for tiles.
+
+## With other features
+
+- **Fullscreen and maximize** cover the tiles, and the window returns to its
+  tile afterwards.
+- **Zooming out** keeps the tiles together as one block.
+- **[Decay](decay.md)** shrinks the tiles you are not using, as it does other
+  windows. Their real size and place do not change.
+- **A different monitor size** scales the tiles. Those that no longer fit float.
+
+## Configuration
+
+```rune
+tiling:
+  gap 12
+  max-tiles 4
+end
+```
+
+| Setting | Accepts | Default | What it does |
+|---|---|---|---|
+| `gap` | 0 to 256 | `field.gap` | Space between tiles, and around them |
+| `max-tiles` | 1 to 20 | 6 | The most tiles on a workspace |
+| `min-width` | 1 to 10000 | 480 | A new tile never makes any tile narrower than this |
+| `min-height` | 1 to 10000 | 300 | Or lower than this |
+| `visible` | 0.0 to 1.0 | 0.5 | How much of a window must show for it to be tiled when you turn tiling on |
+| `edge-distance` | 0 to 400 | 24 | How close to the edge of the monitor a tile takes that whole side, in screen pixels |
+| `outline-width` | 0 to 16 | 3 | Outline of where a dragged tile goes |
+| `outline-colour` | hex colour | focused border | Its colour |
+| `outline-fill` | 0.0 to 1.0 | 0.15 | How strongly it is filled in |
+| `handle-length` | 0 to 1000 | 48 | Length of the handle in a gap; `0` hides it |
+| `handle-width` | 1 to 64 | 4 | Its width |
+| `handle-colour` | hex colour | focused border | Its colour |
+| `duration-ms` | 0 to 2000 | 220 | How long windows take to move into place |
+
+An app that needs more room than `min-width` and `min-height` gets it. With
+`animations.enabled false`, everything moves at once.

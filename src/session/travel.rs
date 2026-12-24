@@ -64,57 +64,6 @@ pub(super) fn body<D: SessionDriver>(
     )
 }
 
-/// `rect` of a window, together with the same of the window it is joined to.
-fn with_partner<D: SessionDriver, K>(
-    session: &Session<D>,
-    record: &WindowRecord,
-    rect: impl Fn(&WindowRecord) -> Rectangle<i32, K>,
-) -> Rectangle<i32, K> {
-    let own = rect(record);
-    session
-        .joins
-        .partner(record.id)
-        .and_then(|partner| session.windows.record(partner))
-        .map_or(own, |partner| own.merge(rect(partner)))
-}
-
-/// A unit as its thumbnail shows it, in the Field.
-pub(super) fn unit_body<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-) -> Rectangle<i32, Logical> {
-    with_partner(session, record, |record| {
-        let client = Rectangle::new(record.geometry.loc, record.window.geometry().size);
-        body(session, record, client)
-    })
-}
-
-/// The size of a unit's frame once nothing covers the monitor.
-pub(super) fn unit_size<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-) -> Size<i32, Logical> {
-    with_partner(session, record, |record| frame_at_rest(session, record)).size
-}
-
-/// Where a whole unit is on screen now.
-pub(super) fn unit_seen<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-    output: &Output,
-    now: Duration,
-) -> Option<LocalRect> {
-    let own = seen_rect(session, record, output, now)?;
-    Some(
-        session
-            .joins
-            .partner(record.id)
-            .and_then(|partner| session.windows.record(partner))
-            .and_then(|partner| seen_rect(session, partner, output, now))
-            .map_or(own, |partner| own.merge(partner)),
-    )
-}
-
 /// The part of a window that must show for it to be recognised and dragged.
 pub(super) fn header<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> i32 {
     crate::titlebar::WindowChrome::for_window(
@@ -162,25 +111,9 @@ pub(super) fn unit_of<D: SessionDriver>(session: &Session<D>, id: WindowId) -> O
     record.carried.as_ref().map(|carried| carried.unit)
 }
 
-/// Everything that travels with a window: its dialogs, and the window it is
-/// joined to with its dialogs. The first of the two windows leads.
-pub(super) fn family<D: SessionDriver>(
-    session: &Session<D>,
-    id: WindowId,
-) -> Option<(WindowId, Vec<WindowId>)> {
-    let own = with_own_dialogs(session, id)?;
-    let Some(join) = session.joins.of(own.0) else {
-        return Some(own);
-    };
-    let [first, second] = join.members();
-    let (root, mut members) = with_own_dialogs(session, first)?;
-    members.extend(with_own_dialogs(session, second)?.1);
-    Some((root, members))
-}
-
 /// A window with its dialogs, from the window at the bottom of them all. They
 /// share a workspace, which need not be showing.
-pub(super) fn with_own_dialogs<D: SessionDriver>(
+pub(super) fn family<D: SessionDriver>(
     session: &Session<D>,
     id: WindowId,
 ) -> Option<(WindowId, Vec<WindowId>)> {
@@ -258,13 +191,14 @@ pub(super) fn unit_at_origin<D: SessionDriver>(session: &Session<D>, id: WindowI
     Some(Unit { root, members })
 }
 
-pub(super) fn visual_on<D: SessionDriver>(
+/// Where a window is on screen now, with its titlebar, in its monitor's pixels.
+pub(super) fn seen_rect<D: SessionDriver>(
     session: &Session<D>,
     record: &WindowRecord,
     output: &Output,
     now: Duration,
-) -> Option<crate::presentation::window::WindowVisualState> {
-    crate::presentation::window::window_visual_state(
+) -> Option<LocalRect> {
+    let visual = crate::presentation::window::window_visual_state(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
@@ -275,17 +209,7 @@ pub(super) fn visual_on<D: SessionDriver>(
             now,
         },
         &record.window,
-    )
-}
-
-/// Where a window is on screen now, with its titlebar, in its monitor's pixels.
-pub(super) fn seen_rect<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-    output: &Output,
-    now: Duration,
-) -> Option<LocalRect> {
-    let visual = visual_on(session, record, output, now)?;
+    )?;
     if session.fullscreen.suppresses_window_chrome(&record.window) {
         return Some(visual.animated_rect);
     }
@@ -313,7 +237,7 @@ pub(super) fn take_up<D: SessionDriver>(
         .is_some_and(|focused| unit.members.iter().any(|(id, _)| *id == focused));
     let from = root
         .shown()
-        .then(|| unit_seen(session, &root, &output, now))
+        .then(|| seen_rect(session, &root, &output, now))
         .flatten();
     workspaces::dismiss_popup(session);
     let workspace = session.workspaces.of(&root);
@@ -331,6 +255,8 @@ pub(super) fn take_up<D: SessionDriver>(
             }
             record.carried = Some(carried);
             record.brought = None;
+            record.behind = None;
+            crate::wayland::set_window_hidden(&record.window, false);
             // Wherever it goes back to is up to the user now.
             record.home = None;
         }
@@ -376,13 +302,12 @@ pub(super) fn put_down<D: SessionDriver>(
             .place_offstage(*id, &output.name(), record.geometry.loc + delta);
     }
     let wanted = parking::unpark(session, members.clone());
-    super::join::follow(session);
-    let frame = session
-        .windows
-        .record(unit)
-        .map(|root| unit_body(session, root))
-        .unwrap_or_default()
-        .to_physical(1);
+    let frame = body(
+        session,
+        &root,
+        Rectangle::new(location, root.window.geometry().size),
+    )
+    .to_physical(1);
     for id in members {
         let (Some(from), Some(record)) = (from, session.windows.record(id)) else {
             continue;
@@ -436,17 +361,11 @@ pub(super) fn go_back<D: SessionDriver>(
         return;
     };
     let name = output.name();
-    // Either window of a pair may be the one that was fullscreen.
-    let covering = members(session, unit).into_iter().find(|id| {
-        session
-            .windows
-            .record(*id)
-            .and_then(|record| record.carried.as_ref())
-            .is_some_and(|carried| carried.origin.fullscreen)
-    });
     let workspace = session.workspaces.model().clamp(origin.workspace);
     let location = origin.location + origin_of(session, &output);
     if showing {
+        let covered =
+            !origin.fullscreen && !origin.maximized && fullscreen_on(session, &output).is_some();
         let (left, _, top, _) = crate::titlebar::frame_extents(
             &record.window,
             &session.settings.decorations,
@@ -460,12 +379,24 @@ pub(super) fn go_back<D: SessionDriver>(
             from,
             motion,
         );
-        if let Some(record) = covering.and_then(|id| session.windows.record(id).cloned()) {
-            super::set_record_fullscreen(session, record, true);
+        super::tiling::arrive(session, unit);
+        if covered {
+            // It was under the fullscreen window, or belongs there now.
+            let under = members(session, unit)
+                .into_iter()
+                .filter_map(|id| Some(session.windows.record(id)?.surface.clone()))
+                .collect::<Vec<_>>();
+            crate::window::lower(&mut session.wayland, &under);
+            session.xwayland.sync_stacking_order(&session.wayland.space);
+        }
+        if origin.fullscreen {
+            if let Some(record) = session.windows.record(unit).cloned() {
+                super::set_record_fullscreen(session, record, true);
+            }
         } else if origin.maximized {
             super::set_surface_field_maximized(session, &record.surface, true);
         }
-        if covering.is_some() || origin.maximized {
+        if origin.fullscreen || origin.maximized {
             crate::wayland::focus::select_output(&mut session.wayland, &output);
             super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
         }
@@ -490,16 +421,16 @@ pub(super) fn go_back<D: SessionDriver>(
             if id == unit {
                 parked.wants.maximized =
                     origin.maximized.then_some(true).or(parked.wants.maximized);
-            }
-            if covering == Some(id) {
-                parked.wants.fullscreen = Some(crate::window::records::FullscreenWant {
-                    entering: true,
-                    by_client: false,
-                });
+                if origin.fullscreen {
+                    parked.wants.fullscreen = Some(crate::window::records::FullscreenWant {
+                        entering: true,
+                        by_client: false,
+                    });
+                }
             }
         }
     }
-    super::join::follow(session);
+    super::tiling::arrive(session, unit);
     session.request_redraw();
 }
 
@@ -521,6 +452,29 @@ pub(super) fn view<D: SessionDriver>(
         .or_else(|| session.cameras.view(&name))?;
     let geometry = session.wayland.space.output_geometry(output)?;
     Some(crate::presentation::camera::world_viewport(view, geometry))
+}
+
+/// The part of the Field a monitor shows now, also while something covers it.
+pub(super) fn live_view<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+) -> Option<Rectangle<i32, Logical>> {
+    let view = session.cameras.view(&output.name())?;
+    let geometry = session.wayland.space.output_geometry(output)?;
+    Some(crate::presentation::camera::world_viewport(view, geometry))
+}
+
+/// The fullscreen window a monitor is showing. One that is paused, or on its way
+/// in or out, does not count.
+pub(super) fn fullscreen_on<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+) -> Option<WindowId> {
+    let now = crate::frame_clock::monotonic_now();
+    let surface = session
+        .fullscreen
+        .stable_fullscreen_surface_on_output(output, now)?;
+    session.windows.id_for_surface(surface)
 }
 
 /// Make sure something put down on a monitor can be seen: a game pauses,
@@ -589,6 +543,24 @@ pub(super) fn frame_at_rest<D: SessionDriver>(
     crate::titlebar::outer_rect_for_client(
         &record.window,
         client_at_rest(session, record),
+        &session.settings.decorations,
+        &session.settings.font,
+    )
+}
+
+/// How big a window's frame is when it is not a tile.
+pub(super) fn floating_size<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+) -> Size<i32, Logical> {
+    let size = session
+        .tilings
+        .floating(record.id)
+        .and_then(|floating| floating.size)
+        .unwrap_or_else(|| client_at_rest(session, record).size);
+    crate::titlebar::outer_size_for_client(
+        &record.window,
+        size,
         &session.settings.decorations,
         &session.settings.font,
     )

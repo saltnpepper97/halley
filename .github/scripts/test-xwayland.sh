@@ -82,9 +82,8 @@ cases=(
     workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
     bring::windows_out_of_sight_come_here_and_go_back_where_they_were
     carry::carried_windows_travel_come_down_and_go_back_where_they_were
-    join::joined_windows_stay_one_through_every_change
-    join::closing_one_of_a_maximized_pair_leaves_the_other_whole
-    join::a_pair_stays_together_wherever_it_goes
+    tiling::windows_share_the_monitor_and_get_their_own_places_back
+    tiling::new_and_brought_windows_take_tiles_while_there_is_room
     decay::typing_decays_unused_windows_and_the_mouse_brings_them_back
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)

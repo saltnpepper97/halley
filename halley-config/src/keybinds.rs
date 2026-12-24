@@ -44,9 +44,9 @@ pub enum BindingScope {
     #[default]
     Global,
     Field,
-    /// While the focused window is joined to another. Comes before the wider
-    /// scopes when a chord is bound in both.
-    Join,
+    /// While the focused window is a tile. Comes before the wider scopes when
+    /// a chord is bound in both.
+    Tile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,17 +98,18 @@ pub enum Action {
     Bring,
     /// Send a brought window back where it came from.
     BringBack,
-    /// Choose a window to join to the focused one, or separate two that are.
-    Join,
-    /// Exchange two joined windows. With a direction, only when the other
-    /// window is on that side.
-    JoinSwap(Option<Direction>),
-    /// Turn joined windows from side by side to one above the other, or back.
-    JoinRotate,
-    /// Give both joined windows the same room.
-    JoinEqualize,
-    /// Move and zoom the view to show both joined windows.
-    JoinFit,
+    /// Turn tiling on or off for the workspace on show.
+    Tiling,
+    /// Make the focused window float, or give it a tile.
+    TileToggle,
+    /// Put the focused window behind the tiles, or get the last one back.
+    DropBehind,
+    /// Turn the split around the focused tile by a quarter.
+    TileRotate,
+    /// Give all tiles equal shares.
+    TileEven,
+    /// Trade places with the tile on a side, or take that whole side.
+    TileMove(Direction),
     /// Pick up the focused window.
     CarryPickUp,
     /// Put down the window picked up last.
@@ -195,9 +196,7 @@ impl Action {
             Self::PointerPanField | Self::PointerPanFieldAlways | Self::PointerDragPan => {
                 BindingScope::Field
             }
-            Self::JoinSwap(_) | Self::JoinRotate | Self::JoinEqualize | Self::JoinFit => {
-                BindingScope::Join
-            }
+            Self::TileRotate | Self::TileEven | Self::TileMove(_) => BindingScope::Tile,
             _ => BindingScope::Global,
         }
     }

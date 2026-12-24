@@ -115,7 +115,8 @@ fn select_focus_successor(
             windows
                 .id_for_surface(surface)
                 .and_then(|id| windows.record(id))
-                .filter(|record| record.shown() && !crate::window::closing::pending(&record.window))
+                .filter(|record| record.shown() && record.behind.is_none())
+                .filter(|record| !crate::window::closing::pending(&record.window))
                 .map(|record| Some(record.output.clone()))
         },
         |surface| {
@@ -311,7 +312,7 @@ pub(crate) fn finish_window_unmap<D: SessionDriver>(
 ) {
     let WindowUnmapPreparation { surface, focus } = preparation;
     if let Some(id) = session.windows.id_for_surface(&surface) {
-        super::join::part(session, id);
+        super::tiling::closed(session, id, &surface);
     }
     session.wayland.managed_windows.remove(&surface);
     session

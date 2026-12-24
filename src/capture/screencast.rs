@@ -431,7 +431,7 @@ fn cursor_position<D: SessionDriver>(
                     decorations: &session.settings.decorations,
                     font: &session.settings.font,
                     focused: session.wayland.focused_window.as_ref(),
-                    divider: &|surface| crate::session::join::divider(session, surface),
+                    gaps: &|_| Vec::new(),
                     now: crate::frame_clock::monotonic_now(),
                 },
                 session.pointer.position(),

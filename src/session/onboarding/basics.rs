@@ -270,10 +270,10 @@ mod tests {
         let mut state = UserState::load_from(dir.path());
         assert!(!state.hint_done("bring"));
         state.finish_hint("bring");
-        state.finish_hint("join");
+        state.finish_hint("tiling");
         state.dismiss_basics_card();
         let state = UserState::load_from(dir.path());
-        assert!(state.hint_done("bring") && state.hint_done("join"));
+        assert!(state.hint_done("bring") && state.hint_done("tiling"));
         assert!(!state.hint_done("carry"));
         assert!(state.basics_card_dismissed());
     }

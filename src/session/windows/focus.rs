@@ -112,6 +112,7 @@ fn focus_window_with_raise<D: SessionDriver>(
     serial: Serial,
     raise: bool,
 ) {
+    super::tiling::before_focus(session, window);
     let modal = modal_focus_target(session, window);
     let raise = raise || modal.is_some();
     let window = modal.unwrap_or_else(|| window.clone());

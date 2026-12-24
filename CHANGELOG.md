@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Give Bring (`Mod+B`), Join (`Mod+J`) and Carry (`Mod+C`) default keys, with
+- Give Bring (`Mod+B`), Tiling (`Mod+G`) and Carry (`Mod+C`) default keys, with
   the rest of their actions, and put the three on the basics card.
-- Point out Bring, Join and Carry once each, at the moment they would first
+- Point out Bring, Tiling and Carry once each, at the moment they would first
   help, unless they were already used. `overlays.notifications.hints` turns this
   off, and `hint-duration-ms` is how long a hint stays.
 - Add numbered workspaces: ten on every monitor, each its own Field with its
@@ -28,13 +28,14 @@ All notable changes to this project will be documented in this file.
   at once. It starts 45 seconds after you begin typing, keeps the focused and
   the previous window, and leaves pinned windows and other monitors alone. It
   only changes how windows look: nothing moves, resizes, closes or pauses, and
-  the slightly larger window you type in stays sharp. The new `decay:` section sets the wait, sizes, timings, colours and bounce, or
-  turns it off, and the `decay-bounce-toggle` action switches the bounce. See
-  `docs/decay.md`.
+  the slightly larger window you type in stays sharp. The new `decay:` section
+  sets the wait, sizes, timings, colours and bounce, or turns it off, and the
+  `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
 - Add Bring: fetch windows that are out of sight without leaving where you are.
   A mosaic of live pictures shows windows out of view, on other workspaces and
   monitors, and in the drawer. Pick one, type to find it, or mark several, and
-  they land beside the window you are using. Another key sends a brought window
+  they land beside the window you are using, or on top of a fullscreen one, which
+  stays fullscreen. Another key sends a brought window
   back exactly where it was, until you move it well away or send it elsewhere.
   The new `bring:` section sets
   it up. See `docs/bring.md`.
@@ -48,14 +49,17 @@ All notable changes to this project will be documented in this file.
   `carry-side` in a `view.output` block and
   `decorations.titlebars.show-carry-button` set it up. Apps still cannot
   minimize themselves. See `docs/carry.md`.
-- Add Join: put two windows side by side or one above the other and use them as
-  one, with a shared divider you can drag. Pick the other window by a letter, by
-  pointing or by dragging it, and the side with an arrow key. The two move,
-  resize, maximize and travel together, and can be swapped, rotated and shared
-  out equally. Separating them gives each its own size back. The new
-  `join:` section sets it up. `halleyctl window list` says what
-  a window is joined with. See `docs/join.md`.
-- Add the `join` keybind scope, for keys that only work in a join.
+- Add Tiling: `Mod+G` lets the windows you see share the monitor without
+  overlapping, and puts them back where they were when you turn it off. It is a
+  mode of one workspace. New windows take a tile while there is room to work in,
+  and float on top after that. Drag a tile to trade places, split another or
+  take a side of the monitor, and drag the gaps to resize. Tiles can also be
+  rotated, evened out, moved and resized from the keyboard, any window can float,
+  and a floating one can be dropped behind the tiles. The new `tiling:` section
+  and the `tile` window rule set it up, and `halleyctl window list` says which
+  windows are tiles. See `docs/tiling.md`.
+- Add the `tile` keybind scope, for keys that only work on a tile, and
+  `Mod+Alt+Arrow` for focusing another monitor from anywhere.
 - Add `overlays.notifications.message-duration-ms`, for short answers in the
   middle of the monitor.
 - Add settings for values that were fixed: `field.move-step`,
@@ -133,9 +137,6 @@ All notable changes to this project will be documented in this file.
   working as older spellings of `zoom-fit`, `zoom-fit-open`, `zoom-fit-close`
   and `zoom-fit-swipe-*`. The `apogee:` config section is no longer read and
   can be deleted.
-- Remove Bearings, the edge chips for offscreen windows, with `bearings:`,
-  `bearings-show`, `bearings-toggle` and `halleyctl bearings`. [Bring](docs/bring.md)
-  shows every window out of sight and fetches it. Existing configs keep loading.
 - Shut down cleanly when asked to terminate. `SIGTERM`, `SIGINT` and `SIGHUP`
   now end the session the same way as quitting, stopping its services and
   handing the display back, instead of killing Halley on the spot.
@@ -150,9 +151,9 @@ All notable changes to this project will be documented in this file.
   screenshots, animations and keybinds, and links each section to its page on
   the website. Everything it leaves out keeps the same default as before. The
   full file is now `examples/halley.reference.rune`, for copying options from.
-  New configs no longer bind window movement (`Mod+Alt+Arrow`) or monitor
-  transfer (`Mod+Alt+Shift+Arrow`); add them from the reference if you use
-  them. Existing configs are not changed.
+  New configs no longer bind window movement, whose `Mod+Alt+Arrow` now focuses
+  another monitor, or monitor transfer (`Mod+Alt+Shift+Arrow`); add them from
+  the reference if you use them. Existing configs are not changed.
 - Make configs that leave a section out behave like the file Halley writes on
   first run. Pins default to Halley orange
   (`#d65d26`). Settings your config states are unchanged, and a test now fails
@@ -171,7 +172,8 @@ All notable changes to this project will be documented in this file.
   retrieval as three questions that now include Trail, the core concepts, and a
   short essential keybinds table. The full default keybinds table moved to
   `docs/keybinds.md`.
-- Update both official Smithay dependencies to the November 4 revision and
+- Update both official Smithay dependencies to the December 16 revision, which
+  fixes a hardware cursor write past its buffer and several protocol bugs, and
   x11rb to 0.14. Adapt virtual-keyboard and text-input integration while
   preserving direct virtual-key delivery, independent modifier masks,
   configured hardware keyboard state, and session-lock input isolation.
@@ -190,6 +192,9 @@ All notable changes to this project will be documented in this file.
   No behavior change.
 
 ### Removed
+- Remove Bearings, the edge chips for offscreen windows, with `bearings:`,
+  `bearings-show`, `bearings-toggle` and `halleyctl bearings`. [Bring](docs/bring.md)
+  shows every window out of sight and fetches it. Existing configs keep loading.
 - Remove nodes: windows no longer collapse into markers. This takes out
   `Mod+N` and the `toggle-state` action, the titlebar minimize button,
   automatic collapsing with its notice, landmark spacing and physics, the

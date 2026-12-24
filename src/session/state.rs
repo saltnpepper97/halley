@@ -125,7 +125,7 @@ pub struct Session<D: SessionDriver> {
     #[allow(dead_code)]
     pub(super) presentation_state: PresentationState,
     pub(super) commit_timing: super::commit_timing::Policy<D>,
-    pub(super) join_changes: super::join::Policy<D>,
+    pub(super) tile_changes: super::tiling::change::Changes<D>,
     pub(super) dpms_requests: super::output_power::Requests<D>,
     pub(super) drm_syncobj_state: Option<DrmSyncobjState>,
     pub session_lock: crate::wayland::session_lock::State,
@@ -135,7 +135,7 @@ pub struct Session<D: SessionDriver> {
     pub shell: crate::shell::state::ShellState,
     pub settings: super::RuntimeSettings,
     pub windows: crate::window::records::WindowRecords,
-    pub(crate) joins: crate::window::joins::Joins,
+    pub(crate) tilings: crate::window::tilings::Tilings,
     pub(crate) trail: crate::trail::TrailState,
     pub(crate) api_subscriptions: crate::ipc::ApiSubscriptions,
     pub window_rules: crate::window::rules::WindowRulesState,

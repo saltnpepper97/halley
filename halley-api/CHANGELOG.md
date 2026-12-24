@@ -10,6 +10,7 @@ Historical entries are backfilled from the package manifest and source history.
   `Client::move_window_to_workspace`, `WorkspaceInfo`, `WindowInfo::workspace`,
   `Snapshot::workspaces`, `EventTopic::Workspaces` and
   `Event::WorkspacesChanged`.
+- `WindowInfo::tiled`: whether a window is a tile.
 
 ### Changed
 - `WindowSelector::Latest`, and requests without a selector, only consider

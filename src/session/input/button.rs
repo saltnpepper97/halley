@@ -223,7 +223,7 @@ fn decayed_window_press<D: SessionDriver>(
             &session.keyboard.binds,
             &session.keyboard_handle().modifier_state(),
             session.keyboard.side_modifiers,
-            binding_context_for_output(Some(&output.name())),
+            binding_context_for_output(session, Some(&output.name())),
             click.button,
         )
         .is_some();
@@ -261,8 +261,10 @@ fn decoration_pointer_grab<D: SessionDriver>(
         && bindings_enabled(session)
     {
         let modifiers = session.keyboard_handle().modifier_state();
-        let context =
-            binding_context_for_output(route.as_ref().map(|route| route.output.name()).as_deref());
+        let context = binding_context_for_output(
+            session,
+            route.as_ref().map(|route| route.output.name()).as_deref(),
+        );
         let action = match_pointer_bind(
             &session.keyboard.binds,
             &modifiers,
@@ -334,6 +336,8 @@ fn titlebar_click<D: SessionDriver>(
                                 session, window, serial, button,
                             );
                         }
+                        crate::titlebar::Hit::Resize(handle)
+                            if super::super::tiling::drag::pressed(session, window, *handle) => {}
                         crate::titlebar::Hit::Resize(handle) => {
                             let location =
                                 route.as_ref().expect("matched decoration route").location;
@@ -455,8 +459,10 @@ fn pointer_binding<D: SessionDriver>(
     } = click;
     let mut intercepted = intercepted;
     let bindings_enabled = bindings_enabled(session);
-    let binding_context =
-        binding_context_for_output(route.as_ref().map(|route| route.output.name()).as_deref());
+    let binding_context = binding_context_for_output(
+        session,
+        route.as_ref().map(|route| route.output.name()).as_deref(),
+    );
     if !intercepted {
         match process_pointer_binding(
             &session.keyboard.binds,
@@ -542,15 +548,19 @@ fn field_left_button<D: SessionDriver>(
             ButtonState::Released => {
                 let released_window = match session.interactions.grab() {
                     crate::input::grab::Grab::MoveWindow {
+                        id,
                         button: move_button,
                         client_owned,
                         ..
-                    } if *move_button == button => Some(*client_owned),
+                    } if *move_button == button => Some((*id, *client_owned)),
                     _ => None,
                 };
-                if let Some(client_owned) = released_window {
+                if let Some((id, client_owned)) = released_window {
                     finishing_client_move = client_owned;
                     session.end_grab();
+                    if let Some(id) = id {
+                        super::super::tiling::drag::finished(session, id);
+                    }
                     super::super::carry::drag_finished(session);
                     intercepted = true;
                 }

@@ -18,7 +18,7 @@ use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::travel::{
     self, LocalRect, allowed, body, family, frame_corner, header, make_room, members, origin_of,
-    output_named, settle, unit_body, unit_of, unit_size, view,
+    output_named, settle, unit_of, view,
 };
 use super::{Session, SessionDriver, parking, workspaces};
 use crate::animation::motion;
@@ -55,7 +55,12 @@ fn units_on<D: SessionDriver>(session: &Session<D>, output: &str) -> Vec<Unit> {
             let record = record?;
             Some(Unit {
                 id: record.id,
-                size: unit_body(session, record).size,
+                size: body(
+                    session,
+                    record,
+                    Rectangle::from_size(record.window.geometry().size),
+                )
+                .size,
                 urgent,
             })
         })
@@ -115,8 +120,7 @@ pub(super) fn refresh<D: SessionDriver>(
         Cover::Fullscreen
     } else if session
         .maximize
-        .surfaces_on(&name, session.workspaces.showing(&name))
-        .next()
+        .surface_on(&name, session.workspaces.showing(&name))
         .is_some()
     {
         Cover::Maximized
@@ -388,7 +392,7 @@ fn drop_in_view<D: SessionDriver>(
     let (Some(view), Some(record)) = (view(session, output), session.windows.record(unit)) else {
         return false;
     };
-    let size = unit_size(session, record);
+    let size = travel::floating_size(session, record);
     let taken = travel::frames_on(session, &output.name())
         .into_iter()
         .map(|(_, frame)| frame)
@@ -398,6 +402,7 @@ fn drop_in_view<D: SessionDriver>(
     let Some(root) = put_down(session, unit, output, spot) else {
         return false;
     };
+    super::tiling::arrive(session, unit);
     crate::wayland::focus::select_output(&mut session.wayland, output);
     super::focus_window(session, &root.window, SERIAL_COUNTER.next_serial());
     settle(session);
@@ -445,7 +450,10 @@ fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
         .iter()
         .filter_map(|unit| {
             let record = session.windows.record(unit.id)?;
-            Some((unit_size(session, record), header(session, record)))
+            Some((
+                travel::floating_size(session, record),
+                header(session, record),
+            ))
         })
         .collect::<Vec<_>>();
     let gap = session.settings.carry.scatter_gap;
@@ -454,6 +462,7 @@ fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     let mut top = None;
     for (unit, place) in units.iter().zip(places) {
         top = put_down(session, unit.id, &output, place).or(top);
+        super::tiling::arrive(session, unit.id);
     }
     crate::wayland::focus::select_output(&mut session.wayland, &output);
     if let Some(top) = top {
@@ -858,26 +867,31 @@ pub(super) fn drag_out<D: SessionDriver>(
     settle(session);
 }
 
+/// Whether the mouse has the window it pulled out of the drawer over the place
+/// it came from, so that letting go puts it back.
+pub(super) fn over_its_slot<D: SessionDriver>(session: &Session<D>) -> bool {
+    let Some(dragged) = &session.shell.carry.dragged else {
+        return false;
+    };
+    output_at_pointer(session)
+        .filter(|output| output.name() == dragged.output)
+        .and_then(|output| pointer_on(session, &output))
+        .is_some_and(|point| {
+            session
+                .shell
+                .carry
+                .strip(&dragged.output)
+                .is_some_and(|strip| strip.takes_back(point, dragged.slot))
+        })
+}
+
 /// The mouse let go of a window. One pulled out of the drawer and let go over
 /// it goes back in, as if it had never left.
 pub(super) fn drag_finished<D: SessionDriver>(session: &mut Session<D>) {
-    let Some(dragged) = session.shell.carry.dragged.take() else {
+    let over_its_slot = over_its_slot(session);
+    let Some(dragged) = session.shell.carry.dragged.take().filter(|_| over_its_slot) else {
         return;
     };
-    let Some(output) = output_at_pointer(session).filter(|output| output.name() == dragged.output)
-    else {
-        return;
-    };
-    let over_drawer = pointer_on(session, &output).is_some_and(|point| {
-        session
-            .shell
-            .carry
-            .strip(&dragged.output)
-            .is_some_and(|strip| strip.takes_back(point, dragged.slot))
-    });
-    if !over_drawer {
-        return;
-    }
     session.windows.sync_from_space(&session.wayland.space);
     let Some((root, family)) = family(session, dragged.id).filter(|(root, _)| *root == dragged.id)
     else {

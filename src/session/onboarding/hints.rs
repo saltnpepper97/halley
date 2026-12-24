@@ -7,10 +7,9 @@
 use std::time::Duration;
 
 use halley_config::Action;
-use halley_core::join::Frame;
 use smithay::output::Output;
 
-use super::{Session, SessionDriver, bring, join, travel};
+use super::{Session, SessionDriver, bring, tiling, travel};
 use crate::input::BindingContext;
 use crate::input::keybinds::{BackendKind, shortcut_label};
 
@@ -20,18 +19,18 @@ const APART: Duration = Duration::from_secs(120);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hint {
     Bring,
-    Join,
+    Tiling,
     Carry,
 }
 
 impl Hint {
-    const ALL: [Self; 3] = [Self::Bring, Self::Join, Self::Carry];
+    const ALL: [Self; 3] = [Self::Bring, Self::Tiling, Self::Carry];
 
     /// Its name in the user state file, which must not change.
     fn name(self) -> &'static str {
         match self {
             Self::Bring => "bring",
-            Self::Join => "join",
+            Self::Tiling => "tiling",
             Self::Carry => "carry",
         }
     }
@@ -39,7 +38,7 @@ impl Hint {
     fn action(self) -> Action {
         match self {
             Self::Bring => Action::Bring,
-            Self::Join => Action::Join,
+            Self::Tiling => Action::Tiling,
             Self::Carry => Action::CarryPickUp,
         }
     }
@@ -47,7 +46,7 @@ impl Hint {
     fn text(self, chord: &str) -> String {
         match self {
             Self::Bring => format!("A window is out of view. {chord} brings it here"),
-            Self::Join => format!("{chord} joins two windows side by side"),
+            Self::Tiling => format!("{chord} tiles the windows you see"),
             Self::Carry => format!("{chord} carries a window along as you switch workspaces"),
         }
     }
@@ -97,7 +96,7 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
     }
     let fits = |hint: &Hint| match hint {
         Hint::Bring => bring::out_of_view(session, output, now),
-        Hint::Join => next_to_each_other(session, output),
+        Hint::Tiling => tiling::worth_a_hint(session, output),
         Hint::Carry => sent_away,
     };
     let Some((hint, chord)) = Hint::ALL
@@ -123,51 +122,9 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
     }
 }
 
-/// Whether the focused window has another beside it, as if they were a pair.
-fn next_to_each_other<D: SessionDriver>(session: &Session<D>, output: &Output) -> bool {
-    let Some(focused) = session.windows.focused() else {
-        return false;
-    };
-    let frames = |is_focused: bool| {
-        session
-            .windows
-            .records()
-            .filter(|record| record.attached && record.shown() && record.output == output.name())
-            .filter(move |record| (record.id == focused) == is_focused)
-            .filter(|record| session.joins.of(record.id).is_none())
-            .map(|record| join::frame_of(session, record))
-    };
-    let reach = join::gap(session).max(0) * 2;
-    frames(true).any(|one| frames(false).any(|other| beside(one, other, reach)))
-}
-
-/// Whether two windows stand side by side, no further apart than `reach` and
-/// level for at least half of the shorter one.
-fn beside(a: Frame, b: Frame, reach: i32) -> bool {
-    let (left, right) = if a.x <= b.x { (a, b) } else { (b, a) };
-    let apart = right.x - (left.x + left.w);
-    let level = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
-    (0..=reach).contains(&apart) && level * 2 >= a.h.min(b.h)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn frame(x: i32, y: i32, w: i32, h: i32) -> Frame {
-        Frame { x, y, w, h }
-    }
-
-    #[test]
-    fn only_neighbours_on_a_level_look_like_a_pair() {
-        let one = frame(0, 0, 400, 300);
-        assert!(beside(one, frame(420, 20, 500, 300), 40));
-        assert!(beside(frame(420, 20, 500, 300), one, 40));
-        assert!(!beside(one, frame(300, 0, 400, 300), 40), "overlapping");
-        assert!(!beside(one, frame(600, 0, 400, 300), 40), "far away");
-        assert!(!beside(one, frame(420, 280, 400, 300), 40), "at a corner");
-        assert!(!beside(one, frame(0, 320, 400, 300), 40), "underneath");
-    }
 
     #[test]
     fn a_hint_names_the_key_it_is_about() {

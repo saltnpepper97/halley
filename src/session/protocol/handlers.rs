@@ -298,6 +298,15 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
         let destination = rule_window
             .as_ref()
             .and_then(|window| super::workspaces::destination(self, &root, window, &rule));
+        if let Some(window) = &rule_window
+            && let Some(toplevel) = window.toplevel()
+            && !toplevel.is_initial_configure_sent()
+            && let Some(size) = super::tiling::opening_size(self, window, &rule, destination)
+        {
+            toplevel.with_pending_state(|pending| pending.size = Some(size));
+            super::tiling::change::set_tiled(toplevel, true);
+            self.tilings.offered.insert(root.clone());
+        }
         let opening_focus = rule.open_focused;
         if destination.is_some() {
             // Whether it may take focus depends on where it lands.
@@ -342,6 +351,9 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                     && destination.is_some()
                 {
                     super::focus_opened_window(self, id, opening_focus, &rule);
+                }
+                if let Some(id) = id {
+                    super::tiling::opened(self, id);
                 }
                 if first_map {
                     super::apply_initial_window_presentation(self, &mapped, &rule);
@@ -642,7 +654,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         }
         wayland::xdg_shell::new_toplevel(&mut self.wayland, surface);
         add_pre_commit_hook::<Self, _>(&wl_surface, |session, _display, surface| {
-            super::join::before_commit(session, surface);
+            super::tiling::change::before_commit(session, surface);
             let commit_serial = with_states(surface, |states| {
                 states
                     .data_map

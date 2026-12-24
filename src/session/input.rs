@@ -27,7 +27,6 @@ mod button;
 mod carry;
 mod dispatch;
 mod hit_test;
-mod join;
 use hit_test::*;
 mod keyboard;
 mod modal;
@@ -219,11 +218,15 @@ pub(super) fn bindings_enabled<D: SessionDriver>(session: &Session<D>) -> bool {
     shortcut_policy_allows_bindings(session.session_lock.active(), inhibitor_active)
 }
 
-pub(super) fn binding_context_for_output(
+pub(super) fn binding_context_for_output<D: SessionDriver>(
+    session: &Session<D>,
     output_name: Option<&str>,
 ) -> crate::input::BindingContext {
     match output_name {
-        Some(_) => crate::input::BindingContext::field(),
+        Some(name) => crate::input::BindingContext {
+            tile: super::tiling::focused_is_tile(session, name),
+            ..crate::input::BindingContext::field()
+        },
         None => crate::input::BindingContext::default(),
     }
 }
@@ -233,12 +236,7 @@ pub(super) fn keyboard_binding_context<D: SessionDriver>(
 ) -> crate::input::BindingContext {
     let selected =
         crate::wayland::focus::selected_output(&session.wayland).map(|output| output.name());
-    crate::input::BindingContext {
-        partner: selected
-            .as_deref()
-            .and_then(|output| super::join::partner_side(session, output)),
-        ..binding_context_for_output(selected.as_deref())
-    }
+    binding_context_for_output(session, selected.as_deref())
 }
 
 fn dispatch_pointer_grab_action<D: SessionDriver>(
@@ -621,8 +619,8 @@ fn apply_active_resize<D: SessionDriver>(session: &mut Session<D>) -> bool {
     };
     let state = state.clone();
     let size = crate::input::grab::resize_preview_size(&state);
-    if let Some(start) = state.join {
-        super::join::resize(session, &state, start, size);
+    if let Some(resize) = &state.tile {
+        super::tiling::drag::resize_to(session, &state, resize, size);
         return true;
     }
     if let Some(toplevel) = state.window.toplevel() {
@@ -774,9 +772,6 @@ where
     if bring::handle_pointer(session, event) {
         return;
     }
-    if join::handle_pointer(session, event) {
-        return;
-    }
     if super::screenshot::handle_pointer(session, event) {
         return;
     }
@@ -795,7 +790,6 @@ where
         InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. }
     ) {
         carry::pointer_moved(session);
-        super::join::hover(session);
     }
 
     if matches!(event, InputEvent::PointerButton { .. }) {

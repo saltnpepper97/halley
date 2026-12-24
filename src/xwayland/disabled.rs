@@ -22,6 +22,8 @@ pub struct State<D: SessionDriver> {
 }
 
 impl<D: SessionDriver> State<D> {
+    pub(crate) fn forget_opening_placement(&mut self, _window: &Window) {}
+
     pub(crate) fn translate_window(
         &mut self,
         _window: &Window,

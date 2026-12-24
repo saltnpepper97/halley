@@ -63,6 +63,10 @@ keybinds:
   "$var.mod+shift+right" "monitor-focus right"
   "$var.mod+shift+up" "monitor-focus up"
   "$var.mod+shift+down" "monitor-focus down"
+  "$var.mod+alt+left" "monitor-focus left"
+  "$var.mod+alt+right" "monitor-focus right"
+  "$var.mod+alt+up" "monitor-focus up"
+  "$var.mod+alt+down" "monitor-focus down"
   # Exact connector names are accepted too: "monitor-focus DP-1".
 
   # Resize the focused window on the Field.
@@ -82,18 +86,19 @@ keybinds:
   "$var.mod+shift+c" "carry-drop"
   "$var.mod+ctrl+c" "carry-drawer"
 
-  # Join: put another window beside the focused one, or separate the two. The
-  # rest only work in a join: rotate, share the space equally, show all of it,
-  # and swap toward the other window. Anywhere else Mod+Shift+Arrow focuses
-  # another monitor.
-  "$var.mod+j" "join"
-  "$var.mod+r" "join-rotate"
-  "$var.mod+ctrl+r" "join-equalize"
-  "$var.mod+shift+o" "join-fit"
-  "$var.mod+shift+left" "join-swap left"
-  "$var.mod+shift+right" "join-swap right"
-  "$var.mod+shift+up" "join-swap up"
-  "$var.mod+shift+down" "join-swap down"
+  # Tiling: turn it on or off for this workspace, let the focused window float or
+  # give it a tile, and drop a floating window behind the tiles or get it back.
+  # The rest only work on a tile: rotate, share the space equally, and move it.
+  # Anywhere else Mod+Shift+Arrow focuses another monitor.
+  "$var.mod+g" "tiling"
+  "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+x" "drop-behind"
+  "$var.mod+e" "tile-rotate"
+  "$var.mod+ctrl+r" "tile-even"
+  "$var.mod+shift+left" "tile-move left"
+  "$var.mod+shift+right" "tile-move right"
+  "$var.mod+shift+up" "tile-move up"
+  "$var.mod+shift+down" "tile-move down"
 
   "$var.mod+shift+r" "reload"
   "$var.mod+t" "default-terminal"

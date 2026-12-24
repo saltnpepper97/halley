@@ -365,8 +365,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         idle_service: None,
         presentation_state,
         commit_timing: super::commit_timing::Policy::new(event_loop.handle()),
-        join_changes: super::join::Policy::new(event_loop.handle()),
-        joins: Default::default(),
+        tile_changes: super::tiling::change::Changes::new(event_loop.handle()),
+        tilings: Default::default(),
         dpms_requests: super::output_power::Requests::new(event_loop.handle()),
         drm_syncobj_state: None,
         session_lock,
@@ -583,7 +583,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
                 let carry_animating = super::carry::refresh(app, &output, target_presentation_time);
                 let bring_animating = super::bring::refresh(app, &output, target_presentation_time);
-                super::join::refresh(app, &output, target_presentation_time);
+                super::tiling::refresh(app, &output, target_presentation_time);
                 let background_animating =
                     app.background_animates_on_output(&output, target_presentation_time);
                 let pointer_time = app.start_time.elapsed().as_millis() as u32;
@@ -630,7 +630,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             fullscreen: &app.fullscreen,
                             maximize: &app.maximize,
                             windows: &app.windows,
-                            joins: &app.joins,
                             window_rules: &app.window_rules,
                             screencast: &app.capture.screencast,
                             layer_rules: &app.settings.layer_rules,
@@ -648,8 +647,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             capture_overlay: app.capture.overlay(),
                             focus_cycle: &app.shell.focus_cycle,
                             bring: &app.shell.bring,
-                            join: &app.shell.join,
                             carry: &app.shell.carry,
+                            tiling: &app.shell.tiling,
                             overlays: &app.shell.overlays,
                             overlay_config: &app.settings.overlays,
                         },
@@ -658,8 +657,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             pins: &app.settings.field.pins,
                             decay: &app.settings.decay,
                             bring: &app.settings.bring,
-                            join: &app.settings.join,
                             carry: &app.settings.carry,
+                            tiling: &app.settings.tiling,
                             font: &app.settings.font,
                             debug: app.settings.debug,
                             blur: app.settings.effects.blur,

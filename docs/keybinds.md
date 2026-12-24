@@ -25,7 +25,7 @@ Halley writes on first run. The `keybinds:` section replaces the defaults
 rather than adding to them, so a config lists every binding it wants.
 [Window movement](#actions) and [monitor transfer](#keyboard-field-panning-and-monitor-transfer)
 have no default binding; the [complete reference](../examples/halley.reference.rune)
-shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
+shows them bound to `Super+Ctrl+Shift+Arrow` and `Super+Alt+Shift+Arrow`.
 
 | Category | Keybind | Action |
 |---|---|---|
@@ -42,13 +42,15 @@ shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 | Bring | `Super+B` / `Super+Shift+B` | [Bring](bring.md) windows out of sight here, or send the focused one back |
 | Carry | `Super+C` / `Super+Shift+C` | [Carry](carry.md) the focused window, or put the last one down |
 | Carry | `Super+Ctrl+C` | Open the drawer |
-| Join | `Super+J` | [Join](join.md) another window to the focused one, or separate the two |
-| Join | `Super+R` / `Super+Ctrl+R` / `Super+Shift+O` | In a join: rotate, share the space equally, or show all of it |
-| Join | `Super+Shift+Arrow` | In a join: swap the two windows |
+| Tiling | `Super+G` | Turn [tiling](tiling.md) on or off on this workspace |
+| Tiling | `Super+Shift+G` | Let the focused tile float, or give a window a tile |
+| Tiling | `Super+X` | Drop a floating window behind the tiles, or get the last one back |
+| Tiling | `Super+E` / `Super+Ctrl+R` | On a tile: rotate, or give all tiles equal shares |
+| Tiling | `Super+Shift+Arrow` | On a tile: move it that way |
 | Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
 | Workspace | `Super+Shift+1` … `Super+Shift+0` | Send the focused window to workspace 1 to 10 |
-| Monitor | `Super+Shift+Arrow` | Focus an adjacent monitor |
-| Resize | `Super+Ctrl+Arrow` | Resize the focused Field window |
+| Monitor | `Super+Alt+Arrow` | Focus an adjacent monitor; `Super+Shift+Arrow` too, except on a tile |
+| Resize | `Super+Ctrl+Arrow` | Resize the focused window or tile |
 | Launch | `Super+T` | Open the first supported terminal |
 | Launch | `Super+D` | Open the Fuzzel launcher |
 | Reload | `Super+Shift+R` | Reload the selected configuration |
@@ -58,8 +60,8 @@ shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 | Pointer | `Left Mouse` on empty Field | Pan the Field |
 | Screenshot | `Print` | Open native capture |
 
-The same chord may be assigned distinct actions in the `global` and `field`
-scopes. Left/right Super, Alt, Ctrl, and Shift can be matched
+The same chord may be assigned distinct actions in the `global`, `field` and
+`tile` scopes. A binding for tiles comes first while the focused window is one. Left/right Super, Alt, Ctrl, and Shift can be matched
 independently. Compositor move, resize, and pan grabs are ordinary remappable
 bindings rather than hardcoded mouse policy.
 
@@ -93,7 +95,8 @@ Its physical side is preserved: `lsuper` becomes `lalt`, for example.
 
 Bindings are global unless their compositor action has a natural presentation
 scope: Field movement and resize actions are Field-scoped. Use
-`with scope "global|field|join"` to override an action's default scope.
+`with scope "global|field|tile"` to override an action's default scope. `tile`
+means that the focused window is a [tile](tiling.md).
 
 ## Keyboard triggers
 
@@ -332,9 +335,9 @@ The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `maximize-focused`, `toggle-focused-pin`, `zoom-fit`,
 `decay-bounce-toggle`,
 `bring`, `bring-back` (see [Bring](bring.md)), `carry`, `carry-drop`,
-`carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `join`,
-`join-swap [DIRECTION]`, `join-rotate`, `join-equalize`, `join-fit` (see
-[Join](join.md)), `cycle-focus`, `cycle-focus-backward`,
+`carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,
+`tile-toggle`, `drop-behind`, `tile-rotate`, `tile-even`, `tile-move DIRECTION`
+(see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
 `trail-prev`, `trail-next`, `center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
@@ -399,7 +402,7 @@ hidden it.
 The first native session of each Halley package version also shows the
 basics card: the Field-first mental model and only the essential chords
 (`Mod+D` launcher, `Mod+Left-drag` move, `Mod+Q` close,
-`Mod+O` zoom to fit, `Mod+B` bring, `Mod+J` join, `Mod+C` carry). It appears until dismissed for that version, captures just
+`Mod+O` zoom to fit, `Mod+B` bring, `Mod+G` tiling, `Mod+C` carry). It appears until dismissed for that version, captures just
 `Enter`, `Escape`, and the first pointer press or touch, and records the
 dismissed version so it stays hidden on later launches of that same version. Reopen it by hand
 with `halleyctl basics`. See
@@ -417,7 +420,8 @@ direction in the Field.
 `Mod+H` focuses the output's most recently focused Field window and pans the
 camera to its center without changing client geometry. It is inert while fullscreen or maximize owns the output
 camera.
-`Mod+Shift+Arrow` selects the adjacent
+`Mod+Alt+Arrow`, or `Mod+Shift+Arrow` when the focused window is not a tile,
+selects the adjacent
 monitor in that direction and focuses that monitor's most recently focused
 window. Monitor selection follows configured output geometry, so non-row
 layouts work without connector-specific bindings.

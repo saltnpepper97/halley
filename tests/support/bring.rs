@@ -202,4 +202,23 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
         queue.roundtrip(&mut red).unwrap();
         (bounds(&mut fixture, RED)?[2] > 1000).then_some(())
     });
+
+    // One under a fullscreen window comes out on top of it, and goes back under.
+    tap(&input, BRING);
+    tap(&input, ENTER);
+    queue.roundtrip(&mut red).unwrap();
+    assert!(fixture.window("green").focused);
+    assert!(bounds(&mut fixture, GREEN).is_some(), "on top");
+    assert!(
+        bounds(&mut fixture, RED).unwrap()[2] > 1000,
+        "still fullscreen"
+    );
+    tap(&input, BACK);
+    queue.roundtrip(&mut red).unwrap();
+    assert_eq!(bounds(&mut fixture, GREEN), None, "under it again");
+    assert!(fixture.window("red").focused);
+    assert!(
+        bounds(&mut fixture, RED).unwrap()[2] > 1000,
+        "still fullscreen"
+    );
 }

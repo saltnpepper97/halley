@@ -14,8 +14,7 @@ size and are not told anything.
 - The arrow button in Halley's own titlebars picks up that window. Apps that
   draw their own titlebar do not have it.
 
-A window's dialogs come with it, and so does the window it is
-[joined](join.md) to. Pinned windows stay where they are. Only you can
+A window's dialogs come with it. Pinned windows stay where they are. Only you can
 pick windows up: an app that asks to be minimized is still refused.
 
 The drawer holds 12 windows on each monitor. When it is full it shakes, and

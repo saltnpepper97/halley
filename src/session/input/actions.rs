@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use smithay::output::Output;
 use smithay::wayland::seat::WaylandFocus;
 
-use super::super::join;
+use super::super::tiling;
 use super::{Session, SessionDriver, focus_output_target};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,29 +193,34 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::BringBack => {
             super::super::bring::send_back(session);
         }
-        super::dispatch::SessionControl::Join => {
+        super::dispatch::SessionControl::Tiling => {
             if let Some(output) = action_output {
-                join::choose::toggle(session, &output);
+                tiling::toggle(session, &output);
             }
         }
-        super::dispatch::SessionControl::JoinSwap => {
+        super::dispatch::SessionControl::TileToggle => {
             if let Some(output) = action_output {
-                join::arrange(session, &output, join::Layout::Swap);
+                tiling::toggle_tile(session, &output);
             }
         }
-        super::dispatch::SessionControl::JoinRotate => {
+        super::dispatch::SessionControl::DropBehind => {
             if let Some(output) = action_output {
-                join::arrange(session, &output, join::Layout::Rotate);
+                tiling::drop_behind(session, &output);
             }
         }
-        super::dispatch::SessionControl::JoinEqualize => {
+        super::dispatch::SessionControl::TileRotate => {
             if let Some(output) = action_output {
-                join::arrange(session, &output, join::Layout::Equalize);
+                tiling::rotate(session, &output);
             }
         }
-        super::dispatch::SessionControl::JoinFit => {
+        super::dispatch::SessionControl::TileEven => {
             if let Some(output) = action_output {
-                join::fit_view(session, &output);
+                tiling::even_out(session, &output);
+            }
+        }
+        super::dispatch::SessionControl::TileMove(direction) => {
+            if let Some(output) = action_output {
+                tiling::move_focused(session, &output, tiling::side(direction));
             }
         }
         super::dispatch::SessionControl::CarryPickUp => {

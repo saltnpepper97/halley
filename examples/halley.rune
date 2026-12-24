@@ -84,9 +84,8 @@ animations:
   end
 end
 
-# Everything else keeps its default, documented at the link above:
-# wallpaper, effects (blur and shadows), overlays, field, trail,
-# workspaces, rules, view and debug.
+# Everything else keeps its default, documented at the link above: wallpaper,
+# effects, overlays, field, tiling, trail, workspaces, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.
@@ -103,13 +102,11 @@ keybinds:
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+shift+r" "reload"
 
-  # Launch. `default-terminal` opens the first terminal it finds. Any other
-  # launcher works too: put its command in place of "fuzzel".
+  # Launch. Any other launcher works too: put its command in place of "fuzzel".
   "$var.mod+t" "default-terminal"
   "$var.mod+d" "fuzzel"
 
-  # Finding things: zoom-fit zooms out to show everything, Alt+Tab and the
-  # Trail walk recent windows.
+  # Zoom out to show everything, and walk recent windows.
   "$var.mod+o" "zoom-fit"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
@@ -132,19 +129,19 @@ keybinds:
   "$var.mod+shift+c" "carry-drop"
   "$var.mod+ctrl+c" "carry-drawer"
 
-  # Join another window to the focused one, or separate them. The rest only
-  # work in a join; elsewhere Mod+Shift+Arrow focuses another monitor.
-  "$var.mod+j" "join"
-  "$var.mod+r" "join-rotate"
-  "$var.mod+ctrl+r" "join-equalize"
-  "$var.mod+shift+o" "join-fit"
-  "$var.mod+shift+left" "join-swap left"
-  "$var.mod+shift+right" "join-swap right"
-  "$var.mod+shift+up" "join-swap up"
-  "$var.mod+shift+down" "join-swap down"
+  # Tile the windows you see, float or tile this one, and drop one behind. The
+  # rest are for tiles; elsewhere Mod+Shift+Arrow focuses another monitor.
+  "$var.mod+g" "tiling"
+  "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+x" "drop-behind"
+  "$var.mod+e" "tile-rotate"
+  "$var.mod+ctrl+r" "tile-even"
+  "$var.mod+shift+left" "tile-move left"
+  "$var.mod+shift+right" "tile-move right"
+  "$var.mod+shift+up" "tile-move up"
+  "$var.mod+shift+down" "tile-move down"
 
-  # Workspaces 1 to 10 on this monitor. Shift sends the focused window there
-  # and leaves you where you are.
+  # Workspaces on this monitor. Shift sends the focused window there.
   "$var.mod+1" "workspace-1"
   "$var.mod+2" "workspace-2"
   "$var.mod+3" "workspace-3"
@@ -171,6 +168,10 @@ keybinds:
   "$var.mod+shift+right" "monitor-focus right"
   "$var.mod+shift+up" "monitor-focus up"
   "$var.mod+shift+down" "monitor-focus down"
+  "$var.mod+alt+left" "monitor-focus left"
+  "$var.mod+alt+right" "monitor-focus right"
+  "$var.mod+alt+up" "monitor-focus up"
+  "$var.mod+alt+down" "monitor-focus down"
 
   # Resize the focused window on the Field.
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
@@ -182,7 +183,6 @@ keybinds:
   "$var.mod+minus" "zoom-out"
   "$var.mod+equal" "zoom-in"
   "$var.mod+ctrl+0" "zoom-reset"
-
   "Print" "screenshot"
 
   # Anything that is not a built-in action runs as a command.

@@ -76,6 +76,8 @@ pub struct WindowRule {
     pub block_screencast: Option<bool>,
     pub block_screenshot: Option<bool>,
     pub game: Option<bool>,
+    /// Whether it may take a tile. Unset leaves it to what kind of window it is.
+    pub tile: Option<bool>,
     pub spawn_placement: Option<WindowSpawnPlacement>,
 }
 
@@ -325,6 +327,7 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
                 | "block-screencast"
                 | "block-screenshot"
                 | "game"
+                | "tile"
                 | "overlap-policy"
                 | "overlap_policy"
                 | "spawn-placement"
@@ -500,6 +503,9 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             .map(|v| boolean(v, "block-screenshot"))
             .transpose()?,
         game,
+        tile: field(fields, &["tile"])
+            .map(|v| boolean(v, "tile"))
+            .transpose()?,
         spawn_placement,
     })
 }
