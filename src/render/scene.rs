@@ -74,6 +74,7 @@ render_elements! {
     WindowBorder=super::window_decoration::RoundedBorderElement,
     RoundedTexture=super::window_decoration::RoundedTextureElement,
     UiCard=super::ui::LabelRenderElement,
+    UiCardCropped=CropRenderElement<super::ui::LabelRenderElement>,
     UiTexture=super::ui::UiTextureElement,
     DashedOutline=super::ui::DashedOutlineElement,
     UiText=super::text::UiTextElement,

@@ -5,12 +5,13 @@ use std::error::Error;
 
 use halley_core::join::Side;
 use smithay::backend::renderer::Color32F;
+use smithay::backend::renderer::element::utils::CropRenderElement;
 use smithay::utils::{Physical, Point, Rectangle};
 
 use crate::render::draw::DrawContext;
 use crate::render::overlays::shell::{OverlayRgb, OverlayVisuals, resolve_text, resolve_visuals};
 use crate::render::scene::SceneElement;
-use crate::shell::join::{Choosing, LocalRect};
+use crate::shell::join::{Choosing, LocalRect, Window};
 
 /// How much of the dimming the wallpaper gets.
 const BACKGROUND_DIM: f32 = 0.45;
@@ -112,9 +113,20 @@ pub(super) fn join_elements(
     );
     ctx.push_hints(&mut elements, bottom.into(), hints, visuals, 1.0)?;
 
-    for id in choosing.partner.iter().chain([&choosing.anchor]) {
-        if let Some(rect) = choosing.view.rect(*id) {
-            outline(ctx, &mut elements, rect, &context, visuals, accent)?;
+    // Front to back, so that no outline shows through a window above it.
+    for (index, window) in choosing.view.windows.iter().enumerate() {
+        let chosen = window.id == choosing.anchor || Some(window.id) == choosing.partner;
+        if window.main && chosen {
+            let above = &choosing.view.windows[..index];
+            outline(
+                ctx,
+                &mut elements,
+                window.rect,
+                above,
+                &context,
+                visuals,
+                accent,
+            )?;
         }
     }
     dim(ctx, &mut elements, choosing, config.dim);
@@ -166,10 +178,12 @@ fn chip(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn outline(
     ctx: &mut DrawContext<'_>,
     elements: &mut Vec<SceneElement>,
     rect: LocalRect,
+    above: &[Window],
     context: &JoinRenderContext<'_>,
     visuals: OverlayVisuals,
     color: OverlayRgb,
@@ -189,7 +203,12 @@ fn outline(
         b: 0.0,
         a: 0.0,
     };
-    elements.push(SceneElement::UiCard(ctx.card(around, style, nothing, 1.0)?));
+    for part in around.subtract_rects(above.iter().map(|window| window.rect)) {
+        let card = ctx.card(around, style, nothing, 1.0)?;
+        if let Some(card) = CropRenderElement::from_element(card, 1.0, part) {
+            elements.push(SceneElement::UiCardCropped(card));
+        }
+    }
     Ok(())
 }
 
