@@ -11,8 +11,9 @@ pub(crate) struct Way {
     pub away: Point<f64, Physical>,
     /// Its size when it is gone.
     pub scale: f64,
-    /// The user hid or showed it, rather than a fullscreen window.
-    pub chosen: bool,
+    /// Whether it counts in the sign that pins are hidden: only for a pin that
+    /// the user hid or showed, rather than a fullscreen window.
+    pub counts: bool,
 }
 
 /// One window on its way. It goes on from wherever it is when it turns round.
@@ -23,7 +24,7 @@ pub(super) struct Fade {
     to: f64,
     away: Point<f64, Physical>,
     scale: f64,
-    chosen: bool,
+    counts: bool,
 }
 
 impl Fade {
@@ -52,7 +53,7 @@ impl WindowAnimations {
                 to: if leaves { 0.0 } else { 1.0 },
                 away,
                 scale: way.scale,
-                chosen: way.chosen,
+                counts: way.counts,
             },
         );
     }
@@ -98,7 +99,7 @@ impl WindowAnimations {
     /// How strongly a window counts for the sign that pins are hidden.
     pub(crate) fn sign_strength(&self, surface: &WlSurface, hidden: bool, now: Duration) -> f32 {
         match self.fading.get(surface) {
-            Some(fade) if hidden || fade.chosen => (1.0 - fade.shown(now)).clamp(0.0, 1.0) as f32,
+            Some(fade) if hidden || fade.counts => (1.0 - fade.shown(now)).clamp(0.0, 1.0) as f32,
             _ if hidden => 1.0,
             _ => 0.0,
         }
@@ -138,7 +139,7 @@ mod tests {
             to,
             away: (-60.0, 0.0).into(),
             scale: 1.0,
-            chosen: true,
+            counts: true,
         }
     }
 

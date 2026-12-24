@@ -766,7 +766,7 @@ fn fade<D: SessionDriver>(session: &mut Session<D>, id: WindowId, leaves: bool) 
         motion: session.settings.tiling.motion,
         away: Point::default(),
         scale: f64::from(session.settings.tiling.covered_scale),
-        chosen: true,
+        counts: false,
     };
     let now = crate::frame_clock::monotonic_now();
     session.window_animations.fade(surface, now, leaves, way);

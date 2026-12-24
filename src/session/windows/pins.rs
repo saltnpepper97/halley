@@ -406,7 +406,7 @@ fn fade<D: SessionDriver>(
         motion,
         away,
         scale: 1.0,
-        chosen,
+        counts: chosen,
     };
     session.window_animations.fade(surface, now, leaves, way);
 }

@@ -123,6 +123,16 @@ impl Desk {
         self.input.key(MOD, false);
     }
 
+    /// How much covers the green window at the bottom left, where the sign for
+    /// hidden pins goes.
+    fn in_the_corner(&mut self) -> usize {
+        let (pixels, width) = capture_frame_pixels_on(&mut self.fixture, Some("winit"));
+        let rows = pixels.chunks_exact(4 * width).rev().take(80);
+        rows.flat_map(|row| row.chunks_exact(4).take(120))
+            .filter(|pixel| pixel[..3] != GREEN)
+            .count()
+    }
+
     /// Get the last window back that went behind the tiles.
     fn fetch(&mut self) {
         self.input.key(MOD, true);
@@ -306,7 +316,14 @@ fn a_dropped_window_comes_back_the_way_it_was() {
     desk.tap(TOGGLE);
     let floating = desk.rect(RED);
     assert_eq!(floating[2..], own[2..]);
-    desk.chord(X);
+    let before = desk.in_the_corner();
+    desk.input.key(MOD, true);
+    desk.input.key(X, true);
+    desk.input.key(X, false);
+    desk.input.key(MOD, false);
+    thread::sleep(Duration::from_millis(60));
+    assert_eq!(desk.in_the_corner(), before, "it is no hidden pin");
+    desk.settle();
     desk.fetch();
     assert!(!desk.fixture.window("red").tiled);
     assert_eq!(desk.rect(RED), floating);
