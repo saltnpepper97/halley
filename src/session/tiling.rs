@@ -264,7 +264,11 @@ fn resting<D: SessionDriver>(
     {
         client.loc = travel::origin_of(session, &output) + spot;
     }
-    Some(Target { id, client })
+    Some(Target {
+        id,
+        client,
+        opens_there: false,
+    })
 }
 
 /// Give a window that just came to its workspace a tile there, or let it float
@@ -1039,7 +1043,11 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
         let new = tiling.placed.get(&id) != Some(&client);
         changed |= new;
         if new || record.geometry.loc != client.loc {
-            targets.push(Target { id, client });
+            targets.push(Target {
+                id,
+                client,
+                opens_there: !tiling.placed.contains_key(&id) && record.geometry.loc == client.loc,
+            });
         }
         placed.insert(id, client);
     }

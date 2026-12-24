@@ -147,7 +147,16 @@ fn float_under_pointer<D: SessionDriver>(session: &mut Session<D>, id: WindowId)
         client.loc.x = (at.x - along * client.size.w as f32).round() as i32;
     }
     let motion = super::glide(session);
-    resizing::start(session, &place, vec![Target { id, client }], motion);
+    resizing::start(
+        session,
+        &place,
+        vec![Target {
+            id,
+            client,
+            opens_there: false,
+        }],
+        motion,
+    );
 }
 
 /// The sides of a tile with a gap to another one, and how wide that is.

@@ -403,3 +403,53 @@ fn a_floating_window_glides_to_the_size_and_place_the_keys_give_it() {
         after[0]
     );
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling a window that is still opening"]
+fn a_window_still_opening_glides_into_its_tile() {
+    const OPENING: f64 = 1500.0;
+    const GLIDE: f64 = 900.0;
+    let animations = format!(
+        "animations:\n  window-open:\n    type \"center-out\"\n    motion \"easing\"\n    curve \"linear\"\n    duration-ms {OPENING}\n  end\nend\ntiling:\n  motion \"easing\"\n  curve \"linear\"\n  duration-ms {GLIDE}\nend\n"
+    );
+    let fixture = Fixture::with_two_outputs(&animations);
+    let input = Input::new(&fixture);
+    let mut desk = Desk {
+        fixture,
+        input,
+        clients: Vec::new(),
+    };
+    let (queue, state) =
+        native_window_that_resizes(&desk.fixture, "red", [u32::MAX, 0, 0, u32::MAX]);
+    desk.clients.push(Client { queue, state });
+    desk.fixture.window("red");
+    thread::sleep(Duration::from_millis(300));
+    let mut before = (std::time::Instant::now(), desk.rect(RED));
+    desk.input.key(TILING, true);
+    desk.input.key(TILING, false);
+    let start = before.0;
+    let mut steps = 0;
+    while start.elapsed() < Duration::from_millis(1800) {
+        for client in &mut desk.clients {
+            client.queue.roundtrip(&mut client.state).unwrap();
+        }
+        let asked = std::time::Instant::now();
+        let rect = desk.rect(RED);
+        let done = std::time::Instant::now();
+        // No edge goes faster than across the monitor in one glide.
+        let most = (done - before.0).as_secs_f64() * 1000.0 / GLIDE * 1280.0 + 24.0;
+        for (now, then) in rect.iter().zip(before.1) {
+            let step = f64::from((now - then).abs());
+            assert!(
+                step <= most,
+                "{:?} to {rect:?} after {:?}",
+                before.1,
+                asked - start
+            );
+        }
+        before = (asked, rect);
+        steps += 1;
+    }
+    assert!(steps > 10, "only {steps} pictures");
+    assert!(before.1[2] > 1100, "it is the only tile: {:?}", before.1);
+}

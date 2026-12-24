@@ -118,6 +118,13 @@ impl Landing {
 }
 
 impl WindowAnimations {
+    /// A window still opening goes on from where it is, and finishes fading in.
+    fn take_in_hand(&mut self, surface: &WlSurface) {
+        if let Some(opening) = self.opening.get_mut(surface) {
+            opening.in_hand = true;
+        }
+    }
+
     /// Start `surface` at `from`, in its monitor's logical pixels.
     pub(crate) fn land(
         &mut self,
@@ -126,7 +133,7 @@ impl WindowAnimations {
         from: Rectangle<i32, Physical>,
         motion: AnimationMotion,
     ) {
-        self.opening.remove(&surface);
+        self.take_in_hand(&surface);
         self.moving.remove(&surface);
         let motion = MotionTimeline::new(motion, now);
         if !motion.is_finished_at(now) {
@@ -153,7 +160,7 @@ impl WindowAnimations {
         to: Rectangle<i32, Logical>,
         motion: AnimationMotion,
     ) {
-        self.opening.remove(&surface);
+        self.take_in_hand(&surface);
         self.moving.remove(&surface);
         self.landing.insert(
             surface,

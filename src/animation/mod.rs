@@ -32,6 +32,8 @@ struct WindowOpenTimeline {
     geometry: Option<RectTransition>,
     shader_pixels: bool,
     random_seed: f32,
+    /// Something else moves the window now, so only the fade goes on.
+    in_hand: bool,
 }
 
 impl WindowOpenTimeline {
@@ -72,6 +74,11 @@ impl WindowOpenTimeline {
                     }
                 })
             });
+        let (scale, destination) = if self.in_hand {
+            (1.0, None)
+        } else {
+            (scale, destination)
+        };
         WindowOpenVisual {
             scale,
             alpha,
@@ -382,6 +389,7 @@ impl WindowAnimations {
             shader_pixels: config.custom_shader.is_some()
                 || config.animation_type == WindowOpenAnimationType::Unfold,
             random_seed: animation_seed(),
+            in_hand: false,
         });
         true
     }
@@ -561,6 +569,26 @@ mod tests {
             geometry: None,
             shader_pixels: false,
             random_seed: 0.0,
+            in_hand: false,
+        }
+    }
+
+    #[test]
+    fn a_window_taken_in_hand_while_opening_only_goes_on_fading() {
+        for animation_type in [
+            WindowOpenAnimationType::Rise,
+            WindowOpenAnimationType::CenterOut,
+            WindowOpenAnimationType::Launch,
+            WindowOpenAnimationType::Fade,
+        ] {
+            let mut opening = timeline(animation_type, AnimationCurve::Linear);
+            let now = Duration::from_millis(1100);
+            let before = opening.visual_at(now, rect(400, 200));
+            opening.in_hand = true;
+            let after = opening.visual_at(now, rect(400, 200));
+            assert_eq!(after.alpha(), before.alpha());
+            let place = rect(400, 200);
+            assert_eq!(after.transform_rect(place, place), place);
         }
     }
 

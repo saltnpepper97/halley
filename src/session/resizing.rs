@@ -66,6 +66,8 @@ impl<D: SessionDriver> Resizes<D> {
 pub(super) struct Target {
     pub id: WindowId,
     pub client: Rectangle<i32, Logical>,
+    /// It opens in this very place, so its opening is all there is to see.
+    pub opens_there: bool,
 }
 
 struct Change {
@@ -283,7 +285,11 @@ fn with_dialogs<D: SessionDriver>(session: &Session<D>, targets: &[Target]) -> V
             if let Some(dialog) = session.windows.record(id) {
                 let mut client = own(dialog);
                 client.loc += shift;
-                moves.push(Target { id, client });
+                moves.push(Target {
+                    id,
+                    client,
+                    opens_there: false,
+                });
             }
         }
     }
@@ -303,7 +309,8 @@ fn set_off<D: SessionDriver>(
         };
         let same =
             record.geometry.loc == go.client.loc && record.window.geometry().size == go.client.size;
-        if !same && !session.window_animations.is_opening(&record.surface, now) {
+        let opens = go.opens_there && session.window_animations.is_opening(&record.surface, now);
+        if !same && !opens {
             let surface = record.surface.clone();
             session
                 .window_animations

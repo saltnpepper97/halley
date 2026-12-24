@@ -256,7 +256,16 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
         return false;
     }
     let client = Rectangle::new(current.loc, size);
-    super::resizing::start(session, &place, vec![Target { id, client }], motion);
+    super::resizing::start(
+        session,
+        &place,
+        vec![Target {
+            id,
+            client,
+            opens_there: false,
+        }],
+        motion,
+    );
     session.request_redraw();
     true
 }

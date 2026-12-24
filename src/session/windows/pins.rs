@@ -125,6 +125,7 @@ pub(super) fn set_pinned<D: SessionDriver>(
             let target = Target {
                 id: record.id,
                 client: target,
+                opens_there: false,
             };
             resizing::start(session, &workspace, vec![target], Some(motion));
         }
