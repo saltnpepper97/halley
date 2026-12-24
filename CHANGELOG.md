@@ -60,6 +60,8 @@ All notable changes to this project will be documented in this file.
 - Move the default zoom reset key from `Mod+Shift+0` to `Mod+Ctrl+0`, because
   `Mod+Shift+0` now sends a window to workspace 10. Existing configs keep
   their own keys.
+- Remove the built-in titlebar exception for the DankMaterialShell settings
+  window. It is now treated like any other window.
 - Start without the "Configuration successfully loaded" notice. Halley now
   shows a configuration notice at startup only when the configuration fails
   to load.
