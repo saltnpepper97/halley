@@ -71,7 +71,7 @@ impl Default for Titlebars {
             show_icons: false,
             show_title: true,
             text_size_px: None,
-            radius_px: 8,
+            radius_px: 10,
             height_px: 32,
             padding_px: 8,
             icon_size_px: 16,
@@ -79,14 +79,14 @@ impl Default for Titlebars {
             title_max_width_px: 240,
             button_icon_size_px: 16,
             color_focused: BorderColor {
-                r: 0xd6 as f32 / 255.0,
-                g: 0x5d as f32 / 255.0,
-                b: 0x26 as f32 / 255.0,
+                r: 0xe8 as f32 / 255.0,
+                g: 0x77 as f32 / 255.0,
+                b: 0x3a as f32 / 255.0,
             },
             color_unfocused: BorderColor {
-                r: 0x47 as f32 / 255.0,
-                g: 0x4d as f32 / 255.0,
-                b: 0x59 as f32 / 255.0,
+                r: 0x24 as f32 / 255.0,
+                g: 0x26 as f32 / 255.0,
+                b: 0x2a as f32 / 255.0,
             },
             color_attention: BorderColor {
                 r: 0xff as f32 / 255.0,
@@ -94,14 +94,14 @@ impl Default for Titlebars {
                 b: 0x5c as f32 / 255.0,
             },
             foreground_color_focused: BorderColor {
-                r: 0x10 as f32 / 255.0,
-                g: 0x14 as f32 / 255.0,
-                b: 0x18 as f32 / 255.0,
+                r: 0x1b as f32 / 255.0,
+                g: 0x12 as f32 / 255.0,
+                b: 0x0c as f32 / 255.0,
             },
             foreground_color_unfocused: BorderColor {
-                r: 0xf4 as f32 / 255.0,
-                g: 0xf5 as f32 / 255.0,
-                b: 0xf7 as f32 / 255.0,
+                r: 0x9a as f32 / 255.0,
+                g: 0xa0 as f32 / 255.0,
+                b: 0xa8 as f32 / 255.0,
             },
             foreground_color_attention: BorderColor {
                 r: 0x10 as f32 / 255.0,
@@ -143,20 +143,19 @@ pub struct Decorations {
 }
 
 impl Default for Decorations {
-    /// Same defaults as old halley's `PrimaryBorderConfig`.
     fn default() -> Self {
         Self {
-            border_width_px: 3,
-            border_radius_px: 8,
+            border_width_px: 2,
+            border_radius_px: 10,
             border_color_focused: BorderColor {
-                r: 0xf4 as f32 / 255.0,
-                g: 0xf5 as f32 / 255.0,
-                b: 0xf7 as f32 / 255.0,
+                r: 0xe8 as f32 / 255.0,
+                g: 0x77 as f32 / 255.0,
+                b: 0x3a as f32 / 255.0,
             },
             border_color_unfocused: BorderColor {
-                r: 0x47 as f32 / 255.0,
-                g: 0x4d as f32 / 255.0,
-                b: 0x59 as f32 / 255.0,
+                r: 0x33 as f32 / 255.0,
+                g: 0x36 as f32 / 255.0,
+                b: 0x3b as f32 / 255.0,
             },
             border_color_attention: BorderColor {
                 r: 0xff as f32 / 255.0,

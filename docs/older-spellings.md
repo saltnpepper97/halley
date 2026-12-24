@@ -67,8 +67,8 @@ These are no longer read. A config that still has them loads normally;
   `debug.show-decay-zone` (or `debug.show-focus-ring`): the decay they
   belonged to is gone.
 - `decay.outside-delay-seconds` and `decay.inside-delay-seconds`: `decay:` is
-  now a [different feature](decay.md) with one `delay-seconds`. It still follows
-  `decay.enabled`.
+  now a [different feature](decay.md) with one `delay-seconds`. With only the
+  old settings it stays off, whatever `decay.enabled` says.
 - `decay.pinned`: pinned windows never decay.
 - `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
   because windows no longer collapse into nodes.

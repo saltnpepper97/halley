@@ -199,14 +199,14 @@ fullscreen. Its default remains the original 240 ms ease-in-out cubic motion:
 animations:
   maximize:
     enabled true
-    motion "easing"
-    duration-ms 240
-    curve "ease-in-out-cubic"
+    motion "spring"
+    damping-ratio 1.0
+    stiffness 800.0
   end
 end
 ```
 
-Set `motion "spring"` to use `damping-ratio` and `stiffness`, exactly as for
+Set `motion "easing"` to use `duration-ms` and `curve` instead, exactly as for
 fullscreen. Reversing a transition keeps the current visual position and
 velocity instead of restarting it.
 

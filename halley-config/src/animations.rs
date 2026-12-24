@@ -110,10 +110,7 @@ impl Default for MaximizeAnimation {
     fn default() -> Self {
         Self {
             enabled: true,
-            motion: AnimationMotion::Easing(EasingMotion {
-                duration_ms: 240,
-                curve: AnimationCurve::EaseInOutCubic,
-            }),
+            motion: AnimationMotion::Spring(SpringMotion::default()),
         }
     }
 }

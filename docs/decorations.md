@@ -6,10 +6,10 @@ window. The border and client content share a concentric rounded shape:
 ```rune
 decorations:
   border:
-    size 3
-    radius 8
-    colour-focused "#f4f5f7"
-    colour-unfocused "#474d59"
+    size 2
+    radius 10
+    colour-focused "#e8773a"
+    colour-unfocused "#33363b"
     colour-attention "#ff3b5c"
   end
 
@@ -24,7 +24,7 @@ decorations:
     show-icons false
     show-title true
     # text-size 11
-    radius 8
+    radius 10
     height 32
 
     padding 8
@@ -33,11 +33,11 @@ decorations:
     title-max-width 240
     button-icon-size 16
 
-    colour-focused "#d65d26"
-    colour-unfocused "#474d59"
+    colour-focused "#e8773a"
+    colour-unfocused "#24262a"
     colour-attention "#ff3b5c"
-    foreground-colour-focused "#101418"
-    foreground-colour-unfocused "#f4f5f7"
+    foreground-colour-focused "#1b120c"
+    foreground-colour-unfocused "#9aa0a8"
     foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"

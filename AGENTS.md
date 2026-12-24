@@ -142,8 +142,8 @@ update this section in the same branch so it always describes Halley as it is.
 - **Back at once:** Using the mouse, or changing focus, workspace, monitor or
   view, restores every window from whatever is on screen at that moment. No
   animation may jump.
-- **On by default for now,** while it is being tested. It will be off by default
-  when released.
+- **Off by default:** Only the user turns it on. A config from 0.9 that only has
+  the old delays does not count.
 
 ### Upstream dependencies
 Smithay and smithay-drm-extras must use the same explicitly pinned revision of

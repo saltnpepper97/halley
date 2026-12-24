@@ -147,7 +147,7 @@ pub struct Palette {
 impl Default for Palette {
     fn default() -> Self {
         Self {
-            accent: rgb8(0xd6, 0x5d, 0x26),
+            accent: rgb8(0xe8, 0x77, 0x3a),
             error: rgb8(0xfb, 0x49, 0x34),
             light_background: rgb8(0xeb, 0xf2, 0xfa),
             light_text: rgb8(0x14, 0x1a, 0x1f),

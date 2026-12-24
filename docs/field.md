@@ -35,7 +35,7 @@ field:
 
   pins:
     corner "top-right"
-    colour "#d65d26"
+    colour "#e8773a"
     background-colour "auto"
     size 1.0
     hidden-corner "bottom-left"

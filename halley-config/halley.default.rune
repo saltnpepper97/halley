@@ -37,8 +37,8 @@ end
 # More: https://saltnpepper97.github.io/halley-site/wiki/config/decorations
 decorations:
   border:
-    colour-focused "#f4f5f7"
-    colour-unfocused "#474d59"
+    colour-focused "#e8773a"
+    colour-unfocused "#33363b"
   end
 
   titlebars:
@@ -84,7 +84,7 @@ animations:
 end
 
 # Everything else keeps its default, documented at the link above: wallpaper,
-# effects, overlays, field, tiling, workspaces, rules, view and debug.
+# effects, overlays, field, tiling, workspaces, decay, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.
@@ -106,7 +106,7 @@ keybinds:
   "$var.mod+t" "default-terminal"
   "$var.mod+d" "fuzzel"
 
-  # Zoom out to show everything, and walk recent windows.
+  # Zoom out to show everything, and go through recent windows.
   "$var.mod+o" "zoom-fit"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"

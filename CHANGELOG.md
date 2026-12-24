@@ -32,9 +32,10 @@ All notable changes to this project will be documented in this file.
 - Add Decay: while you type in one window, the windows you are not using shrink
   into quiet cards showing their app icon, and using the mouse brings them back
   at once. It starts 45 seconds after you begin typing, keeps the focused and
-  the previous window, and leaves pinned windows and other monitors alone. It
+  the previous window, and leaves pinned windows, tiled workspaces and other
+  monitors alone. It is off by default; set `decay.enabled true` to use it. It
   only changes how windows look: nothing moves, resizes, closes or pauses. The new `decay:` section
-  sets the wait, sizes, timings, colours and bounce, or turns it off, and the
+  sets the wait, sizes, timings, colours and bounce, and the
   `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
 - Add Browse: see windows that are out of sight, bring them here or go to one.
   A mosaic of live pictures shows windows out of view, on other workspaces and
@@ -108,6 +109,10 @@ All notable changes to this project will be documented in this file.
   user configurations are not rewritten.
 
 ### Changed
+- New default look: a brighter Halley orange (`#e8773a`) for the accent, focused
+  borders and focused titlebars, quiet greys for everything else, and thinner,
+  rounder borders. Maximizing now springs like fullscreen does. Colours, sizes and
+  motions your config sets are unchanged.
 - Pinned windows (`Mod+P`) belong to their monitor instead of a place on the
   Field. They stay put while you pan, zoom and switch workspaces, above every
   other window, and can now be moved and resized. A fullscreen window hides them
@@ -189,7 +194,7 @@ All notable changes to this project will be documented in this file.
   use it. Existing configs are not changed.
 - Make configs that leave a section out behave like the file Halley writes on
   first run. Pins default to Halley orange
-  (`#d65d26`). Settings your config states are unchanged, and a test now fails
+  (`#e8773a`). Settings your config states are unchanged, and a test now fails
   if the generated config and the built-in defaults drift apart.
 - List every older config key and keybind action spelling Halley still reads
   in one table each, and document them in `docs/older-spellings.md` and the

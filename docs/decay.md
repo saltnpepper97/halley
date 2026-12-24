@@ -7,6 +7,14 @@ it is.
 It only changes how windows look. Nothing moves, resizes, closes, pauses or
 changes order, and apps are not told about it.
 
+It is off unless you turn it on:
+
+```rune
+decay:
+  enabled true
+end
+```
+
 ## When it happens
 
 The wait starts with the first key you type after last using the mouse. After 45

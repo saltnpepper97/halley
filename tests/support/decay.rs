@@ -15,7 +15,7 @@ const TILING: u32 = 119; // Pause
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; decay with real clients"]
 fn typing_decays_unused_windows_and_the_mouse_brings_them_back() {
     let mut fixture = Fixture::with_two_outputs(
-        "animations:\n  window-open:\n    enabled false\n  end\n  window-move:\n    enabled false\n  end\nend\ndecay:\n  delay-seconds 1\n  min-keys 3\n  duration-ms 200\nend\n",
+        "animations:\n  window-open:\n    enabled false\n  end\n  window-move:\n    enabled false\n  end\nend\ndecay:\n  enabled true\n  delay-seconds 1\n  min-keys 3\n  duration-ms 200\nend\n",
     );
     let input = Input::new(&fixture);
     let full = u32::MAX;

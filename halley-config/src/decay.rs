@@ -27,7 +27,7 @@ pub struct Decay {
 impl Default for Decay {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             delay_seconds: 45,
             min_keys: 4,
             keep_windows: 2,
@@ -51,7 +51,7 @@ impl Default for Decay {
 pub(crate) fn parse_decay(config: &Reader) -> Decay {
     let defaults = Decay::default();
     Decay {
-        enabled: config.get("decay.enabled", defaults.enabled),
+        enabled: config.get("decay.enabled", defaults.enabled) && !is_old_decay(config),
         delay_seconds: config.ranged("decay.delay-seconds", defaults.delay_seconds, 1..=86_400),
         min_keys: config.ranged("decay.min-keys", defaults.min_keys, 1..=1000),
         keep_windows: config.ranged("decay.keep-windows", defaults.keep_windows, 1..=20),
@@ -79,6 +79,14 @@ pub(crate) fn parse_decay(config: &Reader) -> Decay {
     }
 }
 
+/// Halley up to 0.9.2 wrote `enabled true` for a different feature into every new
+/// config, together with its two delays. That is not asking for this one.
+fn is_old_decay(config: &Reader) -> bool {
+    let has = |key| config.peek(key).is_some();
+    (has("decay.outside-delay-seconds") || has("decay.inside-delay-seconds"))
+        && !has("decay.delay-seconds")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,7 +107,7 @@ mod tests {
             parse(
                 r##"
 decay:
-  enabled false
+  enabled true
   delay-seconds 600
   min-keys 12
   keep-windows 3
@@ -116,7 +124,7 @@ end
 "##
             ),
             Decay {
-                enabled: false,
+                enabled: true,
                 delay_seconds: 600,
                 min_keys: 12,
                 keep_windows: 3,
@@ -133,18 +141,12 @@ end
         );
     }
 
-    /// Halley 0.9.2 and older wrote these settings in every new config.
     #[test]
-    fn an_older_decay_section_keeps_its_switch() {
-        let decay = parse(
-            "decay:\n  enabled false\n  outside-delay-seconds 45\n  inside-delay-seconds 90\nend\n",
-        );
-        assert_eq!(
-            decay,
-            Decay {
-                enabled: false,
-                ..Decay::default()
-            }
-        );
+    fn an_older_decay_section_does_not_turn_it_on() {
+        let old =
+            "decay:\n  enabled true\n  outside-delay-seconds 600\n  inside-delay-seconds 5400\n";
+        assert!(!parse(&format!("{old}end\n")).enabled);
+        assert!(parse(&format!("{old}  delay-seconds 45\nend\n")).enabled);
+        assert!(parse("decay:\n  enabled true\nend\n").enabled);
     }
 }

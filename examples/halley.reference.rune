@@ -294,15 +294,15 @@ end
 decorations:
   border:
     # Border width in logical pixels. It follows camera zoom visually.
-    size 3
+    size 2
 
     # Client-content corner radius in logical pixels. The compositor grows the
     # outer border radius concentrically. Set to 0 for square corners.
-    radius 8
+    radius 10
 
     # Focused and unfocused colors accept "#rrggbb" or shorthand "#rgb".
-    colour-focused "#f4f5f7"
-    colour-unfocused "#474d59"
+    colour-focused "#e8773a"
+    colour-unfocused "#33363b"
     # A window whose app asks for attention, until you focus it.
     colour-attention "#ff3b5c"
   end
@@ -326,7 +326,7 @@ decorations:
     show-title true
     # Optional title-only font size; omit to inherit global font.size.
     # text-size 11
-    radius 8
+    radius 10
     height 32
 
     # Space at each end of the title and icon, the application icon's size and
@@ -339,11 +339,11 @@ decorations:
     title-max-width 240
     button-icon-size 16
 
-    colour-focused "#d65d26"
-    colour-unfocused "#474d59"
+    colour-focused "#e8773a"
+    colour-unfocused "#24262a"
     colour-attention "#ff3b5c"
-    foreground-colour-focused "#101418"
-    foreground-colour-unfocused "#f4f5f7"
+    foreground-colour-focused "#1b120c"
+    foreground-colour-unfocused "#9aa0a8"
     foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
@@ -383,7 +383,7 @@ overlays:
   # interface. "auto" borders use the accent, and "auto" text picks whichever
   # text colour reads on the background.
   palette:
-    accent "#d65d26"
+    accent "#e8773a"
     error "#fb4934"
     light-background "#ebf2fa"
     light-text "#141a1f"
@@ -428,7 +428,7 @@ overlays:
     # text-size 18
     # text-colour "auto"
     # background-colour "auto"
-    # border-colour "#d65d26"
+    # border-colour "#e8773a"
     # borders true
     # radius 8
   end
@@ -574,7 +574,7 @@ field:
   # "bottom-left" or "bottom-right".
   pins:
     corner "top-right"
-    colour "#d65d26"
+    colour "#e8773a"
     background-colour "auto"
     size 1.0
     hidden-corner "bottom-left"
@@ -641,7 +641,8 @@ end
 # cards showing their app icon. It only changes how they look. Nothing moves,
 # resizes, closes or pauses, and using the mouse brings everything back.
 decay:
-  enabled true
+  # Off unless you turn it on.
+  enabled false
 
   # How long to wait. The wait starts with the first key you type after last
   # using the mouse, and starts again when you use it.
@@ -687,7 +688,7 @@ browse:
   # Colours of the borders. Left out, they use the borders of unfocused windows,
   # and of focused ones for the selected and the marked pictures.
   # border-colour "#474d59"
-  # active-border-colour "#d65d26"
+  # active-border-colour "#e8773a"
   # marked-border-colour "#83a598"
 
   # Titles under the pictures, and the list of keys at the bottom.
@@ -714,7 +715,7 @@ browse:
   search-grow-ms 500
 
   # Behind what matches in a title. Left out, it is the accent colour.
-  # highlight-colour "#d65d26"
+  # highlight-colour "#e8773a"
 
   # How solid carried windows stay in the drawer when the search does not match.
   unmatched-opacity 0.25
@@ -760,11 +761,11 @@ tiling:
   # and the handle in a gap, which shows when the mouse is there. A length of 0
   # hides it. Colours that are left out use the border of focused windows.
   outline-width 3
-  # outline-colour "#d65d26"
+  # outline-colour "#e8773a"
   outline-fill 0.15
   handle-length 48
   handle-width 4
-  # handle-colour "#d65d26"
+  # handle-colour "#e8773a"
 
   duration-ms 220
   # `motion "spring"` works here too, as under `animations:`.
@@ -963,18 +964,15 @@ animations:
 
   maximize:
     # Maximize accepts the same spring/easing motion knobs as fullscreen.
-    # Its default preserves the original 240 ms ease-in-out cubic feel.
     enabled true
+    motion "spring"
+    damping-ratio 1.0
+    stiffness 800.0
 
-    # Easing motion:
-    motion "easing"
-    duration-ms 240
-    curve "ease-in-out-cubic"
-
-    # Spring alternative:
-    # motion "spring"
-    # damping-ratio 1.0
-    # stiffness 800.0
+    # Easing alternative:
+    # motion "easing"
+    # duration-ms 240
+    # curve "ease-in-out-cubic"
   end
 
   # The slide when a monitor changes workspace. The wallpaper and panels stay

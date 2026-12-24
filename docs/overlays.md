@@ -25,7 +25,7 @@ overlays:
   border-size 3
 
   palette:
-    accent "#d65d26"
+    accent "#e8773a"
     error "#fb4934"
     light-background "#ebf2fa"
     light-text "#141a1f"
@@ -61,7 +61,7 @@ overlays:
     # text-size 18
     # text-colour "auto"
     # background-colour "auto"
-    # border-colour "#d65d26"
+    # border-colour "#e8773a"
     # borders true
     # radius 8
   end
