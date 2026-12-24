@@ -42,9 +42,11 @@ type Rect = [i32; 4];
 
 impl Desk {
     fn new() -> Self {
-        let fixture = Fixture::with_two_outputs(
-            "tiling:\n  min-width 150\n  min-height 100\n  max-tiles 3\nend\n",
-        );
+        Self::with("tiling:\n  min-width 150\n  min-height 100\n  max-tiles 3\nend\n")
+    }
+
+    fn with(config: &str) -> Self {
+        let fixture = Fixture::with_two_outputs(config);
         let input = Input::new(&fixture);
         Self {
             fixture,
@@ -567,4 +569,45 @@ fn tiles_step_back_for_a_window_that_covers_the_monitor() {
         assert_eq!(desk.both(), tiles);
         assert_eq!(shown(&desk), tile);
     }
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn old_contents_fade_into_the_new_size() {
+    let mut desk = Desk::with(
+        "tiling:\n  min-width 150\n  min-height 100\n  duration-ms 1200\n  curve \"linear\"\nend\n",
+    );
+    desk.open("red", [u32::MAX, 0, 0, u32::MAX]);
+    // Blue as soon as it draws at another size.
+    let client = &mut desk.clients[0];
+    let handle = client.queue.handle();
+    let state = &mut client.state;
+    let pixels: pixel::WpSinglePixelBufferManagerV1 = state.registry.as_ref().unwrap().bind(
+        state.globals["wp_single_pixel_buffer_manager_v1"],
+        1,
+        &handle,
+        (),
+    );
+    state.buffer = Some(pixels.create_u32_rgba_buffer(0, 0, u32::MAX, u32::MAX, &handle, ()));
+
+    desk.input.key(TILING, true);
+    desk.input.key(TILING, false);
+    let mut seen = Vec::new();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(1800) {
+        for client in &mut desk.clients {
+            client.queue.roundtrip(&mut client.state).unwrap();
+        }
+        let (pixels, width) = capture_frame_pixels_on(&mut desk.fixture, Some("winit"));
+        let height = pixels.len() / 4 / width;
+        let middle = (height / 2 * width + width / 2) * 4;
+        seen.push((pixels[middle], pixels[middle + 2]));
+    }
+    let mixed = |(blue, red): &&(u8, u8)| (30..225).contains(blue) && (30..225).contains(red);
+    assert!(seen.iter().filter(mixed).count() >= 3, "{seen:?}");
+    assert!(
+        seen.is_sorted_by_key(|(_, red)| std::cmp::Reverse(*red)),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last(), Some(&(255, 0)));
 }

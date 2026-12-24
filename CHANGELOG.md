@@ -89,7 +89,8 @@ All notable changes to this project will be documented in this file.
   Alt+Tab now use the same backdrop strength as the rest, so they are slightly
   darker.
 - Animate resizing a window with the keyboard, set up by the new
-  `animations.window-resize` block.
+  `animations.window-resize` block. Contents of the old size fade into the new
+  ones, as they do for fullscreen and maximize.
 - Add your own animation curves, four numbers as in CSS and Hyprland, named under
   `animations.curves` or written in place. A `settle` curve is built in. Closing
   windows, notices, Alt+Tab, Tiling, Browse and Carry now take a curve or a spring

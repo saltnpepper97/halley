@@ -77,6 +77,7 @@ struct Change {
     /// New contents held back until everyone is ready.
     held: Vec<(Client, Barrier)>,
     alarm: Option<RegistrationToken>,
+    motion: Option<AnimationMotion>,
 }
 
 /// Put windows of one place somewhere else. A change still under way there is
@@ -111,6 +112,7 @@ pub(super) fn start<D: SessionDriver>(
         waiting,
         held: Vec::new(),
         alarm: None,
+        motion,
     };
     if change.waiting.is_empty() {
         finish(session, change);
@@ -326,6 +328,12 @@ fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
         };
         // It may have left, or been taken hold of, since it was asked.
         if place_of(session, &record).as_ref() == Some(&change.place) && at_ease(session, &record) {
+            if let Some(motion) = change.motion
+                && record.shown()
+                && record.window.geometry().size != go.client.size
+            {
+                keep_contents(session, &record, motion);
+            }
             put(session, &record, go.client);
             let late = crate::xwayland::is_x11(&record.window)
                 || change
@@ -347,6 +355,22 @@ fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
             .blocker_cleared(session, &display);
     }
     session.request_redraw();
+}
+
+/// Keep what an app shows at its old size, to fade out over its new contents.
+fn keep_contents<D: SessionDriver>(
+    session: &mut Session<D>,
+    record: &WindowRecord,
+    motion: AnimationMotion,
+) {
+    let now = crate::frame_clock::monotonic_now();
+    let fades = &mut session.render.content_fades;
+    let kept = session
+        .driver
+        .with_renderer(|renderer| fades.capture(renderer, &record.window, motion, now));
+    if let Err(err) = kept {
+        tracing::warn!("resize: failed to keep the old contents: {err}");
+    }
 }
 
 /// Put a window where it belongs.

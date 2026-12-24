@@ -1524,6 +1524,8 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     };
     frame_demand.keep_redrawing |= outcome.needs_redraw()
         || app.render.ui_renderer.has_pending_icons()
+        // Drawing is what starts these.
+        || app.render.content_fades.cleanup(target_presentation_time)
         // Keep frames coming so an animations-off X11 switch's deadline fires.
         || app.fullscreen.has_external_commit_wait();
     if app.window_animations.cleanup(target_presentation_time) {

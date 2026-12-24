@@ -2,6 +2,7 @@ mod app_icon;
 pub mod background;
 pub mod close;
 pub(crate) mod conservative;
+pub mod content_fade;
 pub mod display_scale;
 pub(crate) mod draw;
 pub mod effects;

@@ -115,6 +115,7 @@ fn append(
         context,
         LiveWindowRenderers {
             fullscreen_textures: request.resources.fullscreen_textures,
+            content_fades: request.resources.content_fades,
             backdrop_blur: request.resources.backdrop_blur_renderer,
             shadow: request.resources.shadow_renderer,
             decoration: request.resources.window_decoration_renderer,

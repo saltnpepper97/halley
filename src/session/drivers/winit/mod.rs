@@ -836,7 +836,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     .shell
                     .overlays
                     .animating_on_output(&output.name(), target_presentation_time);
+                let contents_fading = app.render.content_fades.cleanup(target_presentation_time);
                 if camera_animating
+                    || contents_fading
                     || edge_pan_animating
                     || fullscreen_camera_changed
                     || window_animating

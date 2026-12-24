@@ -24,6 +24,7 @@ pub(super) struct LiveWindowScene {
 pub(super) struct LiveWindowRenderers<'a> {
     pub fullscreen_textures:
         &'a mut crate::render::fullscreen_texture::FullscreenTextureTransitions,
+    pub content_fades: &'a mut crate::render::content_fade::ContentFades,
     pub backdrop_blur: &'a mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
     pub shadow: &'a mut crate::render::effects::shadow::ShadowRenderer,
     pub decoration: &'a mut crate::render::window_decoration::WindowDecorationRenderer,
@@ -38,6 +39,7 @@ impl LiveWindowRenderers<'_> {
     pub(super) fn reborrow(&mut self) -> LiveWindowRenderers<'_> {
         LiveWindowRenderers {
             fullscreen_textures: &mut *self.fullscreen_textures,
+            content_fades: &mut *self.content_fades,
             backdrop_blur: &mut *self.backdrop_blur,
             shadow: &mut *self.shadow,
             decoration: &mut *self.decoration,
@@ -136,6 +138,7 @@ pub(super) fn live_window_elements(
 ) -> Result<LiveWindowScene, Box<dyn Error>> {
     let LiveWindowRenderers {
         fullscreen_textures,
+        content_fades,
         backdrop_blur: backdrop_blur_renderer,
         shadow: shadow_renderer,
         decoration: window_decoration_renderer,
@@ -369,6 +372,19 @@ pub(super) fn live_window_elements(
         }) = texture_blend
         {
             elements.push(SceneElement::WindowResize(outgoing));
+        }
+        if visual.fullscreen.is_none() && visual.maximize.is_none() {
+            match content_fades.element(
+                renderer,
+                window_surface.as_ref(),
+                visual.animated_rect,
+                content_alpha,
+                client_radii,
+                context.target_presentation_time,
+            ) {
+                Ok(outgoing) => elements.extend(outgoing.map(SceneElement::WindowResize)),
+                Err(err) => tracing::warn!("resize: failed to fade old contents out: {err}"),
+            }
         }
         for surface_element in surface_elements {
             let native_geometry = surface_element.geometry(Scale::from(1.0));

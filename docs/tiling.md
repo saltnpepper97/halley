@@ -89,6 +89,8 @@ for tiles.
 
 ## With other features
 
+- **Apps that change size** fade from what they showed before into their new
+  contents, as they do for fullscreen and maximize.
 - **Fullscreen and maximize** cover the tiles. The other tiles step back and
   fade away, and come forward again as the window returns to its tile.
 - **[Decay](decay.md)** leaves a tiled workspace alone.
