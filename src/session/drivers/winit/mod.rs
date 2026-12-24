@@ -548,21 +548,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     );
                 }
 
-                let window_animating = app.wayland.space.elements().any(|window| {
-                    window.wl_surface().is_some_and(|surface| {
-                        app.window_animations
-                            .is_animating(surface.as_ref(), target_presentation_time)
-                            || app
-                                .window_animations
-                                .is_decay_moving(surface.as_ref(), target_presentation_time)
-                    })
-                });
-                let movement_animating = app.wayland.space.elements().any(|window| {
-                    window.wl_surface().is_some_and(|surface| {
-                        app.window_animations
-                            .is_moving(surface.as_ref(), target_presentation_time)
-                    })
-                });
                 let fullscreen_animating = app
                     .fullscreen
                     .is_animating_on_output(&output, target_presentation_time);
@@ -593,6 +578,24 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 let browse_animating =
                     super::browse::refresh(app, &output, target_presentation_time);
                 super::tiling::refresh(app, &output, target_presentation_time);
+                // Only now, because the steps above can set windows moving. Asked any
+                // sooner, a swap of tiles would draw one frame and then wait for something
+                // else to ask for the next.
+                let window_animating = app.wayland.space.elements().any(|window| {
+                    window.wl_surface().is_some_and(|surface| {
+                        app.window_animations
+                            .is_animating(surface.as_ref(), target_presentation_time)
+                            || app
+                                .window_animations
+                                .is_decay_moving(surface.as_ref(), target_presentation_time)
+                    })
+                });
+                let movement_animating = app.wayland.space.elements().any(|window| {
+                    window.wl_surface().is_some_and(|surface| {
+                        app.window_animations
+                            .is_moving(surface.as_ref(), target_presentation_time)
+                    })
+                });
                 let background_animating =
                     app.background_animates_on_output(&output, target_presentation_time);
                 let pointer_time = app.start_time.elapsed().as_millis() as u32;

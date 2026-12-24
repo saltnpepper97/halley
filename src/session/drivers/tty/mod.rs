@@ -1348,24 +1348,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
             target_presentation_time,
         );
     }
-    let primary = app.driver.backend.primary_output();
-    let window_animating = app.wayland.space.elements().any(|window| {
-        wayland::window_is_on_output(window, output, primary)
-            && window.wl_surface().is_some_and(|surface| {
-                app.window_animations
-                    .is_animating(surface.as_ref(), target_presentation_time)
-                    || app
-                        .window_animations
-                        .is_decay_moving(surface.as_ref(), target_presentation_time)
-            })
-    });
-    let movement_animating = app.wayland.space.elements().any(|window| {
-        wayland::window_is_on_output(window, output, primary)
-            && window.wl_surface().is_some_and(|surface| {
-                app.window_animations
-                    .is_moving(surface.as_ref(), target_presentation_time)
-            })
-    });
     let fullscreen_animating = app
         .fullscreen
         .is_animating_on_output(output, target_presentation_time);
@@ -1388,6 +1370,27 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let browse_animating = super::browse::refresh(app, output, target_presentation_time);
     super::tiling::refresh(app, output, target_presentation_time);
     super::hints::refresh(app, output, target_presentation_time);
+    // Only now, because the steps above can set windows moving. Asked any
+    // sooner, a swap of tiles would draw one frame and then wait for something
+    // else to ask for the next.
+    let primary = app.driver.backend.primary_output();
+    let window_animating = app.wayland.space.elements().any(|window| {
+        wayland::window_is_on_output(window, output, primary)
+            && window.wl_surface().is_some_and(|surface| {
+                app.window_animations
+                    .is_animating(surface.as_ref(), target_presentation_time)
+                    || app
+                        .window_animations
+                        .is_decay_moving(surface.as_ref(), target_presentation_time)
+            })
+    });
+    let movement_animating = app.wayland.space.elements().any(|window| {
+        wayland::window_is_on_output(window, output, primary)
+            && window.wl_surface().is_some_and(|surface| {
+                app.window_animations
+                    .is_moving(surface.as_ref(), target_presentation_time)
+            })
+    });
     let background_animating = app.background_animates_on_output(output, target_presentation_time);
     let overlay_animating = app
         .shell
