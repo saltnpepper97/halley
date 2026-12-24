@@ -5,8 +5,8 @@ use smithay::backend::renderer::element::{Kind, render_elements};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Logical, Physical, Rectangle};
 
-pub use super::capture_assets::CaptureIcon;
-use super::capture_assets::DISPLAY_SIZE;
+use super::icons::DISPLAY_SIZE;
+pub use super::icons::Icon as CaptureIcon;
 
 render_elements! {
     pub CaptureOverlayElement<=GlesRenderer>;
@@ -100,7 +100,7 @@ pub fn choice_bar_elements(
         } else {
             visuals.subtext.bytes()
         };
-        let icon = super::capture_assets::buffer(icon_rgb, *icon)?;
+        let icon = super::icons::buffer(icon_rgb, *icon)?;
         let icon = MemoryRenderBufferRenderElement::from_buffer(
             renderer,
             location,

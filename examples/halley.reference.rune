@@ -678,6 +678,18 @@ bring:
   # as a share of its own width and height.
   forget-distance 0.5
 
+  # The search field above the pictures. It swells to `search-grow` times its
+  # size while you type and for `search-grow-ms` after; 1.0 keeps it still. Its
+  # colours come from `overlays:`. Its text is a quarter larger than usual unless
+  # you set a size.
+  search-width 460
+  # search-text-size 18
+  search-grow 1.06
+  search-grow-ms 500
+
+  # Behind what matches in a title. Left out, it is the accent colour.
+  # highlight-colour "#d65d26"
+
   duration-ms 260
   # `motion "spring"` works here too, as under `animations:`.
   motion "easing"

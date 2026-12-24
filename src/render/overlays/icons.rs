@@ -6,7 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use resvg::{tiny_skia, usvg};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
-use smithay::utils::Transform;
+use smithay::utils::{Logical, Rectangle, Transform};
 
 const RASTER_SIZE: u32 = 48;
 pub const DISPLAY_SIZE: i32 = 42;
@@ -14,48 +14,45 @@ const REGION_SVG: &[u8] = include_bytes!("../../../assets/screenshot/region.svg"
 const MONITOR_SVG: &[u8] = include_bytes!("../../../assets/screenshot/screen.svg");
 const WINDOW_SVG: &[u8] = include_bytes!("../../../assets/screenshot/window.svg");
 
-type IconSet = Result<[MemoryRenderBuffer; 3], String>;
-type IconCache = Mutex<HashMap<[u8; 3], IconSet>>;
+const SEARCH_SVG: &[u8] = include_bytes!("../../../assets/search.svg");
+
+type IconCache = Mutex<HashMap<([u8; 3], Icon), Option<MemoryRenderBuffer>>>;
 
 static ICONS: OnceLock<IconCache> = OnceLock::new();
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CaptureIcon {
+/// Halley's own symbols, drawn in whatever colour the theme asks for.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Icon {
     Region,
     Monitor,
     Window,
+    Search,
 }
 
-impl CaptureIcon {
-    fn index(self) -> usize {
+impl Icon {
+    fn svg(self) -> &'static [u8] {
         match self {
-            Self::Region => 0,
-            Self::Monitor => 1,
-            Self::Window => 2,
+            Self::Region => REGION_SVG,
+            Self::Monitor => MONITOR_SVG,
+            Self::Window => WINDOW_SVG,
+            Self::Search => SEARCH_SVG,
         }
     }
 }
 
-pub fn buffer(rgb: [u8; 3], icon: CaptureIcon) -> Result<MemoryRenderBuffer, Box<dyn Error>> {
+pub fn buffer(rgb: [u8; 3], icon: Icon) -> Result<MemoryRenderBuffer, Box<dyn Error>> {
     let cache = ICONS.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut cache = cache.lock().expect("capture icon cache poisoned");
-    let result = cache.entry(rgb).or_insert_with(|| {
-        let region = rasterize_svg(REGION_SVG, rgb)
-            .ok_or_else(|| "could not rasterize Region capture icon".to_string())?;
-        let monitor = rasterize_svg(MONITOR_SVG, rgb)
-            .ok_or_else(|| "could not rasterize Monitor capture icon".to_string())?;
-        let window = rasterize_svg(WINDOW_SVG, rgb)
-            .ok_or_else(|| "could not rasterize Window capture icon".to_string())?;
-        Ok([
-            memory_buffer(&region),
-            memory_buffer(&monitor),
-            memory_buffer(&window),
-        ])
-    });
-    match result {
-        Ok(icons) => Ok(icons[icon.index()].clone()),
-        Err(message) => Err(io::Error::other(message.clone()).into()),
-    }
+    let mut cache = cache.lock().expect("icon cache poisoned");
+    cache
+        .entry((rgb, icon))
+        .or_insert_with(|| rasterize_svg(icon.svg(), rgb).map(|pixels| memory_buffer(&pixels)))
+        .clone()
+        .ok_or_else(|| io::Error::other(format!("could not rasterize the {icon:?} icon")).into())
+}
+
+/// All of an icon. Without it, a small one would only show a corner.
+pub fn whole() -> Rectangle<f64, Logical> {
+    Rectangle::from_size((f64::from(RASTER_SIZE), f64::from(RASTER_SIZE)).into())
 }
 
 fn memory_buffer(pixels: &[u8]) -> MemoryRenderBuffer {

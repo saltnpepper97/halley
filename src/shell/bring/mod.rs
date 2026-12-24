@@ -15,6 +15,7 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 use crate::animation::{MotionTimeline, RectGlide, scaled};
 
 pub(crate) mod layout;
+pub(crate) mod search;
 
 type Rect = Rectangle<i32, Physical>;
 
@@ -40,18 +41,11 @@ impl Candidate {
     /// Whether what was typed is in the title or the app's name. Spaces do not
     /// count, because Space marks a window instead.
     fn matches(&self, query: &str) -> bool {
-        let plain = |text: &str| {
-            text.chars()
-                .filter(|letter| !letter.is_whitespace())
-                .flat_map(char::to_lowercase)
-                .collect::<String>()
-        };
-        let query = plain(query);
-        plain(&self.title).contains(&query)
+        search::find(&self.title, query).is_some()
             || self
                 .app
                 .as_deref()
-                .is_some_and(|app| plain(app).contains(&query))
+                .is_some_and(|app| search::find(app, query).is_some())
     }
 }
 
@@ -85,7 +79,12 @@ impl Fade {
     }
 
     fn at(&self, now: Duration) -> f32 {
-        self.timeline.value_at(now).clamp(0.0, 1.0) as f32
+        self.unbounded(now).clamp(0.0, 1.0)
+    }
+
+    /// Also past its ends, where a bouncy motion takes it.
+    fn unbounded(&self, now: Duration) -> f32 {
+        self.timeline.value_at(now) as f32
     }
 
     fn finished(&self, now: Duration) -> bool {
@@ -126,7 +125,14 @@ struct Leaving {
 struct Shade {
     fade: Fade,
     query: String,
-    found: bool,
+    found: usize,
+    total: usize,
+    /// How far the search field has swelled because of typing.
+    swell: Fade,
+    typed_at: Duration,
+    /// The note that nothing was found, and what for.
+    nothing: Fade,
+    missed: String,
 }
 
 struct Mosaic {
@@ -173,8 +179,14 @@ pub(crate) struct Picture<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Line<'a> {
     pub query: &'a str,
-    /// Whether any window matches.
-    pub found: bool,
+    /// How many windows match, of how many.
+    pub found: usize,
+    pub total: usize,
+    /// How far the field has swelled because of typing, usually from 0 to 1.
+    pub swell: f32,
+    /// How strongly to say that nothing was found, and for what.
+    pub nothing: f32,
+    pub missed: &'a str,
 }
 
 impl BringState {
@@ -219,8 +231,14 @@ impl BringState {
         let shade = self.shades.entry(output.clone()).or_insert_with(|| Shade {
             fade: Fade::new(),
             query: String::new(),
-            found: true,
+            found: 0,
+            total: 0,
+            swell: Fade::new(),
+            typed_at: now,
+            nothing: Fade::new(),
+            missed: String::new(),
         });
+        shade.query.clear();
         shade.fade.go_to(1.0, motion, now);
         let mut mosaic = Mosaic {
             output,
@@ -310,7 +328,15 @@ impl BringState {
     }
 
     /// Put every picture where it belongs.
-    pub(crate) fn arrange(&mut self, room: layout::Room, motion: AnimationMotion, now: Duration) {
+    ///
+    /// The search field stays large for `swelled` after the last letter.
+    pub(crate) fn arrange(
+        &mut self,
+        room: layout::Room,
+        motion: AnimationMotion,
+        swelled: Duration,
+        now: Duration,
+    ) {
         let Some(mosaic) = self.open.as_mut() else {
             return;
         };
@@ -337,8 +363,20 @@ impl BringState {
             }
         }
         if let Some(shade) = self.shades.get_mut(&mosaic.output) {
-            shade.query.clone_from(&mosaic.query);
-            shade.found = !mosaic.slots.is_empty();
+            if shade.query != mosaic.query {
+                shade.typed_at = now;
+                shade.query.clone_from(&mosaic.query);
+                shade.swell.go_to(1.0, motion, now);
+            } else if now.saturating_sub(shade.typed_at) >= swelled {
+                shade.swell.go_to(0.0, motion, now);
+            }
+            shade.found = mosaic.slots.len();
+            shade.total = mosaic.cards.len();
+            if shade.found == 0 {
+                shade.missed.clone_from(&mosaic.query);
+            }
+            let nothing = if shade.found == 0 { 1.0 } else { 0.0 };
+            shade.nothing.go_to(nothing, motion, now);
         }
     }
 
@@ -346,10 +384,13 @@ impl BringState {
     pub(crate) fn tick(&mut self, output: &str, now: Duration) -> bool {
         let moving = |card: &Card| !card.glide.finished(now) || !card.fade.finished(now);
         let animating = self.leaving.iter().any(|leaving| leaving.output == output)
-            || self
-                .shades
-                .get(output)
-                .is_some_and(|shade| !shade.fade.finished(now) || shade.fade.target == 0.0)
+            || self.shades.get(output).is_some_and(|shade| {
+                !shade.fade.finished(now)
+                    || shade.fade.target == 0.0
+                    || !shade.nothing.finished(now)
+                    || !shade.swell.finished(now)
+                    || shade.swell.target > 0.0
+            })
             || self
                 .open
                 .as_ref()
@@ -382,6 +423,10 @@ impl BringState {
             Line {
                 query: &shade.query,
                 found: shade.found,
+                total: shade.total,
+                swell: shade.swell.unbounded(now),
+                nothing: shade.nothing.at(now),
+                missed: &shade.missed,
             },
         ))
     }

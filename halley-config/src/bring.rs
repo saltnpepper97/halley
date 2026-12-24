@@ -30,6 +30,16 @@ pub struct Bring {
     /// How far a brought window can be moved before it forgets where it came
     /// from, as a share of its own size.
     pub forget_distance: f32,
+    /// The search field above the pictures.
+    pub search_width: i32,
+    /// `None` is a quarter larger than the usual text.
+    pub search_text_size: Option<u16>,
+    /// How large the field gets while typing, as a share of its usual size.
+    pub search_grow: f32,
+    /// How long it stays that large after the last letter.
+    pub search_grow_ms: u32,
+    /// Behind what matches in a title. `None` uses the accent.
+    pub highlight_color: Option<[f32; 3]>,
     pub motion: AnimationMotion,
 }
 
@@ -49,6 +59,11 @@ impl Default for Bring {
             in_view: 0.35,
             landing_gap: 16,
             forget_distance: 0.5,
+            search_width: 460,
+            search_text_size: None,
+            search_grow: 1.06,
+            search_grow_ms: 500,
+            highlight_color: None,
             motion: AnimationMotion::easing(260, AnimationCurve::EaseOutCubic),
         }
     }
@@ -81,6 +96,13 @@ pub(crate) fn parse_bring(config: &Reader) -> Bring {
             defaults.forget_distance,
             0.0..=100.0,
         ),
+        search_width: config.ranged("bring.search-width", defaults.search_width, 120..=4000),
+        search_text_size: config
+            .optional_ranged::<u32>("bring.search-text-size", 6..=96)
+            .and_then(|size| u16::try_from(size).ok()),
+        search_grow: config.ranged("bring.search-grow", defaults.search_grow, 1.0..=1.5),
+        search_grow_ms: config.ranged("bring.search-grow-ms", defaults.search_grow_ms, 0..=10_000),
+        highlight_color: color("bring.highlight-colour"),
         motion: MotionStyle::read(config, "bring").motion(
             config,
             "duration-ms",
@@ -126,6 +148,11 @@ bring:
   in-view 0.5
   landing-gap 8
   forget-distance 1.5
+  search-width 300
+  search-text-size 20
+  search-grow 1.2
+  search-grow-ms 900
+  highlight-colour "#ffffff"
   duration-ms 100
 end
 "##
@@ -144,6 +171,11 @@ end
                 in_view: 0.5,
                 landing_gap: 8,
                 forget_distance: 1.5,
+                search_width: 300,
+                search_text_size: Some(20),
+                search_grow: 1.2,
+                search_grow_ms: 900,
+                highlight_color: Some([1.0; 3]),
                 motion: AnimationMotion::easing(100, AnimationCurve::EaseOutCubic),
             }
         );

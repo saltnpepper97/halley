@@ -2,6 +2,7 @@ use super::layout::{Room, at_the_edge, beside, mosaic, neighbour, share_in_view}
 use super::*;
 
 const NOW: Duration = Duration::from_secs(10);
+const SWELLED: Duration = Duration::from_millis(500);
 const LATER: Duration = Duration::from_secs(20);
 
 fn over(duration_ms: u32) -> AnimationMotion {
@@ -37,7 +38,7 @@ fn opened(titles: &[&str]) -> BringState {
         .map(|(title, id)| candidate(id, title))
         .collect();
     state.open("one".into(), windows, over(200), NOW);
-    state.arrange(room(), over(200), NOW);
+    state.arrange(room(), over(200), SWELLED, NOW);
     state
 }
 
@@ -146,7 +147,7 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     let mut state = opened(&["Notes", "Spotify Premium", "Terminal"]);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
     state.type_text("SPO");
-    state.arrange(room(), over(200), NOW);
+    state.arrange(room(), over(200), SWELLED, NOW);
     assert_eq!(state.chosen(), [WindowId::new(2)]);
     assert_eq!(ids(&state, LATER), [2]);
     // Words can run together, since Space is taken.
@@ -157,12 +158,12 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     state.type_text("app3");
     assert_eq!(state.chosen(), [WindowId::new(3)], "the app's name");
     state.type_text("zzz");
-    state.arrange(room(), over(200), NOW);
+    state.arrange(room(), over(200), SWELLED, NOW);
     assert!(state.chosen().is_empty());
-    assert!(!state.shade("one", LATER).unwrap().1.found);
+    assert_eq!(state.shade("one", LATER).unwrap().1.found, 0);
     state.erase();
     state.clear();
-    state.arrange(room(), over(200), LATER);
+    state.arrange(room(), over(200), SWELLED, LATER);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
 }
 
@@ -228,4 +229,30 @@ fn a_window_that_closes_leaves_the_mosaic() {
     assert_eq!(state.chosen(), [WindowId::new(2)]);
     state.update(|_| false);
     assert!(state.chosen().is_empty());
+}
+
+#[test]
+fn the_field_swells_while_typing_and_says_when_nothing_is_found() {
+    let mut state = opened(&["Mail", "Music"]);
+    let line = |state: &BringState, now| {
+        let line = state.shade("one", now).unwrap().1;
+        (line.found, line.total, line.swell, line.nothing)
+    };
+    assert_eq!(line(&state, LATER), (2, 2, 0.0, 0.0));
+
+    state.type_text("mx");
+    let at = |ms| LATER + Duration::from_millis(ms);
+    state.arrange(room(), over(200), SWELLED, LATER);
+    assert_eq!(line(&state, at(200)), (0, 2, 1.0, 1.0));
+    assert_eq!(state.shade("one", at(200)).unwrap().1.missed, "mx");
+    state.arrange(room(), over(200), SWELLED, at(400));
+    assert!(state.tick("one", at(400)), "it still has to shrink");
+
+    state.erase();
+    state.arrange(room(), over(200), SWELLED, at(450));
+    state.arrange(room(), over(200), SWELLED, at(949));
+    assert_eq!(line(&state, at(949)), (2, 2, 1.0, 0.0));
+    state.arrange(room(), over(200), SWELLED, at(950));
+    assert_eq!(line(&state, at(1150)).2, 0.0);
+    assert!(!state.tick("one", at(1150)));
 }

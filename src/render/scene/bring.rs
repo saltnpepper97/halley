@@ -2,18 +2,15 @@
 
 use halley_config::Bring;
 
-use super::overview::truncate_chars;
 use super::picture::{PictureStyle, UnitPicture, border_color, unit_picture};
 use super::*;
 use crate::render::overlays::preview::OverlayPreviewRenderers;
 use crate::render::overlays::shell::{
     OverlayRgb, OverlayVisuals, label_card_element, resolve_text,
 };
+use crate::shell::bring::search;
 
 const HINTS: &str = "Enter  bring     Space  mark     Shift+Enter  go there     Esc  cancel";
-const PROMPT: &str = "Type to find a window";
-const NOTHING: &str = "No windows out of sight";
-const NO_MATCH: &str = "no match";
 
 /// Strength of the titles of pictures that are not selected.
 const QUIET: f32 = 0.7;
@@ -21,6 +18,10 @@ const QUIET: f32 = 0.7;
 const TEXT_PADDING: (i32, i32) = (8, 4);
 /// Space between a picture and its title, and a place name and its corner.
 const TITLE_GAP: i32 = 6;
+const MARK_RADIUS: i32 = 3;
+/// What matches in a title: a tint behind it, and a line under it.
+const TINT: f32 = 0.3;
+const UNDERLINE: i32 = 2;
 const PLACE_INSET: i32 = 8;
 
 pub(super) struct BringRenderContext<'a> {
@@ -84,6 +85,13 @@ pub(super) fn bring_elements(
         config.marked_border_color,
         style.decorations.border_color_focused,
     );
+
+    let shade = state.shade(&name, now);
+    let query = shade.map_or("", |(_, line)| line.query);
+    let highlight = config
+        .highlight_color
+        .unwrap_or(style.overlays.palette.accent)
+        .into();
 
     for picture in state.pictures(&name, now) {
         let window = picture.window;
@@ -170,52 +178,39 @@ pub(super) fn bring_elements(
                 .privacy
                 .redact_window(Some(&style.window_rules.applied(&root.surface)), false)
         {
-            let title = match window.title.trim() {
-                "" => window.app.as_deref().unwrap_or("Untitled window"),
-                title => title,
-            };
             elements.extend(title_under(
                 renderer,
                 &mut renderers,
                 visuals,
-                title,
-                rect,
+                highlight,
+                &picture,
+                query,
                 config.border_width,
-                picture.selected,
-                picture.alpha,
             )?);
         }
     }
 
-    let Some((strength, line)) = state.shade(&name, now) else {
+    let Some((strength, line)) = shade else {
         return Ok(elements);
     };
     let middle = screen.size.w / 2;
     let usable = smithay::desktop::layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
-    let text = match (line.query, line.found) {
-        ("", true) => PROMPT.to_string(),
-        ("", false) => NOTHING.to_string(),
-        (query, true) => query.to_string(),
-        (query, false) => format!("{query}  ({NO_MATCH})"),
-    };
-    elements.extend(label(
+    elements.extend(super::bring_search::search_elements(
         renderer,
-        &mut renderers,
-        visuals,
-        Label {
-            text: &text,
-            at: (middle, usable.loc.y + config.gap.max(TITLE_GAP) / 2),
-            anchor: Anchor::Middle,
-            color: if line.query.is_empty() {
-                visuals.subtext
-            } else {
-                visuals.text
-            },
-            fill: Some(visuals.fill),
-            alpha: strength,
+        output,
+        super::bring_search::SearchContext {
+            line,
+            config,
+            visuals,
+            palette: &style.overlays.palette,
+            shadow,
+            usable,
+            strength,
         },
+        &mut renderers,
+        shadow_renderer,
     )?);
     if config.hints {
         let bottom = usable.loc.y + usable.size.h - config.gap / 2;
@@ -280,18 +275,29 @@ fn label(
     Ok(elements)
 }
 
-/// A window's title under its picture, cut short where the picture ends.
-#[allow(clippy::too_many_arguments)]
+/// A window's title under its picture, cut short where the picture ends, with
+/// what was typed standing out.
 fn title_under(
     renderer: &mut GlesRenderer,
     renderers: &mut OverlayPreviewRenderers<'_>,
     visuals: OverlayVisuals,
-    title: &str,
-    rect: Rectangle<i32, Physical>,
+    highlight: OverlayRgb,
+    picture: &crate::shell::bring::Picture<'_>,
+    query: &str,
     border: i32,
-    selected: bool,
-    alpha: f32,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    let rect = picture.rect;
+    // While searching, everything that matches is worth reading.
+    let alpha = if picture.selected || !query.is_empty() {
+        picture.alpha
+    } else {
+        picture.alpha * QUIET
+    };
+    let app = picture.window.app.as_deref();
+    let title = match picture.window.title.trim() {
+        "" => app.unwrap_or("Untitled window"),
+        title => title,
+    };
     // The width of one letter is near enough: the font is usually monospace.
     let rgb = visuals.text.bytes();
     let letter = renderers
@@ -299,21 +305,88 @@ fn title_under(
         .measure(renderer, "n", rgb)?
         .map_or(8, |size| size.w.max(1));
     let room = (rect.size.w - 2 * TEXT_PADDING.0) / letter - 1;
-    let title = truncate_chars(title, room.max(3) as usize);
-    label(
+    let caption = search::caption(title, app, query, room.max(3) as usize);
+    let whole = format!("{}{}{}", caption.before, caption.hit, caption.after);
+    let at = (
+        rect.loc.x + rect.size.w / 2,
+        rect.loc.y + rect.size.h + border + TITLE_GAP / 2,
+    );
+    let whole_label = Label {
+        text: &whole,
+        at,
+        anchor: Anchor::Middle,
+        color: visuals.text,
+        fill: Some(visuals.fill),
+        alpha,
+    };
+    if caption.hit.is_empty() {
+        return label(renderer, renderers, visuals, whole_label);
+    }
+
+    let mut width = |text: &str| -> Result<i32, Box<dyn Error>> {
+        let size = renderers.text.measure(renderer, text, rgb)?;
+        Ok(size.map_or(0, |size| size.w))
+    };
+    // Measured from the start, since spaces at an end may have no width.
+    let total = width(&whole)?;
+    let hit_width = width(&caption.hit)?;
+    let hit_start = width(&format!("{}{}", caption.before, caption.hit))? - hit_width;
+    let after = caption.after.trim_start();
+    let after_start = total - width(after)?;
+    let left = at.0 - (total + 2 * TEXT_PADDING.0) / 2 + TEXT_PADDING.0;
+    let top = at.1 + TEXT_PADDING.1;
+
+    let mut elements = Vec::new();
+    for (text, start, color) in [
+        (caption.before.as_str(), 0, visuals.text),
+        (caption.hit.as_str(), hit_start, visuals.text),
+        (after, after_start, visuals.text),
+    ] {
+        let part = Label {
+            text,
+            at: (left + start - TEXT_PADDING.0, at.1),
+            anchor: Anchor::Left,
+            color,
+            fill: None,
+            alpha,
+        };
+        elements.extend(label(renderer, renderers, visuals, part)?);
+    }
+    let line = renderers.text.measure(renderer, &whole, rgb)?;
+    let height = line.map_or(0, |size| size.h);
+    let mark = (left + hit_start - 1, hit_width + 2);
+    // The letters keep their colour, which reads on any theme.
+    for (rect, fill, radius) in [
+        (
+            Rectangle::new((mark.0, top + height).into(), (mark.1, UNDERLINE).into()),
+            highlight,
+            1,
+        ),
+        (
+            Rectangle::new((mark.0, top - 1).into(), (mark.1, height + 1).into()),
+            visuals.fill.mix(highlight, TINT),
+            MARK_RADIUS,
+        ),
+    ] {
+        elements.push(SceneElement::UiCard(label_card_element(
+            renderer,
+            renderers.ui,
+            rect,
+            visuals.outlined(fill, 0, radius),
+            fill,
+            alpha,
+        )?));
+    }
+    elements.push(SceneElement::UiCard(label_card_element(
         renderer,
-        renderers,
+        renderers.ui,
+        Rectangle::new(
+            (left - TEXT_PADDING.0, at.1).into(),
+            (total + 2 * TEXT_PADDING.0, height + 2 * TEXT_PADDING.1).into(),
+        ),
         visuals,
-        Label {
-            text: &title,
-            at: (
-                rect.loc.x + rect.size.w / 2,
-                rect.loc.y + rect.size.h + border + TITLE_GAP / 2,
-            ),
-            anchor: Anchor::Middle,
-            color: visuals.text,
-            fill: Some(visuals.fill),
-            alpha: if selected { alpha } else { alpha * QUIET },
-        },
-    )
+        visuals.fill,
+        alpha,
+    )?));
+    Ok(elements)
 }

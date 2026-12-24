@@ -1,7 +1,7 @@
 pub(crate) mod basics;
 pub(crate) mod capture;
-mod capture_assets;
 pub(crate) mod fps;
+pub(crate) mod icons;
 pub mod preview;
 pub mod shell;
 

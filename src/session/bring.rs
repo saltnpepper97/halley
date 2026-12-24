@@ -19,7 +19,7 @@ use super::travel::{
     unit_of, view,
 };
 use super::{Session, SessionDriver, workspaces};
-use crate::shell::bring::{Candidate, layout};
+use crate::shell::bring::{Candidate, layout, search};
 use crate::window::records::{Brought, Carried, Landed, WindowRecord};
 
 /// Room around text, on top of its own height.
@@ -336,7 +336,8 @@ pub(super) fn refresh<D: SessionDriver>(
     if session.shell.bring.output() == Some(name.as_str()) {
         let room = room(session, output);
         let motion = bring_motion(session);
-        session.shell.bring.arrange(room, motion, now);
+        let swelled = Duration::from_millis(session.settings.bring.search_grow_ms.into());
+        session.shell.bring.arrange(room, motion, swelled, now);
     }
     session.shell.bring.tick(&name, now)
 }
@@ -351,7 +352,11 @@ fn room<D: SessionDriver>(session: &Session<D>, output: &Output) -> layout::Room
     let line = line_height(session);
     let share = |length: i32, share: f32| (length as f32 * share).round() as i32;
     let margin_x = share(usable.size.w, config.margin);
-    let margin_y = share(usable.size.h, config.margin).max(line + config.gap);
+    let usual = session.settings.font.size;
+    let field = search::top(config, usual) * 2 + search::height(config, usual);
+    let margin_y = share(usable.size.h, config.margin)
+        .max(line + config.gap)
+        .max(field);
     layout::Room {
         rect: Rectangle::new(
             (usable.loc.x + margin_x, usable.loc.y + margin_y).into(),

@@ -30,6 +30,10 @@ already selected, so `Mod+B`, `Enter` brings it straight here.
 | `Backspace` | Delete a letter; with `Ctrl`, all of them |
 | `Esc` | Bring nothing |
 
+The search at the top grows a little while you type and counts what is left. What
+matches stands out in the titles, and an app's name is added when it is the name
+that matches. When nothing does, a card in the middle says so.
+
 Since `Space` marks, type words without spaces: `newtab` finds "New Tab".
 
 With the mouse, click a window to bring it along with any marked ones,
@@ -103,8 +107,15 @@ end
 | `in-view` | 0.0 to 1.0 | 0.35 | A window is left out when at least this share of it already shows |
 | `landing-gap` | 0 to 512 | 16 | Space between a brought window and the one beside it |
 | `forget-distance` | 0.0 to 100.0 | 0.5 | How far a brought window can be moved before it forgets where it came from, as a share of its own size |
+| `search-width` | 120 to 4000 | 460 | Width of the search; a long search makes it wider |
+| `search-text-size` | 6 to 96 | a quarter over `font.size` | Size of its text |
+| `search-grow` | 1.0 to 1.5 | 1.06 | How large it gets while you type; `1.0` keeps it still |
+| `search-grow-ms` | 0 to 10000 | 500 | How long it stays that large after the last letter |
+| `highlight-colour` | hex colour | palette accent | What matches in titles |
 | `duration-ms` | 0 to 2000 | 260 | How long windows take to move |
 | `motion`, `curve`, `damping-ratio`, `stiffness` | | `ease-out-cubic` | How they move, as for [every animation](animations.md#your-own-curves) |
 
-The dimming behind the pictures is `overlays.backdrop`. With
+The search and the cards take their colours from [`overlays`](overlays.md), so they
+follow its light or dark background. The dimming behind the pictures is
+`overlays.backdrop`. With
 `animations.enabled false`, everything moves at once.

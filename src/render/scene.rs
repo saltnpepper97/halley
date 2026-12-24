@@ -22,6 +22,7 @@ use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
 mod bring;
+mod bring_search;
 mod capture_ui;
 mod carry;
 mod chrome;
