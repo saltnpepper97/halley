@@ -243,3 +243,61 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
         "still maximized"
     );
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; browse with carried windows"]
+fn carried_windows_are_chosen_in_the_drawer() {
+    let mut fixture = Fixture::with_two_outputs("");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_red_queue, _red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    for title in ["red", "green"] {
+        let id = fixture.window(title).id;
+        place(&mut fixture, id, false);
+        request_native_focus(&mut fixture, id);
+        tap(&input, CARRY);
+    }
+    const DRAWER: u32 = 61; // F3
+    // Selecting with the keyboard first, and then hidden.
+    if bounds(&mut fixture, RED).is_some() {
+        tap(&input, DRAWER);
+        tap(&input, DRAWER);
+    }
+    settle();
+    assert_eq!(bounds(&mut fixture, RED), None, "the drawer is hidden");
+
+    // It opens while browsing, and leaving changes nothing.
+    tap(&input, BROWSE);
+    settle();
+    let red = bounds(&mut fixture, RED).expect("in the drawer");
+    let green = bounds(&mut fixture, GREEN).expect("in the drawer");
+    assert!(red[2] < 400 && green[2] < 400, "thumbnails, no pictures");
+    tap(&input, ESCAPE);
+    settle();
+    assert_eq!(bounds(&mut fixture, RED), None, "hidden again");
+    assert!(!fixture.window("red").visible && !fixture.window("green").visible);
+
+    // Found by name, only that one comes out.
+    tap(&input, BROWSE);
+    tap(&input, R);
+    tap(&input, 18); // "re"
+    tap(&input, 32); // "red"
+    tap(&input, ENTER);
+    settle();
+    assert!(fixture.window("red").visible && fixture.window("red").focused);
+    assert!(!fixture.window("green").visible, "still carried");
+    assert_eq!(bounds(&mut fixture, GREEN), None);
+
+    // A click brings one too.
+    tap(&input, BROWSE);
+    settle();
+    let green = bounds(&mut fixture, GREEN).expect("in the drawer");
+    input.motion((green[0] + green[2] / 2) as f64, green[1] as f64 + 8.0);
+    input.button(LEFT, true);
+    input.button(LEFT, false);
+    settle();
+    settle();
+    assert!(fixture.window("green").visible && fixture.window("green").focused);
+}

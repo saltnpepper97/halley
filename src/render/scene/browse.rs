@@ -55,6 +55,7 @@ const PLACE_INSET: i32 = 8;
 pub(super) struct BrowseRenderContext<'a> {
     pub state: &'a crate::shell::browse::BrowseState,
     pub config: &'a Browse,
+    pub pins: &'a halley_config::Pins,
     pub windows: &'a crate::window::records::WindowRecords,
     pub style: PictureStyle<'a>,
     pub shadow: halley_config::ShadowLayer,
@@ -87,10 +88,12 @@ pub(super) fn browse_elements(
     context: BrowseRenderContext<'_>,
     mut renderers: OverlayPreviewRenderers<'_>,
     shadow_renderer: &mut crate::render::effects::shadow::ShadowRenderer,
+    pin_renderer: &mut crate::render::pin::PinRenderer,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
     let BrowseRenderContext {
         state,
         config,
+        pins,
         windows,
         style,
         shadow,
@@ -132,23 +135,27 @@ pub(super) fn browse_elements(
         let mut card = Vec::new();
         let rect = picture.rect;
         let right = rect.loc.x + rect.size.w;
+        if window.pinned
+            && let Some(pin) = pin_renderer.element(
+                renderer,
+                &name,
+                crate::render::pin::PinSlot::Picture(window.id.as_u64()),
+                crate::render::pin::window_badge_rect(pins, rect, 1.0),
+                picture.alpha,
+                pins,
+                style.overlays,
+            )
+        {
+            card.push(SceneElement::Closing(pin));
+        }
         if picture.marked {
-            card.extend(label(
+            card.extend(mark(
                 renderer,
                 &mut renderers,
-                visuals,
-                Label {
-                    text: "✓",
-                    at: (rect.loc.x + PLACE_INSET, rect.loc.y + PLACE_INSET),
-                    anchor: Anchor::Left,
-                    color: resolve_text(
-                        &style.overlays.palette,
-                        halley_config::OverlayColorMode::Auto,
-                        marked.into(),
-                    ),
-                    fill: Some(marked.into()),
-                    alpha: picture.alpha,
-                },
+                style.overlays,
+                rect,
+                marked,
+                picture.alpha,
             )?);
         }
         if let Some(place) = window.place.as_deref() {
@@ -223,10 +230,8 @@ pub(super) fn browse_elements(
     let Some((strength, line)) = shade else {
         return Ok(elements);
     };
-    let middle = screen.size.w / 2;
-    let usable = smithay::desktop::layer_map_for_output(output)
-        .non_exclusive_zone()
-        .to_physical(1);
+    let usable = line.area;
+    let middle = usable.loc.x + usable.size.w / 2;
     elements.extend(super::browse_search::search_elements(
         renderer,
         output,
@@ -265,6 +270,34 @@ pub(super) fn browse_elements(
         visuals.backdrop(strength),
     )));
     Ok(elements)
+}
+
+/// The tick on a marked window.
+pub(super) fn mark(
+    renderer: &mut GlesRenderer,
+    renderers: &mut OverlayPreviewRenderers<'_>,
+    overlays: &halley_config::Overlays,
+    rect: Rectangle<i32, Physical>,
+    fill: [f32; 3],
+    alpha: f32,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    label(
+        renderer,
+        renderers,
+        crate::render::overlays::shell::resolve_visuals(overlays),
+        Label {
+            text: "✓",
+            at: (rect.loc.x + PLACE_INSET, rect.loc.y + PLACE_INSET),
+            anchor: Anchor::Left,
+            color: resolve_text(
+                &overlays.palette,
+                halley_config::OverlayColorMode::Auto,
+                fill.into(),
+            ),
+            fill: Some(fill.into()),
+            alpha,
+        },
+    )
 }
 
 fn label(

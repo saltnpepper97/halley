@@ -91,7 +91,8 @@ update this section in the same branch so it always describes Halley as it is.
   monitor. Only choosing to go to a window does.
 - **Only what is out of sight:** The mosaic shows windows the user cannot see
   from here: out of view or covered, on other workspaces and monitors, and
-  carried. It opens by a key, never by a corner or an edge, and only chooses:
+  carried. Carried ones are chosen in the drawer, which shows while Browse is
+  open and is then as it was. It opens by a key, never by a corner or an edge, and only chooses:
   nothing is closed or rearranged in it.
 - **An ordinary window:** A brought window stays for as long as the user likes.
   Nothing times out, pulls it back or asks whether to keep it.

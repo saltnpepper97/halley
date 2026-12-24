@@ -18,6 +18,8 @@ const PIN_SVG: &[u8] = include_bytes!("../../assets/pin.svg");
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PinSlot {
     Window(u64),
+    /// A window's picture in Browse.
+    Picture(u64),
     /// The sign that the pinned windows are hidden.
     Hidden,
 }

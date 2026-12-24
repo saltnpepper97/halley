@@ -20,7 +20,7 @@ use super::travel::{
 };
 use super::{Session, SessionDriver, workspaces};
 use crate::shell::browse::field::Edit;
-use crate::shell::browse::{Candidate, layout, search};
+use crate::shell::browse::{Candidate, InDrawer, layout, search};
 use crate::window::records::{Brought, Carried, Landed, WindowRecord};
 
 /// Room around text, on top of its own height.
@@ -106,7 +106,10 @@ fn out_of_sight<D: SessionDriver>(
         front_first(session, &mut ids);
         units.push((used, candidate(session, record, ids, output, now)));
     }
-    units.sort_by_key(|(used, window)| std::cmp::Reverse((*used, window.id.as_u64())));
+    // Those in the drawer come after the mosaic.
+    units.sort_by_key(|(used, window)| {
+        std::cmp::Reverse((!window.carried, *used, window.id.as_u64()))
+    });
     units.into_iter().map(|(_, window)| window).collect()
 }
 
@@ -252,9 +255,6 @@ fn place_name<D: SessionDriver>(
     record: &WindowRecord,
     output: &Output,
 ) -> Option<String> {
-    if record.carried.is_some() {
-        return Some("carried".into());
-    }
     if record.tucked {
         return Some("hidden".into());
     }
@@ -344,21 +344,55 @@ pub(super) fn refresh<D: SessionDriver>(
         true
     });
     if session.shell.browse.output() == Some(name.as_str()) {
-        let room = room(session, output);
+        let drawer = in_drawer(session, output, now);
+        let room = room(session, output, &drawer);
         let motion = browse_motion(session);
         let swelled = Duration::from_millis(session.settings.browse.search_grow_ms.into());
-        session.shell.browse.arrange(room, motion, swelled, now);
+        session
+            .shell
+            .browse
+            .arrange(room, &drawer, motion, swelled, now);
     }
     session.shell.browse.tick(&name, now)
 }
 
-/// The part of a monitor the pictures get, below the line that says what was
+/// The carried windows, which are chosen in the drawer.
+fn in_drawer<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+    now: Duration,
+) -> Vec<InDrawer> {
+    let strip = session.shell.carry.strip(&output.name());
+    session
+        .windows
+        .records()
+        .filter(|record| record.carried.is_some())
+        .filter_map(|record| {
+            Some(InDrawer {
+                id: record.id,
+                slot: strip?.slot(record.id)?,
+                rect: strip?.rect(record.id, now)?,
+            })
+        })
+        .collect()
+}
+
+/// The part of a monitor the pictures get beside the drawer, below the line that says what was
 /// typed and above the keys.
-fn room<D: SessionDriver>(session: &Session<D>, output: &Output) -> layout::Room {
+fn room<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+    drawer: &[InDrawer],
+) -> layout::Room {
     let config = &session.settings.browse;
     let usable = layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
+    let taken = drawer.iter().map(|at| at.slot).reduce(Rectangle::merge);
+    let usable = match (taken, session.shell.carry.strip(&output.name())) {
+        (Some(taken), Some(strip)) => layout::clear_of(usable, taken, strip.side()),
+        _ => usable,
+    };
     let line = line_height(session);
     let share = |length: i32, share: f32| (length as f32 * share).round() as i32;
     let margin_x = share(usable.size.w, config.margin);
@@ -376,6 +410,7 @@ fn room<D: SessionDriver>(session: &Session<D>, output: &Output) -> layout::Room
             )
                 .into(),
         ),
+        area: usable,
         gap: config.gap,
         label: if config.titles { line } else { 0 },
         max_height: share(usable.size.h, config.max_height),

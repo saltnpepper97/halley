@@ -13,6 +13,7 @@ struct Drawer {
     strip: Strip,
     units: Vec<Unit>,
     cover: Cover,
+    choosing: bool,
     config: Carry,
     pointer: Option<Point<f64, Physical>>,
     selected: Option<WindowId>,
@@ -26,6 +27,7 @@ impl Drawer {
             strip: Strip::default(),
             units: Vec::new(),
             cover: Cover::None,
+            choosing: false,
             config: Carry::default(),
             pointer: None,
             selected: None,
@@ -55,6 +57,7 @@ impl Drawer {
             units: &self.units,
             place: place(),
             cover: self.cover,
+            choosing: self.choosing,
             pointer: self.pointer,
             selected: self.selected,
             config: &self.config,
@@ -394,6 +397,7 @@ fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
                 units: &units,
                 place: place(),
                 cover: Cover::None,
+                choosing: false,
                 pointer: None,
                 selected: None,
                 config: &config,
@@ -408,4 +412,28 @@ fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
     arrange(&mut state);
     state.strip_mut("two").shown = false;
     assert_eq!(state.take(id, "one", now).unwrap().0, "one");
+}
+
+#[test]
+fn choosing_shows_a_hidden_drawer_and_leaves_it_as_it_was() {
+    for (cover, open) in [
+        (Cover::None, false),
+        (Cover::None, true),
+        (Cover::Fullscreen, true),
+    ] {
+        let mut drawer = Drawer::with(2);
+        if !open {
+            drawer.strip.hide();
+        }
+        drawer.cover = cover;
+        drawer.settle();
+        let before = drawer.strip.shown();
+        assert_eq!(before, open && cover == Cover::None);
+        drawer.choosing = true;
+        assert_smooth(&mut drawer, |_| {});
+        assert!(drawer.strip.shown());
+        drawer.choosing = false;
+        drawer.settle();
+        assert_eq!(drawer.strip.shown(), before);
+    }
 }

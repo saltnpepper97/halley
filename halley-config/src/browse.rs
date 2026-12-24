@@ -40,6 +40,9 @@ pub struct Browse {
     pub search_grow_ms: u32,
     /// Behind what matches in a title. `None` uses the accent.
     pub highlight_color: Option<[f32; 3]>,
+    /// How much of a carried window's thumbnail is left while the search does
+    /// not match it, from 0 to 1.
+    pub unmatched_opacity: f32,
     pub motion: AnimationMotion,
 }
 
@@ -64,6 +67,7 @@ impl Default for Browse {
             search_grow: 1.06,
             search_grow_ms: 500,
             highlight_color: None,
+            unmatched_opacity: 0.25,
             motion: AnimationMotion::easing(260, AnimationCurve::EaseOutCubic),
         }
     }
@@ -103,6 +107,11 @@ pub(crate) fn parse_browse(config: &Reader) -> Browse {
         search_grow: config.ranged("browse.search-grow", defaults.search_grow, 1.0..=1.5),
         search_grow_ms: config.ranged("browse.search-grow-ms", defaults.search_grow_ms, 0..=10_000),
         highlight_color: color("browse.highlight-colour"),
+        unmatched_opacity: config.ranged(
+            "browse.unmatched-opacity",
+            defaults.unmatched_opacity,
+            0.0..=1.0,
+        ),
         motion: MotionStyle::read(config, "browse").motion(
             config,
             "duration-ms",
@@ -148,6 +157,7 @@ browse:
   in-view 0.5
   landing-gap 8
   forget-distance 1.5
+  unmatched-opacity 0.5
   search-width 300
   search-text-size 20
   search-grow 1.2
@@ -171,6 +181,7 @@ end
                 in_view: 0.5,
                 landing_gap: 8,
                 forget_distance: 1.5,
+                unmatched_opacity: 0.5,
                 search_width: 300,
                 search_text_size: Some(20),
                 search_grow: 1.2,

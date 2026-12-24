@@ -110,6 +110,8 @@ pub(crate) struct Arrangement<'a> {
     pub units: &'a [Unit],
     pub place: Place,
     pub cover: Cover,
+    /// Its windows are being chosen from, so it shows whatever hides it.
+    pub choosing: bool,
     /// The mouse, when it is on this monitor and free to use the drawer.
     pub pointer: Option<Point<f64, Physical>>,
     pub selected: Option<WindowId>,
@@ -413,6 +415,7 @@ impl Strip {
             units,
             place,
             cover,
+            choosing,
             pointer,
             selected,
             config,
@@ -439,7 +442,7 @@ impl Strip {
         let slots = layout::slots(&sizes, place, config);
         let was_shown = self.shown;
         self.here = here;
-        self.shown = here && !units.is_empty() && self.wants_shown();
+        self.shown = here && !units.is_empty() && (choosing || self.wants_shown());
         let offset = if self.shown {
             Point::default()
         } else {

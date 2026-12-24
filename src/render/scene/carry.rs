@@ -9,6 +9,9 @@ use crate::render::ui::OverlayCardStyle;
 pub(super) struct CarryRenderContext<'a> {
     pub state: &'a crate::shell::carry::CarryState,
     pub config: &'a Carry,
+    /// Its windows can be chosen there.
+    pub browse: &'a crate::shell::browse::BrowseState,
+    pub browse_config: &'a halley_config::Browse,
     pub windows: &'a crate::window::records::WindowRecords,
     pub style: PictureStyle<'a>,
     pub shadow: halley_config::ShadowLayer,
@@ -28,6 +31,8 @@ pub(super) fn carry_elements(
     let CarryRenderContext {
         state,
         config,
+        browse,
+        browse_config,
         windows,
         style,
         shadow,
@@ -84,25 +89,49 @@ pub(super) fn carry_elements(
         dialogs.sort_by_key(|record| {
             std::cmp::Reverse(record.parked.map_or(0, |parked| parked.stack_index))
         });
-        let mut card = unit_picture(
+        let look = browse.in_drawer(thumbnail.id, now);
+        let alpha = thumbnail.alpha
+            * look.map_or(1.0, |look| {
+                let least = browse_config.unmatched_opacity;
+                least + (1.0 - least) * look.matches
+            });
+        let marked = look.is_some_and(|look| look.marked).then(|| {
+            browse_config
+                .marked_border_color
+                .unwrap_or_else(|| border_color(decorations.border_color_focused))
+        });
+        let mut card = Vec::new();
+        if let Some(marked) = marked {
+            card.extend(super::browse::mark(
+                renderer,
+                &mut renderers,
+                style.overlays,
+                thumbnail.rect,
+                marked,
+                alpha,
+            )?);
+        }
+        card.extend(unit_picture(
             renderer,
             &style,
             UnitPicture {
                 root,
                 dialogs,
                 rect: thumbnail.rect,
-                alpha: thumbnail.alpha,
-                border: if thumbnail.active {
+                alpha,
+                border: if let Some(marked) = marked {
+                    marked
+                } else if thumbnail.active {
                     active
                 } else if thumbnail.urgent {
                     border_color(decorations.border_color_attention)
                 } else {
                     quiet
                 },
-                border_alpha: thumbnail.alpha * thumbnail.frame.clamp(0.0, 1.0),
+                border_alpha: alpha * thumbnail.frame.clamp(0.0, 1.0),
             },
             &mut renderers,
-        )?;
+        )?);
         append_overlay_shadows(
             renderer,
             output,

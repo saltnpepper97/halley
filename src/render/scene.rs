@@ -320,12 +320,53 @@ fn build_logical(
         &mut focus_cycle,
     )?;
     elements.extend(focus_cycle);
+    // While windows are chosen, the drawer is part of that and in front.
+    let browsing = request
+        .overlays
+        .browse
+        .shade(&output.name(), request.frame.target_presentation_time)
+        .is_some();
+    let mut drawer = carry::carry_elements(
+        renderer,
+        output,
+        carry::CarryRenderContext {
+            state: request.overlays.carry,
+            config: request.visuals.carry,
+            browse: request.overlays.browse,
+            browse_config: request.visuals.browse,
+            windows: request.desktop.windows,
+            style: picture::PictureStyle {
+                window_rules: request.desktop.window_rules,
+                decorations: request.visuals.decorations,
+                font: request.visuals.font,
+                overlays: request.overlays.overlay_config,
+                fullscreen: request.desktop.fullscreen,
+                privacy,
+                radius: request.visuals.carry.radius,
+                border_width: request.visuals.carry.border_width,
+            },
+            shadow: request.visuals.shadows.overlay,
+            screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
+            now: request.frame.target_presentation_time,
+        },
+        crate::render::overlays::preview::OverlayPreviewRenderers {
+            titlebar: request.resources.titlebar_renderer,
+            decoration: request.resources.window_decoration_renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        request.resources.shadow_renderer,
+    )?;
+    if browsing {
+        elements.append(&mut drawer);
+    }
     elements.extend(browse::browse_elements(
         renderer,
         output,
         browse::BrowseRenderContext {
             state: request.overlays.browse,
             config: request.visuals.browse,
+            pins: request.visuals.pins,
             windows: request.desktop.windows,
             style: picture::PictureStyle {
                 window_rules: request.desktop.window_rules,
@@ -348,6 +389,7 @@ fn build_logical(
             text: request.resources.ui_text,
         },
         request.resources.shadow_renderer,
+        request.resources.pin_renderer,
     )?);
     elements.extend(tiling::tiling_elements(
         &mut crate::render::draw::DrawContext {
@@ -388,35 +430,9 @@ fn build_logical(
             request.resources.backdrop_blur_renderer,
         )?);
     }
-    elements.extend(carry::carry_elements(
-        renderer,
-        output,
-        carry::CarryRenderContext {
-            state: request.overlays.carry,
-            config: request.visuals.carry,
-            windows: request.desktop.windows,
-            style: picture::PictureStyle {
-                window_rules: request.desktop.window_rules,
-                decorations: request.visuals.decorations,
-                font: request.visuals.font,
-                overlays: request.overlays.overlay_config,
-                fullscreen: request.desktop.fullscreen,
-                privacy,
-                radius: request.visuals.carry.radius,
-                border_width: request.visuals.carry.border_width,
-            },
-            shadow: request.visuals.shadows.overlay,
-            screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
-            now: request.frame.target_presentation_time,
-        },
-        crate::render::overlays::preview::OverlayPreviewRenderers {
-            titlebar: request.resources.titlebar_renderer,
-            decoration: request.resources.window_decoration_renderer,
-            ui: request.resources.ui_renderer,
-            text: request.resources.ui_text,
-        },
-        request.resources.shadow_renderer,
-    )?);
+    if !browsing {
+        elements.append(&mut drawer);
+    }
     if !request
         .desktop
         .fullscreen

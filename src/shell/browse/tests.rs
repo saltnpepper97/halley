@@ -13,6 +13,7 @@ fn over(duration_ms: u32) -> AnimationMotion {
 fn room() -> Room {
     Room {
         rect: Rectangle::new((100, 50).into(), (1700, 900).into()),
+        area: Rectangle::from_size((2560, 1440).into()),
         gap: 20,
         label: 24,
         max_height: 400,
@@ -41,7 +42,7 @@ fn opened(titles: &[&str]) -> BrowseState {
         .map(|(title, id)| candidate(id, title))
         .collect();
     state.open("one".into(), windows, over(200), NOW);
-    state.arrange(room(), over(200), SWELLED, NOW);
+    state.arrange(room(), &[], over(200), SWELLED, NOW);
     state
 }
 
@@ -150,7 +151,7 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     let mut state = opened(&["Notes", "Spotify Premium", "Terminal"]);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
     state.edit(Edit::Insert("SPO".into()));
-    state.arrange(room(), over(200), SWELLED, NOW);
+    state.arrange(room(), &[], over(200), SWELLED, NOW);
     assert_eq!(state.chosen(), [WindowId::new(2)]);
     assert_eq!(ids(&state, LATER), [2]);
     // Words can run together, since Space is taken.
@@ -161,12 +162,12 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     state.edit(Edit::Insert("app3".into()));
     assert_eq!(state.chosen(), [WindowId::new(3)], "the app's name");
     state.edit(Edit::Insert("zzz".into()));
-    state.arrange(room(), over(200), SWELLED, NOW);
+    state.arrange(room(), &[], over(200), SWELLED, NOW);
     assert!(state.chosen().is_empty());
     assert_eq!(state.shade("one", LATER).unwrap().1.found, 0);
     state.edit(Edit::Delete(Reach::Back));
     state.edit(Edit::Delete(Reach::Start));
-    state.arrange(room(), over(200), SWELLED, LATER);
+    state.arrange(room(), &[], over(200), SWELLED, LATER);
     assert_eq!(state.chosen(), [WindowId::new(1)]);
 }
 
@@ -190,7 +191,7 @@ fn the_keys_say_what_they_would_do() {
     windows[2].carried = true;
     state.open("one".into(), windows, over(200), NOW);
     let mut choice = || {
-        state.arrange(room(), over(200), SWELLED, NOW);
+        state.arrange(room(), &[], over(200), SWELLED, NOW);
         let choice = state.shade("one", NOW).unwrap().1.choice;
         state.mark();
         state.cycle(true);
@@ -207,7 +208,7 @@ fn the_keys_say_what_they_would_do() {
     let mut window = candidate(1, "a");
     window.carried = true;
     state.open("one".into(), vec![window], over(200), NOW);
-    state.arrange(room(), over(200), SWELLED, NOW);
+    state.arrange(room(), &[], over(200), SWELLED, NOW);
     assert!(!state.shade("one", NOW).unwrap().1.choice.goes);
 }
 
@@ -274,17 +275,81 @@ fn the_field_swells_while_typing_and_says_when_nothing_is_found() {
 
     state.edit(Edit::Insert("mx".into()));
     let at = |ms| LATER + Duration::from_millis(ms);
-    state.arrange(room(), over(200), SWELLED, LATER);
+    state.arrange(room(), &[], over(200), SWELLED, LATER);
     assert_eq!(line(&state, at(200)), (0, 2, 1.0, 1.0));
     assert_eq!(state.shade("one", at(200)).unwrap().1.missed, "mx");
-    state.arrange(room(), over(200), SWELLED, at(400));
+    state.arrange(room(), &[], over(200), SWELLED, at(400));
     assert!(state.tick("one", at(400)), "it still has to shrink");
 
     state.edit(Edit::Delete(Reach::Back));
-    state.arrange(room(), over(200), SWELLED, at(450));
-    state.arrange(room(), over(200), SWELLED, at(949));
+    state.arrange(room(), &[], over(200), SWELLED, at(450));
+    state.arrange(room(), &[], over(200), SWELLED, at(949));
     assert_eq!(line(&state, at(949)), (2, 2, 1.0, 0.0));
-    state.arrange(room(), over(200), SWELLED, at(950));
+    state.arrange(room(), &[], over(200), SWELLED, at(950));
     assert_eq!(line(&state, at(1150)).2, 0.0);
     assert!(!state.tick("one", at(1150)));
+}
+
+#[test]
+fn carried_windows_are_chosen_in_the_drawer() {
+    let mut state = BrowseState::default();
+    let carried = |id, title| Candidate {
+        carried: true,
+        ..candidate(id, title)
+    };
+    let windows = vec![
+        candidate(1, "mail"),
+        candidate(2, "map"),
+        carried(3, "music"),
+        carried(4, "notes"),
+    ];
+    let slot = |id: u64| {
+        let y = 300 * (id as i32 - 3);
+        Rectangle::new((2300, 200 + y).into(), (240, 160).into())
+    };
+    let drawer = [3, 4].map(|id| InDrawer {
+        id: WindowId::new(id),
+        slot: slot(id),
+        rect: slot(id),
+    });
+    state.open("one".into(), windows, over(200), NOW);
+    state.arrange(room(), &drawer, over(200), SWELLED, NOW);
+    let selected = |state: &BrowseState| state.selected().unwrap().as_u64();
+    assert_eq!(ids(&state, LATER), [1, 2], "the drawer draws the others");
+    assert_eq!(selected(&state), 1);
+
+    // The arrows go on into the drawer, along it and back.
+    for (direction, to) in [
+        (Direction::Right, 2),
+        (Direction::Right, 4),
+        (Direction::Right, 4),
+        (Direction::Up, 3),
+        (Direction::Down, 4),
+        (Direction::Left, 2),
+        (Direction::Left, 1),
+    ] {
+        state.go(direction);
+        assert_eq!(selected(&state), to, "{direction:?}");
+    }
+    let at = state.hit(Point::from((2400.0, 550.0)));
+    assert_eq!(at, Some(WindowId::new(4)));
+
+    // Searching finds them there and fades the rest.
+    state.edit(Edit::Insert("mus".into()));
+    state.arrange(room(), &drawer, over(200), SWELLED, NOW);
+    assert_eq!(state.chosen(), [WindowId::new(3)]);
+    let look = |state: &BrowseState, id| state.in_drawer(WindowId::new(id), LATER);
+    assert_eq!(look(&state, 3).unwrap().matches, 1.0);
+    assert_eq!(look(&state, 4).unwrap().matches, 0.0);
+    state.mark();
+    assert!(look(&state, 3).unwrap().marked);
+
+    // Left alone, they are as before.
+    state.close(&[], over(200), LATER);
+    let done = LATER + Duration::from_secs(1);
+    let look = state.in_drawer(WindowId::new(4), done).unwrap();
+    assert_eq!((look.matches, look.marked), (1.0, false));
+    assert!(ids(&state, done).is_empty());
+    state.tick("one", done);
+    assert!(state.in_drawer(WindowId::new(4), done).is_none());
 }

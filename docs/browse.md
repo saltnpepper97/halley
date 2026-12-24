@@ -16,10 +16,15 @@ windows you cannot see from here as live pictures:
   zoomed away from it
 - windows on other workspaces, with the workspace's number
 - windows on other monitors, with the monitor's name
-- windows you are [carrying](carry.md)
+- windows you are [carrying](carry.md), in the drawer, which opens while you browse
 
 Each one flies in from where it is. The one you used last comes first and is
 already selected, so `Mod+B`, `Enter` brings it straight here.
+
+Carried windows are chosen in the drawer itself: the arrows and `Tab` go on into
+it, and clicking, marking and searching work there too. The ones the search does
+not match fade. Only what you bring leaves the drawer, and afterwards it is as
+open or hidden as before.
 
 | Key | What it does |
 |---|---|
@@ -129,6 +134,7 @@ end
 | `search-grow` | 1.0 to 1.5 | 1.06 | How large it gets while you type; `1.0` keeps it still |
 | `search-grow-ms` | 0 to 10000 | 500 | How long it stays that large after the last letter |
 | `highlight-colour` | hex colour | palette accent | What matches in titles |
+| `unmatched-opacity` | 0.0 to 1.0 | 0.25 | How solid carried windows stay in the drawer when the search does not match them |
 | `duration-ms` | 0 to 2000 | 260 | How long windows take to move |
 | `motion`, `curve`, `damping-ratio`, `stiffness` | | `ease-out-cubic` | How they move, as for [every animation](animations.md#your-own-curves) |
 

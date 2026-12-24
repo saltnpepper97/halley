@@ -11,6 +11,8 @@ const ASPECTS: std::ops::RangeInclusive<f64> = 0.4..=3.2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Room {
     pub rect: Rectangle<i32, Physical>,
+    /// All of the monitor that is free, for what goes above and below.
+    pub area: Rectangle<i32, Physical>,
     pub gap: i32,
     /// Kept free under every picture for its title.
     pub label: i32,
@@ -136,6 +138,55 @@ pub(crate) fn neighbour(
             })
             .map(|(index, _)| index),
     }
+}
+
+/// The nearest of some rectangles beyond an edge of `from`.
+pub(crate) fn beyond(
+    from: Rectangle<i32, Physical>,
+    rects: &[Rectangle<i32, Physical>],
+    direction: Direction,
+) -> Option<usize> {
+    let middle = |rect: &Rectangle<i32, Physical>| {
+        Point::<i32, Physical>::from((rect.loc.x + rect.size.w / 2, rect.loc.y + rect.size.h / 2))
+    };
+    let own = middle(&from);
+    rects
+        .iter()
+        .enumerate()
+        .filter_map(|(index, rect)| {
+            let other = middle(rect);
+            let (along, across, reach) = match direction {
+                Direction::Left => (own.x - other.x, other.y - own.y, from.size.w),
+                Direction::Right => (other.x - own.x, other.y - own.y, from.size.w),
+                Direction::Up => (own.y - other.y, other.x - own.x, from.size.h),
+                Direction::Down => (other.y - own.y, other.x - own.x, from.size.h),
+            };
+            (along > reach / 2).then_some((along + 3 * across.abs(), index))
+        })
+        .min()
+        .map(|(_, index)| index)
+}
+
+/// The part of `area` left beside something along one side of it.
+pub(crate) fn clear_of(
+    area: Rectangle<i32, Physical>,
+    taken: Rectangle<i32, Physical>,
+    side: halley_config::CarrySide,
+) -> Rectangle<i32, Physical> {
+    use halley_config::CarrySide;
+    let mut from = area.loc;
+    let mut to = area.loc + area.size.to_point();
+    let end = taken.loc + taken.size.to_point();
+    match side {
+        CarrySide::Left => from.x = from.x.max(end.x),
+        CarrySide::Right => to.x = to.x.min(taken.loc.x),
+        CarrySide::Top => from.y = from.y.max(end.y),
+        CarrySide::Bottom => to.y = to.y.min(taken.loc.y),
+    }
+    Rectangle::new(
+        from,
+        ((to.x - from.x).max(1), (to.y - from.y).max(1)).into(),
+    )
 }
 
 /// Bring something out of sight up to the edge it is beyond, so that it comes

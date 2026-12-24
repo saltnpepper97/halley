@@ -1,4 +1,5 @@
-//! The mosaic of windows that are out of sight, to choose some to bring here or one to go to.
+//! The mosaic of windows that are out of sight, to choose some to bring here or
+//! one to go to. Carried ones are chosen where they are, in the drawer.
 //!
 //! This is only what is shown and chosen. `session::browse` decides which
 //! windows are in it and what happens to the chosen ones. Before every frame it
@@ -36,7 +37,8 @@ pub(crate) struct Candidate {
     pub place: Option<String>,
     /// It stays where it is, so it can only be gone to.
     pub pinned: bool,
-    /// It is with the user already, so there is nowhere to go to.
+    /// It is with the user already, so there is nowhere to go to. The drawer
+    /// shows it, not the mosaic.
     pub carried: bool,
     pub size: Size<i32, Logical>,
     /// Where it comes in from, and goes back to when it is not chosen.
@@ -53,6 +55,23 @@ impl Candidate {
                 .as_deref()
                 .is_some_and(|app| search::find(app, query).is_some())
     }
+}
+
+/// Where the drawer shows a carried window.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InDrawer {
+    pub id: WindowId,
+    /// Where it belongs, and where it is now.
+    pub slot: Rect,
+    pub rect: Rect,
+}
+
+/// How the drawer shows a window while it can be chosen there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DrawerLook {
+    /// From 0 to 1, how far it is one of those that match.
+    pub matches: f32,
+    pub marked: bool,
 }
 
 /// A strength from 0 to 1 that eases to wherever it was last told to go.
@@ -137,6 +156,8 @@ struct Shade {
     /// How far the search field has swelled because of typing.
     swell: Fade,
     typed_at: Duration,
+    /// The free part of the monitor.
+    area: Rect,
     /// The note that nothing was found, and what for.
     nothing: Fade,
     missed: String,
@@ -148,8 +169,11 @@ struct Mosaic {
     search: Field,
     selected: Option<WindowId>,
     marks: u32,
-    /// Where the pictures that match belong, in order.
+    /// Where the pictures that match belong, in order: those in the mosaic, and
+    /// then those in the drawer.
     slots: Vec<(WindowId, Rect)>,
+    /// How many of them are in the mosaic.
+    in_mosaic: usize,
 }
 
 impl Mosaic {
@@ -235,6 +259,8 @@ pub(crate) struct Choice {
 /// The line above the mosaic, and what the keys below it do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Line<'a> {
+    /// The part of the monitor the line and the keys are in.
+    pub area: Rect,
     pub query: &'a str,
     pub search: &'a Field,
     pub choice: Choice,
@@ -278,7 +304,14 @@ impl BrowseState {
                     .map(|index| self.leaving.swap_remove(index).card);
                 let (glide, fade) = returning
                     .map(|card| (card.glide, card.fade))
-                    .unwrap_or_else(|| (RectGlide::resting(window.from), Fade::new()));
+                    .unwrap_or_else(|| {
+                        let mut fade = Fade::new();
+                        if window.carried {
+                            // It is there already.
+                            fade.go_to(1.0, AnimationMotion::IMMEDIATE, now);
+                        }
+                        (RectGlide::resting(window.from), fade)
+                    });
                 Card {
                     window,
                     glide,
@@ -295,6 +328,7 @@ impl BrowseState {
             total: 0,
             swell: Fade::new(),
             typed_at: now,
+            area: Rect::default(),
             nothing: Fade::new(),
             missed: String::new(),
         });
@@ -307,6 +341,7 @@ impl BrowseState {
             selected: None,
             marks: 0,
             slots: Vec::new(),
+            in_mosaic: 0,
         };
         mosaic.select_first();
         self.open = Some(mosaic);
@@ -323,7 +358,9 @@ impl BrowseState {
         }
         for mut card in mosaic.cards {
             let landing = landing.contains(&card.window.id);
-            card.fade.go_to(0.0, motion, now);
+            // The drawer keeps what is not chosen, as strong as ever.
+            let stays = card.window.carried && !landing;
+            card.fade.go_to(if stays { 1.0 } else { 0.0 }, motion, now);
             if !landing {
                 card.glide.go_to(card.window.from, motion, now);
             }
@@ -393,6 +430,7 @@ impl BrowseState {
     pub(crate) fn arrange(
         &mut self,
         room: layout::Room,
+        drawer: &[InDrawer],
         motion: AnimationMotion,
         swelled: Duration,
         now: Duration,
@@ -402,9 +440,21 @@ impl BrowseState {
         };
         let (ids, sizes): (Vec<_>, Vec<_>) = mosaic
             .matching()
+            .filter(|card| !card.window.carried)
             .map(|card| (card.window.id, card.window.size))
             .unzip();
-        mosaic.slots = ids.into_iter().zip(layout::mosaic(&sizes, room)).collect();
+        let mut slots = ids
+            .into_iter()
+            .zip(layout::mosaic(&sizes, room))
+            .collect::<Vec<_>>();
+        mosaic.in_mosaic = slots.len();
+        slots.extend(
+            drawer
+                .iter()
+                .filter(|thumbnail| mosaic.matching().any(|card| card.window.id == thumbnail.id))
+                .map(|thumbnail| (thumbnail.id, thumbnail.slot)),
+        );
+        mosaic.slots = slots;
         for card in &mut mosaic.cards {
             let slot = mosaic
                 .slots
@@ -413,7 +463,12 @@ impl BrowseState {
                 .map(|(_, slot)| *slot);
             card.fade
                 .go_to(if slot.is_some() { 1.0 } else { 0.0 }, motion, now);
-            if let Some(slot) = slot {
+            if card.window.carried {
+                let at = drawer.iter().find(|at| at.id == card.window.id);
+                if let Some(at) = at {
+                    card.glide = RectGlide::resting(at.rect);
+                }
+            } else if let Some(slot) = slot {
                 let grown = mosaic.selected == Some(card.window.id);
                 card.glide.go_to(
                     if grown { scaled(slot, EMPHASIS) } else { slot },
@@ -424,6 +479,7 @@ impl BrowseState {
         }
         if let Some(shade) = self.shades.get_mut(&mosaic.output) {
             shade.choice = mosaic.choice();
+            shade.area = room.area;
             let typed = shade.search.text() != mosaic.search.text();
             shade.search.clone_from(&mosaic.search);
             if typed {
@@ -483,6 +539,7 @@ impl BrowseState {
         Some((
             shade.fade.at(now),
             Line {
+                area: shade.area,
                 query: shade.search.text(),
                 search: &shade.search,
                 choice: shade.choice,
@@ -513,19 +570,41 @@ impl BrowseState {
                     .cards
                     .iter()
                     .filter(is_selected)
+                    .filter(|card| !card.window.carried)
                     .map(|card| picture(card, true)),
             );
             pictures.extend(
                 mosaic
                     .cards
                     .iter()
-                    .filter(|card| !is_selected(card))
+                    .filter(|card| !is_selected(card) && !card.window.carried)
                     .map(|card| picture(card, false)),
             );
         }
-        pictures.extend(leaving(false).map(|leaving| picture(&leaving.card, false)));
+        pictures.extend(
+            leaving(false)
+                .filter(|leaving| !leaving.card.window.carried)
+                .map(|leaving| picture(&leaving.card, false)),
+        );
         pictures.retain(|picture| picture.alpha > 0.0);
         pictures
+    }
+
+    /// How the drawer shows one of its windows now, if that is any different.
+    pub(crate) fn in_drawer(&self, id: WindowId, now: Duration) -> Option<DrawerLook> {
+        let open = self.open.iter().flat_map(|mosaic| &mosaic.cards);
+        let leaving = self
+            .leaving
+            .iter()
+            .filter(|leaving| !leaving.landing)
+            .map(|leaving| &leaving.card);
+        let card = open
+            .chain(leaving)
+            .find(|card| card.window.carried && card.window.id == id)?;
+        Some(DrawerLook {
+            matches: card.fade.at(now),
+            marked: self.is_open() && card.marked.is_some(),
+        })
     }
 
     pub(crate) fn rect(&self, id: WindowId, now: Duration) -> Option<Rect> {
@@ -596,11 +675,24 @@ impl BrowseState {
             .iter()
             .map(|(_, slot)| *slot)
             .collect::<Vec<_>>();
+        let (pictures, drawer) = rects.split_at(mosaic.in_mosaic);
         let next = mosaic
             .slots
             .iter()
             .position(|(id, _)| Some(*id) == mosaic.selected)
-            .and_then(|from| layout::neighbour(&rects, from, direction));
+            .and_then(|from| {
+                let near = |among: &[Rect]| layout::beyond(rects[from], among, direction);
+                let in_drawer = || near(drawer).map(|index| index + pictures.len());
+                if from >= pictures.len() {
+                    // Along the drawer, or out of it.
+                    in_drawer().or_else(|| near(pictures))
+                } else if near(pictures).is_none() {
+                    // The drawer comes after the last picture on its side.
+                    in_drawer().or_else(|| layout::neighbour(pictures, from, direction))
+                } else {
+                    layout::neighbour(pictures, from, direction)
+                }
+            });
         if let Some(next) = next {
             mosaic.selected = Some(mosaic.slots[next].0);
         }

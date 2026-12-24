@@ -160,6 +160,11 @@ pub(super) fn refresh<D: SessionDriver>(
         session.shell.carry.selecting = None;
     }
     let selected = session.shell.carry.selected_on(&name);
+    let choosing = session.shell.browse.output() == Some(name.as_str());
+    let selected = selected.or_else(|| {
+        let browsed = session.shell.browse.selected().filter(|_| choosing);
+        browsed.filter(|id| units.iter().any(|unit| unit.id == *id))
+    });
     let here = session.shell.carry.is_on(&name);
     let strip = session.shell.carry.strip_mut(&name);
     strip.arrange(Arrangement {
@@ -167,6 +172,7 @@ pub(super) fn refresh<D: SessionDriver>(
         units: &units,
         place,
         cover,
+        choosing,
         pointer,
         selected,
         config: &session.settings.carry,
@@ -174,7 +180,7 @@ pub(super) fn refresh<D: SessionDriver>(
         now,
     });
     let (shown, animating) = (strip.shown(), strip.animating(now));
-    if selected.is_some() && !shown {
+    if !shown && session.shell.carry.selected_on(&name).is_some() {
         session.shell.carry.selecting = None;
     }
     animating
