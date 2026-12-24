@@ -27,7 +27,7 @@ pub struct WindowRecord {
     pub app_id: Option<String>,
     /// Set while the window's workspace is not showing.
     pub parked: Option<Parked>,
-    /// The app asked for attention while its workspace was not showing.
+    /// The app asked for attention and the window was not focused since.
     pub urgent: bool,
     /// Set while the user carries the window. It is parked meanwhile, whatever
     /// workspace is showing.
@@ -323,7 +323,6 @@ impl WindowRecords {
     pub(crate) fn unpark(&mut self, id: WindowId) -> Option<Parked> {
         let record = self.records.get_mut(&id)?;
         let parked = record.parked.take()?;
-        record.urgent = false;
         record.carried = None;
         let _ = self.field.set_hidden(id, false);
         Some(parked)

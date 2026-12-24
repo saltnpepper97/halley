@@ -326,6 +326,13 @@ pub(crate) fn sync_keyboard_focus<D: SessionDriver>(
     if let Some(focused) = focused.as_ref() {
         focused.acknowledge_attention();
     }
+    if let Some(record) = next_constraint_root
+        .as_ref()
+        .and_then(|surface| session.windows.id_for_surface(surface))
+        .and_then(|id| session.windows.record_mut(id))
+    {
+        record.urgent = false;
+    }
     // Commit keyboard/X focus before retiring the old pointer constraint.
     // Xwayland releases a locked X pointer when it receives `unlocked`; doing
     // that while the old game still owns core X focus lets its final cursor

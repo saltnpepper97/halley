@@ -303,6 +303,8 @@ decorations:
     # Focused and unfocused colors accept "#rrggbb" or shorthand "#rgb".
     colour-focused "#f4f5f7"
     colour-unfocused "#474d59"
+    # A window whose app asks for attention, until you focus it.
+    colour-attention "#ff3b5c"
   end
 
   # Resize managed windows by left-dragging their outer edge or corner. The
@@ -339,8 +341,10 @@ decorations:
 
     colour-focused "#d65d26"
     colour-unfocused "#474d59"
+    colour-attention "#ff3b5c"
     foreground-colour-focused "#101418"
     foreground-colour-unfocused "#f4f5f7"
+    foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
   end

@@ -52,8 +52,10 @@ pub struct Titlebars {
     pub button_icon_size_px: i32,
     pub color_focused: BorderColor,
     pub color_unfocused: BorderColor,
+    pub color_attention: BorderColor,
     pub foreground_color_focused: BorderColor,
     pub foreground_color_unfocused: BorderColor,
+    pub foreground_color_attention: BorderColor,
     pub button_hover_color: BorderColor,
     pub button_pressed_color: BorderColor,
 }
@@ -86,6 +88,11 @@ impl Default for Titlebars {
                 g: 0x4d as f32 / 255.0,
                 b: 0x59 as f32 / 255.0,
             },
+            color_attention: BorderColor {
+                r: 0xff as f32 / 255.0,
+                g: 0x3b as f32 / 255.0,
+                b: 0x5c as f32 / 255.0,
+            },
             foreground_color_focused: BorderColor {
                 r: 0x10 as f32 / 255.0,
                 g: 0x14 as f32 / 255.0,
@@ -95,6 +102,11 @@ impl Default for Titlebars {
                 r: 0xf4 as f32 / 255.0,
                 g: 0xf5 as f32 / 255.0,
                 b: 0xf7 as f32 / 255.0,
+            },
+            foreground_color_attention: BorderColor {
+                r: 0x10 as f32 / 255.0,
+                g: 0x14 as f32 / 255.0,
+                b: 0x18 as f32 / 255.0,
             },
             button_hover_color: BorderColor {
                 r: 1.0,
@@ -122,6 +134,8 @@ pub struct Decorations {
     pub border_radius_px: i32,
     pub border_color_focused: BorderColor,
     pub border_color_unfocused: BorderColor,
+    /// For a window that asks for attention.
+    pub border_color_attention: BorderColor,
     pub resize_using_border: bool,
     pub screencast_indicator_size: i32,
     pub screencast_indicator_color: BorderColor,
@@ -143,6 +157,11 @@ impl Default for Decorations {
                 r: 0x47 as f32 / 255.0,
                 g: 0x4d as f32 / 255.0,
                 b: 0x59 as f32 / 255.0,
+            },
+            border_color_attention: BorderColor {
+                r: 0xff as f32 / 255.0,
+                g: 0x3b as f32 / 255.0,
+                b: 0x5c as f32 / 255.0,
             },
             resize_using_border: true,
             screencast_indicator_size: 4,
@@ -174,6 +193,11 @@ pub(crate) fn parse_decorations(config: &Reader) -> Decorations {
             config,
             "decorations.border.colour-unfocused",
             defaults.border_color_unfocused,
+        ),
+        border_color_attention: color(
+            config,
+            "decorations.border.colour-attention",
+            defaults.border_color_attention,
         ),
         resize_using_border: config.get(
             "decorations.resize-using-border",
@@ -256,6 +280,11 @@ fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
             "decorations.titlebars.colour-unfocused",
             defaults.color_unfocused,
         ),
+        color_attention: color(
+            config,
+            "decorations.titlebars.colour-attention",
+            defaults.color_attention,
+        ),
         foreground_color_focused: color(
             config,
             "decorations.titlebars.foreground-colour-focused",
@@ -265,6 +294,11 @@ fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
             config,
             "decorations.titlebars.foreground-colour-unfocused",
             defaults.foreground_color_unfocused,
+        ),
+        foreground_color_attention: color(
+            config,
+            "decorations.titlebars.foreground-colour-attention",
+            defaults.foreground_color_attention,
         ),
         button_hover_color: color(
             config,

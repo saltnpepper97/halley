@@ -118,7 +118,7 @@ pub(super) fn push_live_preview(
             crate::render::window_decoration::scaled_metric(chrome.border_width, scale),
             content_radius,
             Some(destination),
-            false,
+            crate::render::Standing::Unfocused,
             alpha,
             decorations,
             None,

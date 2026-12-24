@@ -537,6 +537,7 @@ fn capture_decorated_inner(
         None,
         Kind::Unspecified,
     );
+    let standing = crate::render::Standing::of(focused, false);
     let mut elements = Vec::new();
     if server_titlebar {
         crate::render::scene::append_titlebar_elements(
@@ -554,7 +555,7 @@ fn capture_decorated_inner(
             border_width,
             decorations.titlebars.radius_px.max(0) as f32,
             None,
-            focused,
+            standing,
             1.0,
             decorations,
             None,
@@ -587,7 +588,7 @@ fn capture_decorated_inner(
     } else {
         elements.push(crate::render::scene::SceneElement::Closing(base));
     }
-    let border_color = crate::render::window_border_color(decorations, focused);
+    let border_color = crate::render::window_border_color(decorations, standing);
     if draw_border && border_width > 0 {
         if rounded
             && let Some(border) = if server_titlebar {

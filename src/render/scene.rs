@@ -439,6 +439,7 @@ fn build_logical(
             sign,
             request.visuals.pins,
             request.overlays.overlay_config,
+            request.visuals.decorations,
         )?);
     }
     desktop::append_sliding(

@@ -166,6 +166,8 @@ pub(crate) struct Thumbnail {
     pub frame: f32,
     /// Under the mouse, selected or asking for attention.
     pub active: bool,
+    /// Its app wants attention.
+    pub urgent: bool,
 }
 
 fn resting(value: f64) -> MotionTimeline {
@@ -589,7 +591,8 @@ impl Strip {
                     rect,
                     alpha: 1.0,
                     frame: item.frame.value_at(now).clamp(0.0, 1.0) as f32,
-                    active: self.emphasised == Some(item.unit.id) || item.unit.urgent,
+                    active: self.emphasised == Some(item.unit.id),
+                    urgent: item.unit.urgent,
                 }
             })
             .collect::<Vec<_>>();
@@ -606,6 +609,7 @@ impl Strip {
             alpha: leaving.fade.value_at(now).clamp(0.0, 1.0) as f32,
             frame: 1.0,
             active: false,
+            urgent: false,
         }));
         thumbnails
     }

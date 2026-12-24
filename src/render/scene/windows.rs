@@ -214,6 +214,12 @@ pub(super) fn live_window_elements(
     let server_titlebar = chrome_visible && chrome.has_server_titlebar();
     let window_id = context.windows.id_for_surface(window_surface.as_ref());
     let user_pinned = window_id.is_some() && crate::wayland::window_pinned(window);
+    let standing = crate::render::Standing::of(
+        Some(window_surface.as_ref()) == context.focused,
+        window_id
+            .and_then(|id| context.windows.record(id))
+            .is_some_and(|record| record.urgent),
+    );
     let presentation_scale_y =
         decoration_presentation_scale(visual.presentation_rect.size.h, visual.animated_rect.size.h);
     let decoration_scale = visual.zoom_scale * presentation_scale_y.max(0.0);
@@ -290,7 +296,7 @@ pub(super) fn live_window_elements(
             border_width,
             titlebar_metrics.radius as f32,
             None,
-            Some(window_surface.as_ref()) == context.focused,
+            standing,
             titlebar_alpha,
             context.decorations,
             context.titlebar_hovered,
@@ -417,8 +423,7 @@ pub(super) fn live_window_elements(
         }
     }
 
-    let is_focused = Some(window_surface.as_ref()) == context.focused;
-    let border_color = crate::render::window_border_color(context.decorations, is_focused);
+    let border_color = crate::render::window_border_color(context.decorations, standing);
     let bordered = managed
         && context.window_rules.applied(window_surface.as_ref()).border != Some(false)
         && border_width > 0;
@@ -793,7 +798,7 @@ pub(crate) fn append_titlebar_elements(
     radius: f32,
     // What the titlebar is cut to when it may be lower than the corners.
     frame: Option<Rectangle<i32, Physical>>,
-    focused: bool,
+    standing: crate::render::Standing,
     alpha: f32,
     decorations: &halley_config::Decorations,
     hovered: Option<&crate::titlebar::ButtonTarget>,
@@ -810,15 +815,14 @@ pub(crate) fn append_titlebar_elements(
     if reserve_pin_badge {
         layout.reserve_opposite_controls(config.button_position);
     }
-    let background = if focused {
-        config.color_focused
-    } else {
-        config.color_unfocused
-    };
-    let foreground = if focused {
-        config.foreground_color_focused
-    } else {
-        config.foreground_color_unfocused
+    let (background, foreground) = match standing {
+        crate::render::Standing::Focused => (config.color_focused, config.foreground_color_focused),
+        crate::render::Standing::Attention => {
+            (config.color_attention, config.foreground_color_attention)
+        }
+        crate::render::Standing::Unfocused => {
+            (config.color_unfocused, config.foreground_color_unfocused)
+        }
     };
 
     for (index, control) in layout.controls.iter().enumerate() {

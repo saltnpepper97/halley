@@ -580,6 +580,11 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         }
         if property == WmWindowProperty::Hints {
             sync_urgency(&surface);
+            if surface.hints().is_some_and(|hints| hints.urgent)
+                && let Some(id) = window_id_for_surface(&self.windows, &surface)
+            {
+                crate::session::workspaces::ask_for_attention(self, id);
+            }
         }
         if matches!(
             property,

@@ -21,7 +21,7 @@ and reduces each committed batch of requests to one plan.
 | Name | Its [name](workspaces.md#names) in the config, or else its number |
 | 1-D coordinate | The number, 0-based |
 | `active` | The output shows it |
-| `urgent` | An app on it asked for attention while it was hidden |
+| `urgent` | A window on it asked for attention and was not focused since |
 | `hidden` | It is empty and not showing, so a pager may leave it out |
 
 Coordinates are sent as a single dense dimension: the workspace's

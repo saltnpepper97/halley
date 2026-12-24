@@ -66,7 +66,8 @@ The drawer hides itself while a window is maximized or fullscreen and comes back
 afterwards. In fullscreen the handle only shows when the mouse is near that edge.
 If you hide the drawer yourself, it stays hidden until you open it.
 
-The handle lights up when a carried window wants your attention. With
+The handle lights up when a carried window wants your attention, and its
+thumbnail gets the [attention colour](decorations.md). With
 `handle false` it only appears for that, for a few seconds.
 
 ## Launching something you are carrying
@@ -114,7 +115,7 @@ end
 | `radius` | 0 to 64 | 8 | Corner radius of thumbnails |
 | `border-width` | 0 to 16 | 3 | Border of thumbnails |
 | `border-colour` | hex colour | unfocused border | Its colour |
-| `active-border-colour` | hex colour | focused border | Its colour under the mouse, selected or wanting attention |
+| `active-border-colour` | hex colour | focused border | Its colour under the mouse or selected |
 | `handle` | `true`, `false` | `true` | Whether the handle is shown |
 | `handle-width` | 1 to 32 | 4 | Thickness of the handle |
 | `handle-length` | 8 to 1024 | 72 | Length of the handle |

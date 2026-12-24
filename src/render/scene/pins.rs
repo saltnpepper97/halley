@@ -1,5 +1,6 @@
 //! The small sign that the pinned windows of a monitor are hidden.
 
+use super::picture::border_color;
 use super::*;
 use crate::render::draw::DrawContext;
 use crate::render::overlays::shell::resolve_visuals;
@@ -14,6 +15,7 @@ pub(super) fn sign_elements(
     sign: Sign,
     pins: &halley_config::Pins,
     overlays: &halley_config::Overlays,
+    decorations: &halley_config::Decorations,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
     let mut elements = Vec::new();
     let visuals = resolve_visuals(overlays);
@@ -38,7 +40,12 @@ pub(super) fn sign_elements(
         sign.rect.loc.y + (sign.rect.size.h - size.h) / 2,
     );
     draw.push_text(&mut elements, origin.into(), &count, color, 1.0)?;
-    let visuals = visuals.outlined(visuals.fill, 0, sign.rect.size.h / 2);
+    let (border, width) = if sign.urgent {
+        (border_color(decorations.border_color_attention).into(), 2)
+    } else {
+        (visuals.fill, 0)
+    };
+    let visuals = visuals.outlined(border, width, sign.rect.size.h / 2);
     let card = draw.card(sign.rect, visuals, visuals.fill, 1.0)?;
     elements.push(SceneElement::UiCard(card));
     Ok(elements)

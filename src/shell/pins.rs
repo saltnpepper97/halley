@@ -18,6 +18,8 @@ pub(crate) struct Sign {
     /// Where the pin goes.
     pub pin: Rectangle<i32, Physical>,
     pub count: usize,
+    /// One of them wants attention.
+    pub urgent: bool,
 }
 
 /// The sign on a monitor, in its own pixels, if anything is hidden there.
@@ -43,7 +45,13 @@ pub(crate) fn sign(
     let free = smithay::desktop::layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
-    (count > 0).then(|| place(count, pins, text_size, free))
+    let urgent = windows
+        .records()
+        .any(|record| record.tucked && record.urgent && record.output == name);
+    (count > 0).then(|| Sign {
+        urgent,
+        ..place(count, pins, text_size, free)
+    })
 }
 
 fn place(count: usize, pins: &Pins, text_size: u16, free: Rectangle<i32, Physical>) -> Sign {
@@ -73,6 +81,7 @@ fn place(count: usize, pins: &Pins, text_size: u16, free: Rectangle<i32, Physica
         rect: Rectangle::new(corner, size),
         pin: Rectangle::new(corner + Point::from((PADDING, PADDING)), (pin, pin).into()),
         count,
+        urgent: false,
     }
 }
 

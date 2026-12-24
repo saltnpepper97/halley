@@ -92,7 +92,13 @@ pub(super) fn carry_elements(
                 dialogs,
                 rect: thumbnail.rect,
                 alpha: thumbnail.alpha,
-                border: if thumbnail.active { active } else { quiet },
+                border: if thumbnail.active {
+                    active
+                } else if thumbnail.urgent {
+                    border_color(decorations.border_color_attention)
+                } else {
+                    quiet
+                },
                 border_alpha: thumbnail.alpha * thumbnail.frame.clamp(0.0, 1.0),
             },
             &mut renderers,

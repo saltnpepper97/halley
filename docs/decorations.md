@@ -10,6 +10,7 @@ decorations:
     radius 8
     colour-focused "#f4f5f7"
     colour-unfocused "#474d59"
+    colour-attention "#ff3b5c"
   end
 
   resize-using-border true
@@ -34,8 +35,10 @@ decorations:
 
     colour-focused "#d65d26"
     colour-unfocused "#474d59"
+    colour-attention "#ff3b5c"
     foreground-colour-focused "#101418"
     foreground-colour-unfocused "#f4f5f7"
+    foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
   end
@@ -46,6 +49,10 @@ end
 the client-content corner; the outer border radius is increased by `size`.
 Setting `radius` to `0` restores square corners. Setting `size` to `0` hides the
 border while retaining rounded client content.
+
+The `attention` colours are for a window whose app asks for attention, such as a
+chat with a new message. It keeps them until you focus it. Its picture in
+[Browse](browse.md) and in the [Carry](carry.md) drawer gets the border too.
 
 `resize-using-border` lets a managed window be resized by left-dragging its
 outer edge or corner. The pointer uses an eight-pixel minimum on-screen grab

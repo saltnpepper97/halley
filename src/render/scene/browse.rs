@@ -176,6 +176,8 @@ pub(super) fn browse_elements(
             marked
         } else if picture.selected {
             active
+        } else if root.urgent {
+            border_color(style.decorations.border_color_attention)
         } else {
             quiet
         };

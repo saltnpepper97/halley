@@ -535,18 +535,20 @@ pub(crate) fn settle_new_window<D: SessionDriver>(
     true
 }
 
-/// An app asked for attention. On a hidden workspace that only marks it:
-/// nothing pulls the user there. Returns whether it was hidden.
+/// An app asked for attention, which marks its window until it is focused.
+/// Returns whether that is all to do, because its workspace is hidden: nothing
+/// pulls the user there.
 pub(crate) fn ask_for_attention<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
-    let Some(record) = session
-        .windows
-        .record_mut(id)
-        .filter(|record| record.parked.is_some())
-    else {
+    let focused = session.wayland.focused_window.clone();
+    let Some(record) = session.windows.record_mut(id) else {
         return false;
     };
-    record.urgent = true;
-    true
+    let hidden = record.parked.is_some();
+    if hidden || focused.as_ref() != Some(&record.surface) {
+        record.urgent = true;
+        session.request_redraw();
+    }
+    hidden
 }
 
 /// Apply new counts and names. Windows on workspaces that go away move to the

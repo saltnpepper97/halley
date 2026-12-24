@@ -69,6 +69,9 @@ All notable changes to this project will be documented in this file.
   monitor and show them again. A small sign in a corner counts them meanwhile
   and brings them back with a click. `field.pins.hidden-corner` and
   `hidden-margin` place it.
+- Show which window wants your attention: its border and titlebar change colour
+  until you focus it. `colour-attention` in `decorations.border` and
+  `decorations.titlebars`, and `foreground-colour-attention`, set the colours.
 - Add the `tile` keybind scope, for keys that only work on a tile, and
   `Mod+Alt+Arrow` for focusing another monitor from anywhere.
 - Add `overlays.notifications.message-duration-ms`, for short answers in the

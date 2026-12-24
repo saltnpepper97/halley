@@ -264,13 +264,30 @@ pub fn decoration_color(color: halley_config::BorderColor) -> Color32F {
     Color32F::new(color.r, color.g, color.b, 1.0)
 }
 
-/// Whichever color a window's border should be drawn in, given whether its
-/// surface is the focused one.
-pub fn window_border_color(decorations: &Decorations, is_focused: bool) -> Color32F {
-    decoration_color(if is_focused {
-        decorations.border_color_focused
-    } else {
-        decorations.border_color_unfocused
+/// What the colours of a window's border and titlebar say about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    Focused,
+    /// Its app asked for attention.
+    Attention,
+    Unfocused,
+}
+
+impl Standing {
+    pub fn of(focused: bool, urgent: bool) -> Self {
+        match (focused, urgent) {
+            (true, _) => Self::Focused,
+            (false, true) => Self::Attention,
+            (false, false) => Self::Unfocused,
+        }
+    }
+}
+
+pub fn window_border_color(decorations: &Decorations, standing: Standing) -> Color32F {
+    decoration_color(match standing {
+        Standing::Focused => decorations.border_color_focused,
+        Standing::Attention => decorations.border_color_attention,
+        Standing::Unfocused => decorations.border_color_unfocused,
     })
 }
 

@@ -40,6 +40,8 @@ use x11rb::wrapper::ConnectionExt as _;
 mod accessible_capture;
 #[path = "support/alt_tab_visibility.rs"]
 mod alt_tab_visibility;
+#[path = "support/attention.rs"]
+mod attention;
 #[path = "support/browse.rs"]
 mod browse;
 #[path = "support/carry.rs"]

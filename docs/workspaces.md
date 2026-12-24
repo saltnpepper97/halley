@@ -144,7 +144,8 @@ is paused behind it.
 ## When an app wants attention
 
 An app on a hidden workspace that asks for attention does not pull you there.
-Its workspace is marked urgent for taskbars instead, until you look at it.
+Its workspace is marked urgent for taskbars instead, and the window has the
+[attention colour](decorations.md), both until you focus it.
 Clicking the window in a taskbar does take you to it.
 
 ## When a monitor is disabled
