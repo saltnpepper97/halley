@@ -69,8 +69,11 @@ fn typing_decays_unused_windows_and_the_mouse_brings_them_back() {
         Some(home[1]),
         "the previous one stays"
     );
-    let grown = bounds(&mut fixture, BLUE).unwrap();
-    assert!(grown[2] > home[2][2] && grown[0] < home[2][0], "{grown:?}");
+    assert_eq!(
+        bounds(&mut fixture, BLUE),
+        Some(home[2]),
+        "so does the one in use"
+    );
     assert_eq!(
         format!("{:?}", fixture.windows()),
         format!("{windows:?}"),

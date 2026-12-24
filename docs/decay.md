@@ -1,8 +1,8 @@
 # Decay
 
 Decay quietens the windows you are not using while you type in one. They shrink
-into cards that show their app icon, and the window you are working in grows
-slightly.
+into cards that show their app icon, and the window you are working in stays as
+it is.
 
 It only changes how windows look. Nothing moves, resizes, closes, pauses or
 changes order, and apps are not told about it.
@@ -48,7 +48,7 @@ decay:
   min-keys 4
   keep-windows 2
   pinned false
-  focused-scale 1.03
+  focused-scale 1.0
   decayed-scale 0.62
   duration-ms 1500
   restore-duration-ms 205
@@ -67,7 +67,7 @@ end
 | `min-keys` | 1 to 1000 | Keys to type during the wait |
 | `keep-windows` | 1 to 20 | Windows left alone, counting the focused one |
 | `pinned` | `true`, `false` | Whether pinned windows decay too |
-| `focused-scale` | 1.0 to 1.08 | Size of the focused window; `1.0` leaves it alone |
+| `focused-scale` | 1.0 to 1.08 | Size of the focused window; above `1.0` it grows |
 | `decayed-scale` | 0.2 to 1.0 | Size of the cards |
 | `duration-ms` | 0 to 10000 | How long windows take to decay |
 | `restore-duration-ms` | 0 to 2000 | How long they take to come back |
@@ -77,8 +77,8 @@ end
 | `background-opacity` | 0.0 to 1.0 | How solid the card is |
 | `icon-size` | 16 to 256 | Icon size in logical pixels at 100% zoom |
 
-The focused window only grows into free space. It never goes past the edge of the
-monitor or under a panel.
+With `focused-scale` above `1.0`, the focused window only grows into free space.
+It never goes past the edge of the monitor or under a panel.
 
 The `decay-bounce-toggle` action turns the bounce on or off until the
 configuration is next loaded. It has no default key:

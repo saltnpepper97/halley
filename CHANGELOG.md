@@ -27,8 +27,7 @@ All notable changes to this project will be documented in this file.
   into quiet cards showing their app icon, and using the mouse brings them back
   at once. It starts 45 seconds after you begin typing, keeps the focused and
   the previous window, and leaves pinned windows and other monitors alone. It
-  only changes how windows look: nothing moves, resizes, closes or pauses, and
-  the slightly larger window you type in stays sharp. The new `decay:` section
+  only changes how windows look: nothing moves, resizes, closes or pauses. The new `decay:` section
   sets the wait, sizes, timings, colours and bounce, or turns it off, and the
   `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
 - Add Bring: fetch windows that are out of sight without leaving where you are.
@@ -51,7 +50,7 @@ All notable changes to this project will be documented in this file.
   minimize themselves. See `docs/carry.md`.
 - Add Tiling: `Mod+G` lets the windows you see share the monitor without
   overlapping, and puts them back where they were when you turn it off. It is a
-  mode of one workspace. New windows take a tile while there is room to work in,
+  mode of one workspace, whose view then stays put. New windows take a tile while there is room to work in,
   and float on top after that. Drag a tile to trade places, split another or
   take a side of the monitor, and drag the gaps to resize. Tiles can also be
   rotated, evened out, moved and resized from the keyboard, any window can float,

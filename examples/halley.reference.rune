@@ -629,7 +629,8 @@ decay:
   pinned false
 
   # Size of the focused window, if there is room around it, and of the cards.
-  focused-scale 1.03
+  # Above 1.0 the focused window grows.
+  focused-scale 1.0
   decayed-scale 0.62
 
   # How long windows take to decay and to come back. `bounce` makes them
@@ -694,8 +695,13 @@ tiling:
   min-height 300
 
   # How much of a window must show for it to become a tile when tiling is turned
-  # on, from 0 to 1.
-  visible 0.5
+  # on, from 0 to 1. What other windows or the edge of the monitor hide does not
+  # show.
+  visible 0.15
+
+  # Keep the view on the tiles: no panning or zooming on a tiled workspace. A
+  # window out of view comes to you when you choose it.
+  lock-view true
 
   # How close to the edge of the monitor a dragged tile takes that whole side,
   # in screen pixels.

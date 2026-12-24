@@ -34,7 +34,7 @@ impl Default for Decay {
             min_keys: 4,
             keep_windows: 2,
             pinned: false,
-            focused_scale: 1.03,
+            focused_scale: 1.0,
             decayed_scale: 0.62,
             duration_ms: 1500,
             restore_duration_ms: 205,
