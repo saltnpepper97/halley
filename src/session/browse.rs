@@ -1,5 +1,5 @@
-//! Bringing windows to the user: which ones are out of sight, where the chosen
-//! ones come down, and sending them back.
+//! Browsing windows out of sight: which ones those are, bringing the chosen ones
+//! here or going to one, and sending brought ones back.
 //!
 //! Like Carry, it moves a window with its dialogs. A brought window is an
 //! ordinary window: its record only remembers where it came from, until the
@@ -19,22 +19,22 @@ use super::travel::{
     unit_of,
 };
 use super::{Session, SessionDriver, workspaces};
-use crate::shell::bring::{Candidate, layout, search};
+use crate::shell::browse::{Candidate, layout, search};
 use crate::window::records::{Brought, Carried, Landed, WindowRecord};
 
 /// Room around text, on top of its own height.
 const LINE_PADDING: i32 = 14;
 
-fn bring_motion<D: SessionDriver>(session: &Session<D>) -> AnimationMotion {
+fn browse_motion<D: SessionDriver>(session: &Session<D>) -> AnimationMotion {
     crate::animation::motion(
-        session.settings.bring.motion,
+        session.settings.browse.motion,
         session.settings.animations.enabled,
     )
 }
 
 /// Open the mosaic on a monitor, or put it away.
 pub(super) fn toggle<D: SessionDriver>(session: &mut Session<D>, output: &str) {
-    if session.shell.bring.is_open() {
+    if session.shell.browse.is_open() {
         cancel(session);
         return;
     }
@@ -51,28 +51,28 @@ pub(super) fn toggle<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     workspaces::dismiss_popup(session);
     session.windows.sync_from_space(&session.wayland.space);
     let windows = out_of_sight(session, &output, now);
-    let motion = bring_motion(session);
+    let motion = browse_motion(session);
     session.shell.carry.selecting = None;
     crate::wayland::focus::select_output(&mut session.wayland, &output);
     session
         .shell
-        .bring
+        .browse
         .open(output.name(), windows, motion, now);
     session.request_redraw();
 }
 
 /// Put the mosaic away without choosing anything.
 pub(crate) fn cancel<D: SessionDriver>(session: &mut Session<D>) {
-    if session.shell.bring.is_open() {
+    if session.shell.browse.is_open() {
         put_away(session, &[]);
         settle(session);
     }
 }
 
 fn put_away<D: SessionDriver>(session: &mut Session<D>, landing: &[WindowId]) {
-    let motion = bring_motion(session);
+    let motion = browse_motion(session);
     let now = crate::frame_clock::monotonic_now();
-    session.shell.bring.close(landing, motion, now);
+    session.shell.browse.close(landing, motion, now);
 }
 
 /// Every window the user cannot see from here, most recently used first.
@@ -139,7 +139,7 @@ fn in_view<D: SessionDriver>(
         })
         .is_some_and(|record| {
             share_seen(session, record, output, now)
-                >= session.settings.bring.in_view.max(f32::EPSILON)
+                >= session.settings.browse.in_view.max(f32::EPSILON)
         })
 }
 
@@ -315,11 +315,11 @@ pub(super) fn refresh<D: SessionDriver>(
     now: Duration,
 ) -> bool {
     let name = output.name();
-    if !session.shell.bring.visible(&name) {
+    if !session.shell.browse.visible(&name) {
         return false;
     }
     let windows = &session.windows;
-    session.shell.bring.update(|window| {
+    session.shell.browse.update(|window| {
         let alive = |id: &WindowId| {
             windows.record(*id).filter(|record| {
                 record.attached && !crate::window::closing::pending(&record.window)
@@ -334,19 +334,19 @@ pub(super) fn refresh<D: SessionDriver>(
         window.members.retain(|id| alive(id).is_some());
         true
     });
-    if session.shell.bring.output() == Some(name.as_str()) {
+    if session.shell.browse.output() == Some(name.as_str()) {
         let room = room(session, output);
-        let motion = bring_motion(session);
-        let swelled = Duration::from_millis(session.settings.bring.search_grow_ms.into());
-        session.shell.bring.arrange(room, motion, swelled, now);
+        let motion = browse_motion(session);
+        let swelled = Duration::from_millis(session.settings.browse.search_grow_ms.into());
+        session.shell.browse.arrange(room, motion, swelled, now);
     }
-    session.shell.bring.tick(&name, now)
+    session.shell.browse.tick(&name, now)
 }
 
 /// The part of a monitor the pictures get, below the line that says what was
 /// typed and above the keys.
 fn room<D: SessionDriver>(session: &Session<D>, output: &Output) -> layout::Room {
-    let config = &session.settings.bring;
+    let config = &session.settings.browse;
     let usable = layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
@@ -396,21 +396,21 @@ pub(super) enum Key {
 }
 
 pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
-    let bring = &mut session.shell.bring;
+    let browse = &mut session.shell.browse;
     match key {
-        Key::Type(text) => bring.type_text(&text),
-        Key::Erase => bring.erase(),
-        Key::Clear => bring.clear(),
-        Key::Move(direction) => bring.go(direction),
-        Key::Next => bring.cycle(true),
-        Key::Previous => bring.cycle(false),
-        Key::Mark => bring.mark(),
+        Key::Type(text) => browse.type_text(&text),
+        Key::Erase => browse.erase(),
+        Key::Clear => browse.clear(),
+        Key::Move(direction) => browse.go(direction),
+        Key::Next => browse.cycle(true),
+        Key::Previous => browse.cycle(false),
+        Key::Mark => browse.mark(),
         Key::Take => {
-            let chosen = bring.chosen();
+            let chosen = browse.chosen();
             take(session, chosen);
         }
         Key::Visit => {
-            if let Some(id) = bring.selected() {
+            if let Some(id) = browse.selected() {
                 visit(session, id);
             }
         }
@@ -421,19 +421,19 @@ pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
 
 /// The picture at a place on screen.
 fn hit<D: SessionDriver>(session: &Session<D>, position: Point<f64, Logical>) -> Option<WindowId> {
-    let output = output_named(session, session.shell.bring.output()?)?;
+    let output = output_named(session, session.shell.browse.output()?)?;
     let geometry = session.wayland.space.output_geometry(&output)?;
     if !geometry.to_f64().contains(position) {
         return None;
     }
     let local = position - geometry.loc.to_f64();
-    session.shell.bring.hit(local.to_physical(1.0))
+    session.shell.browse.hit(local.to_physical(1.0))
 }
 
 /// The mouse moved to a place on screen.
 pub(super) fn hover<D: SessionDriver>(session: &mut Session<D>, position: Point<f64, Logical>) {
     if let Some(id) = hit(session, position) {
-        session.shell.bring.select(id);
+        session.shell.browse.select(id);
     }
     session.request_redraw();
 }
@@ -449,11 +449,11 @@ pub(super) fn press<D: SessionDriver>(
         cancel(session);
         return;
     };
-    session.shell.bring.select(id);
+    session.shell.browse.select(id);
     if mark {
-        session.shell.bring.mark();
+        session.shell.browse.mark();
     } else {
-        let mut chosen = session.shell.bring.chosen();
+        let mut chosen = session.shell.browse.chosen();
         if !chosen.contains(&id) {
             chosen.push(id);
         }
@@ -497,7 +497,7 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
     chosen.retain(|id| !pinned(session, *id));
     let Some(output) = session
         .shell
-        .bring
+        .browse
         .output()
         .and_then(|name| output_named(session, name))
     else {
@@ -507,7 +507,7 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
     session.windows.sync_from_space(&session.wayland.space);
     let pictures = chosen
         .iter()
-        .map(|id| (*id, session.shell.bring.rect(*id, now)))
+        .map(|id| (*id, session.shell.browse.rect(*id, now)))
         .collect::<Vec<_>>();
     put_away(session, &chosen);
     land(session, &output, pictures);
@@ -568,7 +568,7 @@ fn land<D: SessionDriver>(
         };
         make_room(session, output, id);
         let size = travel::floating_size(session, &record);
-        let config = &session.settings.bring;
+        let config = &session.settings.browse;
         let gap = config.landing_gap;
         let spot = layout::beside(size, view, in_use, &fresh, &others, gap).unwrap_or_else(|| {
             let taken = in_use
@@ -625,7 +625,7 @@ fn fetch<D: SessionDriver>(
             .filter_map(|id| Some((id, session.windows.record(id)?.carried.clone()?)))
             .collect()
     };
-    let motion = bring_motion(session);
+    let motion = browse_motion(session);
     if travel::put_down(session, id, output, spot, picture, motion).is_none() {
         return false;
     }
@@ -661,7 +661,7 @@ fn fetch<D: SessionDriver>(
         travel::seen_rect(session, record, output, now + duration)
     });
     if let Some(to) = landed {
-        session.shell.bring.land(id, to, motion, now);
+        session.shell.browse.land(id, to, motion, now);
     }
     true
 }
@@ -694,7 +694,7 @@ fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Br
     let moved = travel::client_at_rest(session, record).loc
         - origin_of(session, &output)
         - brought.landed.location;
-    let reach = session.settings.bring.forget_distance;
+    let reach = session.settings.browse.forget_distance;
     let still_there = record.attached
         && record.carried.is_none()
         && record.output == brought.landed.output
@@ -712,7 +712,7 @@ fn near(moved: Point<i32, Logical>, size: smithay::utils::Size<i32, Logical>, re
 /// Send the focused window back where it was brought from, or else the one
 /// brought last that still knows.
 pub(super) fn send_back<D: SessionDriver>(session: &mut Session<D>) {
-    if !allowed(session) || session.shell.bring.is_open() {
+    if !allowed(session) || session.shell.browse.is_open() {
         return;
     }
     session.windows.sync_from_space(&session.wayland.space);
@@ -753,7 +753,7 @@ fn return_unit<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
         return;
     };
     let now = crate::frame_clock::monotonic_now();
-    let motion = bring_motion(session);
+    let motion = browse_motion(session);
     let from = travel::take_up(session, unit, false);
     let Some((output, showing)) = travel::way_back(session, id) else {
         return;
@@ -774,7 +774,7 @@ fn return_unit<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
             let window = candidate(session, record, ids, &from_output, now);
             session
                 .shell
-                .bring
+                .browse
                 .send_off(from_output.name(), window, from, motion, now);
         }
     }

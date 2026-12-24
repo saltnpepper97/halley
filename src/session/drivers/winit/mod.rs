@@ -588,7 +588,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 for output in &outputs {
                     carry_animating |= super::carry::refresh(app, output, target_presentation_time);
                 }
-                let bring_animating = super::bring::refresh(app, &output, target_presentation_time);
+                let browse_animating =
+                    super::browse::refresh(app, &output, target_presentation_time);
                 super::tiling::refresh(app, &output, target_presentation_time);
                 let background_animating =
                     app.background_animates_on_output(&output, target_presentation_time);
@@ -652,7 +653,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                         overlays: OverlayContext {
                             capture_overlay: app.capture.overlay(),
                             focus_cycle: &app.shell.focus_cycle,
-                            bring: &app.shell.bring,
+                            browse: &app.shell.browse,
                             carry: &app.shell.carry,
                             tiling: &app.shell.tiling,
                             overlays: &app.shell.overlays,
@@ -662,7 +663,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             decorations: &app.settings.decorations,
                             pins: &app.settings.field.pins,
                             decay: &app.settings.decay,
-                            bring: &app.settings.bring,
+                            browse: &app.settings.browse,
                             carry: &app.settings.carry,
                             tiling: &app.settings.tiling,
                             font: &app.settings.font,
@@ -719,8 +720,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     let name = output.name();
                     let mut seen =
                         crate::shell::carry::seen(&app.shell.carry, &app.windows, &name, now);
-                    seen.extend(crate::shell::bring::seen(
-                        &app.shell.bring,
+                    seen.extend(crate::shell::browse::seen(
+                        &app.shell.browse,
                         &app.windows,
                         &name,
                         now,
@@ -838,7 +839,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || workspace_animating
                     || focus_cycle_animating
                     || carry_animating
-                    || bring_animating
+                    || browse_animating
                     || background_animating
                     || overlay_animating
                     || fullscreen_animating

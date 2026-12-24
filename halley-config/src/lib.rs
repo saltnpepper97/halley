@@ -3,7 +3,7 @@ pub mod alt_tab;
 pub mod animations;
 pub mod background;
 pub mod bootstrap;
-pub mod bring;
+pub mod browse;
 pub mod carry;
 pub mod chord;
 mod color;
@@ -43,7 +43,7 @@ pub use animations::{
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};
-pub use bring::Bring;
+pub use browse::Browse;
 pub use carry::{Carry, CarrySide};
 pub use chord::parse_chord;
 pub use cursor::Cursor;

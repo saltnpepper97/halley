@@ -203,7 +203,7 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     }
     !session.shell.overlays.confirmation_modal_active()
         && !session.capture.is_active()
-        && !session.shell.bring.is_open()
+        && !session.shell.browse.is_open()
 }
 
 #[cfg(test)]

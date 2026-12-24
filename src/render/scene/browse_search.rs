@@ -1,6 +1,6 @@
 //! The search field above the mosaic, and the note that nothing was found.
 
-use halley_config::Bring;
+use halley_config::Browse;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::utils::Point;
 
@@ -8,7 +8,7 @@ use super::*;
 use crate::render::overlays::icons::{self, Icon};
 use crate::render::overlays::preview::OverlayPreviewRenderers;
 use crate::render::overlays::shell::{OverlayRgb, OverlayVisuals, card_element};
-use crate::shell::bring::{Line, search};
+use crate::shell::browse::{Line, search};
 
 const PROMPT: &str = "Type to find a window";
 const NOTHING_LEFT: (&str, &str) = (
@@ -29,7 +29,7 @@ const NOTE_LETTERS: usize = 28;
 
 pub(super) struct SearchContext<'a> {
     pub line: Line<'a>,
-    pub config: &'a Bring,
+    pub config: &'a Browse,
     pub visuals: OverlayVisuals,
     pub palette: &'a halley_config::Palette,
     pub shadow: halley_config::ShadowLayer,
@@ -232,7 +232,7 @@ fn field(
     append_overlay_shadows(
         renderer,
         output,
-        "bring-search",
+        "browse-search",
         shadow,
         shadow_renderer,
         &mut card,
@@ -336,7 +336,7 @@ fn note(
     append_overlay_shadows(
         renderer,
         output,
-        "bring-nothing",
+        "browse-nothing",
         shadow,
         shadow_renderer,
         &mut card,

@@ -1,29 +1,29 @@
-//! The mouse and keyboard while the mosaic of windows to bring is open. It has
+//! The mouse and keyboard while Browse is open. It has
 //! them to itself.
 
 use halley_config::Direction;
 
 use super::*;
 use crate::input::buttons::BTN_RIGHT;
-use crate::session::bring::{self, Key};
+use crate::session::browse::{self, Key};
 
 pub(super) fn handle_pointer<D: SessionDriver, B: InputBackend>(
     session: &mut Session<D>,
     event: &InputEvent<B>,
 ) -> bool {
-    if !session.shell.bring.is_open() {
+    if !session.shell.browse.is_open() {
         return false;
     }
     let position = session.pointer.position().into();
     match event {
         InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } => {
-            bring::hover(session, position);
+            browse::hover(session, position);
         }
         InputEvent::PointerButton { event } if event.state() == ButtonState::Pressed => {
             let button = event.button_code();
             session.interactions.screenshot_buttons.suppress(button);
             if matches!(button, BTN_LEFT | BTN_RIGHT) {
-                bring::press(session, position, button == BTN_RIGHT);
+                browse::press(session, position, button == BTN_RIGHT);
             }
         }
         // Held since before the mosaic opened, so its app is still waiting.

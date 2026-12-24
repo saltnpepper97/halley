@@ -1,6 +1,6 @@
 //! The mosaic of windows that can be brought here.
 
-use halley_config::Bring;
+use halley_config::Browse;
 
 use super::picture::{PictureStyle, UnitPicture, border_color, unit_picture};
 use super::*;
@@ -8,7 +8,7 @@ use crate::render::overlays::preview::OverlayPreviewRenderers;
 use crate::render::overlays::shell::{
     OverlayRgb, OverlayVisuals, label_card_element, resolve_text,
 };
-use crate::shell::bring::search;
+use crate::shell::browse::search;
 
 const HINTS: &str = "Enter  bring     Space  mark     Shift+Enter  go there     Esc  cancel";
 
@@ -24,9 +24,9 @@ const TINT: f32 = 0.3;
 const UNDERLINE: i32 = 2;
 const PLACE_INSET: i32 = 8;
 
-pub(super) struct BringRenderContext<'a> {
-    pub state: &'a crate::shell::bring::BringState,
-    pub config: &'a Bring,
+pub(super) struct BrowseRenderContext<'a> {
+    pub state: &'a crate::shell::browse::BrowseState,
+    pub config: &'a Browse,
     pub windows: &'a crate::window::records::WindowRecords,
     pub style: PictureStyle<'a>,
     pub shadow: halley_config::ShadowLayer,
@@ -53,14 +53,14 @@ struct Label<'a> {
 }
 
 /// Front to back.
-pub(super) fn bring_elements(
+pub(super) fn browse_elements(
     renderer: &mut GlesRenderer,
     output: &Output,
-    context: BringRenderContext<'_>,
+    context: BrowseRenderContext<'_>,
     mut renderers: OverlayPreviewRenderers<'_>,
     shadow_renderer: &mut crate::render::effects::shadow::ShadowRenderer,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
-    let BringRenderContext {
+    let BrowseRenderContext {
         state,
         config,
         windows,
@@ -167,7 +167,7 @@ pub(super) fn bring_elements(
         append_overlay_shadows(
             renderer,
             output,
-            &format!("bring-{}", window.id.as_u64()),
+            &format!("browse-{}", window.id.as_u64()),
             shadow,
             shadow_renderer,
             &mut card,
@@ -197,10 +197,10 @@ pub(super) fn bring_elements(
     let usable = smithay::desktop::layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
-    elements.extend(super::bring_search::search_elements(
+    elements.extend(super::browse_search::search_elements(
         renderer,
         output,
-        super::bring_search::SearchContext {
+        super::browse_search::SearchContext {
             line,
             config,
             visuals,
@@ -230,7 +230,7 @@ pub(super) fn bring_elements(
     elements.push(SceneElement::Border(crate::render::solid_color_element(
         renderers
             .ui
-            .active_slot_id(crate::render::ui::UiSlot::BringBackdrop),
+            .active_slot_id(crate::render::ui::UiSlot::BrowseBackdrop),
         screen,
         visuals.backdrop(strength),
     )));
@@ -282,7 +282,7 @@ fn title_under(
     renderers: &mut OverlayPreviewRenderers<'_>,
     visuals: OverlayVisuals,
     highlight: OverlayRgb,
-    picture: &crate::shell::bring::Picture<'_>,
+    picture: &crate::shell::browse::Picture<'_>,
     query: &str,
     border: i32,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {

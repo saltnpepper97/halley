@@ -8,9 +8,9 @@ All notable changes to this project will be documented in this file.
 - Add `input.focus-monitor-on-enter`: moving the mouse to another monitor
   focuses the window last used there. `focus-monitor-delay-ms` is how long it has
   to stay. Off by default.
-- Give Bring (`Mod+B`), Tiling (`Mod+G`) and Carry (`Mod+C`) default keys, with
+- Give Browse (`Mod+B`), Tiling (`Mod+G`) and Carry (`Mod+C`) default keys, with
   the rest of their actions, and put the three on the basics card.
-- Point out Bring, Tiling and Carry once each, at the moment they would first
+- Point out Browse, Tiling and Carry once each, at the moment they would first
   help, unless they were already used. `overlays.notifications.hints` turns this
   off, and `hint-duration-ms` is how long a hint stays.
 - Add numbered workspaces: ten on every monitor, each its own Field with its
@@ -36,14 +36,14 @@ All notable changes to this project will be documented in this file.
   only changes how windows look: nothing moves, resizes, closes or pauses. The new `decay:` section
   sets the wait, sizes, timings, colours and bounce, or turns it off, and the
   `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
-- Add Bring: fetch windows that are out of sight without leaving where you are.
+- Add Browse: see windows that are out of sight, bring them here or go to one.
   A mosaic of live pictures shows windows out of view, on other workspaces and
   monitors, and in the drawer. Pick one, mark several, or type to search: what
   matches is highlighted, and a card says when nothing does. They land beside
   the window you are using, or on top of a fullscreen or maximized one, which
   stays as it is. Another key sends a brought window back exactly where it was,
-  until you move it well away or send it elsewhere. The new `bring:` section
-  sets it up. See `docs/bring.md`.
+  until you move it well away or send it elsewhere. The new `browse:` section
+  sets it up. See `docs/browse.md`.
 - Add Carry: pick windows up into a drawer at any side of the monitor, travel to
   another monitor, workspace or part of the Field with them as small live
   pictures, and put them down there with a click, a drag or the keyboard. Right-click sends
@@ -82,7 +82,7 @@ All notable changes to this project will be documented in this file.
   `animations.window-resize` block.
 - Add your own animation curves, four numbers as in CSS and Hyprland, named under
   `animations.curves` or written in place. A `settle` curve is built in. Closing
-  windows, notices, Alt+Tab, Tiling, Bring and Carry now take a curve or a spring
+  windows, notices, Alt+Tab, Tiling, Browse and Carry now take a curve or a spring
   like the other animations.
 - Add `rise` and `unfold` for opening windows, and `sink` and `fold` for closing
   them.
@@ -98,7 +98,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Alt+Tab lists the windows on the monitor you are using and shows only there.
-  Bring finds the rest. `alt-tab.all-monitors true` lists every monitor again.
+  Browse finds the rest. `alt-tab.all-monitors true` lists every monitor again.
 - Windows rise into place and sink away by default instead of growing out of and
   shrinking into their middle, quicker than before. Opening without a `curve` set
   now settles instead of moving evenly. `center-out` and `shrink` are still there.
@@ -213,7 +213,7 @@ All notable changes to this project will be documented in this file.
 
 ### Removed
 - Remove Bearings, the edge chips for offscreen windows, with `bearings:`,
-  `bearings-show`, `bearings-toggle` and `halleyctl bearings`. [Bring](docs/bring.md)
+  `bearings-show`, `bearings-toggle` and `halleyctl bearings`. [Browse](docs/browse.md)
   shows every window out of sight and fetches it. Existing configs keep loading.
 - Remove nodes: windows no longer collapse into markers. This takes out
   `Mod+N` and the `toggle-state` action, the titlebar minimize button,

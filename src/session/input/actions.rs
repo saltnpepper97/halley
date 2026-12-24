@@ -195,13 +195,13 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::DecayBounceToggle => {
             session.settings.decay.bounce = !session.settings.decay.bounce;
         }
-        super::dispatch::SessionControl::Bring => {
+        super::dispatch::SessionControl::Browse => {
             if let Some(output) = action_output {
-                super::super::bring::toggle(session, &output);
+                super::super::browse::toggle(session, &output);
             }
         }
         super::dispatch::SessionControl::BringBack => {
-            super::super::bring::send_back(session);
+            super::super::browse::send_back(session);
         }
         super::dispatch::SessionControl::Tiling => {
             if let Some(output) = action_output {

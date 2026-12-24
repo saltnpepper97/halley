@@ -30,8 +30,8 @@ fn candidate(id: u64, title: &str) -> Candidate {
     }
 }
 
-fn opened(titles: &[&str]) -> BringState {
-    let mut state = BringState::default();
+fn opened(titles: &[&str]) -> BrowseState {
+    let mut state = BrowseState::default();
     let windows = titles
         .iter()
         .zip(1..)
@@ -42,7 +42,7 @@ fn opened(titles: &[&str]) -> BringState {
     state
 }
 
-fn ids(state: &BringState, now: Duration) -> Vec<u64> {
+fn ids(state: &BrowseState, now: Duration) -> Vec<u64> {
     let mut ids = state
         .pictures("one", now)
         .iter()
@@ -212,7 +212,7 @@ fn a_chosen_picture_follows_its_window_down() {
     let place = Rectangle::new((40, 40).into(), (1200, 800).into());
     state.close(&[id], over(200), LATER);
     state.land(id, place, over(200), LATER);
-    let front = |state: &BringState, now| {
+    let front = |state: &BrowseState, now| {
         let pictures = state.pictures("one", now);
         (pictures[0].window.id, pictures[0].rect)
     };
@@ -234,7 +234,7 @@ fn a_window_that_closes_leaves_the_mosaic() {
 #[test]
 fn the_field_swells_while_typing_and_says_when_nothing_is_found() {
     let mut state = opened(&["Mail", "Music"]);
-    let line = |state: &BringState, now| {
+    let line = |state: &BrowseState, now| {
         let line = state.shade("one", now).unwrap().1;
         (line.found, line.total, line.swell, line.nothing)
     };

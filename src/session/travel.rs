@@ -3,7 +3,7 @@
 //! A window and its dialogs travel as one unit. Taking a unit up parks it, like
 //! windows on a workspace that is not showing, and its record says where it
 //! came from. It then goes down somewhere else or back to that origin. Carry
-//! keeps units in between; Bring does both at once.
+//! keeps units in between; Browse does both at once.
 
 use std::time::Duration;
 

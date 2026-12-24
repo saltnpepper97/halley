@@ -651,7 +651,7 @@ pub(super) fn cursor_override<D: SessionDriver>(
         .or_else(|| {
             session
                 .shell
-                .bring
+                .browse
                 .is_open()
                 .then_some(smithay::input::pointer::CursorIcon::Default)
         })

@@ -174,7 +174,7 @@ fn focus_navigation_window<D: SessionDriver>(
     if !record.shown() {
         return false;
     }
-    if super::tiling::out_of_reach(session, &record) && super::bring::come_here(session, id) {
+    if super::tiling::out_of_reach(session, &record) && super::browse::come_here(session, id) {
         return true;
     }
     let presented = session.fullscreen.is_fullscreen_or_pending(&record.surface)
@@ -274,7 +274,7 @@ pub(crate) fn focus_or_reveal_window<D: SessionDriver>(
     if !record.shown() {
         return false;
     }
-    if super::tiling::out_of_reach(session, &record) && super::bring::come_here(session, id) {
+    if super::tiling::out_of_reach(session, &record) && super::browse::come_here(session, id) {
         return true;
     }
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use halley_config::Action;
 use smithay::output::Output;
 
-use super::{Session, SessionDriver, bring, tiling, travel};
+use super::{Session, SessionDriver, browse, tiling, travel};
 use crate::input::BindingContext;
 use crate::input::keybinds::{BackendKind, shortcut_label};
 
@@ -18,18 +18,18 @@ const APART: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hint {
-    Bring,
+    Browse,
     Tiling,
     Carry,
 }
 
 impl Hint {
-    const ALL: [Self; 3] = [Self::Bring, Self::Tiling, Self::Carry];
+    const ALL: [Self; 3] = [Self::Browse, Self::Tiling, Self::Carry];
 
     /// Its name in the user state file, which must not change.
     fn name(self) -> &'static str {
         match self {
-            Self::Bring => "bring",
+            Self::Browse => "browse",
             Self::Tiling => "tiling",
             Self::Carry => "carry",
         }
@@ -37,7 +37,7 @@ impl Hint {
 
     fn action(self) -> Action {
         match self {
-            Self::Bring => Action::Bring,
+            Self::Browse => Action::Browse,
             Self::Tiling => Action::Tiling,
             Self::Carry => Action::CarryPickUp,
         }
@@ -45,7 +45,7 @@ impl Hint {
 
     fn text(self, chord: &str) -> String {
         match self {
-            Self::Bring => format!("A window is out of view. {chord} brings it here"),
+            Self::Browse => format!("A window is out of view. {chord} brings it here"),
             Self::Tiling => format!("{chord} tiles the windows you see"),
             Self::Carry => format!("{chord} carries a window along as you switch workspaces"),
         }
@@ -95,7 +95,7 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
         return;
     }
     let fits = |hint: &Hint| match hint {
-        Hint::Bring => bring::out_of_view(session, output, now),
+        Hint::Browse => browse::out_of_view(session, output, now),
         Hint::Tiling => tiling::worth_a_hint(session, output),
         Hint::Carry => sent_away,
     };

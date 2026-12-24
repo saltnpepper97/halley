@@ -218,7 +218,7 @@ pub struct CursorContext<'a> {
 pub struct OverlayContext<'a> {
     pub capture_overlay: crate::capture::CaptureOverlay<'a>,
     pub focus_cycle: &'a crate::shell::focus_cycle::FocusCycleState,
-    pub bring: &'a crate::shell::bring::BringState,
+    pub browse: &'a crate::shell::browse::BrowseState,
     pub carry: &'a crate::shell::carry::CarryState,
     pub tiling: &'a crate::shell::tiling::TilingState,
     pub overlays: &'a crate::shell::overlay::OverlayManager,
@@ -230,7 +230,7 @@ pub struct VisualContext<'a> {
     pub decorations: &'a Decorations,
     pub pins: &'a halley_config::Pins,
     pub decay: &'a halley_config::Decay,
-    pub bring: &'a halley_config::Bring,
+    pub browse: &'a halley_config::Browse,
     pub carry: &'a halley_config::Carry,
     pub tiling: &'a halley_config::Tiling,
     pub font: &'a halley_config::Font,

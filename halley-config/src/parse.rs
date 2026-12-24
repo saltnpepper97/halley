@@ -353,7 +353,7 @@ const ACTIONS: &[(&str, Action)] = &[
     ("toggle-focused-pin", Action::ToggleFocusedPin),
     ("zoom-fit", Action::ZoomFit),
     ("decay-bounce-toggle", Action::DecayBounceToggle),
-    ("bring", Action::Bring),
+    ("browse", Action::Browse),
     ("bring-back", Action::BringBack),
     ("tiling", Action::Tiling),
     ("tile-toggle", Action::TileToggle),

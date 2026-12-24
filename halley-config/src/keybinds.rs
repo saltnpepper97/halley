@@ -94,8 +94,8 @@ pub enum Action {
     /// Turn the bounce of windows returning from Decay on or off until the
     /// config is next loaded.
     DecayBounceToggle,
-    /// Choose windows out of sight to bring here, or stop choosing.
-    Bring,
+    /// Browse the windows out of sight, or stop.
+    Browse,
     /// Send a brought window back where it came from.
     BringBack,
     /// Turn tiling on or off for the workspace on show.

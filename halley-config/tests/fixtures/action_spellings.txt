@@ -5,7 +5,7 @@
 "bearings_show" => Retired
 "bearings-toggle" => Retired
 "bearings_toggle" => Retired
-"bring" => Ok(Bring)
+"browse" => Ok(Browse)
 "bring-back" => Ok(BringBack)
 "bring_back" => Ok(BringBack)
 "carry" => Ok(CarryPickUp)

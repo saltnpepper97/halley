@@ -1,14 +1,15 @@
-# Bring
+# Browse
 
-Fetch a window to where you are, without going to get it. Your view does not
-move. When you are done with the window, one key sends it back where it was.
+See every window that is out of sight, then bring some to where you are or go to
+one. Bringing does not move your view, and when you are done with the window, one
+key sends it back where it was.
 
-[Carry](carry.md) is for taking windows with you. Bring is for having them come
-to you.
+[Carry](carry.md) is for taking windows with you. Browse is for finding them and
+having them come to you.
 
 ## Choosing
 
-`Mod+B`, if you add the binds [below](#keys), dims the monitor and shows the
+`Mod+B` dims the monitor and shows the
 windows you cannot see from here as live pictures:
 
 - windows out of view or covered by others, even the focused one if you panned or
@@ -73,19 +74,19 @@ Resizing it, using it or moving it a little does not count.
 These are the default keys:
 
 ```rune
-"$var.mod+b" "bring"
+"$var.mod+b" "browse"
 "$var.mod+shift+b" "bring-back"
 ```
 
 | Action | What it does |
 |---|---|
-| `bring` | Choose windows to bring; press again to bring nothing |
+| `browse` | Browse windows out of sight; press again to leave |
 | `bring-back` | Send a brought window back |
 
 ## Configuration
 
 ```rune
-bring:
+browse:
   gap 28
   max-height 0.42
   forget-distance 0.5

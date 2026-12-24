@@ -70,8 +70,8 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
             "Zoom out to see everything",
         ),
         (
-            or_none(key(halley_config::Action::Bring)),
-            "Bring windows here from out of sight",
+            or_none(key(halley_config::Action::Browse)),
+            "Browse windows out of sight",
         ),
         (
             or_none(key(halley_config::Action::Tiling)),

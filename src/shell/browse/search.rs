@@ -88,19 +88,19 @@ fn cut(text: &str, hit: Range<usize>, room: usize) -> Marked {
 }
 
 /// The size of the text in the field.
-pub(crate) fn text_size(config: &halley_config::Bring, usual: u16) -> u16 {
+pub(crate) fn text_size(config: &halley_config::Browse, usual: u16) -> u16 {
     config
         .search_text_size
         .unwrap_or_else(|| usual.saturating_add(usual / 4))
 }
 
 /// The height of the field while nobody types.
-pub(crate) fn height(config: &halley_config::Bring, usual: u16) -> i32 {
+pub(crate) fn height(config: &halley_config::Browse, usual: u16) -> i32 {
     i32::from(text_size(config, usual)) * 3 / 2 + 2 * PADDING.1
 }
 
 /// How far below the top of the usable area the field is.
-pub(crate) fn top(config: &halley_config::Bring, usual: u16) -> i32 {
+pub(crate) fn top(config: &halley_config::Browse, usual: u16) -> i32 {
     let swelling = height(config, usual) as f32 * (config.search_grow - 1.0) / 2.0;
     config.gap.max(12) + swelling.ceil() as i32
 }

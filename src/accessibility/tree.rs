@@ -215,16 +215,16 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             announcement: None,
         };
     }
-    if session.shell.bring.is_open() {
+    if session.shell.browse.is_open() {
         return Snapshot {
             role: Role::Group,
-            label: match session.shell.bring.selected_title() {
-                Some("") => "Bring a window, Untitled window".into(),
-                Some(title) => format!("Bring a window, {title}"),
-                None => "Bring a window, none found".into(),
+            label: match session.shell.browse.selected_title() {
+                Some("") => "Browse windows, Untitled window".into(),
+                Some(title) => format!("Browse windows, {title}"),
+                None => "Browse windows, none found".into(),
             },
             focused: true,
-            identity: session.shell.bring.selected().map_or(0, |id| id.as_u64()),
+            identity: session.shell.browse.selected().map_or(0, |id| id.as_u64()),
             announcement: None,
         };
     }

@@ -112,7 +112,7 @@ input:
   focus-mode "click"
 
   # Whether moving the mouse to another monitor focuses the window you last used
-  # there, so typing, Alt+Tab and Bring follow. The mouse has to stay for a
+  # there, so typing, Alt+Tab and Browse follow. The mouse has to stay for a
   # moment, in milliseconds, so that passing through does nothing.
   focus-monitor-on-enter false
   focus-monitor-delay-ms 150
@@ -387,7 +387,7 @@ overlays:
     dark-text "#f0f5fa"
   end
 
-  # What covers the desktop behind dialogs, the screenshot tools, Alt+Tab and Bring.
+  # What covers the desktop behind dialogs, the screenshot tools, Alt+Tab and Browse.
   backdrop:
     colour "#05080d"
     opacity 0.62
@@ -403,7 +403,7 @@ overlays:
     # Short answers in the middle of the monitor, such as why a window cannot
     # be a tile.
     message-duration-ms 2000
-    # Point out Bring, Tiling and Carry, once each, when they would first help.
+    # Point out Browse, Tiling and Carry, once each, when they would first help.
     # One you have already used is never pointed out.
     hints true
     hint-duration-ms 7000
@@ -608,7 +608,7 @@ trail:
   wrap true
 end
 
-# Alt+Tab goes through the windows in front of you, last used first. Bring finds
+# Alt+Tab goes through the windows in front of you, last used first. Browse finds
 # the ones you cannot see.
 alt-tab:
   # Whether it also lists the windows on your other monitors.
@@ -673,9 +673,9 @@ decay:
   icon-size 64
 end
 
-# Fetch windows that are out of sight to where you are, from a mosaic of live
-# pictures. See docs/bring.md. Bind the `bring` actions under `keybinds:`.
-bring:
+# Browse windows that are out of sight as a mosaic of live pictures, to bring
+# some here or go to one. See docs/browse.md. Bind `browse` and `bring-back` under `keybinds:`.
+browse:
   # Space between pictures, the share of the monitor left free on every side,
   # and the most of its height one picture may take.
   gap 28
@@ -1043,9 +1043,9 @@ keybinds:
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
-  # Bring: choose windows out of sight to come here, and send the focused one
-  # back where it came from.
-  "$var.mod+b" "bring"
+  # Browse windows out of sight to bring them here or go to one, and send a
+  # brought one back where it came from.
+  "$var.mod+b" "browse"
   "$var.mod+shift+b" "bring-back"
 
   # Carry: pick up the focused window, put down the last one, and open the

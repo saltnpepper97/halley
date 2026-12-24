@@ -7,7 +7,7 @@ others.
 ## Your own curves
 
 Name a curve once under `animations.curves` and use it for any `curve`, also
-those in `tiling:`, `bring:` and `carry:`:
+those in `tiling:`, `browse:` and `carry:`:
 
 ```rune
 animations:

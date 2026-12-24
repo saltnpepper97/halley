@@ -7,7 +7,7 @@ use rune_cfg::RuneConfig;
 use crate::alt_tab::parse_alt_tab;
 use crate::animations::parse_animations;
 use crate::background::parse_background;
-use crate::bring::parse_bring;
+use crate::browse::parse_browse;
 use crate::carry::parse_carry;
 use crate::cursor::parse_cursor;
 use crate::debug::parse_debug;
@@ -24,7 +24,7 @@ use crate::tiling::parse_tiling;
 use crate::trail::parse_trail;
 use crate::workspaces::parse_workspaces;
 use crate::{
-    Animations, Autostart, Background, Bring, Carry, ConfigDiagnostic, Cursor, Debug, Decay,
+    Animations, Autostart, Background, Browse, Carry, ConfigDiagnostic, Cursor, Debug, Decay,
     Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
     Screenshot, Tiling, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env,
     parse_input, parse_keybinds, parse_rules, parse_view_checked,
@@ -51,7 +51,7 @@ pub struct RuntimeConfig {
     pub trail: Trail,
     pub alt_tab: crate::AltTab,
     pub decay: Decay,
-    pub bring: Bring,
+    pub browse: Browse,
     pub carry: Carry,
     pub tiling: Tiling,
     pub font: Font,
@@ -131,7 +131,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         trail: parse_trail(&reader),
         alt_tab: parse_alt_tab(&reader),
         decay: parse_decay(&reader),
-        bring: parse_bring(&reader),
+        browse: parse_browse(&reader),
         carry: parse_carry(&reader, carry_sides),
         tiling: parse_tiling(&reader),
         font: parse_font(&reader),

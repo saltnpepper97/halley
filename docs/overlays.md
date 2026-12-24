@@ -86,7 +86,7 @@ back to `auto` when the portal reports no preference or is unavailable.
 
 The default is `"meaningful"`. Errors use `error-colour` for their border.
 `zoom-indicator.borders` overrides this for the zoom indicator alone. Pictures
-in [Bring](bring.md) and the [Carry](carry.md) drawer have border settings of
+in [Browse](browse.md) and the [Carry](carry.md) drawer have border settings of
 their own.
 
 `border-size` sets their width in
@@ -168,7 +168,7 @@ remain configured but have no visible effect while `background false`.
 ## Hints
 
 Halley points out three features, once each, at the moment they would first
-help: [Bring](bring.md) when a window ends up out of view, [Tiling](tiling.md)
+help: [Browse](browse.md) when a window ends up out of view, [Tiling](tiling.md)
 when two windows are open, and [Carry](carry.md) when a window is
 sent to another workspace. A hint names the key you have bound, and one without
 a key is not shown. A feature you have already used is never pointed out.
@@ -183,7 +183,7 @@ remembered in the same state file as the basics card.
 
 Each Halley package version's first native session shows a **Halley
 basics** card: the Field-first mental model plus the essential operations
-(the launcher, moving a window, closing a window, zoom to fit, Bring, Tiling and Carry).
+(the launcher, moving a window, closing a window, zoom to fit, Browse, Tiling and Carry).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,

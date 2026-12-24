@@ -763,8 +763,8 @@ mod tests {
             (notification.message, notification.detail.unwrap())
         };
         let mut problem =
-            halley_config::ConfigDiagnostic::message(None, "bring.gap must be a number\nmore");
-        let reason = "bring.gap must be a number".to_string();
+            halley_config::ConfigDiagnostic::message(None, "browse.gap must be a number\nmore");
+        let reason = "browse.gap must be a number".to_string();
         assert_eq!(
             shown(Some(&problem)),
             ("Config not loaded".into(), reason.clone())

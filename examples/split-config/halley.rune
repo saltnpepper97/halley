@@ -71,9 +71,9 @@ keybinds:
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
 
-  # Bring: choose windows out of sight to come here, and send the focused one
-  # back where it came from.
-  "$var.mod+b" "bring"
+  # Browse windows out of sight to bring them here or go to one, and send a
+  # brought one back where it came from.
+  "$var.mod+b" "browse"
   "$var.mod+shift+b" "bring-back"
 
   # Carry: pick up the focused window, put down the last one, and open the

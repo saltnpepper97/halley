@@ -21,7 +21,7 @@ A workspace stays tiled when its last window closes.
 
 While there is room, a new window takes a tile. The biggest tile is split across
 its longer side, and if several are that big, the newest one. Windows that you
-[carry](carry.md) or [bring](bring.md) here, or send here from another
+[carry](carry.md) or [bring](browse.md) here, or send here from another
 workspace, take a tile too. Closing a tile gives its space back to the tiles
 beside it.
 
@@ -49,7 +49,7 @@ resize as anywhere else, and dragging one never tiles it.
 
 - `Mod+Shift+G` lets the focused tile float, or gives a floating window a tile.
 - `Mod+X` drops the focused floating window behind the tiles. From a tile,
-  `Mod+X` gets the last one back. [Bring](bring.md) and Alt+Tab find them too.
+  `Mod+X` gets the last one back. [Browse](browse.md) and Alt+Tab find them too.
   When tiling is off, `Mod+X` puts a window behind the others.
 
 ## Moving tiles

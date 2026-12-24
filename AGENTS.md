@@ -12,7 +12,7 @@ stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
 nodes, physics, Bearings and the old decay are gone; workspaces, the new Decay,
-Carry, Bring and Tiling are in; docks are still to come. As each change lands,
+Carry, Browse and Tiling are in; docks are still to come. As each change lands,
 update this section in the same branch so it always describes Halley as it is.
 
 ### Workspaces
@@ -75,9 +75,10 @@ update this section in the same branch so it always describes Halley as it is.
   user launched it (an activation token tied to input). Otherwise it only asks
   for attention.
 
-### Bring
-- **Things come to the user:** The view, workspace and monitor never change.
-  Only choosing to go to a window instead does that.
+### Browse
+- **Bring or go to:** Browse shows windows; bringing them here and going to one
+  are what the user does in it. Bringing never changes the view, workspace or
+  monitor. Only choosing to go to a window does.
 - **Only what is out of sight:** The mosaic shows windows the user cannot see
   from here: out of view or covered, on other workspaces and monitors, and
   carried. It opens by a key, never by a corner or an edge, and only chooses:

@@ -9,8 +9,8 @@ enum KeyboardOutcome {
     ZoomFitLeave,
     FocusCycleCancel,
     FocusCycleIntercept,
-    Bring(crate::session::bring::Key),
-    BringIntercept,
+    Browse(crate::session::browse::Key),
+    BrowseIntercept,
     Carry(crate::session::carry::SelectKey),
     CarryIntercept,
     CaptureAccept,
@@ -179,7 +179,7 @@ pub(super) fn handle<D, B>(
                 return FilterResult::Intercept(KeyboardOutcome::FocusCycleIntercept);
             }
             match modal_key_routing(
-                data.capture.is_active() || data.shell.bring.is_open(),
+                data.capture.is_active() || data.shell.browse.is_open(),
                 state,
                 release_is_suppressed,
             ) {
@@ -229,7 +229,7 @@ pub(super) fn handle<D, B>(
             if state != KeyState::Pressed {
                 return FilterResult::Forward;
             }
-            if data.shell.bring.is_open() {
+            if data.shell.browse.is_open() {
                 let sym = handle.raw_latin_sym_or_raw_current_sym();
                 let toggled = match_keyboard_binding(
                     &data.keyboard.binds,
@@ -239,11 +239,11 @@ pub(super) fn handle<D, B>(
                     sym,
                     keycode,
                 )
-                .filter(|bind| bind.action == halley_config::Action::Bring);
+                .filter(|bind| bind.action == halley_config::Action::Browse);
                 if let Some(bind) = toggled {
                     return FilterResult::Intercept(KeyboardOutcome::Action(bind.clone()));
                 }
-                let key = super::bring::key(
+                let key = super::browse::key(
                     sym,
                     handle.modified_sym().key_char(),
                     modifiers.shift,
@@ -251,7 +251,7 @@ pub(super) fn handle<D, B>(
                     modifiers.alt || modifiers.logo,
                 );
                 return FilterResult::Intercept(
-                    key.map_or(KeyboardOutcome::BringIntercept, KeyboardOutcome::Bring),
+                    key.map_or(KeyboardOutcome::BrowseIntercept, KeyboardOutcome::Browse),
                 );
             }
             let sym = handle.raw_latin_sym_or_raw_current_sym();
@@ -347,11 +347,11 @@ pub(super) fn handle<D, B>(
                 session.interactions.suppressed_keys.suppress(keycode);
             }
         }
-        Some(KeyboardOutcome::Bring(key)) => {
+        Some(KeyboardOutcome::Browse(key)) => {
             session.interactions.suppressed_keys.suppress(keycode);
-            crate::session::bring::key(session, key);
+            crate::session::browse::key(session, key);
         }
-        Some(KeyboardOutcome::BringIntercept) => {
+        Some(KeyboardOutcome::BrowseIntercept) => {
             session.interactions.suppressed_keys.suppress(keycode);
         }
         Some(KeyboardOutcome::Carry(key)) => {

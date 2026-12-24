@@ -1,4 +1,4 @@
-//! Bring with real clients: what the mosaic shows, where windows come down, and
+//! Browse with real clients: what the mosaic shows, where windows come down, and
 //! that they go back exactly where they were.
 use super::fullscreen_multi_output::{Input, place};
 use super::workspaces::{bounds, switch};
@@ -8,7 +8,7 @@ use super::*;
 const RED: [u8; 3] = [0, 0, 255];
 const GREEN: [u8; 3] = [0, 255, 0];
 
-const BRING: u32 = 87; // F11
+const BROWSE: u32 = 87; // F11
 const BACK: u32 = 110; // Insert
 const CARRY: u32 = 59; // F1
 const DROP: u32 = 60; // F2
@@ -35,7 +35,7 @@ fn tap(input: &Input, key: u32) {
 }
 
 #[test]
-#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; bring with real clients"]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; browse with real clients"]
 fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     let mut fixture = Fixture::with_two_outputs("");
     let input = Input::new(&fixture);
@@ -59,14 +59,14 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     // choosing nothing leaves everything alone.
     switch(&mut fixture, "winit", 2);
     settle();
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     assert!(bounds(&mut fixture, RED).is_some() && bounds(&mut fixture, GREEN).is_some());
     tap(&input, ESCAPE);
     assert_eq!(bounds(&mut fixture, RED), None);
     assert_eq!(fixture.window("red").workspace, 1);
 
     // The one used last is already selected. The user stays where they are.
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, ENTER);
     let info = fixture.window("red");
     assert_eq!(
@@ -78,7 +78,7 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     assert_eq!(bounds(&mut fixture, GREEN), None, "still over there");
 
     // It is in view, so only the other one is offered. It lands beside.
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, ENTER);
     let beside = bounds(&mut fixture, GREEN).expect("beside");
     assert!(fixture.window("green").focused);
@@ -107,12 +107,12 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     // window. Marking brings several together.
     switch(&mut fixture, "winit", 2);
     settle();
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, Z);
     tap(&input, ENTER);
     assert!(!fixture.window("red").visible && !fixture.window("green").visible);
     tap(&input, ESCAPE);
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, SPACE);
     tap(&input, 106); // Right
     tap(&input, SPACE);
@@ -132,14 +132,14 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     assert_eq!(fixture.window("red").workspace, 2);
 
     // Going there instead, and bringing with the mouse.
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     input.key(SHIFT, true);
     tap(&input, ENTER);
     input.key(SHIFT, false);
     settle();
     assert!(fixture.window("green").focused);
     assert_eq!(fixture.window("green").workspace, 1);
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, R);
     let picture = bounds(&mut fixture, RED).expect("the only one left");
     input.motion(
@@ -172,7 +172,7 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
         pan(&mut fixture, 30);
         assert_eq!(bounds(&mut fixture, RED), None, "zoomed out: {zoomed_out}");
         assert!(fixture.window("red").focused);
-        tap(&input, BRING);
+        tap(&input, BROWSE);
         assert!(bounds(&mut fixture, RED).is_some());
         tap(&input, ENTER);
         assert!(bounds(&mut fixture, RED).is_some(), "it came here");
@@ -190,7 +190,7 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     });
     switch(&mut fixture, "winit", 3);
     settle();
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, ENTER);
     queue.roundtrip(&mut red).unwrap();
     settle();
@@ -205,7 +205,7 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     });
 
     // One under a fullscreen window comes out on top of it, and goes back under.
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, ENTER);
     queue.roundtrip(&mut red).unwrap();
     assert!(fixture.window("green").focused);
@@ -232,7 +232,7 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
         });
         settle();
     }
-    tap(&input, BRING);
+    tap(&input, BROWSE);
     tap(&input, ENTER);
     queue.roundtrip(&mut red).unwrap();
     settle();

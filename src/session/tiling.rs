@@ -21,7 +21,7 @@ use smithay::wayland::shell::xdg::SurfaceCachedState;
 pub(super) mod drag;
 
 use super::resizing::{self, Target};
-use super::{Session, SessionDriver, bring, travel};
+use super::{Session, SessionDriver, browse, travel};
 use crate::window::Layer;
 use crate::window::records::{Behind, WindowRecord};
 use crate::window::tilings::{Floating, Place};
@@ -500,7 +500,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     let visible = session.settings.tiling.visible;
     let seen = |record: &WindowRecord| {
         Some(record.id) == focused
-            || bring::share_seen(session, record, output, now) > visible.min(0.999)
+            || browse::share_seen(session, record, output, now) > visible.min(0.999)
     };
     let mut tiles = Vec::new();
     let mut buried = Vec::new();

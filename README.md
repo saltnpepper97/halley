@@ -151,7 +151,7 @@ See [Field behavior](docs/field.md) for configuration and behavior.
 |---|---|
 | `Super+D` | Open the launcher |
 | `Super+T` | Open a terminal |
-| `Super+B` | Bring windows here from out of sight |
+| `Super+B` | Browse windows out of sight, to bring them here or go to one |
 | `Super+G` | Tile the windows you see, or turn tiling off |
 | `Super+C` | Carry a window with you |
 | `Super+Q` | Close the focused window |
@@ -243,7 +243,7 @@ halleyctl portal status
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
 - [Controlling windows with `halleyctl window`](docs/window-control.md)
 - [Zoom to fit](docs/zoom-fit.md)
-- [Bring](docs/bring.md)
+- [Browse](docs/browse.md)
 - [Carry](docs/carry.md)
 - [Tiling](docs/tiling.md)
 - [Decay](docs/decay.md)

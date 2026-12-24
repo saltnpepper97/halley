@@ -22,7 +22,7 @@ use crate::wayland;
 
 pub(crate) mod actions;
 mod axis;
-mod bring;
+mod browse;
 mod button;
 mod carry;
 mod dispatch;
@@ -769,7 +769,7 @@ where
     if modal::capture(session, event, proposed_position) {
         return;
     }
-    if bring::handle_pointer(session, event) {
+    if browse::handle_pointer(session, event) {
         return;
     }
     if super::screenshot::handle_pointer(session, event) {

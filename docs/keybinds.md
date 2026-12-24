@@ -39,7 +39,7 @@ bound to `Super+Alt+Shift+Arrow`.
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
 | Focus | `Super+H` | Center the last-focused Field window |
 | Trail | `Super+,` / `Super+.` | Previous/next Trail entry |
-| Bring | `Super+B` / `Super+Shift+B` | [Bring](bring.md) windows out of sight here, or send the focused one back |
+| Browse | `Super+B` / `Super+Shift+B` | [Browse](browse.md) windows out of sight, or send a brought one back |
 | Carry | `Super+C` / `Super+Shift+C` | [Carry](carry.md) the focused window, or put the last one down |
 | Carry | `Super+Ctrl+C` | Open the drawer |
 | Tiling | `Super+G` | Turn [tiling](tiling.md) on or off on this workspace |
@@ -335,7 +335,7 @@ resolving `keycode-N`.
 The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `maximize-focused`, `toggle-focused-pin`, `zoom-fit`,
 `decay-bounce-toggle`,
-`bring`, `bring-back` (see [Bring](bring.md)), `carry`, `carry-drop`,
+`browse`, `bring-back` (see [Browse](browse.md)), `carry`, `carry-drop`,
 `carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,
 `tile-toggle`, `drop-behind`, `tile-rotate`, `tile-even`, `tile-move DIRECTION`
 (see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
@@ -404,7 +404,7 @@ hidden it.
 The first native session of each Halley package version also shows the
 basics card: the Field-first mental model and only the essential chords
 (`Mod+D` launcher, `Mod+Left-drag` move, `Mod+Q` close,
-`Mod+O` zoom to fit, `Mod+B` bring, `Mod+G` tiling, `Mod+C` carry). It appears until dismissed for that version, captures just
+`Mod+O` zoom to fit, `Mod+B` browse, `Mod+G` tiling, `Mod+C` carry). It appears until dismissed for that version, captures just
 `Enter`, `Escape`, and the first pointer press or touch, and records the
 dismissed version so it stays hidden on later launches of that same version. Reopen it by hand
 with `halleyctl basics`. See
@@ -526,6 +526,6 @@ move the pointer. Keyboard panning alone never warps the pointer.
 In click focus mode, moving the mouse to another monitor changes nothing until
 you click. With `input.focus-monitor-on-enter true` it focuses the window last
 used there, as `Mod+Alt+Arrow` does, so typing, [Alt+Tab](alt-tab.md) and
-[Bring](bring.md) follow the mouse between monitors. Inside a monitor you still
+[Browse](browse.md) follow the mouse between monitors. Inside a monitor you still
 click. The mouse has to stay for `input.focus-monitor-delay-ms` (150, up to
 5000), and nothing happens while you drag, or while a game holds the mouse.

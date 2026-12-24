@@ -21,8 +21,8 @@ use super::RenderRequest;
 use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
-mod bring;
-mod bring_search;
+mod browse;
+mod browse_search;
 mod capture_ui;
 mod carry;
 mod chrome;
@@ -319,12 +319,12 @@ fn build_logical(
         &mut focus_cycle,
     )?;
     elements.extend(focus_cycle);
-    elements.extend(bring::bring_elements(
+    elements.extend(browse::browse_elements(
         renderer,
         output,
-        bring::BringRenderContext {
-            state: request.overlays.bring,
-            config: request.visuals.bring,
+        browse::BrowseRenderContext {
+            state: request.overlays.browse,
+            config: request.visuals.browse,
             windows: request.desktop.windows,
             style: picture::PictureStyle {
                 window_rules: request.desktop.window_rules,
@@ -333,8 +333,8 @@ fn build_logical(
                 overlays: request.overlays.overlay_config,
                 fullscreen: request.desktop.fullscreen,
                 privacy,
-                radius: request.visuals.bring.radius,
-                border_width: request.visuals.bring.border_width,
+                radius: request.visuals.browse.radius,
+                border_width: request.visuals.browse.border_width,
             },
             shadow: request.visuals.shadows.overlay,
             screen: Rectangle::from_size(output_geometry.size.to_physical(1)),

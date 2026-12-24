@@ -1,8 +1,8 @@
-//! The mosaic of windows that are out of sight, to choose some to bring here.
+//! The mosaic of windows that are out of sight, to choose some to bring here or one to go to.
 //!
-//! This is only what is shown and chosen. `session::bring` decides which
+//! This is only what is shown and chosen. `session::browse` decides which
 //! windows are in it and what happens to the chosen ones. Before every frame it
-//! calls [`BringState::arrange`]; every picture then eases from wherever it is
+//! calls [`BrowseState::arrange`]; every picture then eases from wherever it is
 //! on screen to where it belongs.
 
 use std::collections::HashMap;
@@ -159,7 +159,7 @@ impl Mosaic {
 }
 
 #[derive(Default)]
-pub(crate) struct BringState {
+pub(crate) struct BrowseState {
     open: Option<Mosaic>,
     leaving: Vec<Leaving>,
     shades: HashMap<String, Shade>,
@@ -189,7 +189,7 @@ pub(crate) struct Line<'a> {
     pub missed: &'a str,
 }
 
-impl BringState {
+impl BrowseState {
     pub(crate) fn is_open(&self) -> bool {
         self.open.is_some()
     }
@@ -606,7 +606,7 @@ impl BringState {
 
 /// Windows whose pictures are on a monitor.
 pub(crate) fn seen<'a>(
-    state: &BringState,
+    state: &BrowseState,
     windows: &'a crate::window::records::WindowRecords,
     output: &str,
     now: Duration,

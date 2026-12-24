@@ -8,7 +8,7 @@ window. `Mod+Arrow` moves one step in the Field, and
 ## What Alt+Tab lists
 
 Alt+Tab lists the windows on the [workspace](workspaces.md) that the monitor you
-are using shows, and appears only there. [Bring](bring.md) finds the others, on
+are using shows, and appears only there. [Browse](browse.md) finds the others, on
 other workspaces and monitors, and `Shift+Enter` in it goes to one.
 
 To list what every monitor is showing instead:

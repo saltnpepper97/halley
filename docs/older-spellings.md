@@ -47,7 +47,7 @@ in the table linked above.
 
 ## Removed sections
 
-`bearings:` is no longer read, because Bearings is gone and [Bring](bring.md)
+`bearings:` is no longer read, because Bearings is gone and [Browse](browse.md)
 shows the windows out of sight. `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
 Apogee. `clusters:`, `tile:` and `stacking:` are no longer read, because
 clusters are gone. `node:`, `physics:` and `placement:` are no longer read,

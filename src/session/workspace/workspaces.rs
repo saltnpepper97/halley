@@ -121,7 +121,7 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
     dismiss_popup(session);
     super::zoom_fit::leave_output(session, name);
     crate::shell::focus_cycle::cancel(session);
-    super::bring::cancel(session);
+    super::browse::cancel(session);
     session.windows.sync_from_space(&session.wayland.space);
 
     let owned_focus = crate::wayland::focus::selected_output(&session.wayland) == Some(&output)
@@ -571,7 +571,7 @@ pub(super) fn leave_output<D: SessionDriver>(
     fallback: &Output,
 ) {
     session.shell.carry.forget_output(gone);
-    session.shell.bring.forget_output(gone);
+    session.shell.browse.forget_output(gone);
     for id in ids_on(session, gone, |_| true) {
         let Some(record) = session.windows.record(id) else {
             continue;

@@ -50,7 +50,7 @@ numbers. Use `""` to skip one: `["web", "", "chat"]`.
 
 A name is a label for a number. `Super+1` still shows the first workspace, and
 the order never changes. Taskbars show the name, and so does
-[Bring](bring.md). It also works in place of the number:
+[Browse](browse.md). It also works in place of the number:
 
 ```rune
 keybinds:

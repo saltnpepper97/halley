@@ -120,8 +120,8 @@ keybinds:
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
-  # Bring windows here from out of sight, or send the focused one back.
-  "$var.mod+b" "bring"
+  # Browse windows out of sight, or send a brought one back.
+  "$var.mod+b" "browse"
   "$var.mod+shift+b" "bring-back"
 
   # Carry the focused window, put the last one down, or open the drawer.
