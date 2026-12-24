@@ -88,7 +88,8 @@ where it came from when you:
 - send it to another workspace or monitor
 - carry it
 
-Resizing it, using it or moving it a little does not count.
+Resizing it, using it or moving it a little does not count, and neither does
+taking a [tile](tiling.md).
 
 ## Keys
 

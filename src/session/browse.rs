@@ -751,7 +751,8 @@ fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Br
         && record.carried.is_none()
         && record.output == brought.landed.output
         && session.workspaces.of(record) == brought.landed.workspace
-        && near(moved, frame.size, reach);
+        // The tiles decide where a tile is, not the user.
+        && (super::tiling::is_tile(session, id) || near(moved, frame.size, reach));
     still_there.then(|| brought.clone())
 }
 

@@ -611,3 +611,32 @@ fn old_contents_fade_into_the_new_size() {
     );
     assert_eq!(seen.last(), Some(&(255, 0)));
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_brought_window_finds_its_way_back_from_any_tile() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    desk.open("green", [0, full, 0, full]);
+    let own = desk.rect(GREEN);
+    super::workspaces::switch(&mut desk.fixture, "winit", 2);
+    desk.settle();
+    desk.tap(TILING);
+    let red = desk.open("red", [full, 0, 0, full]);
+    let blue = desk.open("blue", [0, 0, full, full]);
+    let before = (desk.rect(RED), desk.rect(BLUE));
+
+    for (name, used) in [("red", red), ("blue", blue)] {
+        desk.focus(used);
+        desk.tap(BRING);
+        desk.tap(ENTER);
+        desk.settle();
+        assert!(desk.fixture.window("green").tiled, "beside {name}");
+        desk.tap(BACK);
+        desk.settle();
+        assert_eq!((desk.rect(RED), desk.rect(BLUE)), before, "beside {name}");
+    }
+    super::workspaces::switch(&mut desk.fixture, "winit", 1);
+    desk.settle();
+    assert_eq!(desk.rect(GREEN), own);
+}
