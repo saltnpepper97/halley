@@ -26,6 +26,10 @@ All notable changes to this project will be documented in this file.
   new `decay:` section sets the wait, sizes, timings, colours and bounce, or
   turns it off, and the `decay-bounce-toggle` action switches the bounce. See
   `docs/decay.md`.
+- Add settings for values that were fixed: `field.move-step`,
+  `field.resize-step`, `field.min-window-width` and `field.min-window-height`,
+  the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms` and
+  `input.drag-threshold`.
 - Add the optional `halley-surface-dismissal-v1` Wayland interface for clients
   watching their own layer surfaces. Outside left presses are one-shot
   notifications; the client owns dismissal and the click keeps its normal target.

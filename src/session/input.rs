@@ -34,7 +34,6 @@ pub(crate) mod repeat;
 use crate::input::buttons::BTN_LEFT;
 #[cfg(test)]
 use crate::input::buttons::BTN_RIGHT;
-const NODE_DRAG_THRESHOLD_PX: f64 = 8.0;
 
 fn sampled_drag_velocity(
     previous: halley_core::field::Vec2,
@@ -54,10 +53,10 @@ fn sampled_drag_velocity(
     }
 }
 
-fn drag_threshold_reached(press: Point<f64, Logical>, current: (f64, f64)) -> bool {
+fn drag_threshold_reached(press: Point<f64, Logical>, current: (f64, f64), threshold: f64) -> bool {
     let dx = current.0 - press.x;
     let dy = current.1 - press.y;
-    dx.hypot(dy) >= NODE_DRAG_THRESHOLD_PX
+    dx.hypot(dy) >= threshold
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,10 +70,11 @@ fn pending_window_move_motion(
     pointer_grab_valid: bool,
     press: Point<f64, Logical>,
     current: (f64, f64),
+    threshold: f64,
 ) -> PendingWindowMoveMotion {
     if !pointer_grab_valid {
         PendingWindowMoveMotion::Cancel
-    } else if drag_threshold_reached(press, current) {
+    } else if drag_threshold_reached(press, current, threshold) {
         PendingWindowMoveMotion::Activate
     } else {
         PendingWindowMoveMotion::Wait
@@ -585,6 +585,7 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
         return None;
     };
 
+    let edge_pan_settings = session.settings.field.edge_pan;
     let (ready, dt, contact) = match session.interactions.grab_mut() {
         crate::input::grab::Grab::MoveWindow {
             edge_pan: Some(live),
@@ -594,7 +595,10 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
             ..
         } => {
             live.update_contact(placement.contact, now);
-            let ready = live.ready(now);
+            let ready = live.ready(
+                now,
+                std::time::Duration::from_millis(u64::from(edge_pan_settings.delay_ms)),
+            );
             let dt = now
                 .saturating_sub(live.last_tick)
                 .as_secs_f32()
@@ -613,8 +617,7 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
 
     let _ = crate::nodes::move_window_center(session, id, placement.center);
     if ready && dt > 0.0 {
-        let speed = crate::input::grab::WINDOW_EDGE_PAN_SPEED_PXPS
-            / crate::presentation::camera::scale(&camera).max(0.05);
+        let speed = edge_pan_settings.speed / crate::presentation::camera::scale(&camera).max(0.05);
         if let Some(camera) = session.cameras.get_mut(&edge_pan.output) {
             camera.pan_target(halley_core::field::Vec2 {
                 x: contact.x * speed * dt,

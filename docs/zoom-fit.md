@@ -8,7 +8,7 @@ Escape, to go back to where you were.
 
 Zoom to fit is the Field itself, zoomed out. Nothing moves and no separate
 screen opens: each monitor's camera eases out until all of its windows
-fit, with a small margin.
+fit, with a small margin (`field.zoom-fit.margin`, 48 screen pixels).
 
 While zoomed out:
 
@@ -21,8 +21,9 @@ While zoomed out:
 - Only the [workspace](workspaces.md) each monitor shows takes part. Switching
   to another one leaves zoom to fit on that monitor.
 
-Zoom to fit may zoom further out than ordinary zoom (`zoom.min`), down to 10%,
-because it is a quick look rather than a place to work. It never magnifies
+Zoom to fit may zoom further out than ordinary zoom (`field.zoom.min`), down to
+`field.zoom-fit.min` (`0.1`, which is 10%), because it is a quick look rather
+than a place to work. It never magnifies
 past 100%, so a few small windows are shown at their real size. It needs zoom
 to be enabled (`zoom.enabled true`, the default).
 

@@ -410,7 +410,9 @@ fn titlebar_click<D: SessionDriver>(
                             .is_some_and(|last| {
                                 &last.surface == surface.as_ref()
                                     && now.saturating_sub(last.at)
-                                        <= std::time::Duration::from_millis(500)
+                                        <= std::time::Duration::from_millis(u64::from(
+                                            session.settings.input.double_click_ms,
+                                        ))
                             });
                         if double_click {
                             session.interactions.titlebar_last_click = None;

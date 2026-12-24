@@ -51,6 +51,12 @@ pub struct Input {
     pub repeat_delay: i32,
     pub focus_mode: FocusMode,
     pub raise_on_click: bool,
+    /// The longest gap between two clicks that still make a double-click on a
+    /// titlebar.
+    pub double_click_ms: u32,
+    /// How far the pointer has to travel, in screen pixels, before a press on
+    /// a window starts moving it.
+    pub drag_threshold: f64,
     pub keyboard: KeyboardConfig,
     pub gestures: GestureSettings,
     pub touchpad: DeviceSettings,
@@ -68,6 +74,8 @@ impl Default for Input {
             repeat_delay: DEFAULT_REPEAT_DELAY,
             focus_mode: FocusMode::Click,
             raise_on_click: true,
+            double_click_ms: 500,
+            drag_threshold: 8.0,
             keyboard: KeyboardConfig::default(),
             gestures: GestureSettings::default(),
             touchpad: DeviceSettings::default(),
@@ -134,6 +142,8 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
             "repeat-delay",
             "focus-mode",
             "raise-on-click",
+            "double-click-ms",
+            "drag-threshold",
             "keyboard",
             "gestures",
             "touchpad",
@@ -171,7 +181,26 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
             )));
         }
     };
-    let raise_on_click = optional_bool(input_fields, "raise-on-click", "input")?.unwrap_or(true);
+    let raise_on_click =
+        optional_bool(input_fields, "raise-on-click", "input")?.unwrap_or(defaults.raise_on_click);
+    let double_click_ms = optional_integer(input_fields, "double-click-ms", "input")?.map_or(
+        Ok(defaults.double_click_ms),
+        |value| {
+            u32::try_from(value)
+                .ok()
+                .filter(|value| *value <= 5000)
+                .ok_or_else(|| {
+                    InputParseError("input.double-click-ms must be between 0 and 5000".to_string())
+                })
+        },
+    )?;
+    let drag_threshold = optional_number(input_fields, "drag-threshold", "input")?
+        .unwrap_or(defaults.drag_threshold);
+    if !(0.0..=100.0).contains(&drag_threshold) {
+        return Err(InputParseError(
+            "input.drag-threshold must be between 0 and 100".to_string(),
+        ));
+    }
 
     let keyboard = match field(input_fields, "keyboard") {
         Some(value) => parse_keyboard(object(value, "input.keyboard")?)?,
@@ -203,6 +232,8 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
         repeat_delay,
         focus_mode,
         raise_on_click,
+        double_click_ms,
+        drag_threshold,
         keyboard,
         gestures,
         touchpad,
@@ -874,6 +905,8 @@ input:
   repeat-delay 350
   focus-mode "hover"
   raise-on-click false
+  double-click-ms 300
+  drag-threshold 4.5
   keyboard:
     layout "ca"
     variant "multix"

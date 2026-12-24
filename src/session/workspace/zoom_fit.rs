@@ -17,13 +17,6 @@ use smithay::wayland::seat::WaylandFocus;
 
 use super::{Session, SessionDriver};
 
-/// Zoom to fit may look further out than ordinary zoom (`zoom.min`), because
-/// it is a temporary look rather than a place to work. Below this, windows are
-/// too small to recognise.
-const MIN_SCALE: f32 = 0.1;
-/// Screen pixels kept clear around the fitted windows.
-const MARGIN_PX: f32 = 48.0;
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Fitted {
     saved_center: Vec2,
@@ -104,13 +97,16 @@ impl Bounds {
 
 /// The camera view that shows `bounds` on an output of `screen` logical
 /// pixels: a centre in global Field coordinates and a render scale. The
-/// scale never magnifies past 1.0 and never drops below [`MIN_SCALE`].
-pub(crate) fn fit(bounds: Bounds, screen: Vec2) -> (Vec2, f32) {
+/// scale never magnifies past 1.0 and never drops below
+/// `settings.min`.
+pub(crate) fn fit(bounds: Bounds, screen: Vec2, settings: &halley_config::ZoomFit) -> (Vec2, f32) {
     let width = (bounds.max.x - bounds.min.x).max(1.0);
     let height = (bounds.max.y - bounds.min.y).max(1.0);
-    let room_x = (screen.x - MARGIN_PX * 2.0).max(1.0);
-    let room_y = (screen.y - MARGIN_PX * 2.0).max(1.0);
-    let scale = (room_x / width).min(room_y / height).clamp(MIN_SCALE, 1.0);
+    let room_x = (screen.x - settings.margin * 2.0).max(1.0);
+    let room_y = (screen.y - settings.margin * 2.0).max(1.0);
+    let scale = (room_x / width)
+        .min(room_y / height)
+        .clamp(settings.min, 1.0);
     let center = Vec2 {
         x: (bounds.min.x + bounds.max.x) * 0.5,
         y: (bounds.min.y + bounds.max.y) * 0.5,
@@ -174,6 +170,7 @@ pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
                 x: geometry.size.w as f32,
                 y: geometry.size.h as f32,
             },
+            &session.settings.field.zoom_fit,
         );
         let fitted = Fitted {
             saved_center: camera.target_center,
@@ -394,7 +391,11 @@ mod tests {
 
     #[test]
     fn fits_spread_out_windows_and_centres_on_them() {
-        let (center, scale) = fit(bounds((-2000.0, -500.0), (2000.0, 1500.0)), SCREEN);
+        let (center, scale) = fit(
+            bounds((-2000.0, -500.0), (2000.0, 1500.0)),
+            SCREEN,
+            &halley_config::ZoomFit::default(),
+        );
         assert_eq!(center, Vec2 { x: 0.0, y: 500.0 });
         let visible_w = SCREEN.x / scale;
         let visible_h = SCREEN.y / scale;
@@ -404,10 +405,18 @@ mod tests {
 
     #[test]
     fn never_magnifies_and_never_zooms_past_the_floor() {
-        let (_, small) = fit(bounds((0.0, 0.0), (300.0, 200.0)), SCREEN);
+        let (_, small) = fit(
+            bounds((0.0, 0.0), (300.0, 200.0)),
+            SCREEN,
+            &halley_config::ZoomFit::default(),
+        );
         assert_eq!(small, 1.0, "a few small windows are shown at full size");
-        let (_, huge) = fit(bounds((0.0, 0.0), (100_000.0, 100_000.0)), SCREEN);
-        assert_eq!(huge, MIN_SCALE);
+        let (_, huge) = fit(
+            bounds((0.0, 0.0), (100_000.0, 100_000.0)),
+            SCREEN,
+            &halley_config::ZoomFit::default(),
+        );
+        assert_eq!(huge, halley_config::ZoomFit::default().min);
     }
 
     #[test]

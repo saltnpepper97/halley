@@ -106,6 +106,14 @@ input:
   # still focuses and activates the window without changing window order.
   raise-on-click true
 
+  # The longest gap, in milliseconds, between two clicks on a titlebar that
+  # still counts as a double-click (which maximizes). From 0 to 5000.
+  double-click-ms 500
+
+  # How far the pointer has to travel, in screen pixels, before pressing on a
+  # titlebar starts moving the window. From 0 to 100.
+  drag-threshold 8.0
+
   keyboard:
     # Standard XKB names. Empty variant/options/model use XKB defaults.
     layout "us"
@@ -488,6 +496,30 @@ field:
   # Maximized windows are inset from the usable output area by this amount.
   # New windows keep the same clearance from their neighbours.
   gap 20.0
+
+  # How far one press of a move or resize key goes, in Field units.
+  move-step 80
+  resize-step 80
+
+  # The smallest size a window can be resized to, by mouse or keyboard. Apps
+  # may refuse to go this small.
+  min-window-width 96
+  min-window-height 72
+
+  # Dragging a window against the edge of a monitor scrolls the Field once the
+  # window has pressed there for the delay. Speed is in screen pixels per second.
+  edge-pan:
+    enabled true
+    delay-ms 450
+    speed 240.0
+  end
+
+  # Zoom to fit (Mod+O): the screen pixels kept clear around the windows, and
+  # how far out it may look. 0.1 is 10%.
+  zoom-fit:
+    margin 48.0
+    min 0.1
+  end
 
   # Pinned windows stay locked in place. A window
   # with a server titlebar shows its badge opposite the control buttons;

@@ -437,7 +437,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
             button,
             client_owned,
             anchor,
-            edge_pan: edge_pan_requested.then(|| {
+            edge_pan: (edge_pan_requested && session.settings.field.edge_pan.enabled).then(|| {
                 crate::input::grab::WindowEdgePan::new(
                     output_name.clone(),
                     crate::frame_clock::monotonic_now(),

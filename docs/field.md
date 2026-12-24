@@ -16,8 +16,23 @@ inset, camera zoom, close succession, and Halley's field-maximized state:
 ```rune
 field:
   gap 20.0
+  move-step 80
+  resize-step 80
+  min-window-width 96
+  min-window-height 72
   close-restore-focus true
   close-restore-pan "if-offscreen"
+
+  edge-pan:
+    enabled true
+    delay-ms 450
+    speed 240.0
+  end
+
+  zoom-fit:
+    margin 48.0
+    min 0.1
+  end
 
   pins:
     corner "top-right"
@@ -38,6 +53,17 @@ end
 `gap` is measured in logical output pixels. It is the inset between a
 field-maximized window border and the usable monitor work area. Windows on the
 Field can overlap each other freely.
+
+`move-step` and `resize-step` are how far one `node-move` or
+`resize-window-DIRECTION` goes, in Field units from 1 to 2000. A distance given to
+`node-move` or `halleyctl node move` replaces `move-step`. `min-window-width` and
+`min-window-height` are the smallest size Halley asks a window to take when you
+resize it, by mouse or keyboard; an app may stay larger.
+
+`edge-pan` scrolls the Field while you drag a window against the edge of a
+monitor. The window has to press there for `delay-ms` first, and `speed` is in
+screen pixels per second. `enabled false` keeps the view still. `zoom-fit`
+belongs to [zoom to fit](zoom-fit.md).
 
 ## Pinning
 

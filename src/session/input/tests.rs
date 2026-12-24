@@ -169,8 +169,8 @@ fn drag_velocity_ignores_duplicate_timestamps() {
 fn maximized_titlebar_drag_ignores_double_click_jitter() {
     let press = Point::<f64, Logical>::from((400.0, 250.0));
 
-    assert!(!drag_threshold_reached(press, (403.0, 254.0)));
-    assert!(drag_threshold_reached(press, (408.0, 250.0)));
+    assert!(!drag_threshold_reached(press, (403.0, 254.0), 8.0));
+    assert!(drag_threshold_reached(press, (408.0, 250.0), 8.0));
 }
 
 #[test]
@@ -239,15 +239,15 @@ fn client_titlebar_move_activates_only_after_valid_threshold_motion() {
     let press = Point::<f64, Logical>::from((400.0, 250.0));
 
     assert_eq!(
-        pending_window_move_motion(true, press, (403.0, 254.0)),
+        pending_window_move_motion(true, press, (403.0, 254.0), 8.0),
         PendingWindowMoveMotion::Wait,
     );
     assert_eq!(
-        pending_window_move_motion(true, press, (408.0, 250.0)),
+        pending_window_move_motion(true, press, (408.0, 250.0), 8.0),
         PendingWindowMoveMotion::Activate,
     );
     assert_eq!(
-        pending_window_move_motion(false, press, (420.0, 250.0)),
+        pending_window_move_motion(false, press, (420.0, 250.0), 8.0),
         PendingWindowMoveMotion::Cancel,
     );
 }

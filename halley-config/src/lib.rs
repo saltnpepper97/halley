@@ -53,7 +53,7 @@ pub use diagnostic::ConfigDiagnostic;
 pub use effects::{
     Blur, BlurMethod, Effects, ShadowColor, ShadowLayer, Shadows, window_blur_enabled,
 };
-pub use field::{CloseRestorePan, Field, PinBadgeCorner, Pins};
+pub use field::{CloseRestorePan, EdgePan, Field, PinBadgeCorner, Pins, ZoomFit};
 pub use font::Font;
 pub use halley_core::workspace::{MAX_WORKSPACES, WorkspaceNumber};
 pub use input::{

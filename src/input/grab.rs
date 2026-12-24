@@ -8,9 +8,6 @@ use smithay::utils::{Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::seat::WaylandFocus;
 use std::time::Duration;
 
-pub const WINDOW_EDGE_PAN_DWELL: Duration = Duration::from_millis(450);
-pub const WINDOW_EDGE_PAN_SPEED_PXPS: f32 = 240.0;
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowEdgePan {
     pub output: String,
@@ -38,9 +35,9 @@ impl WindowEdgePan {
         }
     }
 
-    pub fn ready(&self, now: Duration) -> bool {
+    pub fn ready(&self, now: Duration, delay: Duration) -> bool {
         self.contact_since
-            .is_some_and(|started| now.saturating_sub(started) >= WINDOW_EDGE_PAN_DWELL)
+            .is_some_and(|started| now.saturating_sub(started) >= delay)
     }
 }
 
@@ -512,13 +509,6 @@ fn anchor_is_retired(phase: &ResizePhase, committed: Option<Serial>) -> bool {
     }
 }
 
-/// Floor on interactive resize, matching old halley's own `.max(96.0)` /
-/// `.max(72.0)` clamps. A client is free to commit something larger (a
-/// terminal quantizing to whole cells, say) - nothing here fights it, since
-/// this only bounds what gets *requested*.
-pub const MIN_RESIZE_W: i32 = 96;
-pub const MIN_RESIZE_H: i32 = 72;
-
 /// Picks which edge or corner a press grabs, by which cell of a 3x3 grid
 /// over the window it landed in: corners grab that corner, edge strips grab
 /// that edge, and a press in the dead center falls back to the single
@@ -567,12 +557,15 @@ pub fn handle_from_press_position(rect: Rectangle<i32, Logical>, point: Vec2) ->
 
 /// The size to request, given where the cursor has been dragged to. Measured
 /// against the grab-start rect rather than accumulated per event, so the
-/// window can't drift away from the cursor over a long drag.
+/// window can't drift away from the cursor over a long drag. A client is free
+/// to commit something larger than `min` (a terminal quantizing to whole
+/// cells, say); it only bounds what gets requested.
 pub fn resize_target_size(
     handle: ResizeHandle,
     start_rect: Rectangle<i32, Logical>,
     start_cursor: Vec2,
     world_cursor: Vec2,
+    min: Size<i32, Logical>,
 ) -> Size<i32, Logical> {
     let dx = (world_cursor.x - start_cursor.x).round() as i32;
     let dy = (world_cursor.y - start_cursor.y).round() as i32;
@@ -592,7 +585,7 @@ pub fn resize_target_size(
         height += dy;
     }
 
-    Size::from((width.max(MIN_RESIZE_W), height.max(MIN_RESIZE_H)))
+    Size::from((width.max(min.w), height.max(min.h)))
 }
 
 /// Repositions a window after its client commits a resize, preserving the
@@ -885,20 +878,21 @@ mod tests {
 
     #[test]
     fn window_edge_pan_waits_for_dwell_and_resets_on_direction_change() {
+        const DELAY: Duration = Duration::from_millis(450);
         let start = Duration::from_secs(5);
         let mut pan = WindowEdgePan::new("DP-1".into(), start);
         pan.update_contact(Vec2 { x: 1.0, y: 0.0 }, start);
-        assert!(!pan.ready(start + WINDOW_EDGE_PAN_DWELL - Duration::from_millis(1)));
-        assert!(pan.ready(start + WINDOW_EDGE_PAN_DWELL));
+        assert!(!pan.ready(start + DELAY - Duration::from_millis(1), DELAY));
+        assert!(pan.ready(start + DELAY, DELAY));
 
         let changed = start + Duration::from_secs(1);
         pan.update_contact(Vec2 { x: -1.0, y: 0.0 }, changed);
-        assert!(!pan.ready(changed));
-        assert!(pan.ready(changed + WINDOW_EDGE_PAN_DWELL));
+        assert!(!pan.ready(changed, DELAY));
+        assert!(pan.ready(changed + DELAY, DELAY));
 
         pan.update_contact(Vec2 { x: 0.0, y: 0.0 }, changed + Duration::from_secs(1));
         assert_eq!(pan.contact_since, None);
-        assert!(!pan.ready(changed + Duration::from_secs(2)));
+        assert!(!pan.ready(changed + Duration::from_secs(2), DELAY));
     }
 
     #[test]
@@ -1060,6 +1054,10 @@ mod tests {
         );
     }
 
+    fn min_size() -> Size<i32, Logical> {
+        Size::from((96, 72))
+    }
+
     fn resize_rect() -> Rectangle<i32, Logical> {
         Rectangle::new((100, 100).into(), (300, 300).into())
     }
@@ -1148,6 +1146,7 @@ mod tests {
             rect,
             start,
             Vec2 { x: 450.0, y: 430.0 },
+            min_size(),
         );
         assert_eq!(size, Size::from((350, 330)));
         // Right/bottom drags anchor the top-left, so the window stays put.
@@ -1188,7 +1187,8 @@ mod tests {
                     x: 2_100.0,
                     y: 1_050.0
                 },
-                cursor
+                cursor,
+                min_size()
             ),
             Size::from((1_800, 900))
         );
@@ -1206,6 +1206,7 @@ mod tests {
             rect,
             start,
             Vec2 { x: 50.0, y: 50.0 },
+            min_size(),
         );
         assert_eq!(size, Size::from((350, 350)));
         let loc = resize_location_after_commit(ResizeHandle::TopLeft, rect.loc, rect.size, size);
@@ -1227,8 +1228,9 @@ mod tests {
                 x: 9000.0,
                 y: 9000.0,
             },
+            min_size(),
         );
-        assert_eq!(size, Size::from((MIN_RESIZE_W, MIN_RESIZE_H)));
+        assert_eq!(size, min_size());
         let loc = resize_location_after_commit(ResizeHandle::TopLeft, rect.loc, rect.size, size);
         assert_eq!((loc.x + size.w, loc.y + size.h), (400, 400));
     }

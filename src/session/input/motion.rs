@@ -85,6 +85,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
             !pending.client_owned || pointer_handle.has_grab(pending.serial),
             pending.press_screen,
             position_after,
+            session.settings.input.drag_threshold,
         ) {
             PendingWindowMoveMotion::Wait => {}
             PendingWindowMoveMotion::Cancel => {
@@ -113,6 +114,11 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
             state.start_rect,
             state.start_cursor,
             world,
+            (
+                session.settings.field.min_window_width,
+                session.settings.field.min_window_height,
+            )
+                .into(),
         );
         state.target_size = if crate::xwayland::is_x11(&state.window) {
             crate::xwayland::constrain_window_size(&state.window, requested_size)

@@ -41,9 +41,55 @@ impl Default for Pins {
     }
 }
 
+/// How the view follows a window dragged against a monitor's edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgePan {
+    pub enabled: bool,
+    /// How long the window has to press against the edge first.
+    pub delay_ms: u32,
+    /// Screen pixels per second.
+    pub speed: f32,
+}
+
+impl Default for EdgePan {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            delay_ms: 450,
+            speed: 240.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZoomFit {
+    /// Screen pixels kept clear around the fitted windows.
+    pub margin: f32,
+    /// How far out it may look. Further than ordinary zoom, because it is a
+    /// quick look rather than a place to work.
+    pub min: f32,
+}
+
+impl Default for ZoomFit {
+    fn default() -> Self {
+        Self {
+            margin: 48.0,
+            min: 0.1,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Field {
     pub gap: f32,
+    /// How far one keyboard move or resize goes, in Field units.
+    pub move_step: i32,
+    pub resize_step: i32,
+    /// The smallest size Halley asks a window to take when resizing it.
+    pub min_window_width: i32,
+    pub min_window_height: i32,
+    pub edge_pan: EdgePan,
+    pub zoom_fit: ZoomFit,
     pub pins: Pins,
     pub close_restore_focus: bool,
     pub close_restore_pan: CloseRestorePan,
@@ -54,6 +100,12 @@ impl Default for Field {
     fn default() -> Self {
         Self {
             gap: 20.0,
+            move_step: 80,
+            resize_step: 80,
+            min_window_width: 96,
+            min_window_height: 72,
+            edge_pan: EdgePan::default(),
+            zoom_fit: ZoomFit::default(),
             pins: Pins::default(),
             close_restore_focus: true,
             close_restore_pan: CloseRestorePan::IfOffscreen,
@@ -75,6 +127,39 @@ pub(crate) fn parse_field(config: &Reader) -> Field {
     let zoom = defaults.zoom;
     Field {
         gap: config.ranged("field.gap", defaults.gap, 0.0..=256.0),
+        move_step: config.ranged("field.move-step", defaults.move_step, 1..=2000),
+        resize_step: config.ranged("field.resize-step", defaults.resize_step, 1..=2000),
+        min_window_width: config.ranged(
+            "field.min-window-width",
+            defaults.min_window_width,
+            1..=2000,
+        ),
+        min_window_height: config.ranged(
+            "field.min-window-height",
+            defaults.min_window_height,
+            1..=2000,
+        ),
+        edge_pan: EdgePan {
+            enabled: config.get("field.edge-pan.enabled", defaults.edge_pan.enabled),
+            delay_ms: config.ranged(
+                "field.edge-pan.delay-ms",
+                defaults.edge_pan.delay_ms,
+                0..=10_000,
+            ),
+            speed: config.ranged(
+                "field.edge-pan.speed",
+                defaults.edge_pan.speed,
+                1.0..=10_000.0,
+            ),
+        },
+        zoom_fit: ZoomFit {
+            margin: config.ranged(
+                "field.zoom-fit.margin",
+                defaults.zoom_fit.margin,
+                0.0..=1000.0,
+            ),
+            min: config.ranged("field.zoom-fit.min", defaults.zoom_fit.min, 0.01..=1.0),
+        },
         pins: Pins {
             corner: config.choice(
                 "field.pins.corner",
@@ -170,6 +255,48 @@ end
                     step: 1.2,
                     smooth_rate: 7.0,
                 },
+                ..Field::default()
+            }
+        );
+    }
+
+    #[test]
+    fn movement_settings_are_read_and_limited() {
+        let config = RuneConfig::from_str(
+            r#"
+field:
+  move-step 40
+  resize-step 0
+  min-window-width 200
+  edge-pan:
+    enabled false
+    delay-ms 100
+  end
+  zoom-fit:
+    margin 12
+  end
+end
+"#,
+        )
+        .unwrap();
+
+        let defaults = Field::default();
+        assert_eq!(
+            parse_field(&reader(&config)),
+            Field {
+                move_step: 40,
+                resize_step: 1,
+                min_window_width: 200,
+                edge_pan: EdgePan {
+                    enabled: false,
+                    delay_ms: 100,
+                    ..defaults.edge_pan
+                },
+                zoom_fit: ZoomFit {
+                    margin: 12.0,
+                    ..defaults.zoom_fit
+                },
+                ..defaults
             }
         );
     }

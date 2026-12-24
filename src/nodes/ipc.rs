@@ -1,30 +1,21 @@
 use super::*;
 
-const KEYBOARD_RESIZE_STEP: i32 = 80;
-const KEYBOARD_RESIZE_MIN_WIDTH: i32 = 96;
-const KEYBOARD_RESIZE_MIN_HEIGHT: i32 = 72;
-
 fn keyboard_resize_dimensions(
-    width: i32,
-    height: i32,
+    size: smithay::utils::Size<i32, Logical>,
     direction: halley_config::Direction,
-) -> (i32, i32) {
-    match direction {
-        halley_config::Direction::Left => (
-            width
-                .saturating_sub(KEYBOARD_RESIZE_STEP)
-                .max(KEYBOARD_RESIZE_MIN_WIDTH),
-            height,
-        ),
-        halley_config::Direction::Right => (width.saturating_add(KEYBOARD_RESIZE_STEP), height),
-        halley_config::Direction::Up => (
-            width,
-            height
-                .saturating_sub(KEYBOARD_RESIZE_STEP)
-                .max(KEYBOARD_RESIZE_MIN_HEIGHT),
-        ),
-        halley_config::Direction::Down => (width, height.saturating_add(KEYBOARD_RESIZE_STEP)),
-    }
+    field: &halley_config::Field,
+) -> smithay::utils::Size<i32, Logical> {
+    let step = field.resize_step;
+    // A window that is already smaller than the minimum never grows from
+    // being asked to shrink.
+    let shrink = |length: i32, min: i32| length.saturating_sub(step).max(min.min(length));
+    let (width, height) = match direction {
+        halley_config::Direction::Left => (shrink(size.w, field.min_window_width), size.h),
+        halley_config::Direction::Right => (size.w.saturating_add(step), size.h),
+        halley_config::Direction::Up => (size.w, shrink(size.h, field.min_window_height)),
+        halley_config::Direction::Down => (size.w, size.h.saturating_add(step)),
+    };
+    (width, height).into()
 }
 
 pub fn handle_request<D: crate::session::SessionDriver>(
@@ -331,7 +322,7 @@ pub(crate) fn resize_selected_direction<D: crate::session::SessionDriver>(
     let Some(current) = session.wayland.space.element_geometry(&record.window) else {
         return false;
     };
-    let requested = keyboard_resize_dimensions(current.size.w, current.size.h, direction).into();
+    let requested = keyboard_resize_dimensions(current.size, direction, &session.settings.field);
     let size = if crate::xwayland::is_x11(&record.window) {
         crate::xwayland::constrain_window_size(&record.window, requested)
     } else {
@@ -369,7 +360,7 @@ fn move_node<D: crate::session::SessionDriver>(
     if distance.is_some_and(|distance| distance == 0 || distance > i32::MAX as u32) {
         return false;
     }
-    let step = distance.unwrap_or(80) as i32;
+    let step = distance.map_or(session.settings.field.move_step, |distance| distance as i32);
     let delta = match direction {
         halley_ipc::NodeMoveDirection::Left => (-step, 0),
         halley_ipc::NodeMoveDirection::Right => (step, 0),
@@ -554,30 +545,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keyboard_resize_uses_directional_axes_and_safe_minima() {
-        assert_eq!(
-            keyboard_resize_dimensions(800, 600, halley_config::Direction::Left),
-            (720, 600)
-        );
-        assert_eq!(
-            keyboard_resize_dimensions(800, 600, halley_config::Direction::Right),
-            (880, 600)
-        );
-        assert_eq!(
-            keyboard_resize_dimensions(800, 600, halley_config::Direction::Up),
-            (800, 520)
-        );
-        assert_eq!(
-            keyboard_resize_dimensions(800, 600, halley_config::Direction::Down),
-            (800, 680)
-        );
-        assert_eq!(
-            keyboard_resize_dimensions(100, 80, halley_config::Direction::Left),
-            (KEYBOARD_RESIZE_MIN_WIDTH, 80)
-        );
-        assert_eq!(
-            keyboard_resize_dimensions(100, 80, halley_config::Direction::Up),
-            (100, KEYBOARD_RESIZE_MIN_HEIGHT)
-        );
+    fn keyboard_resize_uses_directional_axes_and_the_smallest_size() {
+        use halley_config::Direction::{Down, Left, Right, Up};
+        let field = halley_config::Field {
+            resize_step: 50,
+            min_window_width: 90,
+            min_window_height: 70,
+            ..Default::default()
+        };
+        let resized = |size: (i32, i32), direction| {
+            let size = keyboard_resize_dimensions(size.into(), direction, &field);
+            (size.w, size.h)
+        };
+        assert_eq!(resized((800, 600), Left), (750, 600));
+        assert_eq!(resized((800, 600), Right), (850, 600));
+        assert_eq!(resized((800, 600), Up), (800, 550));
+        assert_eq!(resized((800, 600), Down), (800, 650));
+        assert_eq!(resized((100, 80), Left), (90, 80));
+        assert_eq!(resized((100, 80), Up), (100, 70));
+        assert_eq!(resized((60, 80), Left), (60, 80));
     }
 }

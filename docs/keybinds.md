@@ -338,7 +338,7 @@ DIRECTION [UNITS]`, `resize-window-DIRECTION`, `window-transfer DIRECTION`,
 `move-to-workspace-N` for [workspaces](workspaces.md) 1 to 10. Any other string runs as a
 shell command. The default `Mod+Arrow` `focus-DIRECTION` walks spatially among
 windows on the active output. It pans each target minimally into view.
-`node-move` shifts the focused or most-recent Field window by 80 Field units, or
+`node-move` shifts the focused or most-recent Field window by `field.move-step` (80 Field units), or
 by the positive whole number you add. It has no default binding; the reference
 config binds it to `Mod+Alt+Arrow`. Windows animate with
 `animations.window-move`, just like CLI movement; pointer dragging remains
