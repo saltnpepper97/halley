@@ -210,6 +210,8 @@ All notable changes to this project will be documented in this file.
   key or gesture bound to either action does nothing.
 
 ### Fixed
+- Blur what is really behind a window on a rotated monitor. Halley copied the
+  screen without turning it, so blurred windows there showed the wrong part of it.
 - Place monitors without an `offset-x` or `offset-y` side by side. They were
   all put at the same spot, which showed the pointer on every monitor at once
   and kept windows on the covered ones from being clicked, moved or resized.

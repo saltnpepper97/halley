@@ -45,7 +45,6 @@ fn omitted_blurred_window_reveals_background_and_keeps_foreground() {
             }],
             halley_config::Blur::default(),
             0,
-            Transform::Normal,
         )
         .unwrap()
         .unwrap();
