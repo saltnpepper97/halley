@@ -17,6 +17,10 @@ pub struct Tiling {
     pub visible: f32,
     /// Whether the view stays on the tiles instead of panning and zooming.
     pub lock_view: bool,
+    /// Whether tiles fade away behind a maximized or fullscreen window.
+    pub hide_covered: bool,
+    /// Their size once they are gone.
+    pub covered_scale: f32,
     /// How close to the edge of the monitor a tile is let go to take that
     /// whole side, in screen pixels.
     pub edge_distance: u32,
@@ -43,6 +47,8 @@ impl Default for Tiling {
             min_height: 300,
             visible: 0.15,
             lock_view: true,
+            hide_covered: true,
+            covered_scale: 0.9,
             edge_distance: 24,
             outline_width: 3,
             outline_color: None,
@@ -71,6 +77,8 @@ pub(crate) fn parse_tiling(config: &Reader) -> Tiling {
         min_height: config.ranged("tiling.min-height", defaults.min_height, 1..=10_000),
         visible: config.ranged("tiling.visible", defaults.visible, 0.0..=1.0),
         lock_view: config.get("tiling.lock-view", defaults.lock_view),
+        hide_covered: config.get("tiling.hide-covered", defaults.hide_covered),
+        covered_scale: config.ranged("tiling.covered-scale", defaults.covered_scale, 0.2..=1.0),
         edge_distance: config.ranged("tiling.edge-distance", defaults.edge_distance, 0..=400),
         outline_width: config.ranged("tiling.outline-width", defaults.outline_width, 0..=16),
         outline_color: color("tiling.outline-colour"),
@@ -116,6 +124,8 @@ tiling:
   min-height 400
   visible 0.25
   lock-view false
+  hide-covered false
+  covered-scale 0.5
   edge-distance 40
   outline-width 2
   outline-colour "#ffffff"
@@ -134,6 +144,8 @@ end
                 min_height: 400,
                 visible: 0.25,
                 lock_view: false,
+                hide_covered: false,
+                covered_scale: 0.5,
                 edge_distance: 40,
                 outline_width: 2,
                 outline_color: Some([1.0; 3]),

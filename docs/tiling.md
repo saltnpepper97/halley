@@ -89,8 +89,8 @@ for tiles.
 
 ## With other features
 
-- **Fullscreen and maximize** cover the tiles, and the window returns to its
-  tile afterwards.
+- **Fullscreen and maximize** cover the tiles. The other tiles step back and
+  fade away, and come forward again as the window returns to its tile.
 - **[Decay](decay.md)** leaves a tiled workspace alone.
 - **A different monitor size** scales the tiles. Those that no longer fit float.
 
@@ -111,6 +111,8 @@ end
 | `min-height` | 1 to 10000 | 300 | Or lower than this |
 | `visible` | 0.0 to 1.0 | 0.15 | How much of a window must show for it to be tiled when you turn tiling on |
 | `lock-view` | `true`, `false` | `true` | Whether the view stays on the tiles |
+| `hide-covered` | `true`, `false` | `true` | Whether tiles fade away behind a maximized or fullscreen window |
+| `covered-scale` | 0.2 to 1.0 | 0.9 | How small they get as they do; `1` only fades them |
 | `edge-distance` | 0 to 400 | 24 | How close to the edge of the monitor a tile takes that whole side, in screen pixels |
 | `outline-width` | 0 to 16 | 3 | Outline of where a dragged tile goes |
 | `outline-colour` | hex colour | focused border | Its colour |

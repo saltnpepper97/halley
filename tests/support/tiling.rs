@@ -14,6 +14,7 @@ const ROTATE: u32 = 109; // Page Down
 const EVEN: u32 = 111; // Delete
 const WIDER: u32 = 66; // F8
 const FULLSCREEN: u32 = 68; // F10
+const MAXIMIZE: u32 = 62; // F4
 const CARRY: u32 = 59; // F1
 const DROP: u32 = 60; // F2
 const BRING: u32 = 87; // F11
@@ -508,4 +509,62 @@ fn the_zoom_from_before_comes_back() {
     desk.tap(FULLSCREEN);
     desk.settle();
     assert_eq!(desk.rect(RED), zoomed_out);
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn tiles_step_back_for_a_window_that_covers_the_monitor() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    let green = desk.open("green", [0, full, 0, full]);
+    let red = desk.open("red", [full, 0, 0, full]);
+    let at = center(desk.rect(RED));
+    desk.pull(at, (300, 300), true);
+    let at = center(desk.rect(GREEN));
+    desk.pull(at, (800, 340), true);
+    desk.focus(red);
+    desk.tap(TILING);
+    let tiles = desk.both();
+    let of_green = |desk: &Desk| {
+        let state = desk.input.state();
+        let mut windows = state["windows"].as_array().unwrap().iter();
+        windows.find(|it| it["id"] == green).unwrap().clone()
+    };
+    let told = of_green(&desk)["rect"].clone();
+    let shown = |desk: &Desk| -> Rect {
+        let window = of_green(desk);
+        assert_eq!(window["rect"], told, "apps are not told");
+        serde_json::from_value(window["drawn"].clone()).unwrap()
+    };
+    let tile = shown(&desk);
+
+    for key in [MAXIMIZE, FULLSCREEN] {
+        desk.input.key(key, true);
+        desk.input.key(key, false);
+        let mut steps = Vec::new();
+        for _ in 0..80 {
+            for client in &mut desk.clients {
+                client.queue.roundtrip(&mut client.state).unwrap();
+            }
+            steps.push(shown(&desk));
+            thread::sleep(Duration::from_millis(8));
+        }
+        let gone = *steps.last().unwrap();
+        let mut under_way = steps.iter().filter(|it| it[2] > gone[2] && it[2] < tile[2]);
+        let going = *under_way.next().expect("it shrinks step by step");
+        assert!(
+            gone[2] < going[2] && going[2] < tile[2],
+            "{going:?} {gone:?}"
+        );
+        // On the spot, not pushed aside.
+        for rect in [going, gone] {
+            let (now, before) = (center(rect), center(tile));
+            assert!((now.0 - before.0).abs() <= 1 && (now.1 - before.1).abs() <= 1);
+        }
+        assert!(!desk.drawn(GREEN));
+        desk.tap(key);
+        desk.settle();
+        assert_eq!(desk.both(), tiles);
+        assert_eq!(shown(&desk), tile);
+    }
 }

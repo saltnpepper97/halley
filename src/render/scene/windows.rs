@@ -177,7 +177,12 @@ pub(super) fn live_window_elements(
             elements: Vec::new(),
         });
     };
-    if visual.animated_rect.size.w == 0 || visual.animated_rect.size.h == 0 {
+    let stepped_back = visual.opening_alpha <= 0.0
+        && context
+            .window_animations
+            .stepping_back(window_surface.as_ref())
+            .is_some();
+    if stepped_back || visual.animated_rect.size.w == 0 || visual.animated_rect.size.h == 0 {
         return Ok(LiveWindowScene {
             window: window.clone(),
             popup_elements: Vec::new(),

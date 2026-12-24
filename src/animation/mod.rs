@@ -344,12 +344,23 @@ impl WindowOpenVisual {
     }
 }
 
+/// A window that shrinks and fades out as another one covers the monitor.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StepBack {
+    /// It follows the motion of this window, so the two are never apart.
+    pub cover: WlSurface,
+    /// Its size once it is gone.
+    pub scale: f64,
+}
+
 pub struct WindowAnimations {
     config: Animations,
     opening: HashMap<WlSurface, WindowOpenTimeline>,
     moving: HashMap<WlSurface, movement::MoveTimeline>,
     decaying: HashMap<WlSurface, decay::DecayTimeline>,
     landing: HashMap<WlSurface, glide::Landing>,
+    /// Windows that step back for one that covers their monitor.
+    stepping_back: HashMap<String, HashMap<WlSurface, StepBack>>,
     fading: HashMap<WlSurface, fade::Fade>,
 }
 
@@ -361,8 +372,23 @@ impl WindowAnimations {
             moving: HashMap::new(),
             decaying: HashMap::new(),
             landing: HashMap::new(),
+            stepping_back: HashMap::new(),
             fading: HashMap::new(),
         }
+    }
+
+    #[allow(clippy::mutable_key_type)]
+    pub(crate) fn step_back(&mut self, output: &str, windows: HashMap<WlSurface, StepBack>) {
+        if windows.is_empty() {
+            self.stepping_back.remove(output);
+        } else {
+            self.stepping_back.insert(output.to_string(), windows);
+        }
+    }
+
+    pub(crate) fn stepping_back(&self, surface: &WlSurface) -> Option<&StepBack> {
+        let mut monitors = self.stepping_back.values();
+        monitors.find_map(|windows| windows.get(surface))
     }
 
     pub fn start(&mut self, surface: WlSurface, now: Duration) -> bool {
@@ -453,6 +479,9 @@ impl WindowAnimations {
         self.opening.remove(surface);
         self.decaying.remove(surface);
         self.landing.remove(surface);
+        for windows in self.stepping_back.values_mut() {
+            windows.remove(surface);
+        }
         self.fading.remove(surface);
     }
 

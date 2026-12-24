@@ -123,6 +123,9 @@ update this section in the same branch so it always describes Halley as it is.
 - **Together:** Tiles that change size show it in the same frame.
 - **At once:** Tiles set off the moment the user lets go or presses a key, and
   never wait for apps first.
+- **Making way:** Behind a maximized or fullscreen window the other tiles shrink
+  and fade away on the spot, in step with it, and come back the same way. It is
+  only a picture: apps are not told.
 - **The view stays on the tiles:** A tiled workspace does not pan or zoom, unless
   `lock-view` is off. A window out of view comes to the user when chosen.
 

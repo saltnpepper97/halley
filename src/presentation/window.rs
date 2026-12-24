@@ -150,10 +150,16 @@ pub(crate) fn window_visual_state(
     } = context;
     let output_geometry = space.output_geometry(output)?;
     let output_size = output_geometry.size.to_physical(1);
-    let view = cameras.view_of(&output.name(), window)?;
-    let camera_center = crate::presentation::camera::global_center(view.center, output_geometry);
     let source_geometry = space.element_geometry(window)?;
     let window_surface = window.wl_surface()?;
+    let step_back = window_animations.stepping_back(window_surface.as_ref());
+    // It steps back on the spot, while the camera goes to the window that covers
+    // the monitor.
+    let view = step_back
+        .filter(|_| cameras.is_held(&output.name()))
+        .and_then(|_| cameras.field_restore_view(&output.name()))
+        .or_else(|| cameras.view_of(&output.name(), window))?;
+    let camera_center = crate::presentation::camera::global_center(view.center, output_geometry);
     // Unparented override-redirect surfaces are positioned by the X11 client
     // in root-screen coordinates. Keep their size and position independent of
     // the Field camera; attached menus still inherit their owner's transform.
@@ -279,6 +285,21 @@ pub(crate) fn window_visual_state(
         window_animations.decay_lift(window_surface.as_ref()) * f64::from(inherited_zoom_scale),
         decay.scale,
     );
+    if let Some(step_back) = step_back {
+        let covered = fullscreen
+            .presentation(&step_back.cover, output, now)
+            .map(|presentation| presentation.progress)
+            .or_else(|| {
+                maximize
+                    .presentation(&step_back.cover, output, output_geometry, now)
+                    .map(|presentation| presentation.progress)
+            })
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0);
+        animated_rect =
+            crate::animation::scaled(animated_rect, 1.0 - (1.0 - step_back.scale) * covered);
+        opening_alpha *= (1.0 - covered) as f32;
+    }
     if let Some(owner_xid) = crate::wayland::window_presentation_owner(window)
         && let Some(owner) = crate::xwayland::window_for_xid(space, owner_xid)
         && let Some(owner_visual) = window_visual_state(context, &owner)
@@ -346,6 +367,7 @@ pub struct WindowPresentation {
     resting_geometry: Rectangle<i32, Logical>,
     hit_geometry: Rectangle<i32, Logical>,
     decoration_scale: f32,
+    shows: bool,
 }
 
 impl WindowPresentation {
@@ -407,14 +429,21 @@ impl WindowPresentation {
         let hit_geometry = global_geometry(hit_rect);
 
         Some(Self {
-            root,
             source_geometry,
             root_origin,
             visual_geometry,
             resting_geometry: global_geometry(visual.resting_rect),
             hit_geometry,
             decoration_scale: visual.zoom_scale * visual.decay.scale as f32,
+            shows: window_animations.stepping_back(&root).is_none() || visual.opening_alpha > 0.0,
+            root,
         })
+    }
+
+    /// Whether there is anything to point at. A tile that has stepped back for
+    /// a window that covers the monitor is not there.
+    pub fn shows(&self) -> bool {
+        self.shows
     }
 
     pub fn decoration_scale(&self) -> f32 {

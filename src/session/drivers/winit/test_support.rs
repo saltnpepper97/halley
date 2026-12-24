@@ -170,6 +170,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "outer_geometry": [outer.loc.x, outer.loc.y, outer.size.w, outer.size.h],
                     "paused": app.fullscreen.is_presentation_paused(&record.surface),
                     "camera": app.fullscreen.camera_frame(output, geometry, now).is_some(),
+                    "drawn": super::super::travel::seen_rect(app, record, output, now).map(|r| [r.loc.x,r.loc.y,r.size.w,r.size.h]),
                     "rect": super::super::presented_window_rect(app, &record.window, output, now).map(|r| [r.loc.x,r.loc.y,r.size.w,r.size.h])})
             }).collect::<Vec<_>>();
             let leds = app.seat.get_keyboard().unwrap().led_state();

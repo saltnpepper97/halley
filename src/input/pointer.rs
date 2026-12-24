@@ -429,7 +429,7 @@ fn window_under(
                 output,
                 context.now,
             )?;
-            Some((window, presentation))
+            presentation.shows().then_some((window, presentation))
         })
         .collect::<Vec<_>>();
     crate::window::stacking::sort_above_parents(context.space, &mut windows, |(window, _)| {

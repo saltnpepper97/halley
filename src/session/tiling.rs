@@ -22,6 +22,7 @@ pub(super) mod drag;
 
 use super::resizing::{self, Target};
 use super::{Session, SessionDriver, browse, travel};
+use crate::animation::StepBack;
 use crate::window::Layer;
 use crate::window::records::{Behind, WindowRecord};
 use crate::window::tilings::{Floating, Place};
@@ -962,7 +963,61 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
         }
     }
     stack(session);
+    step_back(session, output, now);
     drag::refresh(session, output, now);
+}
+
+/// Tiles make way for a window that covers the monitor by shrinking and fading
+/// away, and come back the same way.
+#[allow(clippy::mutable_key_type)]
+fn step_back<D: SessionDriver>(session: &mut Session<D>, output: &Output, now: Duration) {
+    let place = showing(session, &output.name());
+    let mut windows = HashMap::new();
+    if let Some(tiling) = session.tilings.get(&place)
+        && session.settings.tiling.hide_covered
+        && let Some(cover) = covering(session, output, place.1, now)
+    {
+        let scale = f64::from(session.settings.tiling.covered_scale);
+        for id in tiling.layout.tiles() {
+            let family = travel::family(session, id).map_or_else(|| vec![id], |(_, all)| all);
+            // A window opened by the one that covers the monitor stays with it.
+            let surfaces = family
+                .into_iter()
+                .filter_map(|id| Some(session.windows.record(id)?.surface.clone()))
+                .collect::<Vec<_>>();
+            if !surfaces.contains(&cover) {
+                let cover = cover.clone();
+                windows.extend(surfaces.into_iter().map(|surface| {
+                    let cover = cover.clone();
+                    (surface, StepBack { cover, scale })
+                }));
+            }
+        }
+    }
+    session.window_animations.step_back(&output.name(), windows);
+}
+
+/// The window that covers a monitor, or is on its way to or from there.
+fn covering<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+    workspace: halley_core::workspace::WorkspaceNumber,
+    now: Duration,
+) -> Option<WlSurface> {
+    let fullscreen = session
+        .windows
+        .records()
+        .filter(|record| record.shown() && record.output == output.name())
+        .map(|record| &record.surface)
+        .find(|surface| {
+            session
+                .fullscreen
+                .presentation(surface, output, now)
+                .is_some()
+        });
+    fullscreen
+        .or_else(|| session.maximize.surface_on(&output.name(), workspace))
+        .cloned()
 }
 
 /// Tiles that closed or went somewhere else give their space back.

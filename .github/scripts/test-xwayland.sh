@@ -86,6 +86,8 @@ cases=(
     tiling::windows_share_the_monitor_and_get_their_own_places_back
     tiling::new_and_brought_windows_take_tiles_while_there_is_room
     tiling::windows_partly_out_of_view_are_tiled_and_others_come_when_chosen
+    tiling::the_zoom_from_before_comes_back
+    tiling::tiles_step_back_for_a_window_that_covers_the_monitor
     tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it
     window_animations::windows_rise_and_sink
     window_animations::windows_unfold_and_fold

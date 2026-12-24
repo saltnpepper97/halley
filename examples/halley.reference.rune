@@ -747,6 +747,11 @@ tiling:
   # window out of view comes to you when you choose it.
   lock-view true
 
+  # Tiles shrink and fade away behind a maximized or fullscreen window, and come
+  # back with it. The scale is how small they get, from 0.2 to 1.
+  hide-covered true
+  covered-scale 0.9
+
   # How close to the edge of the monitor a dragged tile takes that whole side,
   # in screen pixels.
   edge-distance 24
