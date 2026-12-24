@@ -7,6 +7,7 @@ use rune_cfg::RuneConfig;
 use crate::animations::parse_animations;
 use crate::background::parse_background;
 use crate::bearings::parse_bearings;
+use crate::carry::parse_carry;
 use crate::cursor::parse_cursor;
 use crate::debug::parse_debug;
 use crate::decay::parse_decay;
@@ -21,7 +22,7 @@ use crate::screenshot::parse_screenshot;
 use crate::trail::parse_trail;
 use crate::workspaces::parse_workspaces;
 use crate::{
-    Animations, Autostart, Background, Bearings, ConfigDiagnostic, Cursor, Debug, Decay,
+    Animations, Autostart, Background, Bearings, Carry, ConfigDiagnostic, Cursor, Debug, Decay,
     Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
     Screenshot, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env, parse_input,
     parse_keybinds, parse_rules, parse_view_checked,
@@ -48,6 +49,7 @@ pub struct RuntimeConfig {
     pub bearings: Bearings,
     pub trail: Trail,
     pub decay: Decay,
+    pub carry: Carry,
     pub font: Font,
     pub overlays: Overlays,
     pub effects: Effects,
@@ -90,7 +92,10 @@ impl From<rune_cfg::RuneError> for RuntimeConfigError {
 /// with an error holds defaults, so use the result only without errors.
 pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), rune_cfg::RuneError> {
     let reader = Reader::new(config)?;
-    let ViewConfig { outputs } = reader.section(parse_view_checked(config));
+    let ViewConfig {
+        outputs,
+        carry_sides,
+    } = reader.section(parse_view_checked(config));
     let rules = reader.section(parse_rules(config));
     let runtime = RuntimeConfig {
         env: reader.section(parse_env(config)),
@@ -109,6 +114,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         bearings: parse_bearings(&reader),
         trail: parse_trail(&reader),
         decay: parse_decay(&reader),
+        carry: parse_carry(&reader, carry_sides),
         font: parse_font(&reader),
         overlays: parse_overlays(&reader),
         effects: parse_effects(&reader),

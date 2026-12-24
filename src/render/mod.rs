@@ -219,6 +219,7 @@ pub struct OverlayContext<'a> {
     pub capture_overlay: crate::capture::CaptureOverlay<'a>,
     pub bearings: &'a crate::shell::bearings::BearingsState,
     pub focus_cycle: &'a crate::shell::focus_cycle::FocusCycleState,
+    pub carry: &'a crate::shell::carry::CarryState,
     pub overlays: &'a crate::shell::overlay::OverlayManager,
     pub overlay_config: &'a halley_config::Overlays,
 }
@@ -228,6 +229,7 @@ pub struct VisualContext<'a> {
     pub decorations: &'a Decorations,
     pub pins: &'a halley_config::Pins,
     pub decay: &'a halley_config::Decay,
+    pub carry: &'a halley_config::Carry,
     pub font: &'a halley_config::Font,
     pub debug: halley_config::Debug,
     pub blur: halley_config::Blur,

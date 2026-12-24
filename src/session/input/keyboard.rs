@@ -9,6 +9,8 @@ enum KeyboardOutcome {
     ZoomFitLeave,
     FocusCycleCancel,
     FocusCycleIntercept,
+    Carry(crate::session::carry::SelectKey),
+    CarryIntercept,
     CaptureAccept,
     CaptureCancel,
     CapturePrevious,
@@ -226,6 +228,18 @@ pub(super) fn handle<D, B>(
                 return FilterResult::Forward;
             }
             let sym = handle.raw_latin_sym_or_raw_current_sym();
+            // A launcher or another panel in use gets its keys.
+            let selecting =
+                data.shell.carry.selecting.is_some() && data.wayland.focused_layer.is_none();
+            if selecting
+                && let Some(key) = super::carry::select_key(
+                    sym,
+                    modifiers.shift,
+                    modifiers.ctrl || modifiers.alt || modifiers.logo,
+                )
+            {
+                return FilterResult::Intercept(KeyboardOutcome::Carry(key));
+            }
             if !bindings_enabled {
                 return FilterResult::Forward;
             }
@@ -239,6 +253,9 @@ pub(super) fn handle<D, B>(
                 keycode,
             ) {
                 Some(bind) => FilterResult::Intercept(KeyboardOutcome::Action(bind.clone())),
+                None if selecting && !is_modifier => {
+                    FilterResult::Intercept(KeyboardOutcome::CarryIntercept)
+                }
                 None => FilterResult::Forward,
             }
         },
@@ -308,6 +325,13 @@ pub(super) fn handle<D, B>(
             if state == KeyState::Pressed {
                 session.interactions.suppressed_keys.suppress(keycode);
             }
+        }
+        Some(KeyboardOutcome::Carry(key)) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+            crate::session::carry::select_key(session, key);
+        }
+        Some(KeyboardOutcome::CarryIntercept) => {
+            session.interactions.suppressed_keys.suppress(keycode);
         }
         Some(KeyboardOutcome::CaptureAccept) => {
             if session.capture.menu_is_active() {

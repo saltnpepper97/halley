@@ -62,7 +62,10 @@ impl WorkspacesState {
             .windows
             .records()
             .filter(|record| {
-                record.attached && record.output == output && self.of(record) == number
+                record.attached
+                    && record.carried.is_none()
+                    && record.output == output
+                    && self.of(record) == number
             })
             .fold(
                 WorkspaceWindows {
@@ -139,7 +142,7 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
         .cameras
         .switch_workspace(name, change.from, change.to);
     let coming = ids_on(session, name, |record| {
-        record.parked.is_some_and(|parked| parked.workspace == to)
+        record.carried.is_none() && record.parked.is_some_and(|parked| parked.workspace == to)
     });
     let wanted = parking::unpark(session, coming);
     if let Some(keep) = session
@@ -167,7 +170,7 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
     true
 }
 
-fn dismiss_popup<D: SessionDriver>(session: &mut Session<D>) {
+pub(super) fn dismiss_popup<D: SessionDriver>(session: &mut Session<D>) {
     let Some(mut grab) = session.popup_grab.take() else {
         return;
     };
@@ -205,6 +208,9 @@ pub(crate) fn reveal<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -
     let Some(parked) = record.parked else {
         return true;
     };
+    if record.carried.is_some() {
+        return super::carry::drop_chosen(session, id);
+    }
     let output = record.output.clone();
     switch(session, &output, parked.workspace)
 }
@@ -222,7 +228,7 @@ pub(crate) fn move_window<D: SessionDriver>(
     let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    if session.workspaces.of(&record) == to {
+    if record.carried.is_some() || session.workspaces.of(&record) == to {
         return false;
     }
     let had_focus = session.windows.focused() == Some(id);
@@ -263,13 +269,17 @@ pub(crate) fn move_focused<D: SessionDriver>(
         .is_some_and(|id| move_window(session, id, to))
 }
 
-fn with_dialogs<D: SessionDriver>(session: &Session<D>, root: &WindowRecord) -> Vec<WindowId> {
+pub(super) fn with_dialogs<D: SessionDriver>(
+    session: &Session<D>,
+    root: &WindowRecord,
+) -> Vec<WindowId> {
     let workspace = session.workspaces.of(root);
     let neighbours = session
         .windows
         .records()
         .filter(|record| {
             record.attached
+                && record.carried.is_none()
                 && record.output == root.output
                 && session.workspaces.of(record) == workspace
         })
@@ -382,6 +392,10 @@ pub(crate) fn destination<D: SessionDriver>(
     {
         return record.parked.map(|parked| parked.workspace);
     }
+    // A dialog of a carried window goes to its parent, not to a workspace.
+    if super::carry::carried_parent(session, window).is_some() {
+        return Some(session.workspaces.model.last());
+    }
     rule.open_on_workspace
         .map(|number| session.workspaces.model.clamp(number))
         .or_else(|| {
@@ -406,6 +420,9 @@ pub(crate) fn settle_new_window<D: SessionDriver>(
     destination: Option<WorkspaceNumber>,
     first_map: bool,
 ) -> bool {
+    if super::carry::keep_new_window(session, id, first_map) {
+        return true;
+    }
     // A window that was parked when it unmapped is back in the `Space` now.
     if !first_map {
         session.windows.unpark(id);
@@ -470,11 +487,18 @@ pub(super) fn set_count<D: SessionDriver>(session: &mut Session<D>, count: u8) {
     let stranded = session
         .windows
         .records()
-        .filter(|record| session.workspaces.of(record) > last)
+        .filter(|record| record.carried.is_none() && session.workspaces.of(record) > last)
         .map(|record| record.id)
         .collect::<Vec<_>>();
     for id in stranded {
         relocate(session, id, last);
+    }
+    for record in session.windows.records_mut() {
+        if record.carried.is_some()
+            && let Some(parked) = record.parked.as_mut()
+        {
+            parked.workspace = parked.workspace.min(last);
+        }
     }
     for record in session.windows.records_mut() {
         if let Some(home) = record.home.as_mut() {
@@ -492,6 +516,7 @@ pub(super) fn leave_output<D: SessionDriver>(
     origin: Point<i32, Logical>,
     fallback: &Output,
 ) {
+    session.shell.carry.forget_output(gone);
     for id in ids_on(session, gone, |_| true) {
         let Some(record) = session.windows.record(id) else {
             continue;
@@ -596,7 +621,8 @@ fn change_output<D: SessionDriver>(
             reassigned.external_configure.into_iter().collect(),
         );
     }
-    if session.workspaces.showing(&target.name()) == workspace {
+    // A carried window goes into the other monitor's drawer.
+    if record.carried.is_none() && session.workspaces.showing(&target.name()) == workspace {
         let wanted = parking::unpark(session, vec![id]);
         parking::apply_wants(session, wanted);
     }

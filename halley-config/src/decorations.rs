@@ -34,6 +34,8 @@ pub struct Titlebars {
     pub button_position: TitlebarButtonPosition,
     pub title_position: TitlebarContentPosition,
     pub show_buttons: bool,
+    /// Whether the buttons include the one that picks a window up.
+    pub show_carry_button: bool,
     pub show_icons: bool,
     pub show_title: bool,
     /// Optional title-only font size. `None` inherits the global font size.
@@ -63,6 +65,7 @@ impl Default for Titlebars {
             button_position: TitlebarButtonPosition::Right,
             title_position: TitlebarContentPosition::Center,
             show_buttons: true,
+            show_carry_button: true,
             show_icons: false,
             show_title: true,
             text_size_px: None,
@@ -211,6 +214,10 @@ fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
             ],
         ),
         show_buttons: config.get("decorations.titlebars.show-buttons", defaults.show_buttons),
+        show_carry_button: config.get(
+            "decorations.titlebars.show-carry-button",
+            defaults.show_carry_button,
+        ),
         show_icons: config.get("decorations.titlebars.show-icons", defaults.show_icons),
         show_title: config.get("decorations.titlebars.show-title", defaults.show_title),
         text_size_px: config

@@ -22,6 +22,7 @@ use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
 mod capture_ui;
+mod carry;
 mod chrome;
 mod close_stack;
 mod decay_card;
@@ -171,6 +172,10 @@ fn begin_desktop_scene(
     preload_app_icons(renderer, output, request);
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
+    request
+        .resources
+        .titlebar_renderer
+        .set_drawer_side(request.visuals.carry.side_on(&output.name()));
 }
 
 fn build_logical(
@@ -358,6 +363,31 @@ fn build_logical(
             request.resources.backdrop_blur_renderer,
         )?);
     }
+    elements.extend(carry::carry_elements(
+        renderer,
+        output,
+        carry::CarryRenderContext {
+            state: request.overlays.carry,
+            config: request.visuals.carry,
+            windows: request.desktop.windows,
+            window_rules: request.desktop.window_rules,
+            decorations: request.visuals.decorations,
+            font: request.visuals.font,
+            overlays: request.overlays.overlay_config,
+            fullscreen: request.desktop.fullscreen,
+            shadow: request.visuals.shadows.overlay,
+            privacy,
+            screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
+            now: request.frame.target_presentation_time,
+        },
+        crate::render::overlays::preview::OverlayPreviewRenderers {
+            titlebar: request.resources.titlebar_renderer,
+            decoration: request.resources.window_decoration_renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        request.resources.shadow_renderer,
+    )?);
     desktop::append_sliding(
         renderer,
         output,

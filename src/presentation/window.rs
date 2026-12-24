@@ -219,7 +219,9 @@ pub(crate) fn window_visual_state(
     .map(|world| output_local_or_field_rect(None, world, camera_center, output_size, view.scale))
     .unwrap_or(presentation_rect);
     let opening_rect = opening_visual.transform_rect(movement_rect, movement_rect);
-    let mut animated_rect = opening_rect;
+    let mut animated_rect = window_animations
+        .landing_visual(window_surface.as_ref(), now, opening_rect)
+        .unwrap_or(opening_rect);
     let mut opening_alpha = opening_visual.alpha();
     let mut opening_progress = opening_visual.progress() as f32;
     let mut opening_clamped_progress = opening_visual.clamped_progress() as f32;

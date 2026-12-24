@@ -207,6 +207,10 @@ impl FullscreenManager {
         })
     }
 
+    pub(crate) fn origin(&self, surface: &WlSurface) -> Option<FullscreenOrigin> {
+        self.windows.get(surface).map(|entry| entry.origin)
+    }
+
     pub(crate) fn occupants_on_output(
         &self,
         output: &str,

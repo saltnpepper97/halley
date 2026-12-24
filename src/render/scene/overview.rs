@@ -31,7 +31,7 @@ fn push_preview_texture(
 /// for every live update and preserves Smithay's real surface damage instead
 /// of trying to infer damage after mutating a cached texture.
 #[allow(clippy::too_many_arguments)]
-fn push_live_preview(
+pub(super) fn push_live_preview(
     elements: &mut Vec<SceneElement>,
     renderer: &mut GlesRenderer,
     window: &smithay::desktop::Window,
@@ -445,7 +445,7 @@ pub(super) fn focus_cycle_elements(
     Ok(elements)
 }
 
-fn preview_chrome_visible(
+pub(super) fn preview_chrome_visible(
     window: &smithay::desktop::Window,
     fullscreen: &crate::wayland::fullscreen::FullscreenManager,
 ) -> bool {

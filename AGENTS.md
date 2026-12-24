@@ -11,8 +11,9 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
-nodes, physics and the old decay are gone; workspaces and the new Decay are in;
-docks and joining windows into pairs are still to come. As each change lands, update this section in the same branch so it always describes Halley as
+nodes, physics and the old decay are gone; workspaces, the new Decay and Carry
+are in; docks and joining windows into pairs are still to come. As each change
+lands, update this section in the same branch so it always describes Halley as
 it is.
 
 ### Workspaces
@@ -41,9 +42,9 @@ it is.
   regular window made fullscreen with Mod+F, such as a browser playing
   fullscreen YouTube, should instead leave fullscreen when switching away to
   another window on the same monitor.
-- **No minimized state:** A window is on its workspace's Field or closed. Halley
-  does not collapse or minimize windows; apps and taskbars that ask are
-  refused in a way they understand.
+- **No minimized state:** A window is on its workspace's Field, carried, or
+  closed. Halley does not collapse or minimize windows; apps and taskbars that
+  ask are refused in a way they understand. Only the user carries.
 - **No collisions:** Windows overlap freely. Nothing on the Field pushes or
   blocks a window.
 - **Pinned windows:** A pinned window cannot be moved or resized.
@@ -51,6 +52,23 @@ it is.
   so do not build on it.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
+
+### Carry
+- **Travelling, not storage:** The user picks windows up into a drawer at one
+  side of the monitor and puts them down somewhere else. Each monitor has its
+  own drawer, which stays through workspace switches, panning and zooming.
+- **Only a picture:** Thumbnails are scaled by Halley. Carried apps are never
+  resized or told. A carried window never has keyboard focus.
+- **A hard limit:** A full drawer refuses with a shake and never puts anything
+  out to make room.
+- **Opens by choice:** The drawer opens by a click, a pull or a key, never by
+  hovering. An empty one shows nothing at all. It hides itself for maximized
+  and fullscreen windows.
+- **Units:** A window and its dialogs are carried as one, which is how pairs
+  will be carried.
+- **Launching:** A carried window comes out by itself only with proof that the
+  user launched it (an activation token tied to input). Otherwise it only asks
+  for attention.
 
 ### Decay
 - **Only a picture:** Decay never changes a window's size, place, order or

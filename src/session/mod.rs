@@ -14,6 +14,7 @@ mod autostart;
 mod basics;
 #[path = "protocol/buffer_release.rs"]
 mod buffer_release;
+mod carry;
 #[path = "windows/closing.rs"]
 pub(crate) mod closing;
 #[path = "protocol/commit_timing.rs"]
@@ -233,6 +234,15 @@ pub(crate) fn activate_titlebar_control<D: SessionDriver>(
             if let Some(surface) = target.window.wl_surface() {
                 let maximized = session.maximize.contains(surface.as_ref());
                 let _ = set_surface_field_maximized(session, surface.as_ref(), !maximized);
+            }
+        }
+        crate::titlebar::Control::Carry => {
+            if let Some(id) = target
+                .window
+                .wl_surface()
+                .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+            {
+                carry::pick_up(session, id);
             }
         }
     }

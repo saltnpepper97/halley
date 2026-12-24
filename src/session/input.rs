@@ -23,6 +23,7 @@ use crate::wayland;
 pub(crate) mod actions;
 mod axis;
 mod button;
+mod carry;
 mod dispatch;
 mod hit_test;
 use hit_test::*;
@@ -812,11 +813,21 @@ where
     if super::screenshot::handle_pointer(session, event) {
         return;
     }
+    if carry::handle_pointer(session, event) {
+        return;
+    }
     if super::zoom_fit::handle_pointer(session, event) {
         return;
     }
     if motion::handle(session, event, position_before, proposed_position).is_none() {
         return;
+    }
+
+    if matches!(
+        event,
+        InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. }
+    ) {
+        carry::pointer_moved(session);
     }
 
     if matches!(event, InputEvent::PointerButton { .. }) {

@@ -93,6 +93,14 @@ pub enum Action {
     /// Turn the bounce of windows returning from Decay on or off until the
     /// config is next loaded.
     DecayBounceToggle,
+    /// Pick up the focused window.
+    CarryPickUp,
+    /// Put down the window picked up last.
+    CarryDrop,
+    /// Put down everything carried on this monitor.
+    CarryScatter,
+    /// Open the drawer and select in it with the keyboard, or hide it.
+    CarryDrawer,
     FocusCycle(FocusCycleDirection),
     Trail(TrailDirection),
     FocusDirection(Direction),

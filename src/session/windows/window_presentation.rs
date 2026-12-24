@@ -232,48 +232,74 @@ pub(super) fn displace_fullscreen_on_output<D: SessionDriver>(
 ) {
     let occupants = session.fullscreen.occupants_on_output(output, except);
     for (surface, origin) in occupants {
-        let restore = session.fullscreen.restore_location(&surface);
-        let window = session
-            .windows
-            .id_for_surface(&surface)
-            .and_then(|id| session.windows.record(id))
-            .map(|record| record.window.clone())
-            .or_else(|| {
+        end_fullscreen_now(session, &surface, origin);
+    }
+}
+
+/// Take a window out of fullscreen without a transition, back at the place it
+/// had before.
+fn end_fullscreen_now<D: SessionDriver>(
+    session: &mut Session<D>,
+    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+    origin: crate::wayland::fullscreen::FullscreenOrigin,
+) {
+    let restore = session.fullscreen.restore_location(surface);
+    let window = session
+        .windows
+        .id_for_surface(surface)
+        .and_then(|id| session.windows.record(id))
+        .map(|record| record.window.clone())
+        .or_else(|| {
+            session
+                .wayland
+                .space
+                .elements()
+                .find(|window| {
+                    window
+                        .wl_surface()
+                        .is_some_and(|candidate| candidate.as_ref() == surface)
+                })
+                .cloned()
+        });
+    if let Some(window) = window {
+        if let Some(toplevel) = window.toplevel() {
+            session.fullscreen.unrequest(&session.wayland, toplevel);
+        } else if origin == crate::wayland::fullscreen::FullscreenOrigin::Maximize {
+            crate::xwayland::restore_maximized_window(session, &window);
+        } else {
+            crate::xwayland::set_window_fullscreen(session, &window, false);
+        }
+        if let Some((location, restore_output)) = restore {
+            if let Some(restore_output) = restore_output.as_deref().and_then(|name| {
                 session
                     .wayland
                     .space
-                    .elements()
-                    .find(|window| {
-                        window
-                            .wl_surface()
-                            .is_some_and(|candidate| candidate.as_ref() == &surface)
-                    })
+                    .outputs()
+                    .find(|candidate| candidate.name() == name)
                     .cloned()
-            });
-        if let Some(window) = window {
-            if let Some(toplevel) = window.toplevel() {
-                session.fullscreen.unrequest(&session.wayland, toplevel);
-            } else if origin == crate::wayland::fullscreen::FullscreenOrigin::Maximize {
-                crate::xwayland::restore_maximized_window(session, &window);
-            } else {
-                crate::xwayland::set_window_fullscreen(session, &window, false);
+            }) {
+                crate::wayland::set_window_output(&window, &restore_output);
             }
-            if let Some((location, restore_output)) = restore {
-                if let Some(restore_output) = restore_output.as_deref().and_then(|name| {
-                    session
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == name)
-                        .cloned()
-                }) {
-                    crate::wayland::set_window_output(&window, &restore_output);
-                }
-                session.wayland.space.relocate_element(&window, location);
-            }
+            session.wayland.space.relocate_element(&window, location);
         }
-        session.fullscreen.remove(&surface);
-        session.render.fullscreen_textures.remove(&surface);
+    }
+    session.fullscreen.remove(surface);
+    session.render.fullscreen_textures.remove(surface);
+}
+
+/// Take a window out of fullscreen and maximized without a transition, for a
+/// caller that shows it leaving in its own way.
+pub(super) fn end_presentation_now<D: SessionDriver>(
+    session: &mut Session<D>,
+    record: &crate::window::records::WindowRecord,
+) {
+    if let Some(origin) = session.fullscreen.origin(&record.surface) {
+        end_fullscreen_now(session, &record.surface, origin);
+    }
+    if let Some(restore) = session.maximize.take_restore(&record.surface) {
+        session.render.fullscreen_textures.remove(&record.surface);
+        configure_field_geometry(session, &restore);
+        let _ = session.cameras.apply_field_maximize(&record.output, None);
     }
 }
 

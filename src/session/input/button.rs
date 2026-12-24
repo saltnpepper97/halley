@@ -585,6 +585,7 @@ fn field_left_button<D: SessionDriver>(
                 if let Some(client_owned) = released_window {
                     finishing_client_move = client_owned;
                     session.end_grab();
+                    super::super::carry::drag_finished(session);
                     intercepted = true;
                 }
             }

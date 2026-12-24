@@ -220,6 +220,13 @@ where
         super::screenshot::activate(session, hit);
         return;
     }
+    if super::carry::tap(session, screen) {
+        session
+            .interactions
+            .screenshot_touches
+            .suppress(event.slot());
+        return;
+    }
     let Some(route) = route(session, screen) else {
         return;
     };

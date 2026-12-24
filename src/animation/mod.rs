@@ -11,12 +11,14 @@ const MAX_OVERSHOOT_SCALE: f64 = 1.08;
 
 pub(crate) mod close;
 mod decay;
+mod glide;
 mod launch;
 mod motion;
 mod movement;
 
 pub(crate) use decay::scale_in_frame;
 pub use decay::{DecayReturn, DecayTarget, DecayVisual};
+pub(crate) use glide::RectGlide;
 pub(crate) use motion::MotionTimeline;
 
 #[derive(Clone, Copy, Debug)]
@@ -323,6 +325,7 @@ pub struct WindowAnimations {
     opening: HashMap<WlSurface, WindowOpenTimeline>,
     moving: HashMap<WlSurface, movement::MoveTimeline>,
     decaying: HashMap<WlSurface, decay::DecayTimeline>,
+    landing: HashMap<WlSurface, glide::Landing>,
 }
 
 impl WindowAnimations {
@@ -332,6 +335,7 @@ impl WindowAnimations {
             opening: HashMap::new(),
             moving: HashMap::new(),
             decaying: HashMap::new(),
+            landing: HashMap::new(),
         }
     }
 
@@ -407,17 +411,23 @@ impl WindowAnimations {
     }
 
     pub fn is_animating(&self, surface: &WlSurface, now: Duration) -> bool {
-        self.is_opening(surface, now) || self.is_moving(surface, now)
+        self.is_opening(surface, now)
+            || self.is_moving(surface, now)
+            || self
+                .landing
+                .get(surface)
+                .is_some_and(|landing| !landing.finished(now))
     }
 
     pub fn remove(&mut self, surface: &WlSurface) {
         self.moving.remove(surface);
         self.opening.remove(surface);
         self.decaying.remove(surface);
+        self.landing.remove(surface);
     }
 
-    /// Retires finished timelines and reports whether a movement or a return
-    /// from Decay was removed.
+    /// Retires finished timelines and reports whether a movement, a landing
+    /// or a return from Decay was removed.
     /// Callers need this signal to schedule one more frame from the live
     /// client geometry after that presentation state is dropped.
     pub fn cleanup(&mut self, now: Duration) -> bool {
@@ -427,7 +437,11 @@ impl WindowAnimations {
         self.moving.retain(|_, timeline| !timeline.finished(now));
         let decaying_before = self.decaying.len();
         self.decaying.retain(|_, timeline| !timeline.finished(now));
-        self.moving.len() != moving_before || self.decaying.len() != decaying_before
+        let landing_before = self.landing.len();
+        self.landing.retain(|_, landing| !landing.finished(now));
+        self.moving.len() != moving_before
+            || self.decaying.len() != decaying_before
+            || self.landing.len() != landing_before
     }
 }
 

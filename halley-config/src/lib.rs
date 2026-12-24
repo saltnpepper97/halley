@@ -3,6 +3,7 @@ pub mod animations;
 pub mod background;
 pub mod bearings;
 pub mod bootstrap;
+pub mod carry;
 pub mod chord;
 mod color;
 pub mod cursor;
@@ -42,6 +43,7 @@ pub use bearings::Bearings;
 pub use bootstrap::{
     DEFAULT_CONFIG, bootstrap_default_config, bootstrap_default_config_at, config_path,
 };
+pub use carry::{Carry, CarrySide};
 pub use chord::parse_chord;
 pub use cursor::Cursor;
 pub use debug::Debug;

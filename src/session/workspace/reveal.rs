@@ -2,6 +2,7 @@
 //! panning the camera from the keyboard.
 
 use halley_core::field::{Vec2, WindowId};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Rectangle};
 
 use super::{Session, SessionDriver};
@@ -87,6 +88,71 @@ pub(crate) fn focus_cycle_window<D: SessionDriver>(
     focus_navigation_window(session, id, serial, false)
 }
 
+/// Uncover a monitor for `surface`: a fullscreen game there pauses, and
+/// anything else leaves fullscreen.
+pub(super) fn yield_fullscreen<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    surface: &WlSurface,
+) {
+    let candidates = session.fullscreen.navigation_candidates(output, surface);
+    for surface in candidates {
+        let Some(outgoing) = session
+            .windows
+            .id_for_surface(&surface)
+            .and_then(|id| session.windows.record(id))
+            .cloned()
+        else {
+            continue;
+        };
+        let rule = session
+            .window_rules
+            .resolve_identity(&crate::window::rules::identity(&outgoing.window));
+        if session.window_rules.games.is_game(
+            &outgoing.window,
+            &session.wayland.display_handle,
+            rule.game,
+        ) {
+            session
+                .fullscreen
+                .pause_presentation_on_output(&surface, output);
+        } else {
+            super::leave_fullscreen_for_navigation(session, outgoing.clone());
+        }
+        let shown_on = session
+            .wayland
+            .space
+            .outputs()
+            .find(|output| output.name() == outgoing.output)
+            .cloned();
+        if let Some(shown_on) = shown_on {
+            session.sync_fullscreen_camera(&shown_on, crate::frame_clock::monotonic_now());
+        }
+    }
+}
+
+/// Restore the maximized windows on a monitor, except `surface`.
+pub(super) fn yield_maximized<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    surface: &WlSurface,
+) {
+    let maximized = session
+        .windows
+        .records()
+        .filter(|outgoing| {
+            outgoing.shown()
+                && outgoing.output == output
+                && outgoing.surface != *surface
+                && session.maximize.contains(&outgoing.surface)
+        })
+        .map(|outgoing| outgoing.surface.clone())
+        .collect::<Vec<_>>();
+    for surface in maximized {
+        super::set_surface_field_maximized(session, &surface, false);
+    }
+}
+
 fn focus_navigation_window<D: SessionDriver>(
     session: &mut Session<D>,
     id: WindowId,
@@ -140,60 +206,11 @@ fn focus_navigation_window<D: SessionDriver>(
     if !center {
         session.cameras.cancel_queued_field_center(&record.output);
     }
-    let candidates = if center || needs_pan {
-        session
-            .fullscreen
-            .navigation_candidates(&record.output, &record.surface)
-    } else {
-        Vec::new()
-    };
-    for surface in candidates {
-        let Some(outgoing) = session
-            .windows
-            .id_for_surface(&surface)
-            .and_then(|id| session.windows.record(id))
-            .cloned()
-        else {
-            continue;
-        };
-        let rule = session
-            .window_rules
-            .resolve_identity(&crate::window::rules::identity(&outgoing.window));
-        if session.window_rules.games.is_game(
-            &outgoing.window,
-            &session.wayland.display_handle,
-            rule.game,
-        ) {
-            session
-                .fullscreen
-                .pause_presentation_on_output(&surface, &record.output);
-        } else {
-            super::leave_fullscreen_for_navigation(session, outgoing.clone());
-        }
-        let output = session
-            .wayland
-            .space
-            .outputs()
-            .find(|output| output.name() == outgoing.output)
-            .cloned();
-        if let Some(output) = output {
-            session.sync_fullscreen_camera(&output, crate::frame_clock::monotonic_now());
-        }
+    if center || needs_pan {
+        yield_fullscreen(session, &record.output, &record.surface);
     }
     if !center && needs_pan {
-        let maximized = session
-            .windows
-            .records()
-            .filter(|outgoing| {
-                outgoing.output == record.output
-                    && outgoing.surface != record.surface
-                    && session.maximize.contains(&outgoing.surface)
-            })
-            .map(|outgoing| outgoing.surface.clone())
-            .collect::<Vec<_>>();
-        for surface in maximized {
-            super::set_surface_field_maximized(session, &surface, false);
-        }
+        yield_maximized(session, &record.output, &record.surface);
     }
     // Keyboard navigation selects the destination monitor before the old
     // client sees focus loss. A cursor warp alone does not update that state.

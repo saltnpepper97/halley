@@ -1,15 +1,18 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use rune_cfg::RuneConfig;
 use rune_cfg::ast::{ObjectItem, Value};
 
+use crate::carry::{CARRY_SIDES, CarrySide};
 use crate::output::{OutputConfig, is_hardware_field, parse_hardware_output};
 
 /// The config-facing aggregate for output-specific view policy.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewConfig {
     pub outputs: Vec<OutputConfig>,
+    /// Monitors whose drawer side differs from `carry.side`.
+    pub carry_sides: BTreeMap<String, CarrySide>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,14 +101,18 @@ pub fn parse_view_checked(config: &RuneConfig) -> Result<ViewConfig, ViewParseEr
         validate_output_keys(fields, &name)?;
         let hardware = parse_hardware_output(&name, fields)
             .map_err(|error| ViewParseError(error.to_string()))?;
+        let carry_side = parse_carry_side(&name, fields)?;
+        if let Some(side) = carry_side {
+            parsed.carry_sides.insert(name.clone(), side);
+        }
         match hardware {
             Some(output) => parsed.outputs.push(output),
             // An entry that held only a retired decay zone configures
             // nothing now, but configs written for it keep loading.
-            None if has_retired_decay_zone(fields) => {}
+            None if carry_side.is_some() || has_retired_decay_zone(fields) => {}
             None => {
                 return Err(ViewParseError(format!(
-                    "view.output {name:?} must configure hardware"
+                    "view.output {name:?} must configure hardware or carry-side"
                 )));
             }
         }
@@ -145,13 +152,46 @@ fn validate_output_keys(fields: &[ObjectItem], output: &str) -> Result<(), ViewP
         let ObjectItem::Assign(key, _) = item else {
             continue;
         };
-        if key != "name" && !is_retired_decay_zone_key(key) && !is_hardware_field(key) {
+        if key != "name"
+            && !is_carry_side(key)
+            && !is_retired_decay_zone_key(key)
+            && !is_hardware_field(key)
+        {
             return Err(ViewParseError(format!(
                 "view.output {output:?}: unknown setting {key:?}"
             )));
         }
     }
     Ok(())
+}
+
+fn is_carry_side(key: &str) -> bool {
+    matches!(key, "carry-side" | "carry_side")
+}
+
+fn parse_carry_side(
+    output: &str,
+    fields: &[ObjectItem],
+) -> Result<Option<CarrySide>, ViewParseError> {
+    let Some(value) = fields.iter().find_map(|item| match item {
+        ObjectItem::Assign(key, value) if is_carry_side(key) => Some(value),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    let word = match value {
+        Value::String(word) => word.trim().to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    CARRY_SIDES
+        .iter()
+        .find(|(name, _)| *name == word)
+        .map(|(_, side)| Some(*side))
+        .ok_or_else(|| {
+            ViewParseError(format!(
+                "view.output {output:?}: carry-side must be \"left\" or \"right\""
+            ))
+        })
 }
 
 /// The decay zone (once spelled `focus-ring`) was removed when decay became

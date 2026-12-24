@@ -29,6 +29,9 @@ pub struct WindowRecord {
     pub parked: Option<Parked>,
     /// The app asked for attention while its workspace was not showing.
     pub urgent: bool,
+    /// Set while the user carries the window. It is parked meanwhile, whatever
+    /// workspace is showing.
+    pub carried: Option<Carried>,
     /// Where the window goes back to when its unplugged monitor returns.
     pub home: Option<Home>,
 }
@@ -50,6 +53,29 @@ pub struct Parked {
     /// Presentation the app or a taskbar asked for meanwhile, applied when the
     /// workspace shows.
     pub wants: PresentationWants,
+}
+
+/// A window the user picked up to put down somewhere else. Its record's
+/// `output` is the monitor it is carried on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Carried {
+    /// The main window it is carried with: itself, or the one it is a dialog
+    /// of. They are picked up and put down together.
+    pub unit: WindowId,
+    /// Position in the order things were picked up.
+    pub order: u64,
+    pub origin: Origin,
+}
+
+/// Where a carried window was picked up.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    pub output: String,
+    pub workspace: WorkspaceNumber,
+    /// From its monitor's top-left corner in the Field.
+    pub location: Point<i32, Logical>,
+    pub maximized: bool,
+    pub fullscreen: bool,
 }
 
 /// A fullscreen change asked for while a window was parked.
@@ -184,6 +210,7 @@ impl WindowRecords {
                 app_id,
                 parked: None,
                 urgent: false,
+                carried: None,
                 home: None,
             },
         );
@@ -254,6 +281,7 @@ impl WindowRecords {
         let record = self.records.get_mut(&id)?;
         let parked = record.parked.take()?;
         record.urgent = false;
+        record.carried = None;
         let _ = self.field.set_hidden(id, false);
         Some(parked)
     }

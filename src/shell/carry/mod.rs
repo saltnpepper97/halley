@@ -1,0 +1,674 @@
+//! The drawer: a strip of live thumbnails of carried windows on one side of a
+//! monitor, and the handle that opens it.
+//!
+//! This is only what is shown. Which windows are carried is in their
+//! `WindowRecord`s, and `session::carry` decides what happens to them. Before
+//! every frame it tells each strip about them with [`Strip::arrange`]; every
+//! thumbnail then eases from wherever it is on screen to where it belongs.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use halley_config::{AnimationCurve, AnimationMotion, Carry, CarrySide, Direction, EasingMotion};
+use halley_core::field::WindowId;
+use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
+
+use crate::animation::{MotionTimeline, RectGlide};
+
+pub(crate) mod layout;
+
+pub(crate) use layout::Place;
+
+const SHAKE: Duration = Duration::from_millis(340);
+const SHAKE_DISTANCE: f64 = 9.0;
+const SHAKE_TURNS: f64 = 3.0;
+/// How much the thumbnail under the mouse or selected grows.
+const EMPHASIS: f64 = 1.05;
+/// What a window shrinks to as it goes back to a workspace out of sight.
+const LEAVING_SCALE: f64 = 0.8;
+
+#[derive(Default)]
+pub(crate) struct CarryState {
+    strips: HashMap<String, Strip>,
+    /// The monitor whose drawer the keyboard is in, and the window selected.
+    pub selecting: Option<(String, WindowId)>,
+    pub press: Option<Press>,
+    pub dragged: Option<Dragged>,
+    pub calls: Vec<Call>,
+}
+
+/// A mouse button held down on the drawer.
+#[derive(Clone, Debug)]
+pub(crate) struct Press {
+    pub output: String,
+    pub hit: Hit,
+    pub button: u32,
+    pub at: Point<f64, Logical>,
+}
+
+/// A window pulled out of the drawer by the mouse and not let go yet. Letting
+/// go over the drawer puts it back as if it had never left.
+#[derive(Clone, Debug)]
+pub(crate) struct Dragged {
+    pub id: WindowId,
+    pub output: String,
+    /// Where it was, for a drawer it was alone in.
+    pub slot: Rectangle<i32, Physical>,
+    pub members: Vec<(WindowId, crate::window::records::Carried)>,
+}
+
+/// A window an app launcher asked for, shown in its drawer before it comes
+/// out.
+#[derive(Clone, Debug)]
+pub(crate) struct Call {
+    pub unit: WindowId,
+    pub at: Duration,
+    /// The drawer to hide again afterwards.
+    pub hide: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hit {
+    Handle,
+    Thumbnail(WindowId),
+}
+
+/// What covers the monitor, which hides its drawer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Cover {
+    #[default]
+    None,
+    Maximized,
+    Fullscreen,
+}
+
+/// One carried window, with its dialogs, in the order they were picked up.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Unit {
+    pub id: WindowId,
+    pub size: Size<i32, Logical>,
+    pub urgent: bool,
+}
+
+/// Everything a strip needs to know for one frame.
+pub(crate) struct Arrangement<'a> {
+    pub units: &'a [Unit],
+    pub place: Place,
+    pub cover: Cover,
+    /// The mouse, when it is on this monitor and free to use the drawer.
+    pub pointer: Option<Point<f64, Physical>>,
+    pub selected: Option<WindowId>,
+    pub config: &'a Carry,
+    pub animate: bool,
+    pub now: Duration,
+}
+
+struct Item {
+    unit: Unit,
+    glide: RectGlide,
+    /// Its own frame fading in as it stops being a window.
+    frame: MotionTimeline,
+    slot: Rectangle<i32, Physical>,
+}
+
+struct Leaving {
+    id: WindowId,
+    glide: RectGlide,
+    fade: MotionTimeline,
+}
+
+pub(crate) struct Strip {
+    items: Vec<Item>,
+    leaving: Vec<Leaving>,
+    /// Windows just picked up and where they were on screen.
+    arriving: HashMap<WindowId, Rectangle<i32, Physical>>,
+    /// The user's choice. A covered monitor hides the drawer anyway.
+    open: bool,
+    /// Opened over what covers the monitor, until that changes.
+    peek: bool,
+    cover: Cover,
+    shown: bool,
+    emphasised: Option<WindowId>,
+    place: Option<Place>,
+    handle: Rectangle<i32, Physical>,
+    handle_opacity: MotionTimeline,
+    handle_wanted: bool,
+    urgent_since: Option<Duration>,
+    shaken_at: Option<Duration>,
+}
+
+/// One thumbnail as it looks now.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Thumbnail {
+    pub id: WindowId,
+    pub rect: Rectangle<i32, Physical>,
+    pub alpha: f32,
+    /// How far its border has faded in.
+    pub frame: f32,
+    /// Under the mouse, selected or asking for attention.
+    pub active: bool,
+}
+
+pub(crate) fn motion(duration_ms: u32, animate: bool) -> AnimationMotion {
+    AnimationMotion::Easing(EasingMotion {
+        duration_ms: if animate { duration_ms } else { 0 },
+        curve: AnimationCurve::EaseOutCubic,
+    })
+}
+
+fn resting(value: f64) -> MotionTimeline {
+    MotionTimeline::between(motion(0, false), Duration::ZERO, value, value, 0.0)
+}
+
+fn scaled(rect: Rectangle<i32, Physical>, scale: f64) -> Rectangle<i32, Physical> {
+    let (w, h) = (f64::from(rect.size.w), f64::from(rect.size.h));
+    let (grown_w, grown_h) = ((w * scale).round() as i32, (h * scale).round() as i32);
+    Rectangle::new(
+        (
+            rect.loc.x - (grown_w - rect.size.w) / 2,
+            rect.loc.y - (grown_h - rect.size.h) / 2,
+        )
+            .into(),
+        (grown_w.max(1), grown_h.max(1)).into(),
+    )
+}
+
+impl Default for Strip {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            leaving: Vec::new(),
+            arriving: HashMap::new(),
+            open: true,
+            peek: false,
+            cover: Cover::None,
+            shown: false,
+            emphasised: None,
+            place: None,
+            handle: Rectangle::default(),
+            handle_opacity: resting(0.0),
+            handle_wanted: false,
+            urgent_since: None,
+            shaken_at: None,
+        }
+    }
+}
+
+impl CarryState {
+    pub(crate) fn strip(&self, output: &str) -> Option<&Strip> {
+        self.strips.get(output)
+    }
+
+    pub(crate) fn strip_mut(&mut self, output: &str) -> &mut Strip {
+        self.strips.entry(output.to_string()).or_default()
+    }
+
+    /// The thumbnail selected with the keyboard on one monitor.
+    pub(crate) fn selected_on(&self, output: &str) -> Option<WindowId> {
+        self.selecting
+            .as_ref()
+            .filter(|(on, _)| on == output)
+            .map(|(_, id)| *id)
+    }
+
+    pub(crate) fn forget_output(&mut self, output: &str) {
+        self.strips.remove(output);
+    }
+
+    /// Whether a handle shown only for an app asking for attention has been
+    /// up long enough.
+    pub(crate) fn attention_ended(&self, config: &Carry, now: Duration) -> bool {
+        self.strips.values().any(|strip| {
+            strip.handle_wanted && strip.attention_ends(config).is_some_and(|end| end <= now)
+        })
+    }
+}
+
+impl Strip {
+    /// Whether thumbnails are on the monitor to stay.
+    pub(crate) fn shown(&self) -> bool {
+        self.shown
+    }
+
+    fn wants_shown(&self) -> bool {
+        if self.cover == Cover::None {
+            self.open
+        } else {
+            self.peek
+        }
+    }
+
+    pub(crate) fn show(&mut self) {
+        if self.cover == Cover::None {
+            self.open = true;
+        } else {
+            self.peek = true;
+        }
+    }
+
+    pub(crate) fn hide(&mut self) {
+        if self.cover == Cover::None {
+            self.open = false;
+        } else {
+            self.peek = false;
+        }
+    }
+
+    /// Hide a drawer that was opened only to show a window leaving it. By now
+    /// nothing may cover the monitor any more.
+    pub(crate) fn close_after_call(&mut self) {
+        if self.peek {
+            self.peek = false;
+        } else {
+            self.open = false;
+        }
+    }
+
+    /// Say no: there is no room for another window.
+    pub(crate) fn shake(&mut self, now: Duration) {
+        self.shaken_at = Some(now);
+    }
+
+    /// A window was picked up from `rect`, or put back there.
+    pub(crate) fn arrive(&mut self, id: WindowId, rect: Rectangle<i32, Physical>) {
+        self.leaving.retain(|leaving| leaving.id != id);
+        self.arriving.insert(id, rect);
+    }
+
+    /// Take a thumbnail out for its window to start from.
+    pub(crate) fn take(&mut self, id: WindowId, now: Duration) -> Option<Rectangle<i32, Physical>> {
+        if let Some(rect) = self.arriving.remove(&id) {
+            return Some(rect);
+        }
+        let index = self.items.iter().position(|item| item.unit.id == id)?;
+        Some(self.items.remove(index).glide.rect_at(now))
+    }
+
+    /// Let a thumbnail shrink away: its window went somewhere out of sight.
+    pub(crate) fn dismiss(&mut self, id: WindowId, motion: AnimationMotion, now: Duration) {
+        let Some(rect) = self.take(id, now) else {
+            return;
+        };
+        let mut glide = RectGlide::resting(rect);
+        glide.go_to(scaled(rect, LEAVING_SCALE), motion, now);
+        self.leaving.push(Leaving {
+            id,
+            glide,
+            fade: MotionTimeline::between(motion, now, 1.0, 0.0, 0.0),
+        });
+    }
+
+    /// Bring everything up to date with the windows there are.
+    pub(crate) fn arrange(&mut self, with: Arrangement<'_>) {
+        let Arrangement {
+            units,
+            place,
+            cover,
+            pointer,
+            selected,
+            config,
+            animate,
+            now,
+        } = with;
+        let carry = motion(config.duration_ms, animate);
+        let quick = motion(config.open_duration_ms, animate);
+        if cover != self.cover {
+            self.cover = cover;
+            self.peek = false;
+        }
+        self.leaving
+            .retain(|leaving| !leaving.fade.is_finished_at(now));
+        self.shaken_at = self.shaken_at.filter(|at| now.saturating_sub(*at) < SHAKE);
+
+        let sizes = units.iter().map(|unit| unit.size).collect::<Vec<_>>();
+        let slots = layout::slots(&sizes, place, config);
+        let was_shown = self.shown;
+        self.shown = !units.is_empty() && self.wants_shown();
+        let offset = if self.shown {
+            0
+        } else {
+            layout::hidden_offset(&slots, place)
+        };
+        let before = self.emphasised;
+        self.emphasised = selected.or_else(|| {
+            pointer
+                .and_then(|pointer| self.thumbnail_at(pointer, now))
+                .filter(|_| self.shown)
+        });
+
+        let mut previous = std::mem::take(&mut self.items);
+        let was_empty = previous.is_empty();
+        for (unit, slot) in units.iter().zip(slots) {
+            let mut target = slot;
+            target.loc.x += offset;
+            if self.emphasised == Some(unit.id) {
+                let grown = scaled(target, EMPHASIS);
+                // Away from the edge, where the handle is.
+                let x = match place.side {
+                    CarrySide::Left => target.loc.x,
+                    CarrySide::Right => target.loc.x + target.size.w - grown.size.w,
+                };
+                target = Rectangle::new((x, grown.loc.y).into(), grown.size);
+            }
+            let known = previous
+                .iter()
+                .position(|item| item.unit.id == unit.id)
+                .map(|index| previous.swap_remove(index));
+            let start = self.arriving.remove(&unit.id);
+            let mut item = match (known, start) {
+                (Some(item), None) => item,
+                // Not seen coming, such as after a monitor went away: slide in
+                // from the edge.
+                (_, None) => {
+                    let mut from = slot;
+                    from.loc.x += layout::hidden_offset(&[slot], place);
+                    Item {
+                        unit: *unit,
+                        glide: RectGlide::resting(from),
+                        frame: resting(1.0),
+                        slot,
+                    }
+                }
+                (_, Some(rect)) => Item {
+                    unit: *unit,
+                    glide: RectGlide::resting(rect),
+                    frame: MotionTimeline::new(carry, now),
+                    slot,
+                },
+            };
+            let pointed =
+                self.emphasised != before && [self.emphasised, before].contains(&Some(unit.id));
+            let hurried = item.frame.is_finished_at(now)
+                && (pointed || (self.shown != was_shown && !was_empty));
+            item.glide
+                .go_to(target, if hurried { quick } else { carry }, now);
+            item.unit = *unit;
+            item.slot = slot;
+            self.items.push(item);
+        }
+        self.arriving.clear();
+        if units.is_empty() {
+            // The next thing picked up starts afresh.
+            self.open = true;
+            self.peek = false;
+        }
+
+        self.arrange_handle(place, pointer, config, quick, now);
+    }
+
+    fn arrange_handle(
+        &mut self,
+        place: Place,
+        pointer: Option<Point<f64, Physical>>,
+        config: &Carry,
+        quick: AnimationMotion,
+        now: Duration,
+    ) {
+        self.place = Some(place);
+        self.handle = layout::handle(place, config);
+        let urgent = self.items.iter().any(|item| item.unit.urgent);
+        self.urgent_since = urgent.then(|| self.urgent_since.unwrap_or(now));
+        let fullscreen = self.cover == Cover::Fullscreen;
+        let near =
+            pointer.is_some_and(|pointer| layout::near_handle(pointer, place, config, fullscreen));
+        let calling = self.urgent_since.is_some_and(|since| {
+            now.saturating_sub(since) < Duration::from_secs(u64::from(config.attention_seconds))
+        });
+        let opacity = if self.items.is_empty() {
+            0.0
+        } else if fullscreen {
+            if config.handle && near {
+                config.handle_active_opacity
+            } else {
+                0.0
+            }
+        } else if !config.handle {
+            if calling && !self.shown {
+                config.handle_active_opacity
+            } else {
+                0.0
+            }
+        } else if near || (urgent && !self.shown) {
+            config.handle_active_opacity
+        } else {
+            config.handle_opacity
+        };
+        self.handle_wanted = opacity > 0.0;
+        if self.handle_opacity.target() != f64::from(opacity) {
+            self.handle_opacity = MotionTimeline::between(
+                quick,
+                now,
+                self.handle_opacity.value_at(now),
+                f64::from(opacity),
+                0.0,
+            );
+        }
+    }
+
+    /// When the handle goes out by itself, if it is about to.
+    pub(crate) fn attention_ends(&self, config: &Carry) -> Option<Duration> {
+        self.urgent_since
+            .filter(|_| !config.handle)
+            .map(|since| since + Duration::from_secs(u64::from(config.attention_seconds)))
+    }
+
+    fn shake_offset(&self, now: Duration) -> i32 {
+        let Some(at) = self.shaken_at else {
+            return 0;
+        };
+        let progress = now.saturating_sub(at).as_secs_f64() / SHAKE.as_secs_f64();
+        if progress >= 1.0 {
+            return 0;
+        }
+        let wave = (progress * SHAKE_TURNS * std::f64::consts::TAU).sin();
+        (wave * SHAKE_DISTANCE * (1.0 - progress)).round() as i32
+    }
+
+    /// Everything to draw, frontmost first.
+    pub(crate) fn thumbnails(&self, now: Duration) -> Vec<Thumbnail> {
+        let shake = self.shake_offset(now);
+        let mut thumbnails = self
+            .items
+            .iter()
+            .map(|item| {
+                let mut rect = item.glide.rect_at(now);
+                rect.loc.x += shake;
+                Thumbnail {
+                    id: item.unit.id,
+                    rect,
+                    alpha: 1.0,
+                    frame: item.frame.value_at(now) as f32,
+                    active: self.emphasised == Some(item.unit.id) || item.unit.urgent,
+                }
+            })
+            .collect::<Vec<_>>();
+        // What is still flying in, then what is pointed at, goes over the rest.
+        thumbnails.sort_by_key(|thumbnail| {
+            (
+                thumbnail.frame >= 1.0,
+                self.emphasised != Some(thumbnail.id),
+            )
+        });
+        thumbnails.extend(self.leaving.iter().map(|leaving| Thumbnail {
+            id: leaving.id,
+            rect: leaving.glide.rect_at(now),
+            alpha: leaving.fade.value_at(now) as f32,
+            frame: 1.0,
+            active: false,
+        }));
+        thumbnails
+    }
+
+    /// The handle and its opacity, if it can be seen.
+    pub(crate) fn handle(&self, now: Duration) -> Option<(Rectangle<i32, Physical>, f32)> {
+        let opacity = self.handle_opacity.value_at(now) as f32;
+        let mut handle = self.handle;
+        handle.loc.x += self.shake_offset(now);
+        (opacity > 0.002).then_some((handle, opacity))
+    }
+
+    /// Whether any of it is on the monitor.
+    pub(crate) fn visible(&self, now: Duration) -> bool {
+        let Some(place) = self.place else {
+            return false;
+        };
+        let screen = Rectangle::from_size(place.screen);
+        self.handle(now).is_some()
+            || self
+                .thumbnails(now)
+                .iter()
+                .any(|thumbnail| thumbnail.rect.overlaps(screen))
+    }
+
+    pub(crate) fn animating(&self, now: Duration) -> bool {
+        self.shaken_at.is_some()
+            || !self.handle_opacity.is_finished_at(now)
+            || !self.leaving.is_empty()
+            || !self.arriving.is_empty()
+            || self
+                .items
+                .iter()
+                .any(|item| !item.glide.finished(now) || !item.frame.is_finished_at(now))
+    }
+
+    fn thumbnail_at(&self, point: Point<f64, Physical>, now: Duration) -> Option<WindowId> {
+        self.thumbnails(now)
+            .into_iter()
+            // A window still on its way in is not a thumbnail to click yet.
+            .filter(|thumbnail| thumbnail.frame >= 1.0 && thumbnail.alpha >= 1.0)
+            .find(|thumbnail| thumbnail.rect.to_f64().contains(point))
+            .map(|thumbnail| thumbnail.id)
+    }
+
+    pub(crate) fn hit(
+        &self,
+        point: Point<f64, Physical>,
+        config: &Carry,
+        now: Duration,
+    ) -> Option<Hit> {
+        if self.shown
+            && let Some(id) = self.thumbnail_at(point, now)
+        {
+            return Some(Hit::Thumbnail(id));
+        }
+        let place = self.place?;
+        (self.handle_wanted && layout::handle_hit(place, config).to_f64().contains(point))
+            .then_some(Hit::Handle)
+    }
+
+    pub(crate) fn side(&self) -> CarrySide {
+        self.place
+            .map_or_else(CarrySide::default, |place| place.side)
+    }
+
+    pub(crate) fn rect(&self, id: WindowId, now: Duration) -> Option<Rectangle<i32, Physical>> {
+        self.items
+            .iter()
+            .find(|item| item.unit.id == id)
+            .map(|item| item.glide.rect_at(now))
+    }
+
+    pub(crate) fn slot(&self, id: WindowId) -> Option<Rectangle<i32, Physical>> {
+        self.items
+            .iter()
+            .find(|item| item.unit.id == id)
+            .map(|item| item.slot)
+    }
+
+    /// Whether letting go of a window at `point` means putting it back.
+    /// `slot` is the one it came from.
+    pub(crate) fn takes_back(
+        &self,
+        point: Point<f64, Physical>,
+        slot: Rectangle<i32, Physical>,
+    ) -> bool {
+        let shown = self.items.iter().filter(|_| self.shown);
+        shown
+            .map(|item| item.slot)
+            .fold(slot, Rectangle::merge)
+            .to_f64()
+            .contains(point)
+    }
+
+    /// The thumbnail after `id`, or before it when it is the last.
+    pub(crate) fn beside(&self, id: WindowId) -> Option<WindowId> {
+        let index = self.items.iter().position(|item| item.unit.id == id)?;
+        self.items
+            .get(index + 1)
+            .or_else(|| index.checked_sub(1).and_then(|index| self.items.get(index)))
+            .map(|item| item.unit.id)
+    }
+
+    /// The nearest thumbnail in a direction, staying in its column for up and
+    /// down.
+    pub(crate) fn neighbour(&self, id: WindowId, direction: Direction) -> Option<WindowId> {
+        let from = self.slot(id)?;
+        let center = |slot: Rectangle<i32, Physical>| {
+            (slot.loc.x + slot.size.w / 2, slot.loc.y + slot.size.h / 2)
+        };
+        let (x, y) = center(from);
+        self.items
+            .iter()
+            .filter(|item| item.unit.id != id)
+            .filter_map(|item| {
+                let (other_x, other_y) = center(item.slot);
+                let (dx, dy) = (other_x - x, other_y - y);
+                let same_column = from.loc.x < item.slot.loc.x + item.slot.size.w
+                    && item.slot.loc.x < from.loc.x + from.size.w;
+                let (ahead, distance) = match direction {
+                    Direction::Up => (same_column && dy < 0, -dy),
+                    Direction::Down => (same_column && dy > 0, dy),
+                    Direction::Left => (!same_column && dx < 0, dy.abs()),
+                    Direction::Right => (!same_column && dx > 0, dy.abs()),
+                };
+                ahead.then_some((distance, item.unit.id))
+            })
+            .min_by_key(|(distance, _)| *distance)
+            .map(|(_, id)| id)
+    }
+}
+
+/// Let carried windows that can be seen draw their next frame.
+pub(crate) fn send_thumbnail_frames(
+    state: &CarryState,
+    windows: &crate::window::records::WindowRecords,
+    output: &smithay::output::Output,
+    now: Duration,
+    elapsed: Duration,
+    sequence: u32,
+) {
+    let name = output.name();
+    let Some(strip) = state.strip(&name) else {
+        return;
+    };
+    let Some(place) = strip.place else {
+        return;
+    };
+    let screen = Rectangle::from_size(place.screen);
+    let seen = strip
+        .thumbnails(now)
+        .into_iter()
+        .filter(|thumbnail| thumbnail.rect.overlaps(screen))
+        .map(|thumbnail| thumbnail.id)
+        .collect::<Vec<_>>();
+    for record in windows.records().filter(|record| {
+        record
+            .carried
+            .as_ref()
+            .is_some_and(|carried| seen.contains(&carried.unit))
+    }) {
+        record.window.send_frame(
+            output,
+            elapsed,
+            crate::wayland::frame_callbacks::FALLBACK_THROTTLE,
+            |surface, states| {
+                crate::wayland::frame_callbacks::callback_output(
+                    surface, states, output, sequence, false,
+                )
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -114,6 +114,8 @@ impl WindowChrome {
 pub enum Control {
     Close,
     Maximize,
+    /// Pick the window up into the drawer.
+    Carry,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -189,18 +191,16 @@ impl<K> DecorationLayout<K> {
         let outer = titlebar.merge(body_outer);
 
         let controls = control_geometry(titlebar, config);
-        let left_controls_width =
-            if config.show_buttons && config.button_position == TitlebarButtonPosition::Left {
-                titlebar_height * 3
-            } else {
-                0
-            };
-        let right_controls_width =
-            if config.show_buttons && config.button_position == TitlebarButtonPosition::Right {
-                titlebar_height * 3
-            } else {
-                0
-            };
+        // One more slot than there are buttons keeps the title clear of them.
+        let controls_width = if controls.is_empty() {
+            0
+        } else {
+            titlebar_height * (controls.len() as i32 + 1)
+        };
+        let (left_controls_width, right_controls_width) = match config.button_position {
+            TitlebarButtonPosition::Left => (controls_width, 0),
+            TitlebarButtonPosition::Right => (0, controls_width),
+        };
         let identity_x = titlebar.loc.x + left_controls_width + config.padding_px;
         let identity_right =
             titlebar.loc.x + titlebar.size.w - right_controls_width - config.padding_px;
@@ -388,10 +388,15 @@ fn control_geometry<K>(titlebar: Rectangle<i32, K>, config: &Titlebars) -> Vec<C
     if !config.show_buttons {
         return Vec::new();
     }
-    let controls = match config.button_position {
-        TitlebarButtonPosition::Left => [Control::Close, Control::Maximize],
-        TitlebarButtonPosition::Right => [Control::Maximize, Control::Close],
-    };
+    // From the outer edge inwards.
+    let mut controls = vec![Control::Close, Control::Maximize];
+    if config.show_carry_button {
+        controls.push(Control::Carry);
+    }
+    if config.button_position == TitlebarButtonPosition::Right {
+        controls.reverse();
+    }
+    let count = controls.len() as i32;
     controls
         .into_iter()
         .enumerate()
@@ -399,8 +404,7 @@ fn control_geometry<K>(titlebar: Rectangle<i32, K>, config: &Titlebars) -> Vec<C
             let x = match config.button_position {
                 TitlebarButtonPosition::Left => titlebar.loc.x + index as i32 * titlebar.size.h,
                 TitlebarButtonPosition::Right => {
-                    titlebar.loc.x + titlebar.size.w
-                        - (controls.len() as i32 - index as i32) * titlebar.size.h
+                    titlebar.loc.x + titlebar.size.w - (count - index as i32) * titlebar.size.h
                 }
             };
             ControlGeometry {
@@ -509,6 +513,21 @@ pub fn client_rect_for_outer(
     font: &halley_config::Font,
 ) -> Rectangle<i32, smithay::utils::Logical> {
     WindowChrome::for_window(window, decorations, font).client_rect(outer)
+}
+
+/// A window with its titlebar but without its border.
+pub fn body_rect_for_client(
+    window: &Window,
+    client: Rectangle<i32, smithay::utils::Logical>,
+    decorations: &halley_config::Decorations,
+    font: &halley_config::Font,
+) -> Rectangle<i32, smithay::utils::Logical> {
+    let chrome = WindowChrome::for_window(window, decorations, font);
+    let titlebar = chrome.titlebar_height.unwrap_or(0);
+    Rectangle::new(
+        (client.loc.x, client.loc.y - titlebar).into(),
+        (client.size.w, client.size.h + titlebar).into(),
+    )
 }
 
 pub fn outer_rect_for_client(
@@ -622,6 +641,7 @@ mod tests {
         );
         assert_eq!(layout.controls[0].control, Control::Close);
         assert_eq!(layout.controls[1].control, Control::Maximize);
+        assert_eq!(layout.controls[2].control, Control::Carry);
         assert_eq!(layout.controls[0].rect.loc, Point::from((97, 68)));
         assert_eq!(layout.content.loc, Point::from((100, 100)));
     }
@@ -639,10 +659,18 @@ mod tests {
             &config,
         );
 
-        assert_eq!(layout.controls[1].control, Control::Close);
+        let controls = layout
+            .controls
+            .iter()
+            .map(|control| (control.control, control.rect.loc.x))
+            .collect::<Vec<_>>();
         assert_eq!(
-            layout.controls[1].rect,
-            Rectangle::new((268, 0).into(), (32, 32).into())
+            controls,
+            [
+                (Control::Carry, 204),
+                (Control::Maximize, 236),
+                (Control::Close, 268)
+            ]
         );
     }
 
@@ -705,6 +733,7 @@ mod tests {
     fn narrow_titlebar_available_width_wins_over_title_cap() {
         let config = Titlebars {
             button_position: TitlebarButtonPosition::Right,
+            show_carry_button: false,
             ..Titlebars::default()
         };
         let layout = DecorationLayout::<Logical>::new(

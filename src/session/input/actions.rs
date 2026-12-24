@@ -197,6 +197,24 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::DecayBounceToggle => {
             session.settings.decay.bounce = !session.settings.decay.bounce;
         }
+        super::dispatch::SessionControl::CarryPickUp => {
+            super::super::carry::pick_up_focused(session, action_output.as_deref());
+        }
+        super::dispatch::SessionControl::CarryDrop => {
+            if let Some(output) = action_output {
+                super::super::carry::drop_last(session, &output);
+            }
+        }
+        super::dispatch::SessionControl::CarryScatter => {
+            if let Some(output) = action_output {
+                super::super::carry::scatter(session, &output);
+            }
+        }
+        super::dispatch::SessionControl::CarryDrawer => {
+            if let Some(output) = action_output {
+                super::super::carry::toggle_drawer(session, &output);
+            }
+        }
         super::dispatch::SessionControl::Screenshot => {
             let window_available = session.wayland.space.elements().any(|window| {
                 window.wl_surface().is_some()

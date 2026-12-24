@@ -1033,11 +1033,17 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
         surface: WlSurface,
     ) {
         let root = wayland::compositor::root_surface(&surface);
-        if self
-            .windows
-            .id_for_surface(&root)
-            .is_some_and(|id| super::workspaces::ask_for_attention(self, id))
-        {
+        // A token tied to the user's input shows that they launched the app,
+        // so a window they are carrying comes out. Anything less only asks.
+        let launched = activation_token_is_fresh(token_data.timestamp, Instant::now())
+            && token_data
+                .user_data
+                .get::<super::opening::OriginOnlyActivation>()
+                .is_none();
+        if self.windows.id_for_surface(&root).is_some_and(|id| {
+            launched && super::carry::call(self, id)
+                || super::workspaces::ask_for_attention(self, id)
+        }) {
             self.wayland.xdg_activation_state.remove_token(&token);
             return;
         }

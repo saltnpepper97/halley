@@ -32,6 +32,10 @@ pub(super) enum SessionControl {
     BearingsShow,
     BearingsToggle,
     DecayBounceToggle,
+    CarryPickUp,
+    CarryDrop,
+    CarryScatter,
+    CarryDrawer,
     MonitorFocus(halley_config::MonitorTarget),
     Workspace(halley_config::WorkspaceNumber),
     MoveToWorkspace(halley_config::WorkspaceNumber),
@@ -94,6 +98,10 @@ pub(super) fn dispatch_action(
         Action::BearingsShow => return SessionControl::BearingsShow,
         Action::BearingsToggle => return SessionControl::BearingsToggle,
         Action::DecayBounceToggle => return SessionControl::DecayBounceToggle,
+        Action::CarryPickUp => return SessionControl::CarryPickUp,
+        Action::CarryDrop => return SessionControl::CarryDrop,
+        Action::CarryScatter => return SessionControl::CarryScatter,
+        Action::CarryDrawer => return SessionControl::CarryDrawer,
         Action::OpenTerminal => match terminal_command {
             Some(command) => spawn::spawn_detached(
                 command,

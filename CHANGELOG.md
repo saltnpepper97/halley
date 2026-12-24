@@ -26,6 +26,17 @@ All notable changes to this project will be documented in this file.
   new `decay:` section sets the wait, sizes, timings, colours and bounce, or
   turns it off, and the `decay-bounce-toggle` action switches the bounce. See
   `docs/decay.md`.
+- Add Carry: pick windows up into a drawer at the side of the monitor, travel to
+  another workspace or part of the Field with them as small live pictures, and
+  put them down there with a click, a drag or the keyboard. Right-click sends
+  one back where it came from, and everything can be put down at once, spread
+  out. A new titlebar button picks a window up, launching an app you are
+  carrying brings it out, and the drawer hides itself for maximized and
+  fullscreen windows. The actions `carry`, `carry-drop`, `carry-drawer` and
+  `carry-scatter` have no default keys. The new `carry:` section,
+  `carry-side` in a `view.output` block and
+  `decorations.titlebars.show-carry-button` set it up. Apps still cannot
+  minimize themselves. See `docs/carry.md`.
 - Add settings for values that were fixed: `field.move-step`,
   `field.resize-step`, `field.min-window-width` and `field.min-window-height`,
   the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms`,

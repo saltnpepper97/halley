@@ -9,7 +9,7 @@ const SLIDE_MS: u64 = 1500;
 const RED: [u8; 3] = [0, 0, 255];
 const GREEN: [u8; 3] = [0, 255, 0];
 
-fn switch(fixture: &mut Fixture, output: &str, number: u8) {
+pub(super) fn switch(fixture: &mut Fixture, output: &str, number: u8) {
     fixture.ack(Request::Workspace(WorkspaceRequest::Switch {
         number,
         output: Some(output.into()),

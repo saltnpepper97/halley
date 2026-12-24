@@ -1,0 +1,166 @@
+//! Carry with real clients: what is drawn while windows travel, where they
+//! come down, and that going back puts them exactly where they were.
+use super::fullscreen_multi_output::{Input, place};
+use super::workspaces::{bounds, switch};
+use super::*;
+
+// Captured pixels are blue first.
+const RED: [u8; 3] = [0, 0, 255];
+const GREEN: [u8; 3] = [0, 255, 0];
+
+const CARRY: u32 = 59; // F1
+const DROP: u32 = 60; // F2
+const DRAWER: u32 = 61; // F3
+const SCATTER: u32 = 64; // F6
+const FULLSCREEN: u32 = 68; // F10
+const ENTER: u32 = 28;
+const BACKSPACE: u32 = 14;
+const LEFT: u32 = 272;
+const RIGHT: u32 = 273;
+
+fn tap(input: &Input, key: u32) {
+    input.key(key, true);
+    input.key(key, false);
+    settle();
+}
+
+fn settle() {
+    thread::sleep(Duration::from_millis(450));
+}
+
+fn click(input: &Input, at: [usize; 3], button: u32) {
+    input.motion((at[0] + at[2] / 2) as f64, at[1] as f64 + 10.0);
+    input.button(button, true);
+    input.button(button, false);
+    settle();
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; carry with real clients"]
+fn carried_windows_travel_come_down_and_go_back_where_they_were() {
+    let mut fixture = Fixture::with_two_outputs("carry:\n  thumbnail-width 160\nend\n");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    let green_id = fixture.window("green").id;
+    place(&mut fixture, green_id, false);
+    let (mut queue, mut red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    red.resize_for_configures = true;
+    let id = fixture.window("red").id;
+    place(&mut fixture, id, false);
+    request_native_focus(&mut fixture, id);
+    settle();
+    let home = bounds(&mut fixture, RED).expect("drawn");
+
+    // Picked up: a small live picture at the right edge, and focus moves on.
+    tap(&input, CARRY);
+    let thumbnail = bounds(&mut fixture, RED).expect("in the drawer");
+    assert!(
+        thumbnail[2] < home[2] * 3 / 4,
+        "{thumbnail:?} from {home:?}"
+    );
+    assert!(thumbnail[0] > home[0], "{thumbnail:?} from {home:?}");
+    let info = fixture.window("red");
+    assert_eq!((info.visible, info.focused), (false, false));
+    assert!(fixture.window("green").focused);
+
+    // It comes along to another workspace, and a click puts it down there.
+    switch(&mut fixture, "winit", 2);
+    settle();
+    assert_eq!(bounds(&mut fixture, RED), Some(thumbnail));
+    assert_eq!(bounds(&mut fixture, GREEN), None);
+    click(&input, thumbnail, LEFT);
+    let info = fixture.window("red");
+    assert_eq!(
+        (info.workspace, info.visible, info.focused),
+        (2, true, true)
+    );
+    let dropped = bounds(&mut fixture, RED).expect("put down");
+    assert_eq!(dropped[2], home[2], "its own size again");
+
+    // Sent back to a hidden workspace, it waits there.
+    tap(&input, CARRY);
+    switch(&mut fixture, "winit", 1);
+    settle();
+    click(&input, thumbnail, RIGHT);
+    assert_eq!(bounds(&mut fixture, RED), None);
+    assert_eq!(fixture.window("red").workspace, 2);
+    switch(&mut fixture, "winit", 2);
+    settle();
+    assert_eq!(bounds(&mut fixture, RED), Some(dropped));
+
+    // The keyboard alone: back to its place, then down in the middle.
+    request_native_focus(&mut fixture, id);
+    tap(&input, CARRY);
+    tap(&input, DRAWER);
+    tap(&input, BACKSPACE);
+    assert_eq!(bounds(&mut fixture, RED), Some(dropped));
+    request_native_focus(&mut fixture, id);
+    tap(&input, CARRY);
+    tap(&input, DRAWER);
+    tap(&input, ENTER);
+    assert!(fixture.window("red").focused);
+    tap(&input, CARRY);
+    tap(&input, DROP);
+    assert!(fixture.window("red").focused);
+
+    // Pulled out by hand, it stays where it is let go.
+    tap(&input, CARRY);
+    let held = (thumbnail[0] as f64 + 10.0, thumbnail[1] as f64 + 10.0);
+    input.motion(held.0, held.1);
+    input.button(LEFT, true);
+    input.motion(held.0 - 40.0, held.1);
+    input.motion(300.0, 200.0);
+    input.button(LEFT, false);
+    settle();
+    assert!(fixture.window("red").visible);
+    let pulled = bounds(&mut fixture, RED).expect("under the mouse");
+    assert!(
+        (pulled[0]..pulled[0] + pulled[2]).contains(&300),
+        "{pulled:?}"
+    );
+
+    // Let go over the drawer, it never left.
+    tap(&input, CARRY);
+    input.motion(held.0, held.1);
+    input.button(LEFT, true);
+    input.motion(held.0 - 40.0, held.1);
+    input.motion(held.0, held.1);
+    input.button(LEFT, false);
+    settle();
+    assert!(!fixture.window("red").visible);
+    // The one under the mouse is slightly larger.
+    input.motion(300.0, 200.0);
+    settle();
+    assert_eq!(bounds(&mut fixture, RED), Some(thumbnail));
+
+    // Everything at once, last one on top and in use.
+    switch(&mut fixture, "winit", 1);
+    settle();
+    request_native_focus(&mut fixture, green_id);
+    tap(&input, CARRY);
+    tap(&input, SCATTER);
+    let (red_info, green_info) = (fixture.window("red"), fixture.window("green"));
+    assert!(red_info.visible && green_info.visible && green_info.focused);
+    assert_eq!((red_info.workspace, green_info.workspace), (1, 1));
+    assert!(bounds(&mut fixture, RED).is_some());
+
+    // A fullscreen window goes back to fullscreen.
+    request_native_focus(&mut fixture, id);
+    tap(&input, FULLSCREEN);
+    wait_for("fullscreen", || {
+        queue.roundtrip(&mut red).unwrap();
+        (bounds(&mut fixture, RED)?[2] > 1000).then_some(())
+    });
+    tap(&input, CARRY);
+    queue.roundtrip(&mut red).unwrap();
+    settle();
+    assert!(bounds(&mut fixture, RED).unwrap()[2] < 1000);
+    tap(&input, DRAWER);
+    tap(&input, BACKSPACE);
+    wait_for("fullscreen again", || {
+        queue.roundtrip(&mut red).unwrap();
+        (bounds(&mut fixture, RED)?[2] > 1000).then_some(())
+    });
+}

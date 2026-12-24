@@ -587,6 +587,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     !app.fullscreen.presents_immersive_on_output(&output),
                 );
                 let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
+                let carry_animating = super::carry::refresh(app, &output, target_presentation_time);
                 let background_animating =
                     app.background_animates_on_output(&output, target_presentation_time);
                 let pointer_time = app.start_time.elapsed().as_millis() as u32;
@@ -650,6 +651,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             capture_overlay: app.capture.overlay(),
                             bearings: &app.shell.bearings,
                             focus_cycle: &app.shell.focus_cycle,
+                            carry: &app.shell.carry,
                             overlays: &app.shell.overlays,
                             overlay_config: &app.settings.overlays,
                         },
@@ -657,6 +659,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                             decorations: &app.settings.decorations,
                             pins: &app.settings.field.pins,
                             decay: &app.settings.decay,
+                            carry: &app.settings.carry,
                             font: &app.settings.font,
                             debug: app.settings.debug,
                             blur: app.settings.effects.blur,
@@ -706,6 +709,16 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 app.driver.frame_callback_sequence =
                     app.driver.frame_callback_sequence.wrapping_add(1);
                 let frame_callback_sequence = app.driver.frame_callback_sequence;
+                if !app.session_lock.active() {
+                    crate::shell::carry::send_thumbnail_frames(
+                        &app.shell.carry,
+                        &app.windows,
+                        &output,
+                        target_presentation_time,
+                        elapsed,
+                        frame_callback_sequence,
+                    );
+                }
                 if app.session_lock.active() {
                     if submitted {
                         crate::wayland::session_lock::send_frames(
@@ -812,6 +825,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || workspace_animating
                     || bearings_animating
                     || focus_cycle_animating
+                    || carry_animating
                     || background_animating
                     || overlay_animating
                     || fullscreen_animating
