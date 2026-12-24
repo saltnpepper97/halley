@@ -565,7 +565,8 @@ field:
     min 0.1
   end
 
-  # Pinned windows stay in their place on the monitor, above everything else. A
+  # Pinned windows stay in their place on the monitor, above everything but a
+  # fullscreen window, which hides them until you ask. A
   # window with a server titlebar shows its badge opposite the control buttons;
   # fullscreen hides it with the rest of the compositor chrome. While they are
   # hidden, a sign says how many there are: "top-left", "top-right",
