@@ -664,11 +664,10 @@ carry:
   max-windows 12
 
   # The widest the drawer gets, as a share of the monitor, and the largest
-  # width of a thumbnail. Thumbnails shrink to fit; when they would get lower
-  # than the minimum height, a second column starts.
+  # width of a thumbnail. A second column starts when the first is full, and then
+  # they shrink to fit.
   max-width 0.2
   thumbnail-width 260
-  min-thumbnail-height 96
   gap 14
 
   # The frame around thumbnails. The colours follow the window borders unless
@@ -696,6 +695,10 @@ carry:
   duration-ms 280
   open-duration-ms 140
   launch-pause-ms 260
+
+  # How long a drawer that opened by itself stays open after a window came out,
+  # so more can follow quickly.
+  linger-ms 1500
 
   # Extra space between windows put down together.
   scatter-gap 10

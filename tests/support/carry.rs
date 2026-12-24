@@ -38,7 +38,8 @@ fn click(input: &Input, at: [usize; 3], button: u32) {
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; carry with real clients"]
 fn carried_windows_travel_come_down_and_go_back_where_they_were() {
-    let mut fixture = Fixture::with_two_outputs("carry:\n  thumbnail-width 160\nend\n");
+    let mut fixture =
+        Fixture::with_two_outputs("carry:\n  thumbnail-width 160\n  linger-ms 300\nend\n");
     let input = Input::new(&fixture);
     let full = u32::MAX;
     let (_green_queue, _green) =
@@ -157,8 +158,24 @@ fn carried_windows_travel_come_down_and_go_back_where_they_were() {
     tap(&input, DROP);
     settle();
     assert!(fixture.window("green").focused);
+    settle();
     assert_eq!(bounds(&mut fixture, RED), None, "the drawer hides again");
+
+    // Pressed again while it opens, it hurries: one window for each press.
     tap(&input, CARRY);
+    for _ in 0..2 {
+        input.key(DROP, true);
+        input.key(DROP, false);
+    }
+    thread::sleep(Duration::from_millis(250));
+    assert!(fixture.window("red").visible && fixture.window("green").visible);
+    settle();
+    request_native_focus(&mut fixture, id);
+    tap(&input, CARRY);
+    request_native_focus(&mut fixture, green_id);
+    tap(&input, CARRY);
+    tap(&input, DRAWER);
+    tap(&input, DRAWER);
     tap(&input, SCATTER);
     settle();
     let (red_info, green_info) = (fixture.window("red"), fixture.window("green"));

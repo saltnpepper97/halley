@@ -599,6 +599,21 @@ impl WindowDecorationRenderer {
         color: smithay::backend::renderer::Color32F,
         alpha: f32,
     ) -> Option<RoundedTextureElement> {
+        self.tint_element_within(renderer, id, destination, destination, radii, color, alpha)
+    }
+
+    /// A fill cut to the shape of `clip`, for parts lower than its corners.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tint_element_within(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        id: Id,
+        destination: Rectangle<i32, Physical>,
+        clip: Rectangle<i32, Physical>,
+        radii: CornerRadii,
+        color: smithay::backend::renderer::Color32F,
+        alpha: f32,
+    ) -> Option<RoundedTextureElement> {
         if destination.size.w <= 0 || destination.size.h <= 0 || alpha <= 0.0 {
             return None;
         }
@@ -627,6 +642,7 @@ impl WindowDecorationRenderer {
         let content_color = (color.r(), color.g(), color.b(), color.a());
         let mut commit = commit_seed(2, base.current_commit());
         hash_rect(destination, &mut commit);
+        hash_rect(clip, &mut commit);
         hash_radii(radii, &mut commit);
         for value in [
             content_color.0,
@@ -639,8 +655,8 @@ impl WindowDecorationRenderer {
         Some(RoundedTextureElement {
             base,
             texture: resources.white.clone(),
-            clip: destination,
-            radii: clamp_radii(radii, destination.size.w, destination.size.h),
+            clip,
+            radii: clamp_radii(radii, clip.size.w, clip.size.h),
             program: resources.surface.clone(),
             content_color,
             commit: finish_commit(commit),

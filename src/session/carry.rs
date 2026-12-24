@@ -864,39 +864,49 @@ pub(super) fn call<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> 
 }
 
 /// Bring windows out of a drawer. A hidden one opens for a moment first, so
-/// that it shows where they come from.
+/// that it shows where they come from. Asking again hurries it along.
 fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called) {
     if !allowed(session) || units_on(session, drawer).is_empty() {
         return;
     }
     let now = crate::frame_clock::monotonic_now();
     let config = &session.settings.carry;
-    let wait = u64::from(config.open_duration_ms) + u64::from(config.launch_pause_ms);
+    let opening = Duration::from_millis(u64::from(config.open_duration_ms));
+    let pause = Duration::from_millis(u64::from(config.launch_pause_ms));
+    let linger = Duration::from_millis(u64::from(config.linger_ms));
     let carry = &mut session.shell.carry;
-    // Asked again while the drawer is still opening: they leave together.
-    let opening = carry
-        .calls
-        .iter()
-        .find(|call| call.drawer == drawer)
-        .map(|call| call.at);
+    let mut waiting = false;
+    let mut last = now;
+    for call in carry.calls.iter_mut().filter(|call| call.drawer == drawer) {
+        // Those already asked for go now, one shortly after the other.
+        call.at = call.at.min(if waiting { last + opening / 2 } else { now });
+        last = last.max(call.at);
+        waiting = true;
+    }
     let strip = carry.strip_mut(drawer);
-    let hide = opening.is_none() && !strip.shown();
-    let at = match opening {
-        Some(at) => at,
-        None if hide => {
-            strip.show();
-            now + Duration::from_millis(wait)
+    let at = if waiting {
+        last + opening / 2
+    } else if strip.shown() {
+        if strip.lingering() {
+            strip.linger(now + linger);
         }
-        None => {
-            bring_out(session, drawer, what);
-            return;
-        }
+        bring_out(session, drawer, what);
+        return;
+    } else {
+        // Seen a moment ago, it needs no second look.
+        let seen = strip.sliding_out(now);
+        strip.show();
+        let at = now + if seen { opening / 2 } else { opening + pause };
+        strip.linger(at + linger);
+        at
     };
+    if strip.lingering() {
+        strip.linger(at + linger);
+    }
     carry.calls.push(Call {
         what,
         drawer: drawer.to_string(),
         at,
-        hide,
     });
     session.request_redraw();
 }
@@ -924,17 +934,20 @@ pub(super) fn tick<D: SessionDriver>(session: &mut Session<D>, now: Duration) {
             .into_iter()
             .partition::<Vec<_>, _>(|call| call.at <= now);
         session.shell.carry.calls = waiting;
-        for call in &due {
+        for call in due {
             bring_out(session, &call.drawer, call.what);
         }
-        for call in due.iter().filter(|call| call.hide) {
-            session
-                .shell
-                .carry
-                .strip_mut(&call.drawer)
-                .close_after_call();
-            session.request_redraw();
+        session.request_redraw();
+    }
+    for drawer in session.shell.carry.lingered(now) {
+        // Not from under the mouse.
+        if session.shell.carry.dragged.is_some()
+            || hit(session).is_some_and(|(output, _)| output.name() == drawer)
+        {
+            continue;
         }
+        session.shell.carry.strip_mut(&drawer).hide();
+        session.request_redraw();
     }
     if session
         .shell

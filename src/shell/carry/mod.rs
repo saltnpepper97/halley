@@ -63,8 +63,6 @@ pub(crate) struct Call {
     pub what: Called,
     pub drawer: String,
     pub at: Duration,
-    /// Whether the drawer was hidden before, and is again afterwards.
-    pub hide: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +134,8 @@ pub(crate) struct Strip {
     /// Opened over what covers the monitor, until that changes.
     peek: bool,
     cover: Cover,
+    /// Opened by itself, until this time.
+    lingering: Option<Duration>,
     shown: bool,
     emphasised: Option<WindowId>,
     place: Option<Place>,
@@ -191,6 +191,7 @@ impl Default for Strip {
             open: true,
             peek: false,
             cover: Cover::None,
+            lingering: None,
             shown: false,
             emphasised: None,
             place: None,
@@ -220,6 +221,15 @@ impl CarryState {
             .map(|(_, id)| *id)
     }
 
+    /// Drawers that have been open for long enough.
+    pub(crate) fn lingered(&self, now: Duration) -> Vec<String> {
+        self.strips
+            .iter()
+            .filter(|(_, strip)| strip.lingered(now))
+            .map(|(output, _)| output.clone())
+            .collect()
+    }
+
     pub(crate) fn forget_output(&mut self, output: &str) {
         self.strips.remove(output);
     }
@@ -247,7 +257,19 @@ impl Strip {
         }
     }
 
+    /// Whether a hidden drawer is still on its way out.
+    pub(crate) fn sliding_out(&self, now: Duration) -> bool {
+        let Some(place) = self.place.filter(|_| !self.shown) else {
+            return false;
+        };
+        let screen = Rectangle::from_size(place.screen);
+        self.items
+            .iter()
+            .any(|item| item.glide.rect_at(now).overlaps(screen))
+    }
+
     pub(crate) fn show(&mut self) {
+        self.lingering = None;
         if self.cover == Cover::None {
             self.open = true;
         } else {
@@ -256,6 +278,7 @@ impl Strip {
     }
 
     pub(crate) fn hide(&mut self) {
+        self.lingering = None;
         if self.cover == Cover::None {
             self.open = false;
         } else {
@@ -263,14 +286,17 @@ impl Strip {
         }
     }
 
-    /// Hide a drawer that was opened only to show a window leaving it. By now
-    /// nothing may cover the monitor any more.
-    pub(crate) fn close_after_call(&mut self) {
-        if self.peek {
-            self.peek = false;
-        } else {
-            self.open = false;
-        }
+    /// Stay open until `until` and then hide, after opening by itself.
+    pub(crate) fn linger(&mut self, until: Duration) {
+        self.lingering = Some(until);
+    }
+
+    pub(crate) fn lingering(&self) -> bool {
+        self.lingering.is_some()
+    }
+
+    pub(crate) fn lingered(&self, now: Duration) -> bool {
+        self.lingering.is_some_and(|until| until <= now)
     }
 
     /// Say no: there is no room for another window.
@@ -322,6 +348,12 @@ impl Strip {
         let carry = motion(config.duration_ms, animate);
         let quick = motion(config.open_duration_ms, animate);
         if cover != self.cover {
+            // What covers the monitor hides the drawer itself. One that was only
+            // open for a moment does not come back after it.
+            if self.cover == Cover::None && self.lingering.is_some() {
+                self.open = false;
+            }
+            self.lingering = None;
             self.cover = cover;
             self.peek = false;
         }
@@ -400,6 +432,7 @@ impl Strip {
             // The next thing picked up starts afresh.
             self.open = true;
             self.peek = false;
+            self.lingering = None;
         }
 
         self.arrange_handle(place, pointer, config, quick, now);

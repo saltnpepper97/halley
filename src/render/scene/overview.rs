@@ -117,6 +117,7 @@ pub(super) fn push_live_preview(
             maximized,
             crate::render::window_decoration::scaled_metric(chrome.border_width, scale),
             content_radius,
+            Some(destination),
             false,
             alpha,
             decorations,
@@ -135,13 +136,15 @@ pub(super) fn push_live_preview(
         let native_geometry = surface_element.geometry(Scale::from(1.0));
         let target = crate::animation::map_rect(native_geometry, native_client, content);
         if rounded {
-            let radii = if server_titlebar {
+            // Without a border the content shares the shape of the whole.
+            let clip = if border_visible { content } else { destination };
+            let radii = if server_titlebar && border_visible {
                 crate::render::window_decoration::CornerRadii::bottom(content_radius)
             } else {
                 crate::render::window_decoration::CornerRadii::all(content_radius)
             };
             let rounded = window_decoration_renderer
-                .surface_element_with_radii(renderer, surface_element, target, content, radii)
+                .surface_element_with_radii(renderer, surface_element, target, clip, radii)
                 .expect("rounded resources were checked above");
             if let Some(cropped) = CropRenderElement::from_element(rounded, 1.0, content) {
                 elements.push(SceneElement::RoundedCropped(cropped));

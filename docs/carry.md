@@ -18,7 +18,8 @@ A window's dialogs come with it. Pinned windows stay where they are. Only you ca
 pick windows up: an app that asks to be minimized is still refused.
 
 The drawer holds 12 windows on each monitor. When it is full it shakes, and
-nothing is picked up. Thumbnails shrink to fit, then use a second column.
+nothing is picked up. A second column starts when the first is full, and
+then thumbnails shrink to fit.
 
 ## Going somewhere
 
@@ -47,7 +48,9 @@ With the keyboard, open the drawer to select in it:
 | `Esc` | Go back to work and leave the drawer open |
 
 If the drawer is hidden when you use `carry-drop` or `carry-scatter`, it opens
-first so you see where the windows come from, and hides again afterwards.
+first so you see where the windows come from. It stays open for a moment in case
+you want more out, then hides again. Pressing the key again while it is still
+moving brings the windows out sooner.
 
 Putting a window down while something covers the monitor uncovers it: a game
 pauses, and other fullscreen or maximized windows step back.
@@ -106,7 +109,6 @@ end
 | `max-windows` | 1 to 24 | 12 | Windows each monitor can carry |
 | `max-width` | 0.05 to 0.5 | 0.2 | Widest the drawer gets, as a share of the monitor |
 | `thumbnail-width` | 48 to 1024 | 260 | Largest width of a thumbnail |
-| `min-thumbnail-height` | 24 to 512 | 96 | Thumbnails get no smaller before a second column starts |
 | `gap` | 0 to 128 | 14 | Space around thumbnails |
 | `radius` | 0 to 64 | 8 | Corner radius of thumbnails |
 | `border-width` | 0 to 16 | 3 | Border of thumbnails |
@@ -123,6 +125,7 @@ end
 | `duration-ms` | 0 to 2000 | 280 | How long windows take to move in, out and around |
 | `open-duration-ms` | 0 to 2000 | 140 | How long the drawer takes to open and hide |
 | `launch-pause-ms` | 0 to 5000 | 260 | How long a drawer that was hidden shows the windows leaving it before they come out |
+| `linger-ms` | 0 to 30000 | 1500 | How long a drawer that opened by itself stays open after a window came out |
 | `scatter-gap` | 0 to 256 | 10 | Extra space between windows put down together |
 
 To put the drawer on another side of one monitor, set `carry-side` in its

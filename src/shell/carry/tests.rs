@@ -290,9 +290,6 @@ fn a_full_drawer_shakes_and_comes_to_rest() {
 #[test]
 fn arrow_keys_move_within_and_between_columns() {
     let mut drawer = Drawer::with(12);
-    // Too many to stay readable in one column.
-    drawer.config.min_thumbnail_height = 130;
-    drawer.settle();
     let id = WindowId::new;
     let columns = drawer
         .rects()
@@ -313,4 +310,32 @@ fn arrow_keys_move_within_and_between_columns() {
     drawer.selected = Some(id(3));
     drawer.settle();
     assert_eq!(drawer.strip.thumbnails(drawer.now)[0].id, id(3));
+}
+
+#[test]
+fn a_drawer_that_opened_by_itself_hides_again_after_a_while() {
+    let mut drawer = Drawer::with(3);
+    drawer.strip.hide();
+    drawer.after(20);
+    assert!(drawer.strip.sliding_out(drawer.now));
+    drawer.settle();
+    assert!(!drawer.strip.sliding_out(drawer.now));
+    drawer.strip.show();
+    let until = drawer.now + Duration::from_millis(1500);
+    drawer.strip.linger(until);
+    drawer.after(1499);
+    assert!(!drawer.strip.lingered(drawer.now));
+    drawer.after(1);
+    assert!(drawer.strip.lingered(drawer.now));
+    // Opened by the user meanwhile, it stays.
+    drawer.strip.show();
+    assert!(!drawer.strip.lingering());
+
+    // Something covering the monitor ends it too.
+    drawer.strip.linger(until);
+    drawer.cover = Cover::Maximized;
+    drawer.settle();
+    drawer.cover = Cover::None;
+    drawer.settle();
+    assert!(!drawer.strip.shown() && !drawer.strip.lingering());
 }

@@ -33,20 +33,16 @@ pub(crate) fn slots(
         return Vec::new();
     }
     let one = columns(sizes, 1, place, config);
-    let readable = one.1 >= 1.0
-        || one
-            .0
-            .iter()
-            .all(|slot| slot.size.h >= config.min_thumbnail_height);
-    if readable || sizes.len() == 1 {
+    // One column until it is full.
+    if one.1 >= 1.0 || sizes.len() == 1 {
         one.0
     } else {
         columns(sizes, COLUMNS, place, config).0
     }
 }
 
-/// The slots of a layout with `count` columns, whose rows line up, and how much it had to shrink
-/// thumbnails to fit the monitor's height.
+/// The slots of a layout with `count` columns, whose rows line up, and how much
+/// it had to shrink thumbnails to fit the monitor's height.
 fn columns(
     sizes: &[Size<i32, Logical>],
     count: usize,
@@ -273,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn a_second_column_starts_only_when_thumbnails_get_too_small() {
+    fn a_second_column_starts_when_the_first_is_full() {
         let config = Carry::default();
         let wide = |count| vec![Size::from((1600, 900)); count];
         let used = |count| {
@@ -286,14 +282,15 @@ mod tests {
         };
         assert_eq!(used(1), 1);
         assert_eq!(used(8), 1);
-        assert_eq!(used(config.max_windows as usize + 4), 2);
+        assert_eq!(used(9), 2);
+        assert_eq!(used(config.max_windows as usize), 2);
     }
 
     #[test]
     fn rows_line_up_across_columns() {
         let config = Carry::default();
         let middle = |slot: &Rectangle<i32, Physical>| slot.loc.y * 2 + slot.size.h;
-        for count in [15, 16, 19] {
+        for count in [11, 12, 19] {
             let slots = slots(&sizes(count), place(CarrySide::Right), &config);
             let rows = count.div_ceil(2);
             for index in rows..count {

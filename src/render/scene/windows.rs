@@ -291,6 +291,7 @@ pub(super) fn live_window_elements(
             context.maximize.contains(window_surface.as_ref()),
             border_width,
             titlebar_metrics.radius as f32,
+            None,
             Some(window_surface.as_ref()) == context.focused,
             titlebar_alpha,
             context.decorations,
@@ -793,6 +794,8 @@ pub(crate) fn append_titlebar_elements(
     maximized: bool,
     border_width: i32,
     radius: f32,
+    // What the titlebar is cut to when it may be lower than the corners.
+    frame: Option<Rectangle<i32, Physical>>,
     focused: bool,
     alpha: f32,
     decorations: &halley_config::Decorations,
@@ -944,7 +947,17 @@ pub(crate) fn append_titlebar_elements(
         }
     }
 
-    if let Some(background_element) = window_decoration_renderer.tint_element_with_radii(
+    let (clip, radii) = match frame {
+        Some(frame) => (
+            frame,
+            crate::render::window_decoration::CornerRadii::all(radius),
+        ),
+        None => (
+            layout.titlebar,
+            crate::render::window_decoration::CornerRadii::top(radius),
+        ),
+    };
+    if let Some(background_element) = window_decoration_renderer.tint_element_within(
         renderer,
         titlebar_slot(
             window,
@@ -952,7 +965,8 @@ pub(crate) fn append_titlebar_elements(
             crate::render::window_decoration::slot::TITLEBAR_BACKGROUND,
         ),
         layout.titlebar,
-        crate::render::window_decoration::CornerRadii::top(radius),
+        clip,
+        radii,
         crate::render::decoration_color(background),
         alpha,
     ) {

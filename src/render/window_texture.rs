@@ -553,6 +553,7 @@ fn capture_decorated_inner(
             maximized,
             border_width,
             decorations.titlebars.radius_px.max(0) as f32,
+            None,
             focused,
             1.0,
             decorations,

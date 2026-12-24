@@ -24,8 +24,6 @@ pub struct Carry {
     /// Most of a monitor's width the drawer may take, from 0 to 1.
     pub max_width: f32,
     pub thumbnail_width: i32,
-    /// Thumbnails shrink to this height before a second column starts.
-    pub min_thumbnail_height: i32,
     /// Space between thumbnails, and between them and the monitor's edge.
     pub gap: i32,
     pub radius: i32,
@@ -51,9 +49,11 @@ pub struct Carry {
     pub duration_ms: u32,
     /// Opening and hiding the drawer.
     pub open_duration_ms: u32,
-    /// How long the drawer shows a window an app launcher asked for before
-    /// the window comes out.
+    /// How long a drawer that was hidden shows windows before they come out.
     pub launch_pause_ms: u32,
+    /// How long a drawer that opened by itself stays open after the last window
+    /// came out.
+    pub linger_ms: u32,
     /// Space left under each titlebar when everything is put down at once.
     pub scatter_gap: i32,
 }
@@ -66,7 +66,6 @@ impl Default for Carry {
             max_windows: 12,
             max_width: 0.2,
             thumbnail_width: 260,
-            min_thumbnail_height: 96,
             gap: 14,
             radius: 8,
             border_width: 3,
@@ -83,6 +82,7 @@ impl Default for Carry {
             duration_ms: 280,
             open_duration_ms: 140,
             launch_pause_ms: 260,
+            linger_ms: 1500,
             scatter_gap: 10,
         }
     }
@@ -113,11 +113,6 @@ pub(crate) fn parse_carry(config: &Reader, sides: BTreeMap<String, CarrySide>) -
             defaults.thumbnail_width,
             48..=1024,
         ),
-        min_thumbnail_height: config.ranged(
-            "carry.min-thumbnail-height",
-            defaults.min_thumbnail_height,
-            24..=512,
-        ),
         gap: config.ranged("carry.gap", defaults.gap, 0..=128),
         radius: config.ranged("carry.radius", defaults.radius, 0..=64),
         border_width: config.ranged("carry.border-width", defaults.border_width, 0..=16),
@@ -146,6 +141,7 @@ pub(crate) fn parse_carry(config: &Reader, sides: BTreeMap<String, CarrySide>) -
             0..=2000,
         ),
         launch_pause_ms: config.ranged("carry.launch-pause-ms", defaults.launch_pause_ms, 0..=5000),
+        linger_ms: config.ranged("carry.linger-ms", defaults.linger_ms, 0..=30_000),
         scatter_gap: config.ranged("carry.scatter-gap", defaults.scatter_gap, 0..=256),
     }
 }
@@ -177,7 +173,6 @@ carry:
   max-windows 6
   max-width 0.3
   thumbnail-width 300
-  min-thumbnail-height 80
   gap 20
   radius 0
   border-width 1
@@ -194,6 +189,7 @@ carry:
   duration-ms 100
   open-duration-ms 50
   launch-pause-ms 0
+  linger-ms 700
   scatter-gap 4
 end
 "##
@@ -204,7 +200,6 @@ end
                 max_windows: 6,
                 max_width: 0.3,
                 thumbnail_width: 300,
-                min_thumbnail_height: 80,
                 gap: 20,
                 radius: 0,
                 border_width: 1,
@@ -221,6 +216,7 @@ end
                 duration_ms: 100,
                 open_duration_ms: 50,
                 launch_pause_ms: 0,
+                linger_ms: 700,
                 scatter_gap: 4,
             }
         );
