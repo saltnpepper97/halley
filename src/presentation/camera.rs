@@ -443,6 +443,21 @@ impl OutputCameras {
         })
     }
 
+    /// Where something seen on an output will be once its camera comes to rest.
+    pub(crate) fn once_settled(
+        &self,
+        output_name: &str,
+        rect: Rectangle<i32, Physical>,
+    ) -> Rectangle<i32, Physical> {
+        // A fullscreen or maximized window holds the camera, not the Field.
+        let held = self.fullscreen.contains_key(output_name)
+            || self.field_maximize.contains_key(output_name);
+        match self.cameras.get(output_name) {
+            Some(camera) if !held => settled_rect(camera, rect),
+            _ => rect,
+        }
+    }
+
     /// Applies or releases fullscreen ownership of one output camera.
     ///
     /// The first fullscreen frame captures the live pre-fullscreen camera.
@@ -740,6 +755,20 @@ pub fn scale(camera: &Camera) -> f32 {
     (camera.base_size.x / camera.view_size.x.max(1.0)).min(1.0)
 }
 
+fn settled_rect(camera: &Camera, rect: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+    let now = scale(camera);
+    let then = (camera.base_size.x / camera.target_view_size.x.max(1.0)).min(1.0);
+    let place = |at: i32, length: i32, base: f32, center: f32, target: f32| {
+        let at = (at as f32 - base / 2.0) * then / now + (center - target) * then + base / 2.0;
+        let length = length as f32 * then / now;
+        (at.round() as i32, (length.round() as i32).max(1))
+    };
+    let (base, center, target) = (camera.base_size, camera.center, camera.target_center);
+    let (x, w) = place(rect.loc.x, rect.size.w, base.x, center.x, target.x);
+    let (y, h) = place(rect.loc.y, rect.size.h, base.y, center.y, target.y);
+    Rectangle::new((x, y).into(), (w, h).into())
+}
+
 /// Rebases an output-local camera center into Halley's global world space.
 ///
 /// Cameras stay local so panning one output cannot move another. Windows,
@@ -791,6 +820,45 @@ fn camera_at_rest(output_size: Size<i32, Physical>) -> Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_is_found_where_a_moving_camera_will_leave_it() {
+        let size = Size::from((1280, 800));
+        let world = Rectangle::new((900, 500).into(), (400, 300).into());
+        let mut camera = camera_at_rest(size);
+        camera.center = Vec2 { x: 700.0, y: 420.0 };
+        camera.view_size = Vec2 {
+            x: 2560.0,
+            y: 1600.0,
+        };
+        camera.target_center = Vec2 {
+            x: -300.0,
+            y: 100.0,
+        };
+        camera.target_view_size = Vec2 {
+            x: 1600.0,
+            y: 1000.0,
+        };
+        let seen = |center: Vec2, view: Vec2| {
+            crate::render::camera_rect(
+                world,
+                (center.x, center.y).into(),
+                size,
+                (camera.base_size.x / view.x).min(1.0),
+            )
+        };
+        let now = seen(camera.center, camera.view_size);
+        let then = seen(camera.target_center, camera.target_view_size);
+        let settled = settled_rect(&camera, now);
+        for (got, want) in [
+            (settled.loc.x, then.loc.x),
+            (settled.loc.y, then.loc.y),
+            (settled.size.w, then.size.w),
+            (settled.size.h, then.size.h),
+        ] {
+            assert!((got - want).abs() <= 2, "{settled:?} is not {then:?}");
+        }
+    }
 
     fn number(value: u8) -> WorkspaceNumber {
         WorkspaceNumber::new(value).unwrap()

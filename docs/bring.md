@@ -11,7 +11,8 @@ to you.
 `Mod+B`, if you add the binds [below](#keys), dims the monitor and shows the
 windows you cannot see from here as live pictures:
 
-- windows out of view or covered by others
+- windows out of view or covered by others, even the focused one if you panned or
+  zoomed away from it
 - windows on other workspaces, with the workspace's number
 - windows on other monitors, with the monitor's name
 - windows you are [carrying](carry.md)

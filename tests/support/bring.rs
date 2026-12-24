@@ -19,6 +19,8 @@ const SPACE: u32 = 57;
 const SHIFT: u32 = 42;
 const R: u32 = 19;
 const Z: u32 = 44;
+const ZOOM_OUT: u32 = 102; // Home
+const ZOOM_IN: u32 = 107; // End
 const LEFT: u32 = 272;
 
 fn settle() {
@@ -148,6 +150,36 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     settle();
     let info = fixture.window("red");
     assert_eq!((info.workspace, info.focused), (1, true));
+
+    // Panned away from at any zoom, even the focused window is out of sight.
+    let pan = |fixture: &mut Fixture, times: u32| {
+        for _ in 0..times {
+            fixture.ack(Request::Control(halley_ipc::ControlRequest::PanField(
+                halley_ipc::ControlDirection::Right,
+            )));
+        }
+        settle();
+        settle();
+    };
+    for zoomed_out in [false, true] {
+        request_native_focus(&mut fixture, id);
+        settle();
+        if zoomed_out {
+            tap(&input, ZOOM_OUT);
+            tap(&input, ZOOM_OUT);
+        }
+        pan(&mut fixture, 30);
+        assert_eq!(bounds(&mut fixture, RED), None, "zoomed out: {zoomed_out}");
+        assert!(fixture.window("red").focused);
+        tap(&input, BRING);
+        assert!(bounds(&mut fixture, RED).is_some());
+        tap(&input, ENTER);
+        assert!(bounds(&mut fixture, RED).is_some(), "it came here");
+        assert!(fixture.window("red").focused);
+    }
+    tap(&input, ZOOM_IN);
+    tap(&input, ZOOM_IN);
+    settle();
 
     // A fullscreen window comes as a window and goes back to fullscreen.
     tap(&input, FULLSCREEN);

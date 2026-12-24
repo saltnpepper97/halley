@@ -94,11 +94,7 @@ fn out_of_sight<D: SessionDriver>(
                 None => continue,
             },
         };
-        if root != record.id
-            || ids.iter().any(|id| {
-                Some(*id) == session.windows.focused() || in_view(session, *id, output, now)
-            })
-        {
+        if root != record.id || ids.iter().any(|id| in_view(session, *id, output, now)) {
             continue;
         }
         let used = ids
@@ -142,7 +138,13 @@ fn in_view<D: SessionDriver>(
     else {
         return false;
     };
-    let Some(rect) = travel::seen_rect(session, record, output, now) else {
+    let screen = screen_of(session, output).size;
+    // A zoom or pan may still be under way. What counts is where it ends.
+    let seen = |record: &WindowRecord| {
+        let rect = travel::seen_rect(session, record, output, now)?;
+        Some(session.cameras.once_settled(&output.name(), rect))
+    };
+    let Some(rect) = seen(record) else {
         return false;
     };
     let over = session
@@ -157,11 +159,10 @@ fn in_view<D: SessionDriver>(
                 .windows
                 .record(session.windows.id_for_surface(&surface)?)?;
             (other.output == record.output)
-                .then(|| travel::seen_rect(session, other, output, now))
+                .then(|| seen(other))
                 .flatten()
         })
         .collect::<Vec<_>>();
-    let screen = screen_of(session, output).size;
     layout::share_in_view(rect, screen, &over) >= session.settings.bring.in_view.max(f32::EPSILON)
 }
 
@@ -485,7 +486,11 @@ fn take<D: SessionDriver>(session: &mut Session<D>, mut chosen: Vec<WindowId>) {
         .into_iter()
         .filter(|(id, _)| !coming.contains(id))
         .partition(|(id, _)| Some(*id) == session.windows.focused());
-    let in_use = in_use.first().map(|(_, frame)| *frame);
+    // The one in use may be somewhere the user is not looking.
+    let in_use = in_use
+        .first()
+        .map(|(_, frame)| *frame)
+        .filter(|frame| frame.overlaps(view));
     let others = others
         .into_iter()
         .map(|(_, frame)| frame)
