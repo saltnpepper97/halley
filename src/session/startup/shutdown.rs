@@ -31,7 +31,7 @@ pub(super) fn install<D: SessionDriver + 'static>(
     handle: &LoopHandle<'static, Session<D>>,
 ) -> Result<TerminationSignals, Box<dyn std::error::Error>> {
     listen(handle, &SIGNALS, |session: &mut Session<D>| {
-        eventline::info!("session: asked to terminate; shutting down");
+        tracing::info!("session: asked to terminate; shutting down");
         session.driver.stop();
     })
 }

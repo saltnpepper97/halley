@@ -31,18 +31,15 @@ fn main() {
         std::process::exit(2);
     }
 
-    if let Err(err) = pollster::block_on(eventline::setup(eventline::Setup {
-        verbose: true,
-        level: Some(eventline::LogLevel::Info),
-        console_level: None,
-        file_level: None,
-        file: None,
-        journal_retention: None,
-    })) {
-        eprintln!("portal logging setup failed: {err}");
-    }
+    // The journal adds the time.
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_target(false)
+        .with_ansi(false)
+        .without_time()
+        .init();
     if let Err(err) = run() {
-        eventline::error!("portal failed: {err}");
+        tracing::error!("portal failed: {err}");
         std::process::exit(1);
     }
 }
@@ -70,7 +67,7 @@ fn run() -> zbus::Result<()> {
         screenshot::ScreenshotInterface::new(connection.clone()),
     )?;
     connection.request_name(BUS_NAME)?;
-    eventline::info!("portal ready: bus={BUS_NAME} object={OBJECT_PATH}");
+    tracing::info!("portal ready: bus={BUS_NAME} object={OBJECT_PATH}");
 
     loop {
         std::thread::park();

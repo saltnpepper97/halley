@@ -225,7 +225,7 @@ impl KeyboardMonitor {
         let keycode = match u16::try_from(event.keycode.raw()) {
             Ok(keycode) => keycode,
             Err(_) => {
-                eventline::warn!(
+                tracing::warn!(
                     "accessibility: XKB keycode {} does not fit the D-Bus interface",
                     event.keycode.raw()
                 );
@@ -246,7 +246,7 @@ impl KeyboardMonitor {
                     keycode,
                 ),
             ) {
-                eventline::warn!("accessibility: failed to emit keyboard event: {err}");
+                tracing::warn!("accessibility: failed to emit keyboard event: {err}");
             }
         }
         route.disposition
@@ -362,9 +362,7 @@ impl KeyboardMonitorService {
                             *current = match command.spawn() {
                                 Ok(process) => Some(process),
                                 Err(error) => {
-                                    eventline::warn!(
-                                        "accessibility: could not start Orca: {error}"
-                                    );
+                                    tracing::warn!("accessibility: could not start Orca: {error}");
                                     None
                                 }
                             };
@@ -417,7 +415,7 @@ impl KeyboardMonitorService {
                 | RequestNameFlags::DoNotQueue,
         )?;
         start_disconnect_monitor(&connection, monitor.data.clone());
-        eventline::info!("accessibility: keyboard monitor ready");
+        tracing::info!("accessibility: keyboard monitor ready");
         Ok(Self {
             monitor,
             _connection: connection,
@@ -450,7 +448,7 @@ fn start_disconnect_monitor(connection: &Connection, data: Arc<Mutex<MonitorData
             let proxy = match fdo::DBusProxy::new(&connection).await {
                 Ok(proxy) => proxy,
                 Err(err) => {
-                    eventline::warn!("accessibility: cannot monitor D-Bus clients: {err}");
+                    tracing::warn!("accessibility: cannot monitor D-Bus clients: {err}");
                     return;
                 }
             };
@@ -460,7 +458,7 @@ fn start_disconnect_monitor(connection: &Connection, data: Arc<Mutex<MonitorData
             {
                 Ok(stream) => stream,
                 Err(err) => {
-                    eventline::warn!("accessibility: cannot watch client disconnects: {err}");
+                    tracing::warn!("accessibility: cannot watch client disconnects: {err}");
                     return;
                 }
             };

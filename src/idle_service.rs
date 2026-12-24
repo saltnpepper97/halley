@@ -155,7 +155,7 @@ mod implementation {
                     state.owners.clear();
                     drop(state);
                     monitor_interface.changed();
-                    eventline::warn!("idle inhibition: client monitor stopped: {error}");
+                    tracing::warn!("idle inhibition: client monitor stopped: {error}");
                 },
                 "halley idle inhibitor cleanup",
             );

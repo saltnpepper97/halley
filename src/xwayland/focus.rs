@@ -66,7 +66,7 @@ impl KeyboardFocusTarget {
             if surface.demands_attention()
                 && let Err(err) = surface.set_demands_attention(false)
             {
-                eventline::warn!(
+                tracing::warn!(
                     "xwayland: failed to acknowledge attention xid={}: {err}",
                     surface.window_id()
                 );

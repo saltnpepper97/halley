@@ -328,7 +328,7 @@ fn capture_window_inner<D: SessionDriver>(
             captured
         }
         Err(err) => {
-            eventline::warn!("window close: failed to capture window texture: {err}");
+            tracing::warn!("window close: failed to capture window texture: {err}");
             false
         }
     }

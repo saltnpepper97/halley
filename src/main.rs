@@ -16,6 +16,7 @@ mod ipc;
 mod logging;
 mod presentation;
 mod render;
+mod rotating_log;
 mod session;
 mod shell;
 mod titlebar;
@@ -77,7 +78,6 @@ fn main() {
         session::environment::prepare_session();
         session::tty::run(args.config_path);
     }
-    logging::flush();
 }
 
 #[derive(Default)]

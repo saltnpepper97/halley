@@ -343,7 +343,7 @@ pub(super) fn live_window_elements(
         ) {
             Ok(blend) => blend,
             Err(err) => {
-                eventline::warn!("window transition: failed to blend textures: {err}");
+                tracing::warn!("window transition: failed to blend textures: {err}");
                 None
             }
         }

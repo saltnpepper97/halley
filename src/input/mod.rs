@@ -228,7 +228,7 @@ pub fn match_keyboard_binding<'a>(
             && trigger_matches
             && keyboard_modifiers_match(mods, sides, bind.modifiers, bind.trigger, keycode)
     })?;
-    eventline::debug!(
+    tracing::debug!(
         "keybinds: {:?} + {mods:?} -> {:?}",
         bind.trigger,
         bind.action
@@ -250,7 +250,7 @@ pub fn match_pointer_bind(
         ) && context.allows(bind)
             && modifiers_match(mods, sides, bind.modifiers)
     })?;
-    eventline::debug!(
+    tracing::debug!(
         "keybinds: {:?} + {mods:?} -> {:?}",
         bind.trigger,
         bind.action

@@ -185,7 +185,7 @@ impl<D: SessionDriver> InputMethodHandler for Session<D> {
             .popup_manager
             .track_popup(PopupKind::InputMethod(surface))
         {
-            eventline::warn!("input-method: failed to track popup: {err}");
+            tracing::warn!("input-method: failed to track popup: {err}");
         }
         self.request_redraw();
     }

@@ -5,16 +5,17 @@
 // SIGPIPE. The worker exits without initializing any compositor or protocol.
 
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs;
+use std::io::{self, Read};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::rotating_log::RotatingLog;
 
 pub(crate) const WORKER_ARG: &str = "--internal-autostart-log";
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -184,64 +185,4 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
     status
         .code()
         .unwrap_or_else(|| 128 + status.signal().unwrap_or(1))
-}
-
-struct RotatingLog {
-    path: PathBuf,
-    lock: File,
-    max_bytes: u64,
-}
-
-impl RotatingLog {
-    fn new(path: &Path, max_bytes: u64) -> io::Result<Self> {
-        let lock = private_file(&path.with_extension("lock"))?;
-        private_file(path)?;
-        Ok(Self {
-            path: path.to_path_buf(),
-            lock,
-            max_bytes,
-        })
-    }
-
-    fn append(&mut self, mut bytes: &[u8]) -> io::Result<()> {
-        // Reload commands can overlap with an earlier launch. Serialize each
-        // append and rotation between workers, rather than rename an open log
-        // out from under another writer and leave it growing without a bound.
-        if unsafe { libc::flock(self.lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let result = (|| {
-            while !bytes.is_empty() {
-                let mut file = private_file(&self.path)?;
-                let length = file.metadata()?.len();
-                if length >= self.max_bytes {
-                    drop(file);
-                    let previous = self.path.with_extension("log.1");
-                    let oldest = self.path.with_extension("log.2");
-                    if previous.exists() {
-                        fs::rename(&previous, &oldest)?;
-                    }
-                    fs::rename(&self.path, &previous)?;
-                    continue;
-                }
-                let count = bytes.len().min((self.max_bytes - length) as usize);
-                file.write_all(&bytes[..count])?;
-                bytes = &bytes[count..];
-            }
-            Ok(())
-        })();
-        unsafe { libc::flock(self.lock.as_raw_fd(), libc::LOCK_UN) };
-        result
-    }
-}
-
-fn private_file(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    Ok(file)
 }

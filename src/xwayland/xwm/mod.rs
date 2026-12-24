@@ -336,7 +336,7 @@ fn consider_map<D: SessionDriver>(
     });
     match map_admission(pending, associated.is_some(), has_buffer) {
         MapAdmission::Wait => {
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: mapping pending xid={xid} associated={} buffer={has_buffer}",
                 associated.is_some()
             );
@@ -492,12 +492,12 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 &session.settings.font,
             );
             if let Err(err) = surface.set_fullscreen(false) {
-                eventline::warn!("xwayland: failed to clear stale Steam fullscreen state: {err}");
+                tracing::warn!("xwayland: failed to clear stale Steam fullscreen state: {err}");
             }
             if let Err(err) = surface.set_maximized(false) {
-                eventline::warn!("xwayland: failed to clear stale Steam maximized state: {err}");
+                tracing::warn!("xwayland: failed to clear stale Steam maximized state: {err}");
             }
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: recovered Steam main window xid={xid} to {}x{}",
                 opening_size.w,
                 opening_size.h
@@ -547,7 +547,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     // windowed configure first lets games draw one intermediate centered frame
     // before the fullscreen configure is processed.
     if !presentation_configures && let Err(err) = surface.configure(opening_x_geometry) {
-        eventline::warn!("xwayland: failed to prepare opening geometry: {err}");
+        tracing::warn!("xwayland: failed to prepare opening geometry: {err}");
     }
     crate::wayland::set_window_output(&window, &output);
     session.xwayland.sync_frame_extents(
@@ -616,7 +616,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     }
     if saved_maximize.is_some() {
         if let Err(err) = surface.set_maximized(true) {
-            eventline::warn!("xwayland: failed to retain remapped maximized state: {err}");
+            tracing::warn!("xwayland: failed to retain remapped maximized state: {err}");
         }
         enter_fullscreen(session, &surface, FullscreenRequestOrigin::Maximize);
     } else if surface.is_fullscreen()
@@ -634,7 +634,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         // centered opening prevents monitor-sized remaps from becoming the
         // client's next remembered "normal" size (notably Steam).
         if let Err(err) = surface.set_maximized(false) {
-            eventline::warn!("xwayland: failed to suppress initial maximized state: {err}");
+            tracing::warn!("xwayland: failed to suppress initial maximized state: {err}");
         }
     }
     // Establish the final presentation target before starting the independent
@@ -656,7 +656,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
     }
     refresh_override_redirect_owners(session);
-    eventline::debug!(
+    tracing::debug!(
         "xwayland: mapping admitted xid={xid} fullscreen={} maximized={} animated={started}",
         surface.is_fullscreen(),
         surface.is_maximized()
@@ -680,7 +680,7 @@ fn settle_on_hidden_workspace<D: SessionDriver>(
         crate::session::parking::defer_maximized(session, wl_surface.as_ref(), true);
     }
     if let Err(err) = surface.configure(geometry) {
-        eventline::warn!("xwayland: failed to configure a window on a hidden workspace: {err}");
+        tracing::warn!("xwayland: failed to configure a window on a hidden workspace: {err}");
     }
     session
         .xwayland

@@ -81,7 +81,7 @@ pub fn load_prepared_cursor(
         .or_else(|| load_icon_with_aliases(default_theme, CursorIcon::Default))
         .map(|images| nearest_images(images, requested_size))
         .unwrap_or_else(|| {
-            eventline::warn!(
+            tracing::warn!(
                 "cursor: theme {theme_name:?} has no usable {:?} cursor; using emergency fallback",
                 icon
             );

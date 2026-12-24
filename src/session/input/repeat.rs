@@ -123,7 +123,7 @@ impl<D: SessionDriver> Policy<D> {
             Ok(token) => self.timer = Some(token),
             Err(error) => {
                 self.tracker.cancel();
-                eventline::warn!("keybinds: failed to arm repeat timer: {error}");
+                tracing::warn!("keybinds: failed to arm repeat timer: {error}");
             }
         }
     }

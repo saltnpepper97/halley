@@ -18,7 +18,7 @@ fn sync_allowed_actions(
         ..Default::default()
     };
     if let Err(err) = control.set_allowed_actions(surface.window_id(), actions) {
-        eventline::warn!(
+        tracing::warn!(
             "xwayland: failed to publish allowed actions xid={}: {err}",
             surface.window_id()
         );
@@ -30,7 +30,7 @@ fn sync_urgency(surface: &X11Surface) {
         return;
     }
     if let Err(err) = surface.set_demands_attention(true) {
-        eventline::warn!(
+        tracing::warn!(
             "xwayland: failed to apply WM_HINTS urgency xid={}: {err}",
             surface.window_id()
         );
@@ -128,7 +128,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 window.last_configure()
             ),
         );
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: registered managed window xid={} generation={generation}",
             window.window_id()
         );
@@ -161,7 +161,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             if surface.wl_surface().is_none()
                 && let Err(err) = surface.set_mapped(true)
             {
-                eventline::warn!("xwayland: failed to remap managed frame: {err}");
+                tracing::warn!("xwayland: failed to remap managed frame: {err}");
             }
             self.xwayland
                 .transition_surface(&surface, WindowState::Normal);
@@ -177,7 +177,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         }
         let initial_size = surface.geometry().size;
         if let Err(err) = surface.set_mapped(true) {
-            eventline::warn!("xwayland: failed to map window: {err}");
+            tracing::warn!("xwayland: failed to map window: {err}");
             return;
         }
         self.xwayland
@@ -193,7 +193,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 initial_size,
             },
         );
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: map requested xid={} fullscreen={} maximized={} initial={}x{}",
             surface.window_id(),
             surface.is_fullscreen(),
@@ -209,7 +209,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         if window_for_surface(&self.wayland, &self.windows, &surface).is_some()
             || self.xwayland.pending_override_redirects.contains_key(&xid)
         {
-            eventline::debug!("xwayland: ignored duplicate override-redirect map xid={xid}");
+            tracing::debug!("xwayland: ignored duplicate override-redirect map xid={xid}");
             return;
         }
         let first_map = self.xwayland.known_override_redirects.insert(xid);
@@ -246,7 +246,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         if !surface.is_override_redirect()
             && let Err(err) = surface.set_mapped(false)
         {
-            eventline::warn!("xwayland: failed to acknowledge unmap: {err}");
+            tracing::warn!("xwayland: failed to acknowledge unmap: {err}");
         }
         // `set_mapped(false)` uses IconicState internally; delete WM_STATE
         // afterwards because this path is an ICCCM withdrawal, not minimize.
@@ -360,7 +360,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             self.wayland.space.relocate_element(&window, location);
         }
         if let Err(err) = surface.configure(geometry) {
-            eventline::warn!("xwayland: configure request failed: {err}");
+            tracing::warn!("xwayland: configure request failed: {err}");
         }
     }
 
@@ -411,7 +411,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 override_redirect_source_location(self, &window, &resolution, geometry.loc);
             let current_output = crate::wayland::window_output_name(&window);
             if previous_output != current_output {
-                eventline::debug!(
+                tracing::debug!(
                     "xwayland: override-redirect xid={} moved output {:?} -> {:?}",
                     surface.window_id(),
                     previous_output,
@@ -519,7 +519,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 fullscreen,
                 animated,
             } => {
-                eventline::debug!(
+                tracing::debug!(
                     "xwayland: fullscreen configure settled xid={} fullscreen={fullscreen} animated={animated}",
                     surface.window_id()
                 );
@@ -541,7 +541,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                         )
                     });
                     if let Err(err) = capture {
-                        eventline::warn!(
+                        tracing::warn!(
                             "window transition: failed to freeze X11 configure target texture: {err}"
                         );
                     }
@@ -608,7 +608,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
     }
 
     fn maximize_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: maximize request xid={} client_maximized={} client_fullscreen={} \
              maximize_origin={}",
             surface.window_id(),
@@ -626,13 +626,13 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
                 self.maximize.contains(&wl_surface)
             });
         if let Err(err) = surface.set_maximized(maximized) {
-            eventline::warn!("xwayland: failed to apply maximized state: {err}");
+            tracing::warn!("xwayland: failed to apply maximized state: {err}");
         }
         self.request_redraw();
     }
 
     fn unmaximize_request(&mut self, _xwm: XwmId, surface: X11Surface) {
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: unmaximize request xid={} client_maximized={} client_fullscreen={} \
              maximize_origin={}",
             surface.window_id(),
@@ -652,7 +652,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         if surface.is_maximized()
             && let Err(err) = surface.set_maximized(false)
         {
-            eventline::warn!("xwayland: failed to clear maximized state: {err}");
+            tracing::warn!("xwayland: failed to clear maximized state: {err}");
         }
         self.request_redraw();
     }
@@ -665,7 +665,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         // tracked state so the client receives that rejection and both EWMH
         // and ICCCM state stay truthful.
         if let Err(err) = surface.set_hidden(false) {
-            eventline::warn!("xwayland: failed to reject minimize request: {err}");
+            tracing::warn!("xwayland: failed to reject minimize request: {err}");
         }
         self.xwayland
             .transition_surface(&surface, WindowState::Normal);
@@ -710,7 +710,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             crate::session::workspaces::ask_for_attention(self, id);
         }
         if let Err(err) = surface.set_demands_attention(true) {
-            eventline::warn!(
+            tracing::warn!(
                 "xwayland: failed to set demands-attention xid={}: {err}",
                 surface.window_id()
             );
@@ -725,7 +725,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             record.urgent = false;
         }
         if let Err(err) = surface.set_demands_attention(false) {
-            eventline::warn!(
+            tracing::warn!(
                 "xwayland: failed to clear demands-attention xid={}: {err}",
                 surface.window_id()
             );
@@ -790,7 +790,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         _currently_active_window: Option<X11Surface>,
     ) {
         if surface.is_override_redirect() {
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: ignored activation request for override-redirect xid={}",
                 surface.window_id()
             );
@@ -800,7 +800,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             .is_some_and(|id| crate::session::workspaces::ask_for_attention(self, id))
         {
             if let Err(err) = surface.set_demands_attention(true) {
-                eventline::warn!(
+                tracing::warn!(
                     "xwayland: failed to mark a window on a hidden workspace xid={}: {err}",
                     surface.window_id()
                 );
@@ -820,12 +820,12 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
             focused_xid,
         ) {
             if let Err(err) = surface.set_demands_attention(true) {
-                eventline::warn!(
+                tracing::warn!(
                     "xwayland: failed to mark rejected activation xid={}: {err}",
                     surface.window_id()
                 );
             }
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: rejected stale activation xid={} timestamp={} active={focused_xid:?}",
                 surface.window_id(),
                 timestamp
@@ -834,7 +834,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         }
         if let Some(window) = window_for_surface(&self.wayland, &self.windows, &surface) {
             if let Err(err) = surface.set_demands_attention(false) {
-                eventline::warn!(
+                tracing::warn!(
                     "xwayland: failed to clear activation attention xid={}: {err}",
                     surface.window_id()
                 );
@@ -877,7 +877,7 @@ impl<D: SessionDriver> XwmHandler for Session<D> {
         if self.xwayland.xwm.as_ref().map(X11Wm::id) != Some(xwm) {
             return;
         }
-        eventline::warn!("xwayland: window manager disconnected");
+        tracing::warn!("xwayland: window manager disconnected");
 
         // Snapshot before either Space refresh or dropping X11Wm can discard
         // the mapped windows. Windows on hidden workspaces live only in

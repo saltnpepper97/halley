@@ -55,7 +55,7 @@ impl ScreenshotInterface {
                 Some(_) => return Ok((2, Vardict::new())),
             };
 
-            eventline::info!(
+            tracing::info!(
                 "portal screenshot: app_id={app_id:?} interactive={interactive} target={target:?}"
             );
             match crate::compositor::screenshot(handle.to_string(), target) {
@@ -69,7 +69,7 @@ impl ScreenshotInterface {
                 }
                 Ok(ScreenshotResponse::Cancelled) => Ok((1, Vardict::new())),
                 Ok(ScreenshotResponse::Failed { message }) | Err(message) => {
-                    eventline::warn!("portal screenshot failed: {message}");
+                    tracing::warn!("portal screenshot failed: {message}");
                     Ok((2, Vardict::new()))
                 }
             }
@@ -127,7 +127,7 @@ impl RequestInterface {
                 &this.owner,
             )?;
             if let Err(err) = crate::compositor::cancel_screenshot(this.request_handle.clone()) {
-                eventline::debug!("portal request close: {err}");
+                tracing::debug!("portal request close: {err}");
             }
             Ok(())
         })

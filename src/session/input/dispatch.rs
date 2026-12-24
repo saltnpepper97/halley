@@ -95,7 +95,7 @@ pub(super) fn dispatch_action(
         | Action::PointerPanField
         | Action::PointerPanFieldAlways
         | Action::PointerDragPan => {
-            eventline::warn!("keybinds: pointer grab action used outside a pointer-button binding")
+            tracing::warn!("keybinds: pointer grab action used outside a pointer-button binding")
         }
         Action::CenterLastFocused => return SessionControl::CenterLastFocused,
         Action::MonitorFocus(direction) => return SessionControl::MonitorFocus(direction),
@@ -124,7 +124,7 @@ pub(super) fn dispatch_action(
                 spawn_context.cursor_size,
                 spawn_context.environment,
             ),
-            None => eventline::warn!("keybinds: no terminal configured or found on PATH"),
+            None => tracing::warn!("keybinds: no terminal configured or found on PATH"),
         },
         Action::ZoomOut => {
             if let Some(camera) = camera {

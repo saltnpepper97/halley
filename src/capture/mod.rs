@@ -957,7 +957,7 @@ pub fn finish_encode<D: SessionDriver>(
     done: crate::capture::encoder::EncodeDone,
 ) {
     let Some(reply) = session.capture.jobs.take_reply(done.id) else {
-        eventline::warn!("screenshot: completion for unknown job {}", done.id);
+        tracing::warn!("screenshot: completion for unknown job {}", done.id);
         return;
     };
     finish_capture_reply(session, reply, done.result);
@@ -982,7 +982,7 @@ fn finish_capture_reply<D: SessionDriver>(
             match result {
                 Ok(capture) => {
                     let path = capture.path;
-                    eventline::info!("screenshot saved to {}", path.display());
+                    tracing::info!("screenshot saved to {}", path.display());
                     let directory = path.parent().unwrap_or(path.as_path()).to_path_buf();
                     session.shell.overlays.show_screenshot_saved(
                         output_name,
@@ -996,7 +996,7 @@ fn finish_capture_reply<D: SessionDriver>(
                         .attach_screenshot_preview(capture.preview);
                     session.request_redraw();
                 }
-                Err(err) => eventline::error!("screenshot failed: {err}"),
+                Err(err) => tracing::error!("screenshot failed: {err}"),
             }
         }
         PendingCaptureReply::Ipc(reply) => {

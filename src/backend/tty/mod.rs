@@ -365,7 +365,7 @@ impl TtyBackend {
             ) {
                 Ok(fd) => fd,
                 Err(err) => {
-                    eventline::warn!("tty: failed to open GPU {path_label}: {err}");
+                    tracing::warn!("tty: failed to open GPU {path_label}: {err}");
                     continue;
                 }
             };
@@ -434,9 +434,7 @@ impl TtyBackend {
                     let offset = target.offset.unwrap_or_default();
                     let vrr = target.vrr;
                     if connector.modes().is_empty() {
-                        eventline::warn!(
-                            "output {name:?}: connected connector advertises no modes"
-                        );
+                        tracing::warn!("output {name:?}: connected connector advertises no modes");
                         ipc_output_info.push(connector_output_info(
                             name,
                             &connector,
@@ -452,7 +450,7 @@ impl TtyBackend {
                         continue;
                     }
                     let Some(crtc) = crtc else {
-                        eventline::warn!(
+                        tracing::warn!(
                             "output {name:?}: connected connector has no available CRTC"
                         );
                         ipc_output_info.push(connector_output_info(
@@ -509,7 +507,7 @@ impl TtyBackend {
                             if let Err(err) = drm_output
                                 .with_compositor(|compositor| compositor.use_vrr(requested_vrr))
                             {
-                                eventline::warn!(
+                                tracing::warn!(
                                     "output {name:?}: failed to set initial VRR state to {requested_vrr}: {err}"
                                 );
                             }
@@ -555,7 +553,7 @@ impl TtyBackend {
                             });
                         }
                         Err(err) => {
-                            eventline::error!("failed to initialize output {name:?}: {err}");
+                            tracing::error!("failed to initialize output {name:?}: {err}");
                             ipc_output_info.push(connector_output_info(
                                 name,
                                 &connector,
@@ -606,7 +604,7 @@ impl TtyBackend {
                     if let Some(fd) = session_fd.take() {
                         let _ = session.close(fd);
                     }
-                    eventline::warn!("tty: GPU {path_label} probe failed: {err}");
+                    tracing::warn!("tty: GPU {path_label} probe failed: {err}");
                 }
             }
         }
@@ -1108,7 +1106,7 @@ impl TtyBackend {
                 .map(|change| change.output.name())
                 .collect::<Vec<_>>()
                 .join(", ");
-            eventline::debug!(
+            tracing::debug!(
                 "tty dpms: {} outputs {names}",
                 if target_enabled {
                     "powering on"
@@ -1140,7 +1138,7 @@ impl TtyBackend {
         let mut renderer = match self.gpu_manager.single_renderer(&self.primary_render_node) {
             Ok(renderer) => renderer,
             Err(err) => {
-                eventline::debug!("tty: primary renderer unavailable for DMA-BUF import: {err:?}");
+                tracing::debug!("tty: primary renderer unavailable for DMA-BUF import: {err:?}");
                 return false;
             }
         };
@@ -1150,7 +1148,7 @@ impl TtyBackend {
                 true
             }
             Err(err) => {
-                eventline::debug!("tty: failed to import DMA-BUF: {err}");
+                tracing::debug!("tty: failed to import DMA-BUF: {err}");
                 false
             }
         }
@@ -1241,7 +1239,7 @@ impl TtyBackend {
         let locations = match super::output_layout::arrange(&monitors) {
             Ok(locations) => locations,
             Err(error) => {
-                eventline::error!("output layout unchanged: {error}");
+                tracing::error!("output layout unchanged: {error}");
                 return changes;
             }
         };
@@ -1282,7 +1280,7 @@ impl TtyBackend {
                 let result = self.use_output_mode(index, target.mode);
                 if let Err(err) = result {
                     let name = self.drm_outputs[index].output.name();
-                    eventline::error!(
+                    tracing::error!(
                         "output {name:?}: failed to apply configured mode, keeping previous state: {err}"
                     );
                     continue;
@@ -1330,7 +1328,7 @@ impl TtyBackend {
                     .drm_output
                     .with_compositor(|compositor| compositor.clear())
                 {
-                    eventline::error!(
+                    tracing::error!(
                         "output {name:?}: failed to restore DPMS-off state after configuration: {err}"
                     );
                 }
@@ -1418,7 +1416,7 @@ impl TtyBackend {
                 .gamma
                 .restore_after_resume(self.gpus[entry.gpu_index].drm_output_manager.device())
             {
-                eventline::warn!(
+                tracing::warn!(
                     "output {:?}: failed to restore gamma after {reason}: {err}",
                     entry.output.name(),
                 );
@@ -1432,7 +1430,7 @@ impl TtyBackend {
                     .drm_output
                     .with_compositor(|compositor| compositor.clear())
             {
-                eventline::error!(
+                tracing::error!(
                     "output {:?}: failed to restore DPMS-off state after {reason}: {err}",
                     entry.output.name(),
                 );
@@ -1537,7 +1535,7 @@ impl Drop for TtyBackend {
             if let Some(fd) = session_fd
                 && let Err(err) = self.session.close(fd)
             {
-                eventline::warn!("tty: failed to close GPU session fd: {err}");
+                tracing::warn!("tty: failed to close GPU session fd: {err}");
             }
         }
     }
@@ -1587,7 +1585,7 @@ impl Renderable for TtyBackend {
         // one at a time.
         let wakes: Vec<_> = self.drm_outputs.iter().map(|entry| entry.wake).collect();
         if let Some(earlier) = wake::held_by(&wakes, entry_index, std::time::Instant::now()) {
-            eventline::debug!(
+            tracing::debug!(
                 "tty dpms: {:?} waits for {:?} to finish waking (drm/amd#3504 workaround)",
                 output.name(),
                 self.drm_outputs[earlier].output.name()
@@ -1870,7 +1868,7 @@ fn set_entry_vrr(entry: &mut DrmOutputEntry, requested: bool) {
         .with_compositor(|compositor| compositor.use_vrr(requested))
         && entry.vrr_failure_warned_for != Some(requested)
     {
-        eventline::warn!(
+        tracing::warn!(
             "output {name:?}: failed to {} VRR: {err}",
             if requested { "enable" } else { "disable" }
         );
@@ -1882,14 +1880,14 @@ fn set_entry_vrr(entry: &mut DrmOutputEntry, requested: bool) {
     if entry.vrr_active == requested {
         entry.vrr_failure_warned_for = None;
     } else if entry.vrr_failure_warned_for != Some(requested) {
-        eventline::warn!(
+        tracing::warn!(
             "output {name:?}: VRR {} request did not take effect",
             if requested { "enable" } else { "disable" }
         );
         entry.vrr_failure_warned_for = Some(requested);
     }
     if entry.vrr_active != previous {
-        eventline::info!(
+        tracing::info!(
             "output {name:?}: VRR {}",
             if entry.vrr_active {
                 "enabled"
@@ -1905,7 +1903,7 @@ fn set_entry_direct_scanout(entry: &mut DrmOutputEntry, active: bool) {
         return;
     }
     entry.direct_scanout_active = Some(active);
-    eventline::info!(
+    tracing::info!(
         "output {:?}: render path is {}",
         entry.output.name(),
         if active {
@@ -1924,7 +1922,7 @@ fn query_vrr_support(
     match drm_output.with_compositor(|compositor| compositor.vrr_supported(connector)) {
         Ok(support) => support,
         Err(err) => {
-            eventline::warn!("output {name:?}: failed to query VRR support: {err}");
+            tracing::warn!("output {name:?}: failed to query VRR support: {err}");
             VrrSupport::NotSupported
         }
     }
@@ -1938,12 +1936,12 @@ fn warn_vrr_configuration(name: &str, configured: halley_config::Vrr, support: V
     match (configured, support) {
         (halley_config::Vrr::Off, _) | (_, VrrSupport::Supported) => {}
         (_, VrrSupport::NotSupported) => {
-            eventline::warn!(
+            tracing::warn!(
                 "output {name:?}: VRR is configured but the connector does not support it"
             );
         }
         (halley_config::Vrr::Auto, VrrSupport::RequiresModeset) => {
-            eventline::warn!(
+            tracing::warn!(
                 "output {name:?}: automatic VRR switching would require modesets, \
                  so VRR remains disabled; use vrr \"on\" to enable it persistently"
             );

@@ -185,7 +185,7 @@ pub fn resolve_binds(keybinds: &Keybinds, backend: BackendKind) -> Vec<ResolvedB
             let trigger = match resolve_trigger_name(&bind.key) {
                 Some(trigger) => trigger,
                 None => {
-                    eventline::warn!(
+                    tracing::warn!(
                         "keybinds: unknown trigger name {:?}, skipping bind",
                         bind.key
                     );

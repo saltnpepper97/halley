@@ -347,7 +347,7 @@ impl WindowDecorationRenderer {
         } else {
             let context = renderer.context_id();
             if self.failed_context.as_ref() != Some(&context) {
-                eventline::warn!(
+                tracing::warn!(
                     "rounded window rendering unavailable; using square fallback for this GL context"
                 );
                 self.failed_context = Some(context);

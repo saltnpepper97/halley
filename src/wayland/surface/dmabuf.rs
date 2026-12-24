@@ -64,13 +64,13 @@ where
     let formats: Vec<_> = capabilities.formats().iter().copied().collect();
     let main_device = match advertisement(capabilities) {
         Advertisement::None => {
-            eventline::warn!(
+            tracing::warn!(
                 "DMA-BUF: renderer reported no importable formats; global not advertised"
             );
             return None;
         }
         Advertisement::Version3 => {
-            eventline::debug!(
+            tracing::debug!(
                 "DMA-BUF: render device unavailable; advertising version 3 with {} formats",
                 formats.len()
             );
@@ -81,14 +81,14 @@ where
 
     match DmabufFeedbackBuilder::new(main_device, formats.iter().copied()).build() {
         Ok(feedback) => {
-            eventline::debug!(
+            tracing::debug!(
                 "DMA-BUF: advertising version 5 with {} renderer formats",
                 formats.len()
             );
             Some(state.create_global_with_default_feedback::<D>(display_handle, &feedback))
         }
         Err(err) => {
-            eventline::warn!(
+            tracing::warn!(
                 "DMA-BUF: failed to build version 5 feedback, falling back to version 3: {err}"
             );
             Some(state.create_global::<D>(display_handle, formats))

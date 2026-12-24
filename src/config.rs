@@ -192,7 +192,7 @@ pub fn load_initial(explicit_path: Option<PathBuf>) -> InitialConfig {
                 None,
                 format!("could not resolve the configuration path: {error}"),
             );
-            eventline::warn!("config: {}, using defaults", diagnostic.message);
+            tracing::warn!("config: {}, using defaults", diagnostic.message);
             return InitialConfig {
                 path: None,
                 config: halley_config::RuntimeConfig::default(),
@@ -207,7 +207,7 @@ pub fn load_initial(explicit_path: Option<PathBuf>) -> InitialConfig {
             None,
             "no configuration path is available because HOME and XDG_CONFIG_HOME are unset",
         );
-        eventline::warn!("config: {}, using defaults", diagnostic.message);
+        tracing::warn!("config: {}, using defaults", diagnostic.message);
         return InitialConfig {
             path: None,
             config: halley_config::RuntimeConfig::default(),
@@ -227,7 +227,7 @@ fn load_resolved(path: PathBuf, bootstrap: bool) -> InitialConfig {
     if bootstrap {
         match bootstrap_implicit_config(&path) {
             Ok(wrote) => fresh = wrote,
-            Err(error) => eventline::warn!("config: failed to bootstrap default config: {error}"),
+            Err(error) => tracing::warn!("config: failed to bootstrap default config: {error}"),
         }
     }
 
@@ -241,7 +241,7 @@ fn load_resolved(path: PathBuf, bootstrap: bool) -> InitialConfig {
             fresh,
         },
         Err(errors) => {
-            eventline::warn!(
+            tracing::warn!(
                 "config: failed to load {path:?}, using defaults: {}",
                 messages(&errors)
             );
@@ -265,7 +265,7 @@ fn messages(diagnostics: &[halley_config::ConfigDiagnostic]) -> String {
 
 fn log_warnings(checked: &halley_config::CheckedConfig) {
     for warning in &checked.warnings {
-        eventline::warn!("config: {}", warning.message);
+        tracing::warn!("config: {}", warning.message);
     }
 }
 
@@ -311,7 +311,7 @@ fn classify_reload(checked: halley_config::CheckedConfig) -> ConfigReload {
     match checked.config {
         Ok(config) => ConfigReload::Loaded(Box::new(config)),
         Err(errors) => {
-            eventline::warn!(
+            tracing::warn!(
                 "config: reload rejected, keeping last valid config: {}",
                 messages(&errors)
             );

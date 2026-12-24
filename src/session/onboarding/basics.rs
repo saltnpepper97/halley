@@ -61,7 +61,7 @@ impl UserState {
                 };
             }
             Err(error) => {
-                eventline::warn!(
+                tracing::warn!(
                     "state: failed to read {}: {error}; starting from empty state",
                     path.display()
                 );
@@ -141,7 +141,7 @@ impl UserState {
             return;
         };
         if let Err(error) = self.write_to(path) {
-            eventline::warn!(
+            tracing::warn!(
                 "state: failed to write {}: {error}; one-time onboarding notices may be offered again",
                 path.display()
             );

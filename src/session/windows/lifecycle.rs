@@ -84,7 +84,7 @@ fn remember_presentation_close_size<D: SessionDriver>(
             .and_then(|output| session.wayland.space.output_geometry(output))
             .map(|geometry| geometry.size);
         let size = crate::window::recovery::presentation_close_recovery_size(restore, output_size);
-        eventline::debug!(
+        tracing::debug!(
             "window-size recovery: remembered app_id={app_id:?} restore={}x{} next={}x{}",
             restore.w,
             restore.h,
@@ -419,7 +419,7 @@ fn apply_close_focus<D: SessionDriver>(
         )
     });
     if revalidated != focus.preferred {
-        eventline::debug!("focus: successor changed while window teardown completed");
+        tracing::debug!("focus: successor changed while window teardown completed");
     }
     let successor = revalidated
         .as_ref()

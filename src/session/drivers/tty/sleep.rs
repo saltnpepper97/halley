@@ -27,7 +27,7 @@ pub(super) fn install(
             let connection = match zbus::blocking::Connection::system() {
                 Ok(connection) => connection,
                 Err(err) => {
-                    eventline::warn!("system sleep: could not connect to system bus: {err}");
+                    tracing::warn!("system sleep: could not connect to system bus: {err}");
                     return;
                 }
             };
@@ -39,14 +39,14 @@ pub(super) fn install(
             ) {
                 Ok(proxy) => proxy,
                 Err(err) => {
-                    eventline::warn!("system sleep: login1 proxy unavailable: {err}");
+                    tracing::warn!("system sleep: login1 proxy unavailable: {err}");
                     return;
                 }
             };
             let signals = match proxy.receive_signal("PrepareForSleep") {
                 Ok(signals) => signals,
                 Err(err) => {
-                    eventline::warn!("system sleep: could not subscribe to logind: {err}");
+                    tracing::warn!("system sleep: could not subscribe to logind: {err}");
                     return;
                 }
             };
@@ -54,7 +54,7 @@ pub(super) fn install(
                 let preparing: bool = match message.body().deserialize() {
                     Ok(preparing) => preparing,
                     Err(err) => {
-                        eventline::warn!("system sleep: invalid PrepareForSleep signal: {err}");
+                        tracing::warn!("system sleep: invalid PrepareForSleep signal: {err}");
                         continue;
                     }
                 };

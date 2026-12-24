@@ -113,7 +113,7 @@ pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!("fullscreen: failed to capture outgoing window texture: {err}");
+                tracing::warn!("fullscreen: failed to capture outgoing window texture: {err}");
             }
         }
         if entering {
@@ -474,7 +474,7 @@ pub(super) fn toggle_one<D: SessionDriver>(
             )
         });
         if let Err(err) = capture {
-            eventline::warn!("maximize: failed to capture previous window texture: {err}");
+            tracing::warn!("maximize: failed to capture previous window texture: {err}");
         }
     }
     cancel_grab_for_surface(session, &record.surface);

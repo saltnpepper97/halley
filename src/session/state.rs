@@ -222,7 +222,7 @@ impl<D: SessionDriver> Session<D> {
     pub fn apply_system_color_scheme(&mut self, scheme: halley_config::SystemColorScheme) {
         let changed = self.settings.set_system_color_scheme(scheme);
         if changed {
-            eventline::debug!("appearance: applied system colour scheme {scheme:?}");
+            tracing::debug!("appearance: applied system colour scheme {scheme:?}");
             self.request_redraw();
         }
     }
@@ -324,7 +324,7 @@ impl<D: SessionDriver> Session<D> {
         ) {
             return false;
         }
-        eventline::info!("basics: showing the Halley basics card on {output}");
+        tracing::info!("basics: showing the Halley basics card on {output}");
         self.request_redraw();
         true
     }
@@ -409,7 +409,7 @@ impl<D: SessionDriver> Session<D> {
         if D::BACKEND_KIND == crate::input::keybinds::BackendKind::Tty
             && self.settings.debug.disable_explicit_sync != config.debug.disable_explicit_sync
         {
-            eventline::info!(
+            tracing::info!(
                 "config: debug.disable-explicit-sync changed; restart Halley to apply it"
             );
         }

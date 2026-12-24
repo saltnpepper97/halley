@@ -96,7 +96,7 @@ impl WinitBackend {
         match self.backend.renderer().import_dmabuf(dmabuf, None) {
             Ok(_) => true,
             Err(err) => {
-                eventline::debug!("winit: failed to import DMA-BUF: {err}");
+                tracing::debug!("winit: failed to import DMA-BUF: {err}");
                 false
             }
         }

@@ -89,7 +89,7 @@ impl<D: SessionDriver> Policy<D> {
             },
         ) {
             Ok(token) => self.animation_timer = Some(token),
-            Err(err) => eventline::warn!("cursor: failed to arm animation timer: {err}"),
+            Err(err) => tracing::warn!("cursor: failed to arm animation timer: {err}"),
         }
     }
 
@@ -113,7 +113,7 @@ impl<D: SessionDriver> Policy<D> {
                 TimeoutAction::Drop
             }) {
             Ok(token) => self.visibility_timer = Some(token),
-            Err(err) => eventline::warn!("cursor: failed to arm inactivity timer: {err}"),
+            Err(err) => tracing::warn!("cursor: failed to arm inactivity timer: {err}"),
         }
     }
 }

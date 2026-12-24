@@ -237,7 +237,7 @@ impl BackdropBlurRenderer {
         }
         if !renderer.capabilities().contains(&Capability::Blit) {
             if self.unsupported_context.as_ref() != Some(&context) {
-                eventline::warn!(
+                tracing::warn!(
                     "backdrop-blur: framebuffer blit is unavailable on this GLES context; effect disabled"
                 );
                 self.unsupported_context = Some(context);
@@ -252,7 +252,7 @@ impl BackdropBlurRenderer {
             self.program_retry.begin_attempt();
             if let Err(error) = self.ensure_programs(renderer) {
                 let delay = self.program_retry.fail(now);
-                eventline::warn!(
+                tracing::warn!(
                     "backdrop-blur: shader setup failed; retrying in {} ms: {error}",
                     delay.as_millis()
                 );
@@ -300,7 +300,7 @@ impl BackdropBlurRenderer {
                 }
                 Err(error) => {
                     let delay = resources.retry.borrow_mut().fail(now);
-                    eventline::warn!(
+                    tracing::warn!(
                         "backdrop-blur: scratch allocation failed on {output}; retrying in {} ms: {error}",
                         delay.as_millis()
                     );
@@ -336,7 +336,7 @@ impl BackdropBlurRenderer {
                 }
                 Err(error) => {
                     let delay = resources.retry.borrow_mut().fail(now);
-                    eventline::warn!(
+                    tracing::warn!(
                         "backdrop-blur: result allocation failed on {output}; retrying in {} ms: {error}",
                         delay.as_millis()
                     );
@@ -1129,7 +1129,7 @@ impl RenderElement<GlesRenderer> for BackdropBlurElement {
 
 fn suspend_blur(retry: &Rc<RefCell<RetryState>>, stage: &str, error: &GlesError) {
     let delay = retry.borrow_mut().fail(Instant::now());
-    eventline::warn!(
+    tracing::warn!(
         "backdrop-blur: {stage} failed; retrying in {} ms: {error}",
         delay.as_millis()
     );

@@ -51,7 +51,7 @@ impl PinRenderer {
         }
         if let Err(err) = self.ensure(renderer, pins, overlays) {
             if !self.failed {
-                eventline::warn!("pins: failed to prepare bundled pin badge: {err}");
+                tracing::warn!("pins: failed to prepare bundled pin badge: {err}");
                 self.failed = true;
             }
             return None;

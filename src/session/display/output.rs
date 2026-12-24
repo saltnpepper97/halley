@@ -194,7 +194,7 @@ impl<D: SessionDriver> Session<D> {
                 self.wayland.wlr_screencopy_state.output_disabled(output);
                 self.clear_idle_inhibit_output(output);
                 if let Err(err) = self.driver.set_gamma(output, None) {
-                    eventline::warn!(
+                    tracing::warn!(
                         "output {:?}: failed to reset gamma while disabling: {err}",
                         output.name()
                     );

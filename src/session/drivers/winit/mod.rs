@@ -89,9 +89,7 @@ impl super::RenderDriver for WinitDriver {
             })
             .map(|_| true)
             .unwrap_or_else(|err| {
-                eventline::warn!(
-                    "implicit sync: failed to register buffer readiness source: {err}"
-                );
+                tracing::warn!("implicit sync: failed to register buffer readiness source: {err}");
                 false
             })
     }
@@ -254,7 +252,7 @@ fn apply_runtime_config(app: &mut App, reload: crate::config::ConfigReload) {
                 adaptive_sync: false,
             };
             if let Err(error) = app.apply_wayland_output_configuration(&[requested]) {
-                eventline::warn!("nested display scale: {error}");
+                tracing::warn!("nested display scale: {error}");
             }
             app.clear_config_reload_error();
         }
@@ -446,9 +444,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     #[cfg(all(feature = "dbus", test))]
     let orca_wayland_display = socket_name.clone();
     app.wayland_display = Some(socket_name.clone());
-    eventline::info!("halley (winit) starting, WAYLAND_DISPLAY={socket_name:?}");
+    tracing::info!("halley (winit) starting, WAYLAND_DISPLAY={socket_name:?}");
     if let Err(err) = crate::xwayland::start(&event_loop.handle(), &mut app, false) {
-        eventline::warn!("xwayland: unavailable: {err}");
+        tracing::warn!("xwayland: unavailable: {err}");
     }
 
     if let Err(err) = crate::ipc::init_ipc_listener(
@@ -464,7 +462,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             app.api_subscriptions.disconnect(client_id);
         },
     ) {
-        eventline::error!("ipc: failed to start listener: {err}");
+        tracing::error!("ipc: failed to start listener: {err}");
     }
 
     match crate::capture::encoder::ScreenshotEncoder::spawn(
@@ -472,26 +470,24 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         |app: &mut App, done| crate::capture::finish_encode(app, done),
     ) {
         Ok(encoder) => app.capture.jobs.set_encoder(encoder),
-        Err(err) => eventline::error!("screenshot: failed to start encoder: {err}"),
+        Err(err) => tracing::error!("screenshot: failed to start encoder: {err}"),
     }
     if let Some(path) = config_path {
         match crate::config::watch(&event_loop.handle(), path, apply_runtime_config) {
             Ok(watcher) => app.config_source.set_watcher(watcher),
-            Err(err) => eventline::warn!("config: failed to start watcher: {err}"),
+            Err(err) => tracing::warn!("config: failed to start watcher: {err}"),
         }
     }
     if let Err(err) = crate::appearance::watch(&event_loop.handle(), |app: &mut App, scheme| {
         app.apply_system_color_scheme(scheme);
     }) {
-        eventline::warn!("appearance: failed to start system colour watcher: {err}");
+        tracing::warn!("appearance: failed to start system colour watcher: {err}");
     }
     if let Err(err) = super::install_overlay_timer(&event_loop.handle()) {
-        eventline::warn!("overlays: failed to start lifecycle timer: {err}");
+        tracing::warn!("overlays: failed to start lifecycle timer: {err}");
     }
     let _termination_signals = super::shutdown::install(&event_loop.handle())
-        .inspect_err(|err| {
-            eventline::warn!("session: cannot listen for termination signals: {err}")
-        })
+        .inspect_err(|err| tracing::warn!("session: cannot listen for termination signals: {err}"))
         .ok();
     super::install_frame_callback_fallback_timer(&event_loop.handle())
         .expect("failed to start frame-callback and FIFO progress timer");
@@ -698,7 +694,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     }
                     Ok(outcome) => (false, outcome.element_states().cloned()),
                     Err(err) => {
-                        eventline::error!("render failed: {err}");
+                        tracing::error!("render failed: {err}");
                         (false, None)
                     }
                 };

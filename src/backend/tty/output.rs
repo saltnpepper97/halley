@@ -184,7 +184,7 @@ fn select_mode(
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            eventline::warn!(
+            tracing::warn!(
                 "output {name:?}: configured {}x{}{} not found on this connector; available modes: {available}",
                 width,
                 height,

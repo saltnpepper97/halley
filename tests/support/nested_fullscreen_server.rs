@@ -32,6 +32,8 @@ mod logging;
 mod presentation;
 #[path = "../../src/render/mod.rs"]
 mod render;
+#[path = "../../src/rotating_log.rs"]
+mod rotating_log;
 #[path = "../../src/session/mod.rs"]
 mod session;
 #[path = "../../src/shell/mod.rs"]

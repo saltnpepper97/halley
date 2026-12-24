@@ -47,7 +47,7 @@ pub fn prepare_commit(manager: &CursorManager, committed: &WlSurface) {
             return;
         }
         Err(err) => {
-            eventline::warn!("cursor: rejected invalid SHM snapshot: {err}");
+            tracing::warn!("cursor: rejected invalid SHM snapshot: {err}");
             manager.surface_snapshot().borrow_mut().take();
             return;
         }
@@ -87,7 +87,7 @@ pub fn prepare_commit(manager: &CursorManager, committed: &WlSurface) {
     }
 
     if old_size != Some((snapshot.width, snapshot.height, scale)) {
-        eventline::debug!(
+        tracing::debug!(
             "cursor: SHM snapshot resized old={old_size:?} new={}x{} scale={} format={:?}",
             snapshot.width,
             snapshot.height,

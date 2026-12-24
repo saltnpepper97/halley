@@ -104,7 +104,7 @@ pub fn activate<D: SessionDriver>(session: &mut Session<D>, hit: Hit) {
                     .overlays
                     .screenshot_feedback("Opening screenshot", now),
                 Err(err) => {
-                    eventline::warn!("screenshot open: {err}");
+                    tracing::warn!("screenshot open: {err}");
                     session
                         .shell
                         .overlays

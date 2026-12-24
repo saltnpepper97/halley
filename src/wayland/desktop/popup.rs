@@ -28,7 +28,7 @@ pub fn track(wayland: &mut WaylandState, context: UnconstrainContext<'_>, surfac
     let popup = PopupKind::Xdg(surface);
     unconstrain(wayland, context, &popup);
     if let Err(err) = wayland.popup_manager.track_popup(popup) {
-        eventline::warn!("xdg-shell: failed to track popup: {err}");
+        tracing::warn!("xdg-shell: failed to track popup: {err}");
     }
 }
 
@@ -86,7 +86,7 @@ pub fn update_reactive_for_window(
         }
         unconstrain(wayland, context, &popup);
         if let Err(err) = surface.send_pending_configure() {
-            eventline::warn!("xdg-shell: failed to reconfigure reactive popup: {err}");
+            tracing::warn!("xdg-shell: failed to reconfigure reactive popup: {err}");
         }
     }
 }
@@ -194,7 +194,7 @@ where
     match manager.grab_popup(root, popup, seat, serial) {
         Ok(grab) => Some(grab),
         Err(err) => {
-            eventline::warn!("xdg-shell: rejected popup grab: {err}");
+            tracing::warn!("xdg-shell: rejected popup grab: {err}");
             None
         }
     }

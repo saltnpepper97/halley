@@ -110,7 +110,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::Trail(direction) => {
             if let Err(error) = crate::trail::navigate(session, direction, action_output.as_deref())
             {
-                eventline::debug!("trail: {error}");
+                tracing::debug!("trail: {error}");
             }
         }
         super::dispatch::SessionControl::FocusDirection(direction) => {
@@ -120,12 +120,12 @@ pub(crate) fn dispatch<D: SessionDriver>(
         }
         super::dispatch::SessionControl::TransferWindow(direction) => {
             if let Err(error) = crate::session::placement::transfer_window(session, direction) {
-                eventline::debug!("window transfer: {error}");
+                tracing::debug!("window transfer: {error}");
             }
         }
         super::dispatch::SessionControl::PanField(direction) => {
             if let Err(error) = crate::session::reveal::pan_field(session, direction) {
-                eventline::debug!("pan field: {error}");
+                tracing::debug!("pan field: {error}");
             }
         }
         super::dispatch::SessionControl::MoveWindow(direction) => {
@@ -179,7 +179,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
         }
         super::dispatch::SessionControl::Reload => {
             if !session.config_source.request_reload() {
-                eventline::warn!("config: manual reload requested without a watched file");
+                tracing::warn!("config: manual reload requested without a watched file");
             }
         }
         super::dispatch::SessionControl::BearingsShow => {

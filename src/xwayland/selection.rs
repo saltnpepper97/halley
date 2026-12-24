@@ -49,12 +49,12 @@ pub fn send<D: SessionDriver>(
     match selection {
         SelectionTarget::Clipboard => {
             if let Err(err) = request_data_device_client_selection(seat, mime_type, fd) {
-                eventline::warn!("xwayland: clipboard transfer failed: {err}");
+                tracing::warn!("xwayland: clipboard transfer failed: {err}");
             }
         }
         SelectionTarget::Primary => {
             if let Err(err) = request_primary_client_selection(seat, mime_type, fd) {
-                eventline::warn!("xwayland: primary selection transfer failed: {err}");
+                tracing::warn!("xwayland: primary selection transfer failed: {err}");
             }
         }
     }
@@ -122,7 +122,7 @@ impl<D: SessionDriver> super::State<D> {
         if let Some(xwm) = self.xwm.as_mut()
             && let Err(err) = xwm.new_selection(target, mime_types)
         {
-            eventline::warn!("xwayland: failed to update {target:?} selection: {err}");
+            tracing::warn!("xwayland: failed to update {target:?} selection: {err}");
         }
     }
 
@@ -136,7 +136,7 @@ impl<D: SessionDriver> super::State<D> {
         if let Some(xwm) = self.xwm.as_mut()
             && let Err(err) = xwm.send_selection(target, mime_type, fd)
         {
-            eventline::warn!("xwayland: failed to request {target:?} selection: {err}");
+            tracing::warn!("xwayland: failed to request {target:?} selection: {err}");
         }
     }
 }

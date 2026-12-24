@@ -37,7 +37,7 @@ pub fn current_color_scheme() -> halley_config::SystemColorScheme {
     match read_color_scheme() {
         Ok(scheme) => scheme,
         Err(error) => {
-            eventline::debug!(
+            tracing::debug!(
                 "appearance: could not read org.freedesktop.appearance color-scheme: {error}"
             );
             halley_config::SystemColorScheme::NoPreference
@@ -86,7 +86,7 @@ pub fn watch<App: 'static>(
                                 return Ok(());
                             }
                         }
-                        Err(error) => eventline::debug!(
+                        Err(error) => tracing::debug!(
                             "appearance: initial colour scheme unavailable: {error}"
                         ),
                     }
@@ -103,7 +103,7 @@ pub fn watch<App: 'static>(
                     Ok(())
                 })();
                 if let Err(error) = result {
-                    eventline::debug!("appearance: system colour watcher stopped: {error}");
+                    tracing::debug!("appearance: system colour watcher stopped: {error}");
                 }
             })?;
 

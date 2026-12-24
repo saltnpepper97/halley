@@ -21,7 +21,7 @@ const MOTION_SAMPLE_INTERVAL: Duration = Duration::from_millis(50);
 /// Opt-in, bounded state-change tracing for one window identity.
 ///
 /// This is deliberately session-owned and inert unless `HALLEY_TRACE_WINDOW`
-/// is present. Debug-level eventline output goes to Halley's existing debug
+/// is present. Debug-level output goes to Halley's log
 /// file and does not alter compositor, XWM, or pointer-constraint policy.
 pub(super) struct WindowTrace {
     selector: Option<String>,
@@ -38,7 +38,7 @@ impl WindowTrace {
             .map(|value| value.to_string_lossy().trim().to_string())
             .filter(|value| !value.is_empty());
         if let Some(selector) = selector.as_deref() {
-            eventline::debug!("window-trace armed selector={selector:?} max_events={MAX_EVENTS}");
+            tracing::debug!("window-trace armed selector={selector:?} max_events={MAX_EVENTS}");
         }
         Self {
             selector,
@@ -131,7 +131,7 @@ impl WindowTrace {
         self.last_by_event.insert(key, details.clone());
         self.last_emitted_at.insert(key, now);
         self.emitted += 1;
-        eventline::debug!(
+        tracing::debug!(
             "window-trace seq={} selector={:?} xid={} event={} {}",
             self.emitted,
             self.selector.as_deref().unwrap_or_default(),
@@ -147,7 +147,7 @@ impl WindowTrace {
             return;
         }
         self.limit_reported = true;
-        eventline::debug!(
+        tracing::debug!(
             "window-trace stopped selector={:?} reason=event-limit max_events={MAX_EVENTS}",
             self.selector.as_deref().unwrap_or_default(),
         );

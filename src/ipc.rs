@@ -188,7 +188,7 @@ fn client_worker(stream: UnixStream, lifetime: ClientLifetime) {
                 break;
             }
             Err(err) => {
-                eventline::warn!("ipc: failed to read request: {err}");
+                tracing::warn!("ipc: failed to read request: {err}");
                 break;
             }
         };
@@ -230,7 +230,7 @@ fn client_worker(stream: UnixStream, lifetime: ClientLifetime) {
         let mut reply = reply;
         let event_stream = reply.stream.take();
         if let Err(err) = write_response(&stream, reply) {
-            eventline::warn!("ipc: failed to write response: {err}");
+            tracing::warn!("ipc: failed to write response: {err}");
             break;
         }
         if let Some(event_stream) = event_stream {
@@ -560,12 +560,12 @@ pub fn init_ipc_listener<App: 'static>(
                             .name("halley-ipc-client".to_string())
                             .spawn(move || client_worker(stream, lifetime))
                         {
-                            eventline::error!("ipc: failed to start client worker: {err}");
+                            tracing::error!("ipc: failed to start client worker: {err}");
                         }
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(err) => {
-                        eventline::error!("ipc: accept failed: {err}");
+                        tracing::error!("ipc: accept failed: {err}");
                         break;
                     }
                 }

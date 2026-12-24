@@ -109,7 +109,7 @@ impl<D: SessionDriver> State<D> {
             u16::try_from(frame.hotspot_x),
             u16::try_from(frame.hotspot_y),
         ) else {
-            eventline::warn!("xwayland: cursor dimensions or hotspot exceed X11 limits");
+            tracing::warn!("xwayland: cursor dimensions or hotspot exceed X11 limits");
             return;
         };
         let mut pixels = frame.metadata_bgra.to_vec();
@@ -117,11 +117,11 @@ impl<D: SessionDriver> State<D> {
             pixel.swap(0, 2);
         }
         if let Err(err) = xwm.set_cursor(&pixels, (width, height).into(), (x, y).into()) {
-            eventline::warn!("xwayland: failed to set default cursor: {err}");
+            tracing::warn!("xwayland: failed to set default cursor: {err}");
         } else if let Err(err) = xwm.get_randr_primary_output() {
             // Smithay's set_cursor queues its final X11 requests without flushing.
             // A round trip on the same connection sends them immediately.
-            eventline::warn!("xwayland: failed to flush default cursor update: {err}");
+            tracing::warn!("xwayland: failed to flush default cursor update: {err}");
         }
     }
 
@@ -174,7 +174,7 @@ impl<D: SessionDriver> State<D> {
                 TimeoutAction::Drop
             },
         ) {
-            eventline::warn!("xwayland: failed to schedule speculative close timeout: {err}");
+            tracing::warn!("xwayland: failed to schedule speculative close timeout: {err}");
         }
     }
 
@@ -191,7 +191,7 @@ impl<D: SessionDriver> State<D> {
                     TimeoutAction::Drop
                 },
             )
-            .map_err(|err| eventline::warn!("xwayland: failed to schedule close recovery: {err}"))
+            .map_err(|err| tracing::warn!("xwayland: failed to schedule close recovery: {err}"))
             .is_ok()
     }
 
@@ -211,7 +211,7 @@ impl<D: SessionDriver> State<D> {
         if let Err(err) =
             control.move_override_redirect(surface.window_id(), location.x, location.y)
         {
-            eventline::warn!("xwayland: pop-out move failed: {err}");
+            tracing::warn!("xwayland: pop-out move failed: {err}");
         }
     }
 
@@ -226,7 +226,7 @@ impl<D: SessionDriver> State<D> {
         // the final Space order unchanged. Republish that order afterwards.
         self.published_stacking.clear();
         if let Err(err) = xwm.raise_window(surface) {
-            eventline::warn!("xwayland: failed to raise window: {err}");
+            tracing::warn!("xwayland: failed to raise window: {err}");
         }
     }
 
@@ -242,7 +242,7 @@ impl<D: SessionDriver> State<D> {
             return;
         };
         if let Err(err) = control.publish_desktop_geometry(geometry.desktop, geometry.work_area) {
-            eventline::warn!("xwayland: failed to publish desktop geometry: {err}");
+            tracing::warn!("xwayland: failed to publish desktop geometry: {err}");
         }
     }
 
@@ -284,7 +284,7 @@ impl<D: SessionDriver> State<D> {
         // newly focused Steam dialog visually above the main window but below
         // it in XWayland's input stack until the first click raises it.
         if let Err(err) = xwm.update_stacking_order_upwards(order.iter()) {
-            eventline::warn!("xwayland: failed to publish stacking order: {err}");
+            tracing::warn!("xwayland: failed to publish stacking order: {err}");
             return;
         }
         self.published_stacking = published;
@@ -315,7 +315,7 @@ impl<D: SessionDriver> State<D> {
             crate::titlebar::frame_extents(window, decorations, font)
         };
         if let Err(err) = control.set_frame_extents(surface.window_id(), extents) {
-            eventline::warn!(
+            tracing::warn!(
                 "xwayland: failed to publish frame extents xid={}: {err}",
                 surface.window_id()
             );
@@ -349,7 +349,7 @@ impl<D: SessionDriver> State<D> {
             return;
         };
         if let Err(err) = control.set_active_window(window, has_keyboard_focus) {
-            eventline::warn!("xwayland: failed to publish active window {window:?}: {err}");
+            tracing::warn!("xwayland: failed to publish active window {window:?}: {err}");
         }
     }
 
@@ -358,7 +358,7 @@ impl<D: SessionDriver> State<D> {
             return;
         };
         if let Err(err) = control.focus_window(window) {
-            eventline::warn!("xwayland: failed to focus globally-active xid={window}: {err}");
+            tracing::warn!("xwayland: failed to focus globally-active xid={window}: {err}");
         }
     }
 
@@ -366,7 +366,7 @@ impl<D: SessionDriver> State<D> {
         if let Some(control) = self.control.as_ref()
             && let Err(err) = control.configure_key_repeat(delay, rate)
         {
-            eventline::warn!("xwayland: failed to configure key repeat: {err}");
+            tracing::warn!("xwayland: failed to configure key repeat: {err}");
         }
     }
 
@@ -385,7 +385,7 @@ impl<D: SessionDriver> State<D> {
             xwm::WindowState::Normal => control.set_wm_state(xid, control::IcccmState::Normal),
         };
         if let Err(err) = result {
-            eventline::warn!("xwayland: failed ICCCM transition xid={xid} state={state:?}: {err}");
+            tracing::warn!("xwayland: failed ICCCM transition xid={xid} state={state:?}: {err}");
         }
     }
 
@@ -414,7 +414,7 @@ impl<D: SessionDriver> State<D> {
                 TimeoutAction::Drop
             },
         ) {
-            eventline::warn!("xwayland: failed to schedule client geometry reconciliation: {err}");
+            tracing::warn!("xwayland: failed to schedule client geometry reconciliation: {err}");
         }
         quiet_until
     }
@@ -504,7 +504,7 @@ where
                                 session.settings.input.repeat_delay,
                                 session.settings.input.repeat_rate,
                             ) {
-                                eventline::warn!("xwayland: failed to configure key repeat: {err}");
+                                tracing::warn!("xwayland: failed to configure key repeat: {err}");
                             }
                             session.xwayland.control = Some(control);
                             // `publish_ewmh` seeded the root geometry from
@@ -513,31 +513,31 @@ where
                             session
                                 .xwayland
                                 .sync_desktop_geometry(&session.wayland.space);
-                            eventline::info!("xwayland: ICCCM/EWMH control connection ready");
+                            tracing::info!("xwayland: ICCCM/EWMH control connection ready");
                         }
                         Err(err) => {
-                            eventline::error!(
+                            tracing::error!(
                                 "xwayland: failed to initialize ICCCM/EWMH control: {err}"
                             );
                         }
                     }
-                    let display = format!(":{display_number}");
+                    let display_name = format!(":{display_number}");
                     if publish_environment {
-                        crate::session::environment::activate_xwayland(OsStr::new(&display));
+                        crate::session::environment::activate_xwayland(OsStr::new(&display_name));
                     }
-                    eventline::info!("xwayland: ready, DISPLAY={display}");
+                    tracing::info!("xwayland: ready, DISPLAY={display_name}");
                     session.run_autostart_once();
                     session.request_redraw();
                 }
                 Err(err) => {
-                    eventline::error!("xwayland: failed to attach window manager: {err}");
+                    tracing::error!("xwayland: failed to attach window manager: {err}");
                     session.xwayland.clear();
                     session.run_autostart_once();
                 }
             }
         }
         XWaylandEvent::Error => {
-            eventline::error!("xwayland: server exited during startup");
+            tracing::error!("xwayland: server exited during startup");
             session.xwayland.clear();
             session.run_autostart_once();
         }
@@ -558,7 +558,7 @@ pub fn close_window(window: &smithay::desktop::Window) {
     if let Some(surface) = window.x11_surface()
         && let Err(err) = surface.close()
     {
-        eventline::warn!("xwayland: failed to close window: {err}");
+        tracing::warn!("xwayland: failed to close window: {err}");
     }
 }
 
@@ -613,7 +613,7 @@ fn sync_primary_output<D: SessionDriver>(session: &Session<D>) {
             .hash(&mut layout);
     }
     if let Err(error) = control.publish_primary_output(&primary.name(), layout.finish()) {
-        eventline::warn!("xwayland: failed to publish primary output: {error}");
+        tracing::warn!("xwayland: failed to publish primary output: {error}");
     }
 }
 
@@ -880,7 +880,7 @@ pub fn set_maximized(window: &Window, maximized: bool) {
         && surface.is_maximized() != maximized
         && let Err(err) = surface.set_maximized(maximized)
     {
-        eventline::warn!("xwayland: failed to set maximized={maximized}: {err}");
+        tracing::warn!("xwayland: failed to set maximized={maximized}: {err}");
     }
 }
 

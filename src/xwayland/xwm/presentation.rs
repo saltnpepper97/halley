@@ -38,7 +38,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         maximize.active = false;
         maximize.restore = None;
         if let Err(err) = surface.set_maximized(false) {
-            eventline::warn!("xwayland: failed to clear maximized state for fullscreen: {err}");
+            tracing::warn!("xwayland: failed to clear maximized state for fullscreen: {err}");
         }
     }
     if session
@@ -47,7 +47,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         .contains_key(&surface.window_id())
     {
         if update_client_fullscreen && let Err(err) = surface.set_fullscreen(fullscreen) {
-            eventline::warn!("xwayland: failed to update pending fullscreen state: {err}");
+            tracing::warn!("xwayland: failed to update pending fullscreen state: {err}");
         }
         return;
     }
@@ -93,9 +93,9 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         if !surface.is_fullscreen()
             && let Err(err) = surface.set_fullscreen(true)
         {
-            eventline::warn!("xwayland: failed to retain startup fullscreen state: {err}");
+            tracing::warn!("xwayland: failed to retain startup fullscreen state: {err}");
         }
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: ignored startup fullscreen chatter xid={} requested={fullscreen}",
             surface.window_id()
         );
@@ -147,7 +147,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         .flatten();
     let state_changed = surface.is_fullscreen() != fullscreen;
     if update_client_fullscreen && let Err(err) = surface.set_fullscreen(fullscreen) {
-        eventline::warn!("xwayland: failed to update fullscreen state: {err}");
+        tracing::warn!("xwayland: failed to update fullscreen state: {err}");
     }
     if game {
         session.xwayland.sync_frame_extents(
@@ -165,7 +165,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
                 && let Some(control) = session.xwayland.control.as_ref()
                 && let Err(err) = control.acknowledge_fullscreen(surface.window_id(), fullscreen)
             {
-                eventline::warn!("xwayland: failed to acknowledge game fullscreen state: {err}");
+                tracing::warn!("xwayland: failed to acknowledge game fullscreen state: {err}");
             }
             // Reply at the accepted target without beginning another visual
             // transaction or restarting its smooth geometry timeline.
@@ -173,10 +173,10 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
                 .fullscreen
                 .external_configure_geometry(&session.wayland, &window);
             if let Err(err) = surface.configure(geometry) {
-                eventline::warn!("xwayland: failed to acknowledge game fullscreen geometry: {err}");
+                tracing::warn!("xwayland: failed to acknowledge game fullscreen geometry: {err}");
             }
         }
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: coalesced fullscreen request xid={} fullscreen={fullscreen} \
              origin={origin:?}",
             surface.window_id()
@@ -272,11 +272,11 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
                         .negotiate_external_windowed_geometry(&window, geometry);
                 }
                 if let Err(err) = surface.configure(geometry) {
-                    eventline::warn!("xwayland: failed to configure animated fullscreen: {err}");
+                    tracing::warn!("xwayland: failed to configure animated fullscreen: {err}");
                     remove_fullscreen_snapshot(session, &window);
                     settle_external_immediately(session, surface, &window, fullscreen, origin);
                 } else {
-                    eventline::debug!(
+                    tracing::debug!(
                         "xwayland: fullscreen policy xid={} fullscreen={fullscreen} \
                          origin={origin:?} policy={}",
                         surface.window_id(),
@@ -298,7 +298,7 @@ pub(super) fn set_external_fullscreen<D: SessionDriver>(
         } else {
             policy.name()
         };
-        eventline::debug!(
+        tracing::debug!(
             "xwayland: fullscreen policy xid={} fullscreen={fullscreen} \
              origin={origin:?} policy={reason}",
             surface.window_id(),
@@ -387,10 +387,10 @@ pub(super) fn request_opening_fullscreen<D: SessionDriver>(
                 target_bounds,
             );
             if let Err(err) = surface.configure(geometry) {
-                eventline::warn!("xwayland: failed to configure opening fullscreen: {err}");
+                tracing::warn!("xwayland: failed to configure opening fullscreen: {err}");
                 settle_external_immediately(session, surface, window, fullscreen, origin);
             } else {
-                eventline::debug!(
+                tracing::debug!(
                     "xwayland: fullscreen policy xid={} fullscreen={fullscreen} policy=opening",
                     surface.window_id()
                 );
@@ -478,7 +478,7 @@ pub(super) fn settle_external_immediately<D: SessionDriver>(
     if let Some(geometry) = geometry
         && let Err(err) = surface.configure(geometry)
     {
-        eventline::warn!("xwayland: failed to configure fullscreen window: {err}");
+        tracing::warn!("xwayland: failed to configure fullscreen window: {err}");
     }
 }
 
@@ -506,7 +506,7 @@ pub(super) fn capture_fullscreen_snapshot<D: SessionDriver>(
     }) {
         Ok(()) => true,
         Err(err) => {
-            eventline::warn!("fullscreen: failed to capture X11 window texture: {err}");
+            tracing::warn!("fullscreen: failed to capture X11 window texture: {err}");
             false
         }
     }
@@ -587,15 +587,15 @@ pub(super) fn restore_window<D: SessionDriver>(session: &mut Session<D>, surface
             state.restore = None;
         }
         if let Err(err) = surface.set_maximized(false) {
-            eventline::warn!("xwayland: failed to clear pending maximized state: {err}");
+            tracing::warn!("xwayland: failed to clear pending maximized state: {err}");
         }
         if let Err(err) = surface.set_fullscreen(false) {
-            eventline::warn!("xwayland: failed to clear pending fullscreen state: {err}");
+            tracing::warn!("xwayland: failed to clear pending fullscreen state: {err}");
         }
         return;
     }
     if let Err(err) = surface.set_maximized(false) {
-        eventline::warn!("xwayland: failed to clear maximized state: {err}");
+        tracing::warn!("xwayland: failed to clear maximized state: {err}");
     }
     let restore = surface
         .user_data()
@@ -626,7 +626,7 @@ pub(super) fn restore_window<D: SessionDriver>(session: &mut Session<D>, surface
                 .space
                 .relocate_element(&window, restore.geometry.loc);
             if let Err(err) = surface.configure(restore.geometry) {
-                eventline::warn!("xwayland: failed to restore maximized geometry: {err}");
+                tracing::warn!("xwayland: failed to restore maximized geometry: {err}");
             }
         }
     }
@@ -662,7 +662,7 @@ pub(crate) fn reconfigure_fullscreen(windows: Vec<(Window, Rectangle<i32, Logica
             continue;
         };
         if let Err(err) = surface.configure(geometry) {
-            eventline::warn!("xwayland: failed to reconfigure fullscreen output: {err}");
+            tracing::warn!("xwayland: failed to reconfigure fullscreen output: {err}");
         }
     }
 }
@@ -820,10 +820,10 @@ pub(crate) fn sync_position<D: SessionDriver>(session: &Session<D>, window: &Win
         return false;
     }
     if let Err(err) = surface.configure(Rectangle::new(location, current.size)) {
-        eventline::warn!("xwayland: failed to resync window position xid={xid}: {err}");
+        tracing::warn!("xwayland: failed to resync window position xid={xid}: {err}");
         return false;
     }
-    eventline::debug!(
+    tracing::debug!(
         "xwayland: published root position xid={xid} source={:?} from {:?} to {location:?}",
         session.wayland.space.element_location(window),
         current.loc,
@@ -871,7 +871,7 @@ pub(crate) fn configure_window<D: SessionDriver>(
         return;
     }
     if let Err(err) = surface.configure(Rectangle::new(current.loc, size)) {
-        eventline::warn!("xwayland: failed to configure window geometry: {err}");
+        tracing::warn!("xwayland: failed to configure window geometry: {err}");
     }
 }
 

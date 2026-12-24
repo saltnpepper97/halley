@@ -31,7 +31,7 @@ pub(super) fn capture<D: SessionDriver>(
     match captured {
         Ok(picture) => Some(picture),
         Err(err) => {
-            eventline::warn!("workspaces: no slide, the outgoing picture failed: {err}");
+            tracing::warn!("workspaces: no slide, the outgoing picture failed: {err}");
             None
         }
     }

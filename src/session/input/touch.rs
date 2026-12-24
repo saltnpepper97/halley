@@ -540,7 +540,7 @@ where
     if let Some(requested) = requested_output
         && mapped_output.is_none()
     {
-        eventline::warn!(
+        tracing::warn!(
             "input: touchscreen {device_name:?} requested unavailable output {requested:?}; using \
              {:?}",
             primary_output.name()

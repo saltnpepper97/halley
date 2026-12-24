@@ -459,13 +459,13 @@ impl ClientData for ClientState {
                 static CLOSED_CLIENTS: AtomicU64 = AtomicU64::new(0);
                 let count = CLOSED_CLIENTS.fetch_add(1, Ordering::Relaxed) + 1;
                 if count == 1 || count.is_multiple_of(256) {
-                    eventline::debug!(
+                    tracing::debug!(
                         "wayland clients disconnected normally count={count} latest={client_id:?}"
                     );
                 }
             }
             DisconnectReason::ProtocolError(error) => {
-                eventline::warn!(
+                tracing::warn!(
                     "wayland client {client_id:?} disconnected after protocol error: {error:?}"
                 );
             }

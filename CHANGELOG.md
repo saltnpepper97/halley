@@ -86,6 +86,9 @@ All notable changes to this project will be documented in this file.
   look like a mistyped action, numbers outside their limits, repeated settings
   and removed ones give a warning and still load. `halleyctl config verify`
   lists every error and warning at once, with its line.
+- Log everything through one system. Warnings about keyboard layouts that failed
+  to apply now reach the log instead of being lost, the session log no longer
+  contains colour codes, and `halley.log` keeps two older files instead of five.
 - Move the default zoom reset key from `Mod+Shift+0` to `Mod+Ctrl+0`, because
   `Mod+Shift+0` now sends a window to workspace 10. Existing configs keep
   their own keys.

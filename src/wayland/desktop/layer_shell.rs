@@ -31,7 +31,7 @@ pub fn new_surface(
             wayland.unmapped_layers.insert(wl_surface);
         }
         Err(err) => {
-            eventline::warn!(
+            tracing::warn!(
                 "layer-shell: failed to map surface to {}: {err}",
                 output.name()
             );

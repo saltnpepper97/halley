@@ -185,7 +185,7 @@ impl AtomicGamma {
         if let Some(previous) = std::mem::replace(&mut self.previous_blob, new_blob)
             && let Err(err) = device.destroy_property_blob(previous.get())
         {
-            eventline::warn!("gamma: failed to destroy replaced LUT blob: {err}");
+            tracing::warn!("gamma: failed to destroy replaced LUT blob: {err}");
         }
         Ok(())
     }

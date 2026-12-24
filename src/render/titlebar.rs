@@ -97,7 +97,7 @@ impl TitlebarRenderer {
         }
         if let Err(err) = self.ensure(renderer) {
             if !self.failed {
-                eventline::warn!("titlebars: failed to prepare bundled button masks: {err}");
+                tracing::warn!("titlebars: failed to prepare bundled button masks: {err}");
                 self.failed = true;
             }
             return None;

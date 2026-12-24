@@ -294,7 +294,7 @@ fn apply_result(kind: DeviceKind, name: &str, setting: &str, result: DeviceConfi
     match result {
         Ok(()) | Err(DeviceConfigError::Unsupported) => {}
         Err(DeviceConfigError::Invalid) => {
-            eventline::warn!("input: {:?} {name:?} rejected {setting}", kind)
+            tracing::warn!("input: {:?} {name:?} rejected {setting}", kind)
         }
     }
 }

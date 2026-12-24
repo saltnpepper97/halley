@@ -16,10 +16,10 @@ path = "src/main.rs"
 
 [dependencies]
 blocking = "1.6"
-eventline = "0.9.0"
 gbm = "0.18"
 halley-ipc = { version = "0.8.0", path = "../halley-ipc" }
 libc = "0.2"
-pollster = "0.4"
 pipewire = { version = "0.10", features = ["v0_3_34"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 zbus = "5.16"

@@ -105,7 +105,7 @@ pub fn init_wayland_listener<D: SessionDriver>(
                     ..Default::default()
                 }),
             ) {
-                eventline::warn!("failed to insert new wayland client: {err}");
+                tracing::warn!("failed to insert new wayland client: {err}");
             }
         })
         .expect("failed to insert wayland listening socket source");
@@ -284,7 +284,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             if initial_configure_sent {
                 toplevel.send_pending_configure();
             }
-            eventline::debug!(
+            tracing::debug!(
                 "window-size recovery: applied app_id={app_id:?} size={}x{} initial_configure_sent={initial_configure_sent}",
                 size.w,
                 size.h
@@ -446,7 +446,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 Ok(true) => Some(repaint),
                 Ok(false) => None,
                 Err(err) => {
-                    eventline::warn!("window transition: failed to prepare target texture: {err}");
+                    tracing::warn!("window transition: failed to prepare target texture: {err}");
                     None
                 }
             }
@@ -511,7 +511,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 .driver
                 .with_renderer(|renderer| textures.capture_target(renderer, &window, owner));
             if let Err(err) = capture {
-                eventline::warn!("window transition: failed to capture target texture: {err}");
+                tracing::warn!("window transition: failed to capture target texture: {err}");
             }
         }
         crate::input::grab::finish_resize_commit(
@@ -680,7 +680,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!("fullscreen: failed to capture previous window texture: {err}");
+                tracing::warn!("fullscreen: failed to capture previous window texture: {err}");
             }
         });
     }
@@ -743,7 +743,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!(
+                tracing::warn!(
                     "fullscreen: failed to capture client-requested outgoing window texture: {err}"
                 );
             }
@@ -825,7 +825,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!(
+                tracing::warn!(
                     "fullscreen: failed to capture client-requested outgoing window texture: {err}"
                 );
             }

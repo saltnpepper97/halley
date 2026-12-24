@@ -180,7 +180,7 @@ pub(crate) fn show<D: SessionDriver>(session: &mut Session<D>, output: &str, bou
 /// Zooms every Field monitor out to fit everything on it.
 pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
     if !session.settings.zoom.enabled {
-        eventline::info!("zoom to fit: zoom is disabled in the config");
+        tracing::info!("zoom to fit: zoom is disabled in the config");
         return false;
     }
     session.windows.sync_from_space(&session.wayland.space);

@@ -718,7 +718,7 @@ fn refresh_new_constraint_focus<D: SessionDriver>(
     );
     pair_xwayland_ui_absolute_motion(session, pointer, &route, time);
     session.interactions.client_pointer_route = Some(ClientPointerRoute::from_route(&route));
-    eventline::debug!("pointer-constraint: refreshed focus from fresh route surface={surface:?}");
+    tracing::debug!("pointer-constraint: refreshed focus from fresh route surface={surface:?}");
 }
 
 pub(super) fn activate_new<D: SessionDriver>(

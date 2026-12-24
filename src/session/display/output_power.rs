@@ -84,7 +84,7 @@ impl<D: SessionDriver> Session<D> {
             },
         );
         if let Err(err) = inserted {
-            eventline::warn!("dpms: couldn't wait for held keys: {err}");
+            tracing::warn!("dpms: couldn't wait for held keys: {err}");
             if let Some((output, done)) = pending.borrow_mut().take() {
                 let result = self.apply_dpms_request(command, output.as_deref());
                 done(self, result);

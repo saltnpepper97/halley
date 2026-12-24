@@ -16,6 +16,10 @@ mod autostart_log {
 }
 #[path = "../src/session/startup/environment.rs"]
 mod environment;
+#[path = "support/log_records.rs"]
+mod log_records;
+#[path = "../src/rotating_log.rs"]
+mod rotating_log;
 mod spawn {
     include!("../src/session/startup/spawn.rs");
     #[cfg(test)]

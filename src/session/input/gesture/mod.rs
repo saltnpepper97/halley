@@ -234,7 +234,7 @@ fn dispatch_gesture_action<D: SessionDriver>(
         }
         GestureAction::Compositor(action) => {
             let Some(socket_name) = session.wayland_display.clone() else {
-                eventline::warn!("gestures: cannot dispatch action before Wayland is ready");
+                tracing::warn!("gestures: cannot dispatch action before Wayland is ready");
                 return;
             };
             super::input::actions::dispatch(
@@ -405,7 +405,7 @@ where
                     .into_iter()
                     .find(|binding| binding.direction == direction)
             {
-                eventline::debug!(
+                tracing::debug!(
                     "gestures: committed {direction:?} swipe with {} fingers",
                     gesture.fingers
                 );

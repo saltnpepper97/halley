@@ -202,21 +202,21 @@ fn run_thread(commands: Receiver<Command>, quit: Arc<AtomicBool>) {
     let mainloop = match MainLoopRc::new(None) {
         Ok(mainloop) => mainloop,
         Err(err) => {
-            eventline::error!("PipeWire main loop: {err}");
+            tracing::error!("PipeWire main loop: {err}");
             return;
         }
     };
     let context = match ContextRc::new(&mainloop, None) {
         Ok(context) => context,
         Err(err) => {
-            eventline::error!("PipeWire context: {err}");
+            tracing::error!("PipeWire context: {err}");
             return;
         }
     };
     let core = match context.connect_rc(None) {
         Ok(core) => core,
         Err(err) => {
-            eventline::error!("PipeWire connection: {err}");
+            tracing::error!("PipeWire connection: {err}");
             return;
         }
     };
@@ -344,7 +344,7 @@ fn create_stream(
     let refresh = match crate::compositor::outputs(&mut compositor_connection) {
         Ok(outputs) => source_refresh_millihz(&source, &outputs),
         Err(err) => {
-            eventline::warn!("monitor refresh rate unavailable: {err}");
+            tracing::warn!("monitor refresh rate unavailable: {err}");
             FALLBACK_REFRESH_MILLIHZ
         }
     };
@@ -356,12 +356,12 @@ fn create_stream(
             Ok(capabilities) => match open_gbm_device(width, height, &capabilities) {
                 Ok(allocator) => Some(allocator),
                 Err(err) => {
-                    eventline::warn!("DMA-BUF allocation unavailable, using MemFd: {err}");
+                    tracing::warn!("DMA-BUF allocation unavailable, using MemFd: {err}");
                     None
                 }
             },
             Err(err) => {
-                eventline::warn!("DMA-BUF capabilities unavailable, using MemFd: {err}");
+                tracing::warn!("DMA-BUF capabilities unavailable, using MemFd: {err}");
                 None
             }
         }
@@ -407,10 +407,10 @@ fn create_stream(
         .state_changed({
             let handle = handle.to_string();
             move |_stream, _frame_count, old, new| match &new {
-                StreamState::Error(message) => eventline::error!(
+                StreamState::Error(message) => tracing::error!(
                     "screencast {handle}: PipeWire state {old:?} -> {new:?}: {message}"
                 ),
-                _ => eventline::debug!("screencast {handle}: PipeWire state {old:?} -> {new:?}"),
+                _ => tracing::debug!("screencast {handle}: PipeWire state {old:?} -> {new:?}"),
             }
         })
         .param_changed({
@@ -434,14 +434,14 @@ fn create_stream(
                 let negotiated = match negotiated_dmabuf_modifier(param) {
                     Ok(negotiated) => negotiated,
                     Err(err) => {
-                        eventline::error!("inspect negotiated PipeWire format: {err}");
+                        tracing::error!("inspect negotiated PipeWire format: {err}");
                         return;
                     }
                 };
                 let decision = match negotiation.decide(negotiated.as_ref(), &modifiers) {
                     Ok(decision) => decision,
                     Err(err) => {
-                        eventline::error!("negotiate PipeWire DMA-BUF: {err}");
+                        tracing::error!("negotiate PipeWire DMA-BUF: {err}");
                         return;
                     }
                 };
@@ -453,7 +453,7 @@ fn create_stream(
                         selected_dmabuf_format.set(None);
                         let offered = match decision {
                             ModifierDecision::Fixate(modifier) => {
-                                eventline::info!(
+                                tracing::info!(
                                     "screencast: finalizing DMA-BUF modifier {modifier:#x}"
                                 );
                                 std::iter::once(modifier)
@@ -466,7 +466,7 @@ fn create_stream(
                                     .collect()
                             }
                             ModifierDecision::Fallback => {
-                                eventline::warn!(
+                                tracing::warn!(
                                     "screencast: DMA-BUF negotiation did not settle, using MemFd"
                                 );
                                 Vec::new()
@@ -476,7 +476,7 @@ fn create_stream(
                         let formats = match format_pods(width, height, max_rate, &offered) {
                             Ok(formats) => formats,
                             Err(err) => {
-                                eventline::error!("build fixated PipeWire format: {err}");
+                                tracing::error!("build fixated PipeWire format: {err}");
                                 return;
                             }
                         };
@@ -485,7 +485,7 @@ fn create_stream(
                             .filter_map(|data| spa::pod::Pod::from_bytes(data))
                             .collect::<Vec<_>>();
                         if let Err(err) = stream.update_params(&mut params) {
-                            eventline::error!("finalize PipeWire format: {err}");
+                            tracing::error!("finalize PipeWire format: {err}");
                         }
                         return;
                     }
@@ -507,7 +507,7 @@ fn create_stream(
                     match buffers_pod(width, height, selected_dmabuf, selected_blocks) {
                         Ok(data) => data,
                         Err(err) => {
-                            eventline::error!("build negotiated PipeWire buffers: {err}");
+                            tracing::error!("build negotiated PipeWire buffers: {err}");
                             return;
                         }
                     };
@@ -521,24 +521,24 @@ fn create_stream(
                     std::mem::size_of::<spa_sys::spa_meta_region>(),
                 );
                 let Some(buffers) = spa::pod::Pod::from_bytes(&buffers_data) else {
-                    eventline::error!("invalid negotiated PipeWire buffers POD");
+                    tracing::error!("invalid negotiated PipeWire buffers POD");
                     return;
                 };
                 let Some(cursor_meta) = spa::pod::Pod::from_bytes(&cursor_meta_data) else {
-                    eventline::error!("invalid negotiated PipeWire cursor POD");
+                    tracing::error!("invalid negotiated PipeWire cursor POD");
                     return;
                 };
                 let Some(header_meta) = spa::pod::Pod::from_bytes(&header_meta_data) else {
-                    eventline::error!("invalid negotiated PipeWire header POD");
+                    tracing::error!("invalid negotiated PipeWire header POD");
                     return;
                 };
                 let Some(damage_meta) = spa::pod::Pod::from_bytes(&damage_meta_data) else {
-                    eventline::error!("invalid negotiated PipeWire damage POD");
+                    tracing::error!("invalid negotiated PipeWire damage POD");
                     return;
                 };
                 let mut params = [buffers, cursor_meta, header_meta, damage_meta];
                 if let Err(err) = stream.update_params(&mut params) {
-                    eventline::error!("update negotiated PipeWire parameters: {err}");
+                    tracing::error!("update negotiated PipeWire parameters: {err}");
                 }
             }
         })
@@ -551,19 +551,19 @@ fn create_stream(
             let next_buffer_id = next_buffer_id.clone();
             move |_stream, _frame_count, buffer| {
                 let Some(data_type) = allowed_buffer_type(buffer) else {
-                    eventline::error!("PipeWire did not permit a supported buffer type");
+                    tracing::error!("PipeWire did not permit a supported buffer type");
                     return;
                 };
                 let allocated = match data_type {
                     DataType::DmaBuf => {
                         let Some(allocator) = allocator.as_ref() else {
-                            eventline::error!(
+                            tracing::error!(
                                 "PipeWire selected DMA-BUF without an available allocator"
                             );
                             return;
                         };
                         let Some(format) = selected_dmabuf_format.get() else {
-                            eventline::error!(
+                            tracing::error!(
                                 "PipeWire requested a DMA-BUF before selecting its modifier"
                             );
                             return;
@@ -580,12 +580,12 @@ fn create_stream(
                         ) {
                             Ok(allocated) => allocated,
                             Err(err) => {
-                                eventline::error!("could not allocate PipeWire DMA-BUF: {err}");
+                                tracing::error!("could not allocate PipeWire DMA-BUF: {err}");
                                 return;
                             }
                         };
                         let Some(primary_fd) = allocated.fds.first().map(AsRawFd::as_raw_fd) else {
-                            eventline::error!("allocated DMA-BUF has no planes");
+                            tracing::error!("allocated DMA-BUF has no planes");
                             return;
                         };
                         let request = halley_ipc::RegisterDmabufRequest {
@@ -608,7 +608,7 @@ fn create_stream(
                             request,
                             &fds,
                         ) {
-                            eventline::error!("DMA-BUF registration rejected: {err}");
+                            tracing::error!("DMA-BUF registration rejected: {err}");
                         }
                         buffer_ids.borrow_mut().insert(primary_fd, buffer_id);
                         AllocatedBuffer::Dmabuf(allocated)
@@ -616,12 +616,12 @@ fn create_stream(
                     DataType::MemFd => match allocate_memfd(buffer, width, height) {
                         Ok(allocated) => AllocatedBuffer::Memfd(allocated),
                         Err(err) => {
-                            eventline::error!("could not allocate PipeWire MemFd: {err}");
+                            tracing::error!("could not allocate PipeWire MemFd: {err}");
                             return;
                         }
                     },
                     _ => {
-                        eventline::error!("unsupported PipeWire buffer type {data_type:?}");
+                        tracing::error!("unsupported PipeWire buffer type {data_type:?}");
                         return;
                     }
                 };
@@ -672,7 +672,7 @@ fn create_stream(
                         return;
                     };
                     if !transport_logged.replace(true) {
-                        eventline::info!(
+                        tracing::info!(
                             "screencast {}: PipeWire selected {:?}",
                             process_handle,
                             data.type_()
@@ -691,7 +691,7 @@ fn create_stream(
                         DataType::DmaBuf => {
                             let Some(buffer_id) = buffer_ids.borrow().get(&data.fd()).copied()
                             else {
-                                eventline::warn!("PipeWire returned an unregistered DMA-BUF");
+                                tracing::warn!("PipeWire returned an unregistered DMA-BUF");
                                 return;
                             };
                             halley_ipc::CaptureBuffer::Dmabuf { buffer_id }
@@ -731,7 +731,7 @@ fn create_stream(
                         }
                         Err(err) => {
                             if !frame_failure_logged.replace(true) {
-                                eventline::warn!("screencast frame failed: {err}");
+                                tracing::warn!("screencast frame failed: {err}");
                             }
                             let chunk = data.chunk_mut();
                             *chunk.offset_mut() = 0;
@@ -1127,7 +1127,7 @@ fn open_gbm_device(
                     .map(|format| format!("{:#x}", u64::from(format.modifier)))
                     .collect::<Vec<_>>()
                     .join(", ");
-                eventline::info!(
+                tracing::info!(
                     "screencast DMA-BUF allocator: {} (modifiers: {modifiers})",
                     node.display(),
                 );

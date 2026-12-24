@@ -130,9 +130,7 @@ impl super::RenderDriver for TtyDriver {
             })
             .map(|_| true)
             .unwrap_or_else(|err| {
-                eventline::warn!(
-                    "implicit sync: failed to register buffer readiness source: {err}"
-                );
+                tracing::warn!("implicit sync: failed to register buffer readiness source: {err}");
                 false
             })
     }
@@ -165,7 +163,7 @@ impl super::RenderDriver for TtyDriver {
             })
             .map(|_| true)
             .unwrap_or_else(|err| {
-                eventline::warn!("explicit sync: failed to register acquire-point source: {err}");
+                tracing::warn!("explicit sync: failed to register acquire-point source: {err}");
                 false
             })
     }
@@ -348,7 +346,7 @@ impl TtyDriver {
             return;
         }
         if let Err(err) = self.apply_dpms_command(halley_ipc::DpmsCommand::On, output.as_deref()) {
-            eventline::warn!("tty dpms: failed to wake on input: {err}");
+            tracing::warn!("tty dpms: failed to wake on input: {err}");
         }
     }
 
@@ -356,9 +354,9 @@ impl TtyDriver {
         let Some(output) = self.deferred_wake.take() else {
             return;
         };
-        eventline::debug!("tty dpms: waking on input received while paused");
+        tracing::debug!("tty dpms: waking on input received while paused");
         if let Err(err) = self.apply_dpms_command(halley_ipc::DpmsCommand::On, output.as_deref()) {
-            eventline::warn!("tty dpms: failed to wake on input: {err}");
+            tracing::warn!("tty dpms: failed to wake on input: {err}");
         }
     }
 }
@@ -386,11 +384,11 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     {
         Ok(parts) => parts,
         Err(err) => {
-            eventline::error!("TtyBackend::new() failed: {err}");
+            tracing::error!("TtyBackend::new() failed: {err}");
             return;
         }
     };
-    eventline::info!("TtyBackend constructed successfully");
+    tracing::info!("TtyBackend constructed successfully");
     let initially_paused = !backend.session().is_active();
 
     let mut libinput_context =
@@ -399,7 +397,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         .udev_assign_seat(&backend.session().seat())
         .expect("failed to assign udev seat for libinput");
     if initially_paused {
-        eventline::debug!("tty input: session starts inactive; suspending libinput");
+        tracing::debug!("tty input: session starts inactive; suspending libinput");
         libinput_context.suspend();
     }
     let mut libinput_for_session = libinput_context.clone();
@@ -465,14 +463,14 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     );
     let session_lock = crate::wayland::session_lock::State::new::<TtyDriver>(&dh);
     let drm_syncobj_state = if runtime_config.debug.disable_explicit_sync {
-        eventline::info!(
+        tracing::info!(
             "explicit sync: disabled by debug.disable-explicit-sync; restart Halley to change"
         );
         None
     } else if smithay::wayland::drm_syncobj::supports_syncobj_eventfd(
         driver.backend.drm_device_fd(),
     ) {
-        eventline::info!("explicit sync: linux-drm-syncobj-v1 available on the primary DRM device");
+        tracing::info!("explicit sync: linux-drm-syncobj-v1 available on the primary DRM device");
         Some(
             smithay::wayland::drm_syncobj::DrmSyncobjState::new::<TtyApp>(
                 &dh,
@@ -480,7 +478,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             ),
         )
     } else {
-        eventline::info!(
+        tracing::info!(
             "explicit sync: primary DRM device lacks syncobj eventfd support; protocol disabled"
         );
         None
@@ -489,7 +487,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     let keyboard_monitor = match crate::accessibility::KeyboardMonitorService::start() {
         Ok(service) => Some(service),
         Err(err) => {
-            eventline::warn!("accessibility: keyboard monitor unavailable: {err}");
+            tracing::warn!("accessibility: keyboard monitor unavailable: {err}");
             None
         }
     };
@@ -611,7 +609,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     #[cfg(feature = "dbus")]
     let orca_wayland_display = socket_name.clone();
     app.wayland_display = Some(socket_name.clone());
-    eventline::info!("wayland socket ready, WAYLAND_DISPLAY={socket_name:?}");
+    tracing::info!("wayland socket ready, WAYLAND_DISPLAY={socket_name:?}");
     app.arm_autostart_once(&socket_name, runtime_config.autostart.once.clone());
     super::environment::activate_session(
         &socket_name,
@@ -619,7 +617,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         runtime_config.cursor.size,
     );
     if let Err(err) = crate::xwayland::start(&event_loop.handle(), &mut app, true) {
-        eventline::warn!("xwayland: unavailable: {err}");
+        tracing::warn!("xwayland: unavailable: {err}");
         app.run_autostart_once();
     }
 
@@ -636,7 +634,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             app.api_subscriptions.disconnect(client_id);
         },
     ) {
-        eventline::error!("ipc: failed to start listener: {err}");
+        tracing::error!("ipc: failed to start listener: {err}");
     }
 
     match crate::capture::encoder::ScreenshotEncoder::spawn(
@@ -644,11 +642,11 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         |app: &mut TtyApp, done| crate::capture::finish_encode(app, done),
     ) {
         Ok(encoder) => app.capture.jobs.set_encoder(encoder),
-        Err(err) => eventline::error!("screenshot: failed to start encoder: {err}"),
+        Err(err) => tracing::error!("screenshot: failed to start encoder: {err}"),
     }
     if let Err(err) = crate::wayland::wlr_gamma_control::init_reader(&mut app, &event_loop.handle())
     {
-        eventline::error!("gamma: failed to start reader: {err}");
+        tracing::error!("gamma: failed to start reader: {err}");
     }
     #[cfg(feature = "dbus")]
     {
@@ -663,7 +661,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     })
                     .expect("failed to register idle inhibitor changes");
             }
-            Err(err) => eventline::warn!("idle inhibition: D-Bus service unavailable: {err}"),
+            Err(err) => tracing::warn!("idle inhibition: D-Bus service unavailable: {err}"),
         }
     }
     super::environment::notify_ready();
@@ -671,24 +669,22 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     if let Some(path) = config_path {
         match crate::config::watch(&event_loop.handle(), path, apply_runtime_config) {
             Ok(watcher) => app.config_source.set_watcher(watcher),
-            Err(err) => eventline::warn!("config: failed to start watcher: {err}"),
+            Err(err) => tracing::warn!("config: failed to start watcher: {err}"),
         }
     }
     if let Err(err) = crate::appearance::watch(&event_loop.handle(), |app: &mut TtyApp, scheme| {
         app.apply_system_color_scheme(scheme);
     }) {
-        eventline::warn!("appearance: failed to start system colour watcher: {err}");
+        tracing::warn!("appearance: failed to start system colour watcher: {err}");
     }
     if let Err(err) = sleep::install(&event_loop.handle()) {
-        eventline::warn!("system sleep: failed to install monitor: {err}");
+        tracing::warn!("system sleep: failed to install monitor: {err}");
     }
     if let Err(err) = super::install_overlay_timer(&event_loop.handle()) {
-        eventline::warn!("overlays: failed to start lifecycle timer: {err}");
+        tracing::warn!("overlays: failed to start lifecycle timer: {err}");
     }
     let _termination_signals = super::shutdown::install(&event_loop.handle())
-        .inspect_err(|err| {
-            eventline::warn!("session: cannot listen for termination signals: {err}")
-        })
+        .inspect_err(|err| tracing::warn!("session: cannot listen for termination signals: {err}"))
         .ok();
     super::install_frame_callback_fallback_timer(&event_loop.handle())
         .expect("failed to start frame-callback and FIFO progress timer");
@@ -721,9 +717,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     app.interactions.suppressed_keys.clear();
                     app.key_repeat.cancel();
                     match app.driver.backend.change_vt(vt) {
-                        Ok(()) => eventline::debug!("tty input: requested VT switch to {vt}"),
+                        Ok(()) => tracing::debug!("tty input: requested VT switch to {vt}"),
                         Err(err) => {
-                            eventline::warn!("tty input: failed to switch to VT {vt}: {err}")
+                            tracing::warn!("tty input: failed to switch to VT {vt}: {err}")
                         }
                     }
                     return;
@@ -786,7 +782,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             let loop_handle = loop_handle.clone();
             move |event, _, app| match event {
                 SessionEvent::PauseSession => {
-                    eventline::info!("session event: pause");
+                    tracing::info!("session event: pause");
                     let was_paused = app.driver.pause_reasons.any();
                     app.driver.pause_reasons.session = true;
                     app.interactions.steam_close_pressed = None;
@@ -797,11 +793,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     app.driver.backend.pause();
                 }
                 SessionEvent::ActivateSession => {
-                    eventline::info!("session event: activate");
+                    tracing::info!("session event: activate");
                     if libinput_for_session.resume().is_err() {
-                        eventline::warn!(
-                            "tty input: failed to resume libinput after VT activation"
-                        );
+                        tracing::warn!("tty input: failed to resume libinput after VT activation");
                     }
                     match app.driver.backend.resume() {
                         // The whole DRM pipeline (and any frame that was in
@@ -816,7 +810,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                                 finish_resume(app);
                             }
                         }
-                        Err(err) => eventline::error!("resume failed: {err}"),
+                        Err(err) => tracing::error!("resume failed: {err}"),
                     }
                 }
             }
@@ -848,13 +842,13 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             .handle()
             .insert_source(drm_notifier, move |event, metadata, app| match event {
                 DrmEvent::VBlank(crtc) => on_vblank(app, gpu_index, crtc, metadata.as_ref()),
-                DrmEvent::Error(err) => eventline::error!("drm event: error {err:?}"),
+                DrmEvent::Error(err) => tracing::error!("drm event: error {err:?}"),
             })
             .expect("failed to insert drm notifier");
         drm_tokens.push(token);
     }
 
-    eventline::info!("session ready: outputs active; use the configured Quit chord to exit");
+    tracing::info!("session ready: outputs active; use the configured Quit chord to exit");
     #[cfg(feature = "dbus")]
     let mut accessibility_tree = crate::accessibility::AccessibilityTree::start().ok();
     #[cfg(feature = "dbus")]
@@ -892,7 +886,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             let _ = app.wayland.display_handle.flush_clients();
         })
         .expect("event loop run failed");
-    eventline::info!("quit requested, exiting cleanly");
+    tracing::info!("quit requested, exiting cleanly");
     #[cfg(feature = "dbus")]
     drop(orca_supervisor);
     app.launch.shutdown();
@@ -919,7 +913,7 @@ fn on_vblank(
     metadata: Option<&DrmEventMetadata>,
 ) {
     let Some(output) = app.driver.backend.output_for_crtc(gpu_index, crtc).cloned() else {
-        eventline::warn!("vblank received for unknown CRTC {crtc:?}");
+        tracing::warn!("vblank received for unknown CRTC {crtc:?}");
         return;
     };
     let presented = presentation_time(metadata);
@@ -936,7 +930,7 @@ fn on_vblank(
     }
     if let Some(delay) = throttle.delay {
         if throttle.warn {
-            eventline::warn!(
+            tracing::warn!(
                 "output {:?}: kernel reported a vblank less than half a refresh after the previous event; delaying completion by {delay:?}",
                 output.name()
             );
@@ -959,7 +953,7 @@ fn on_vblank(
                 }
                 return;
             }
-            Err(err) => eventline::warn!(
+            Err(err) => tracing::warn!(
                 "output {:?}: failed to arm vblank throttle timer: {err}",
                 output.name()
             ),
@@ -981,7 +975,7 @@ fn complete_vblank(
     {
         Ok(submission) => (submission, false),
         Err(err) => {
-            eventline::warn!(
+            tracing::warn!(
                 "failed to acknowledge vblank for {:?}: {err}",
                 output.name()
             );
@@ -1000,7 +994,7 @@ fn complete_vblank(
         action = VblankAction::Redraw;
     }
     if let Some(unexpected) = unexpected {
-        eventline::warn!(
+        tracing::warn!(
             "unexpected redraw state on vblank for {:?}: {unexpected}",
             output.name()
         );
@@ -1525,7 +1519,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
-            eventline::error!("render failed for {:?}: {err}", output.name());
+            tracing::error!("render failed for {:?}: {err}", output.name());
             frame_demand.keep_redrawing = true;
             RenderOutcome::new(RenderStatus::Skipped, None)
         }
@@ -1680,7 +1674,7 @@ fn on_estimated_vblank_timer(app: &mut TtyApp, output: &Output) {
         }
         Ok(false) => {}
         Err(unexpected) => {
-            eventline::warn!(
+            tracing::warn!(
                 "unexpected redraw state on estimated-vblank timer for {:?}: {unexpected}",
                 output.name()
             );
@@ -1703,7 +1697,7 @@ fn handle_system_sleep(app: &mut TtyApp, preparing: bool) {
         if app.driver.pause_reasons.system_sleep {
             return;
         }
-        eventline::info!("system sleep: preparing");
+        tracing::info!("system sleep: preparing");
         // Input from before the machine went to sleep must not light the
         // displays when it wakes.
         app.driver.deferred_wake = None;
@@ -1716,12 +1710,12 @@ fn handle_system_sleep(app: &mut TtyApp, preparing: bool) {
         return;
     }
 
-    eventline::info!("system sleep: resumed");
+    tracing::info!("system sleep: resumed");
     app.driver.pause_reasons.system_sleep = false;
     if app.driver.pause_reasons.any() {
         // VT activation will recover the backend after reacquiring the seat.
         // Do not touch KMS while another session owns it.
-        eventline::debug!("system sleep: display recovery deferred until VT activation");
+        tracing::debug!("system sleep: display recovery deferred until VT activation");
         return;
     }
     app.driver.backend.recover_after_system_sleep();

@@ -34,7 +34,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
             },
         );
         for (direction, action) in result.actions {
-            eventline::debug!("keybinds: wheel {direction:?} + {modifiers:?} -> {action:?}");
+            tracing::debug!("keybinds: wheel {direction:?} + {modifiers:?} -> {action:?}");
             actions::dispatch(
                 session,
                 action,

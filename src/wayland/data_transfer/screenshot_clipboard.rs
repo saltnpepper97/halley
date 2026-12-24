@@ -17,11 +17,11 @@ pub fn send(png: Arc<[u8]>, fd: OwnedFd) {
         .name("halley-screenshot-clipboard".into())
         .spawn(move || {
             if let Err(err) = write_png(&png, fd) {
-                eventline::debug!("screenshot clipboard transfer: {err}");
+                tracing::debug!("screenshot clipboard transfer: {err}");
             }
         })
     {
-        eventline::warn!("screenshot clipboard worker: {err}");
+        tracing::warn!("screenshot clipboard worker: {err}");
     }
 }
 

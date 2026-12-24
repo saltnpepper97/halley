@@ -98,6 +98,7 @@ fn configured_path_overrides_the_ambient_path() {
 
 #[test]
 fn failed_helpers_report_bounded_stderr_with_optional_failures_kept_at_debug() {
+    crate::log_records::start();
     let unique = format!(
         "helper-diagnostic-{}-{}",
         std::process::id(),
@@ -115,24 +116,14 @@ fn failed_helpers_report_bounded_stderr_with_optional_failures_kept_at_debug() {
         } else {
             assert!(!super::run(&label, &mut command));
         }
-        let records: Vec<_> = eventline::records()
-            .into_iter()
-            .filter_map(|record| match record.kind {
-                eventline::core::RecordKind::Event { kind, name, .. }
-                    if name.contains(&label) =>
-                {
-                    Some((kind, name))
-                }
-                _ => None,
-            })
-            .collect();
+        let records = crate::log_records::containing(&label);
         assert_eq!(records.len(), 1, "{records:?}");
         assert_eq!(
             records[0].0,
             if optional {
-                eventline::EventKind::Debug
+                tracing::Level::DEBUG
             } else {
-                eventline::EventKind::Warning
+                tracing::Level::WARN
             }
         );
         assert!(

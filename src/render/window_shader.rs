@@ -310,7 +310,7 @@ fn compile_requested(
     let source = match fs::read_to_string(&path) {
         Ok(source) => source,
         Err(error) => {
-            eventline::warn!(
+            tracing::warn!(
                 "window shader: {} could not be read ({error}); using the configured type",
                 path.display()
             );
@@ -328,7 +328,7 @@ fn compile_requested(
             })
         }
         Err(error) => {
-            eventline::warn!(
+            tracing::warn!(
                 "window shader: {} failed to compile ({error:?}); using the configured type",
                 path.display()
             );

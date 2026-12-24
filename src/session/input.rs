@@ -721,7 +721,7 @@ fn focus_output_target<D: SessionDriver>(
                 .find(|output| output.name() == name)
                 .cloned()
             else {
-                eventline::warn!("monitor focus: unknown output {name:?}");
+                tracing::warn!("monitor focus: unknown output {name:?}");
                 return;
             };
             target
