@@ -172,6 +172,10 @@ pub(super) struct FocusCycleRenderContext<'a> {
     pub now: std::time::Duration,
 }
 
+/// How large the cards beside the selected one are next to it.
+const SIDE_SCALE: f32 = 0.82;
+const CARD_GAP: f32 = 9.0;
+
 pub(super) fn focus_cycle_elements(
     renderer: &mut GlesRenderer,
     output_geometry: Rectangle<i32, Logical>,
@@ -201,30 +205,43 @@ pub(super) fn focus_cycle_elements(
 
     let screen = output_geometry.size.to_physical(1);
     let overlay_visuals = crate::render::overlays::shell::resolve_visuals(context.overlay_config);
-    let rail_step = (screen.w as f32 * 0.28).clamp(260.0, 440.0) + 9.0;
+    let mut rail_step = (screen.w as f32 * 0.28).clamp(260.0, 440.0) + CARD_GAP;
+    let mut base_h = (screen.h as f32 * 0.46).clamp(240.0, 480.0);
+    let aspect = |record: &crate::window::records::WindowRecord| {
+        let size = record.geometry.size;
+        (size.w.max(1) as f32 / size.h.max(1) as f32).clamp(0.7, 2.0)
+    };
+    if session.candidates.len() == 2 {
+        // There is room for both side by side, so neither has to pass in front
+        // of the other.
+        let widest = session
+            .candidates
+            .iter()
+            .filter_map(|id| context.windows.record(*id))
+            .map(aspect)
+            .fold(0.7, f32::max);
+        let apart = (1.0 + SIDE_SCALE) / 2.0;
+        let room = screen.w as f32 / 2.0 - 3.0 * CARD_GAP;
+        base_h = base_h.min(room / (widest * (apart + SIDE_SCALE / 2.0)));
+        rail_step = base_h * widest * apart + 2.0 * CARD_GAP;
+    }
     let center_y = screen.h as f32 * 0.5;
     let mut cards = session
-        .visible_slots(crate::shell::focus_cycle::VISIBLE_RADIUS)
-        .into_iter()
-        .filter_map(|(_, id)| {
+        .candidates
+        .iter()
+        .enumerate()
+        .filter_map(|(index, id)| {
+            let id = *id;
             let record = context.windows.record(id)?;
-            let index = session
-                .candidates
-                .iter()
-                .position(|candidate| *candidate == id)?;
-            let offset = session.visual_offset(index, context.now);
+            let (offset, strength) = session.place(index, context.now)?;
             let distance = offset.abs().min(2.0);
-            let base_h = (screen.h as f32 * 0.46).clamp(240.0, 480.0);
             let scale = if distance <= 1.0 {
-                1.0 + (0.82 - 1.0) * distance
+                1.0 + (SIDE_SCALE - 1.0) * distance
             } else {
-                0.82 + (0.64 - 0.82) * (distance - 1.0)
+                SIDE_SCALE + (0.64 - SIDE_SCALE) * (distance - 1.0)
             };
             let preview_h = (base_h * scale).round().max(1.0) as i32;
-            let aspect = (record.geometry.size.w.max(1) as f32
-                / record.geometry.size.h.max(1) as f32)
-                .clamp(0.7, 2.0);
-            let preview_w = (preview_h as f32 * aspect).round().max(1.0) as i32;
+            let preview_w = (preview_h as f32 * aspect(record)).round().max(1.0) as i32;
             let cx = screen.w as f32 * 0.5 + offset * rail_step;
             let cy = center_y + distance * 22.0 + (1.0 - open) * 22.0 + close * 18.0;
             let pose_scale = 0.88 + 0.12 * open - 0.08 * close;
@@ -232,6 +249,7 @@ pub(super) fn focus_cycle_elements(
             let card_h = (preview_h as f32 * pose_scale).round().max(1.0) as i32;
             Some((
                 distance,
+                alpha * strength,
                 id,
                 Rectangle::<i32, Physical>::new(
                     (
@@ -248,7 +266,7 @@ pub(super) fn focus_cycle_elements(
 
     let mut elements = Vec::new();
     overlay_previews.retain(session.candidates.iter().copied());
-    for (distance, id, card) in cards {
+    for (distance, alpha, id, card) in cards {
         let Some(record) = context.windows.record(id) else {
             continue;
         };

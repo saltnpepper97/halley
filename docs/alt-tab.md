@@ -57,7 +57,7 @@ Parked games resume fullscreen on a direct click. In hover-focus mode,
 returning to a parked game from another monitor also resumes its fullscreen
 presentation. Hover within the same monitor keeps the click-to-resume policy.
 See [window rules](window-rules.md) for game detection and overrides.
-The rail shows five cards with preview-hugging chip chrome, an overlaid
+With two windows, the rail moves there and back between them. The rail shows five cards with preview-hugging chip chrome, an overlaid
 app-icon/title band, and a monitor badge when it lists every monitor.
 The selected preview is refreshed live while neighboring cards keep frozen GPU
 stills, avoiding a full-rail redraw or CPU copy. Card title bands use the shared

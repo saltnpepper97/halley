@@ -248,6 +248,8 @@ All notable changes to this project will be documented in this file.
   key or gesture bound to either action does nothing.
 
 ### Fixed
+- Alt+Tab cards no longer jump from one side to the other, most visibly with
+  two windows, and tabbing quickly goes on from where they are.
 - Blur what is really behind a window on a rotated monitor. Halley copied the
   screen without turning it, so blurred windows there showed the wrong part of it.
 - Place monitors without an `offset-x` or `offset-y` side by side. They were

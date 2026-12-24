@@ -96,29 +96,60 @@ impl Session {
             .unwrap_or(0.0)
     }
 
-    pub fn visual_index(&self, now: Duration) -> f32 {
+    /// Where on the rail the middle of the monitor is. It counts on past the last
+    /// window and below the first, so that a step never has to jump.
+    fn visual_index(&self, now: Duration) -> f32 {
         let elapsed = now.saturating_sub(self.step_started_at);
+        if self.timing.step.is_finished_at(elapsed) {
+            return self.step_to_visual_index;
+        }
         // It may go past the window and back.
         let t = self.timing.step.value_at(elapsed) as f32;
-        if self.timing.step.is_finished_at(elapsed) {
-            self.preview_index as f32
-        } else {
-            self.step_from_visual_index
-                + (self.step_to_visual_index - self.step_from_visual_index) * t
-        }
+        self.step_from_visual_index + (self.step_to_visual_index - self.step_from_visual_index) * t
     }
 
-    pub fn visual_offset(&self, candidate_index: usize, now: Duration) -> f32 {
-        let visual_index = self.visual_index(now);
-        let len = self.candidates.len() as f32;
-        let mut index = candidate_index as f32;
-        while index - visual_index > len * 0.5 {
-            index -= len;
+    /// How many windows from the middle one is shown, and how strongly, from 0
+    /// to 1. One that goes round from an end to the other fades out and in, so
+    /// that nobody sees it jump.
+    pub fn place(&self, candidate_index: usize, now: Duration) -> Option<(f32, f32)> {
+        let ahead = candidate_index as f32 - self.visual_index(now);
+        let count = self.candidates.len();
+        if count <= 2 {
+            // Two windows only trade places.
+            return Some((ahead, 1.0));
         }
-        while index - visual_index < -len * 0.5 {
-            index += len;
-        }
-        index - visual_index
+        let shown = (count as i32).min(VISIBLE_RADIUS * 2 + 1);
+        let left = ((shown - 1) / 2) as f32;
+        let right = (shown - 1) as f32 - left;
+        let round = count as f32;
+        let first = -left - (round - left - right) / 2.0;
+        let offset = (ahead - first).rem_euclid(round) + first;
+        let beyond = (-left - offset).max(offset - right).max(0.0);
+        let strength = 1.0 - 2.0 * beyond;
+        (strength > 0.0).then_some((offset, strength))
+    }
+
+    fn step(&mut self, direction: FocusCycleDirection, now: Duration) {
+        let len = self.candidates.len();
+        let (to, by) = match direction {
+            FocusCycleDirection::Forward => ((self.preview_index + 1) % len, 1.0),
+            FocusCycleDirection::Backward => ((self.preview_index + len - 1) % len, -1.0),
+        };
+        // A step may come before the last one is over.
+        self.step_from_visual_index = self.visual_index(now);
+        self.step_to_visual_index = if len == 2 {
+            to as f32
+        } else {
+            self.step_to_visual_index + by
+        };
+        self.preview_index = to;
+        self.step_started_at = now;
+    }
+
+    /// Stand still at the window that is selected.
+    fn rest(&mut self) {
+        self.step_from_visual_index = self.preview_index as f32;
+        self.step_to_visual_index = self.preview_index as f32;
     }
 }
 
@@ -198,27 +229,14 @@ impl FocusCycleState {
                 return true;
             }
         }
-        self.refresh(windows, now);
+        self.refresh(windows);
         let Some(session) = self.session.as_mut() else {
             return false;
         };
         if session.closing_started_at.is_some() || session.candidates.len() < 2 {
             return false;
         }
-        let len = session.candidates.len();
-        let from = session.preview_index;
-        let to = match direction {
-            FocusCycleDirection::Forward => (from + 1) % len,
-            FocusCycleDirection::Backward => (from + len - 1) % len,
-        };
-        session.preview_index = to;
-        session.step_from_visual_index = from as f32;
-        session.step_to_visual_index = match direction {
-            FocusCycleDirection::Forward if from + 1 == len => len as f32,
-            FocusCycleDirection::Backward if from == 0 => -1.0,
-            _ => to as f32,
-        };
-        session.step_started_at = now;
+        session.step(direction, now);
         true
     }
 
@@ -258,11 +276,12 @@ impl FocusCycleState {
             || now.saturating_sub(session.step_started_at) < session.timing.step.duration()
     }
 
-    fn refresh(&mut self, windows: &crate::window::records::WindowRecords, now: Duration) {
+    fn refresh(&mut self, windows: &crate::window::records::WindowRecords) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
         let preview = session.preview();
+        let before = session.candidates.len();
         let output = session.output.as_deref();
         session
             .candidates
@@ -279,9 +298,9 @@ impl FocusCycleState {
                     .position(|candidate| *candidate == id)
             })
             .unwrap_or_else(|| session.preview_index.min(session.candidates.len() - 1));
-        session.step_from_visual_index = session.preview_index as f32;
-        session.step_to_visual_index = session.preview_index as f32;
-        session.step_started_at = now;
+        if session.candidates.len() != before {
+            session.rest();
+        }
     }
 }
 
@@ -380,7 +399,7 @@ pub fn commit<D: crate::session::SessionDriver>(
 
 #[cfg(test)]
 mod tests {
-    use super::{FocusCycleState, Session, Timing};
+    use super::{FocusCycleDirection, FocusCycleState, Session, Timing};
     use halley_core::field::WindowId;
     use std::time::Duration;
 
@@ -453,5 +472,63 @@ mod tests {
         assert_eq!(session.open_progress(Duration::ZERO), 1.0);
         assert_eq!(session.visual_index(Duration::ZERO), 1.0);
         assert_eq!(session.close_progress(Duration::ZERO), 1.0);
+    }
+
+    /// Steps on, sometimes before the last step is over, and checks that no card
+    /// is ever seen to jump.
+    #[test]
+    fn cards_never_jump_from_one_side_to_the_other() {
+        let animations = halley_config::Animations::default();
+        for count in 2..=8_u64 {
+            for direction in [FocusCycleDirection::Forward, FocusCycleDirection::Backward] {
+                let mut session = Session {
+                    candidates: (1..=count).map(WindowId::new).collect(),
+                    output: None,
+                    preview_index: 0,
+                    opened_at: Duration::ZERO,
+                    step_from_visual_index: 0.0,
+                    step_to_visual_index: 0.0,
+                    step_started_at: Duration::ZERO,
+                    closing_started_at: None,
+                    origin_focus: None,
+                    timing: Timing::new(&animations),
+                };
+                let places = |session: &Session, now| {
+                    (0..session.candidates.len())
+                        .map(|index| session.place(index, now))
+                        .collect::<Vec<_>>()
+                };
+                let mut before = places(&session, Duration::ZERO);
+                for ms in 1..6000 {
+                    let now = Duration::from_millis(ms);
+                    if ms < 4000 && ms % if ms < 2000 { 400 } else { 70 } == 0 {
+                        session.step(direction, now);
+                    }
+                    let after = places(&session, now);
+                    for (then, now) in before.iter().zip(&after) {
+                        let (Some((from, was)), Some((to, is))) = (then, now) else {
+                            // It comes and goes unseen.
+                            let strength = then.or(*now).map_or(0.0, |(_, strength)| strength);
+                            assert!(strength < 0.25, "{count} windows, {ms} ms: {strength}");
+                            continue;
+                        };
+                        assert!((was - is).abs() < 0.25, "{count} windows, {ms} ms");
+                        assert!(
+                            (from - to).abs() < 0.15 || was.max(*is) < 0.25,
+                            "{count} windows, {ms} ms: {from} to {to}"
+                        );
+                    }
+                    before = after;
+                }
+                // The selected one ends in the middle, and as many as fit show.
+                let (offset, strength) = before[session.preview_index].unwrap();
+                assert_eq!((offset, strength), (0.0, 1.0));
+                let shown = before
+                    .iter()
+                    .flatten()
+                    .filter(|(_, strength)| *strength == 1.0);
+                assert_eq!(shown.count(), session.visible_slots(2).len());
+            }
+        }
     }
 }
