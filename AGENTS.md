@@ -53,11 +53,15 @@ update this section in the same branch so it always describes Halley as it is.
   pushes or blocks a window.
 - **Pinned windows:** A pinned window belongs to its monitor, not to the Field or
   a workspace. It keeps its place on the screen while panning, zooming and
-  switching workspaces, above every other window, and can be moved and resized.
+  switching workspaces, above tiled, floating and maximized windows, and can be
+  moved and resized.
   Going to another workspace leaves it; it changes monitor only when sent there.
 - **Hiding pins:** The user can hide all pinned windows of a monitor at once, and
   only then does a sign in a corner count them. Clicking it, or focusing one,
-  shows them all. Nothing else hides a pin.
+  shows them all.
+- **Pins and fullscreen:** A fullscreen window hides the pins of its monitor, with
+  no sign. The key shows them above it and hides them again. Leaving fullscreen
+  gives back what was shown or hidden before.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
 

@@ -504,7 +504,9 @@ pub(crate) fn settle_new_window<D: SessionDriver>(
     if super::carry::keep_new_window(session, id, first_map) {
         return true;
     }
-    super::pins::adopt_dialog(session, id);
+    if super::pins::adopt_dialog(session, id) {
+        return true;
+    }
     // A window that was parked when it unmapped is back in the `Space` now.
     if !first_map {
         session.windows.unpark(id);
@@ -609,6 +611,7 @@ pub(super) fn leave_output<D: SessionDriver>(
 ) {
     session.shell.carry.forget_output(gone);
     session.shell.browse.forget_output(gone);
+    session.shell.pins.forget_output(gone);
     for id in ids_on(session, gone, |_| true) {
         let Some(record) = session.windows.record(id) else {
             continue;

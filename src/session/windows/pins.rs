@@ -218,9 +218,10 @@ pub(super) fn arrived_on<D: SessionDriver>(
 }
 
 /// A dialog that opens for a pinned window is pinned over the middle of it.
-pub(super) fn adopt_dialog<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
+/// Returns whether it is hidden with it.
+pub(super) fn adopt_dialog<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
     let Some(record) = session.windows.record(id).cloned() else {
-        return;
+        return false;
     };
     let parent = crate::window::stacking::parent_window_from(
         session.windows.records().map(|record| &record.window),
@@ -234,10 +235,10 @@ pub(super) fn adopt_dialog<D: SessionDriver>(session: &mut Session<D>, id: Windo
     })
     .cloned();
     let Some(parent) = parent.filter(|_| !is_pinned(&record)) else {
-        return;
+        return false;
     };
     let Some(output) = travel::output_named(session, &parent.output) else {
-        return;
+        return false;
     };
     crate::wayland::set_window_pinned(&record.window, true);
     super::placement::set_output(session, id, &output);
@@ -255,6 +256,7 @@ pub(super) fn adopt_dialog<D: SessionDriver>(session: &mut Session<D>, id: Windo
         member.urgent = true;
         crate::wayland::set_window_hidden(&record.window, true);
     }
+    parent.tucked
 }
 
 /// Where a window is in the Field as it is seen now. That is where it is,
@@ -286,78 +288,82 @@ pub(super) fn in_field<D: SessionDriver>(
     }
 }
 
-/// The pinned windows on a monitor that hiding applies to, dialogs included.
-fn on<'a, D: SessionDriver>(
-    session: &'a Session<D>,
-    output: &'a str,
-) -> impl Iterator<Item = &'a WindowRecord> {
-    session
+/// Bring the pinned windows of a monitor up to date with whether they are
+/// hidden, which a fullscreen window decides too.
+pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Output) {
+    let name = output.name();
+    let fullscreen = session.fullscreen.presents_immersive_on_output(output);
+    session.shell.pins.set_fullscreen(&name, fullscreen);
+    if !session
         .windows
         .records()
-        .filter(move |record| record.output == output && stays(session, record))
-}
-
-/// Hide the pinned windows of a monitor, or show them again.
-pub(super) fn toggle_hidden<D: SessionDriver>(session: &mut Session<D>, output: &str) {
-    if !travel::allowed(session) || show(session, output) {
+        .any(|record| record.output == name && is_pinned(record))
+    {
+        // The next one pinned here is there to be seen.
+        session.shell.pins.forget_output(&name);
         return;
     }
-    let ids = on(session, output)
-        .map(|record| record.id)
+    let hidden = session.shell.pins.hidden(&name);
+    let changed = session
+        .windows
+        .records()
+        .filter(|record| record.output == name && record.attached)
+        // One that covers the monitor itself is no pin to hide.
+        .map(|record| (record.id, record.tucked, hidden && stays(session, record)))
+        .filter(|(_, before, after)| before != after)
+        .map(|(id, _, after)| (id, after))
         .collect::<Vec<_>>();
-    if ids.is_empty() {
+    if changed.is_empty() {
         return;
     }
-    let had_focus = session
-        .windows
-        .focused()
-        .is_some_and(|id| ids.contains(&id));
-    set_tucked(session, &ids, true);
-    if had_focus && let Some(output) = travel::output_named(session, output) {
-        super::focus_last_on_output(session, &output);
-    } else {
-        super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
-    }
-    travel::settle(session);
-}
-
-/// Show the hidden pins of a monitor. Returns whether there were any.
-pub(super) fn show<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
-    let ids = session
-        .windows
-        .records()
-        .filter(|record| record.tucked && record.output == output)
-        .map(|record| record.id)
-        .collect::<Vec<_>>();
-    if ids.is_empty() {
-        return false;
-    }
-    set_tucked(session, &ids, false);
-    travel::settle(session);
-    true
-}
-
-/// One that covers the monitor now is no pin to hide.
-pub(super) fn show_presented<D: SessionDriver>(session: &mut Session<D>) {
-    let ids = session
-        .windows
-        .records()
-        .filter(|record| record.tucked && !stays(session, record))
-        .map(|record| record.id)
-        .collect::<Vec<_>>();
-    if !ids.is_empty() {
-        set_tucked(session, &ids, false);
-    }
-}
-
-fn set_tucked<D: SessionDriver>(session: &mut Session<D>, ids: &[WindowId], tucked: bool) {
-    for id in ids {
+    for (id, tucked) in &changed {
         if let Some(record) = session.windows.record_mut(*id) {
-            record.tucked = tucked;
-            crate::wayland::set_window_hidden(&record.window, tucked);
+            record.tucked = *tucked;
+            crate::wayland::set_window_hidden(&record.window, *tucked);
         }
     }
-    session.request_redraw();
+    let lost_focus = session
+        .windows
+        .focused()
+        .is_some_and(|id| changed.contains(&(id, true)));
+    if lost_focus {
+        // What covers the monitor is what the user looks at now.
+        let covering = travel::covering_on(session, output)
+            .and_then(|id| session.windows.record(id))
+            .map(|record| record.window.clone());
+        match covering {
+            Some(window) => {
+                super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
+            }
+            None => super::focus_last_on_output(session, output),
+        }
+    }
+    travel::settle(session);
+}
+
+fn set_hidden<D: SessionDriver>(session: &mut Session<D>, output: &str, hidden: bool) {
+    let Some(output) = travel::output_named(session, output) else {
+        return;
+    };
+    refresh(session, &output);
+    session.shell.pins.set_hidden(&output.name(), hidden);
+    refresh(session, &output);
+}
+
+/// Hide the pinned windows of a monitor, or show them again. Over a fullscreen
+/// window that lasts until it is gone.
+pub(super) fn toggle_hidden<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    if travel::allowed(session) {
+        let hidden = session.shell.pins.hidden(output);
+        set_hidden(session, output, !hidden);
+    }
+}
+
+/// Show the pinned windows of a monitor if they are hidden.
+fn show<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    if session.shell.pins.hidden(output) {
+        set_hidden(session, output, false);
+    }
 }
 
 /// A hidden pin that gets focus shows itself, and the others with it.
@@ -382,7 +388,8 @@ pub(super) fn press<D: SessionDriver>(
         return false;
     };
     crate::wayland::focus::select_output(&mut session.wayland, &output);
-    show(session, &output.name())
+    show(session, &output.name());
+    true
 }
 
 /// The monitor whose sign that pins are hidden is under a point on screen.

@@ -1,10 +1,63 @@
-//! The sign in a corner of a monitor that its pinned windows are hidden.
+//! Whether the pinned windows of a monitor are hidden, and the sign in a corner
+//! that says so.
+
+use std::collections::HashMap;
 
 use halley_config::{Pins, ScreenCorner};
 use smithay::output::Output;
 use smithay::utils::{Physical, Point, Rectangle, Size};
 
 use crate::window::records::WindowRecords;
+
+/// Whether the pinned windows of each monitor are hidden.
+#[derive(Default)]
+pub(crate) struct PinState {
+    monitors: HashMap<String, Monitor>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Monitor {
+    /// The user's choice, for when nothing is fullscreen.
+    hidden: bool,
+    fullscreen: bool,
+    /// Shown over the fullscreen window, until that changes.
+    over: bool,
+}
+
+impl PinState {
+    /// Say whether a fullscreen window covers a monitor. It hides the pins until
+    /// the user asks for them, and leaves the choice from before alone.
+    pub(crate) fn set_fullscreen(&mut self, output: &str, fullscreen: bool) {
+        let monitor = self.monitors.entry(output.to_string()).or_default();
+        if monitor.fullscreen != fullscreen {
+            monitor.fullscreen = fullscreen;
+            monitor.over = false;
+        }
+    }
+
+    pub(crate) fn hidden(&self, output: &str) -> bool {
+        self.monitors.get(output).is_some_and(|monitor| {
+            if monitor.fullscreen {
+                !monitor.over
+            } else {
+                monitor.hidden
+            }
+        })
+    }
+
+    pub(crate) fn set_hidden(&mut self, output: &str, hidden: bool) {
+        let monitor = self.monitors.entry(output.to_string()).or_default();
+        if monitor.fullscreen {
+            monitor.over = !hidden;
+        } else {
+            monitor.hidden = hidden;
+        }
+    }
+
+    pub(crate) fn forget_output(&mut self, output: &str) {
+        self.monitors.remove(output);
+    }
+}
 
 /// Around what is in it, and between the pin and the count.
 const PADDING: i32 = 4;
@@ -88,6 +141,27 @@ fn place(count: usize, pins: &Pins, text_size: u16, free: Rectangle<i32, Physica
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fullscreen_hides_pins_and_gives_back_what_was_before() {
+        for before in [false, true] {
+            let mut pins = PinState::default();
+            pins.set_hidden("one", before);
+            pins.set_fullscreen("one", true);
+            assert!(pins.hidden("one"));
+            pins.set_hidden("one", false);
+            pins.set_fullscreen("one", true);
+            assert!(!pins.hidden("one"), "asked for");
+            assert!(!pins.hidden("two"));
+            pins.set_hidden("one", true);
+            assert!(pins.hidden("one"));
+            pins.set_hidden("one", false);
+            pins.set_fullscreen("one", false);
+            assert_eq!(pins.hidden("one"), before);
+            pins.set_fullscreen("one", true);
+            assert!(pins.hidden("one"), "every time");
+        }
+    }
 
     #[test]
     fn the_sign_sits_in_its_corner_clear_of_panels() {

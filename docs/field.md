@@ -71,7 +71,7 @@ belongs to [zoom to fit](zoom-fit.md).
 `Mod+P` (`toggle-focused-pin`) pins the focused window to its monitor, with its
 dialogs, and pressing it again lets it go. A pinned window stays where it is on
 the screen while you pan, zoom and switch workspaces, above every other window,
-also a fullscreen or maximized one. You can still move and resize it, maximize
+also a maximized one. You can still move and resize it, maximize
 it or make it fullscreen. It never decays and is never a tile.
 
 It belongs to one monitor. Sending it to another works as for any window, and
@@ -86,7 +86,11 @@ report them, with their place on the monitor as the position.
 are on, and shows them again. While they are hidden, a small sign in a corner
 says how many there are. Clicking it shows them, and so does focusing one of
 them, from a taskbar or [Browse](browse.md), which still lists them. There is
-no sign when nothing is hidden or a fullscreen window covers the monitor.
+no sign when nothing is hidden.
+
+A fullscreen window hides the pins by itself, without a sign. `Mod+Shift+P`
+shows them above it and hides them again. When you leave fullscreen, they are
+shown or hidden as they were before.
 
 `hidden-corner` is where the sign goes: `top-left`, `top-right`, `bottom-left`
 or `bottom-right`. `hidden-margin` is its distance from the edges, 0 to 512, clear

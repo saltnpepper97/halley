@@ -586,6 +586,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 let outputs = app.wayland.space.outputs().cloned().collect::<Vec<_>>();
                 let mut carry_animating = false;
                 for output in &outputs {
+                    super::pins::refresh(app, output);
                     carry_animating |= super::carry::refresh(app, output, target_presentation_time);
                 }
                 let browse_animating =

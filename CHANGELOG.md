@@ -107,7 +107,8 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Pinned windows (`Mod+P`) belong to their monitor instead of a place on the
   Field. They stay put while you pan, zoom and switch workspaces, above every
-  other window, and can now be moved and resized. See `docs/field.md`.
+  other window, and can now be moved and resized. A fullscreen window hides them
+  until you ask for them. See `docs/field.md`.
 - Alt+Tab lists the windows on the monitor you are using and shows only there.
   Browse finds the rest. `alt-tab.all-monitors true` lists every monitor again.
 - Windows rise into place and sink away by default instead of growing out of and

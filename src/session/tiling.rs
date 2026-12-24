@@ -1065,7 +1065,6 @@ fn stack<D: SessionDriver>(session: &mut Session<D>) {
     {
         return;
     }
-    super::pins::show_presented(session);
     let mut layers = HashMap::new();
     let mut raised = Vec::new();
     for record in session.windows.records().filter(|record| record.shown()) {
