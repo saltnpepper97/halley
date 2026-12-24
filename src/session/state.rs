@@ -620,12 +620,14 @@ impl<D: SessionDriver> Session<D> {
             .output_geometry(output)
             .and_then(|geometry| self.fullscreen.camera_frame(output, geometry, now))
             .map(|mut frame| {
-                // The Field stays where it is behind a pinned window.
+                // The Field stays where it is behind a pinned window, also while
+                // that goes back to its place.
                 let pinned = self.windows.records().any(|record| {
                     super::pins::is_pinned(record)
                         && record.shown()
                         && record.output == output.name()
-                        && self.fullscreen.is_fullscreen_or_pending(&record.surface)
+                        && (self.fullscreen.is_fullscreen_or_pending(&record.surface)
+                            || self.fullscreen.has_presentation(&record.surface, now))
                 });
                 if pinned && let Some(view) = self.cameras.field_restore_view(&output.name()) {
                     frame.center = view.center;

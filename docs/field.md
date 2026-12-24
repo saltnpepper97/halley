@@ -86,7 +86,8 @@ report them, with their place on the monitor as the position.
 are on, and shows them again. While they are hidden, a small sign in a corner
 says how many there are. Clicking it shows them, and so does focusing one of
 them, from a taskbar or [Browse](browse.md), which still lists them. There is
-no sign when nothing is hidden.
+no sign when nothing is hidden. How they fade away and come back is set in
+[`animations.pins`](animations.md).
 
 A fullscreen window hides the pins by itself, without a sign. `Mod+Shift+P`
 shows them above it and hides them again. When you leave fullscreen, they are

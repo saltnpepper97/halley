@@ -21,6 +21,8 @@ pub(super) fn capture<D: SessionDriver>(
     }
     let geometry = session.wayland.space.output_geometry(output)?;
     let size = crate::render::output_physical_size(output);
+    // One still fading away would be in the picture too.
+    session.window_animations.cut_leaving();
     // Pinned windows stay while the picture slides away.
     let pinned = session
         .windows

@@ -202,3 +202,75 @@ fn pinned_windows_stay_on_their_monitor() {
         "it stayed on its workspace"
     );
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; pinned windows with real clients"]
+fn a_pin_leaves_fullscreen_smoothly_and_fades_when_hidden() {
+    let mut fixture = Fixture::with_two_outputs(
+        "animations:\n  fullscreen:\n    motion \"easing\"\n    curve \"linear\"\n    duration-ms 900\n  end\n  pins:\n    curve \"linear\"\n    duration-ms 900\n  end\nend\n",
+    );
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (queue, state) = native_window_that_resizes(&fixture, "red", [full, 0, 0, full]);
+    let mut red = Client { queue, state };
+    let red_id = fixture.window("red").id;
+    place(&mut fixture, red_id, false);
+    request_native_focus(&mut fixture, red_id);
+    let mut clients = [&mut red];
+    settle(&mut clients);
+    let tap = |key: u32| {
+        input.key(key, true);
+        input.key(key, false);
+    };
+    tap(PIN);
+    settle(&mut clients);
+    for _ in 0..20 {
+        fixture.ack(Request::Control(halley_ipc::ControlRequest::PanField(
+            halley_ipc::ControlDirection::Right,
+        )));
+    }
+    settle(&mut clients);
+    let own = bounds(&mut fixture, RED).expect("drawn");
+    tap(FULLSCREEN);
+    settle(&mut clients);
+    settle(&mut clients);
+    assert!(bounds(&mut fixture, RED).unwrap()[2] > own[2] + 100);
+
+    // Seen, in focus and only ever getting smaller, all the way back.
+    tap(FULLSCREEN);
+    let start = std::time::Instant::now();
+    let (mut before, mut pictures) = (usize::MAX - 2, 0);
+    while start.elapsed() < Duration::from_millis(1500) {
+        clients[0].queue.roundtrip(&mut clients[0].state).unwrap();
+        let at = start.elapsed();
+        let rect = bounds(&mut fixture, RED).unwrap_or_else(|| panic!("gone after {at:?}"));
+        assert!(rect[2] <= before + 2, "{before} to {rect:?} after {at:?}");
+        assert!(fixture.window("red").focused, "after {at:?}");
+        before = rect[2];
+        pictures += 1;
+    }
+    assert!(pictures > 10, "only {pictures} pictures");
+    assert_eq!(bounds(&mut fixture, RED), Some(own));
+
+    // Hidden, it is seen fading, and so is it when it comes back.
+    let faint = |fixture: &mut Fixture| {
+        let (pixels, width) = capture_frame_pixels_on(fixture, Some("winit"));
+        let row = (own[1] + own[2] / 4) * width;
+        let middle = 4 * (row + own[0] + own[2] / 2);
+        pixels[middle + 2]
+    };
+    let background = 40;
+    for shown in [false, true] {
+        input.key(ALT, true);
+        tap(H);
+        input.key(ALT, false);
+        thread::sleep(Duration::from_millis(400));
+        let halfway = faint(&mut fixture);
+        assert!((background..230).contains(&halfway), "{shown}: {halfway}");
+        settle(&mut clients);
+        settle(&mut clients);
+        let end = faint(&mut fixture);
+        assert!(if shown { end == 255 } else { end < background }, "{end}");
+    }
+    assert_eq!(bounds(&mut fixture, RED), Some(own));
+}

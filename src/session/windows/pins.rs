@@ -10,6 +10,8 @@
 //!
 //! [`OutputCameras::view_of`]: crate::presentation::camera::OutputCameras::view_of
 
+use std::time::Duration;
+
 use halley_core::field::WindowId;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
@@ -290,11 +292,21 @@ pub(super) fn in_field<D: SessionDriver>(
 }
 
 /// Bring the pinned windows of a monitor up to date with whether they are
-/// hidden, which a fullscreen window decides too.
-pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Output) {
+/// hidden, which a fullscreen window decides too. Returns whether any is still
+/// fading.
+pub(super) fn refresh<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    now: Duration,
+) -> bool {
+    update(session, output, now);
+    session.window_animations.end_fades(now)
+}
+
+fn update<D: SessionDriver>(session: &mut Session<D>, output: &Output, now: Duration) {
     let name = output.name();
     let fullscreen = session.fullscreen.presents_immersive_on_output(output);
-    session.shell.pins.set_fullscreen(&name, fullscreen);
+    let chosen = !session.shell.pins.set_fullscreen(&name, fullscreen) && !fullscreen;
     if !session
         .windows
         .records()
@@ -310,7 +322,13 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
         .records()
         .filter(|record| record.output == name && record.attached)
         // One that covers the monitor itself is no pin to hide.
-        .map(|record| (record.id, record.tucked, hidden && stays(session, record)))
+        // Nor is one that is on its way back from that.
+        .map(|record| {
+            let hides = hidden
+                && stays(session, record)
+                && !session.fullscreen.has_presentation(&record.surface, now);
+            (record.id, record.tucked, hides)
+        })
         .filter(|(_, before, after)| before != after)
         .map(|(id, _, after)| (id, after))
         .collect::<Vec<_>>();
@@ -318,6 +336,7 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
         return;
     }
     for (id, tucked) in &changed {
+        fade(session, *id, output, *tucked, chosen, now);
         if let Some(record) = session.windows.record_mut(*id) {
             record.tucked = *tucked;
             crate::wayland::set_window_hidden(&record.window, *tucked);
@@ -346,9 +365,40 @@ fn set_hidden<D: SessionDriver>(session: &mut Session<D>, output: &str, hidden: 
     let Some(output) = travel::output_named(session, output) else {
         return;
     };
-    refresh(session, &output);
+    let now = crate::frame_clock::monotonic_now();
+    update(session, &output, now);
     session.shell.pins.set_hidden(&output.name(), hidden);
-    refresh(session, &output);
+    update(session, &output, now);
+}
+
+/// Start a pin on its way out, or back. Its dialogs go the same way.
+fn fade<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    output: &Output,
+    leaves: bool,
+    chosen: bool,
+    now: Duration,
+) {
+    let Some(surface) = session.windows.record(id).map(|it| it.surface.clone()) else {
+        return;
+    };
+    let root = travel::family(session, id).map_or(id, |(root, _)| root);
+    let rect = session
+        .windows
+        .record(root)
+        .and_then(|root| super::presented_window_rect(session, &root.window, output, now));
+    let Some(rect) = rect else {
+        return;
+    };
+    let away = crate::animation::way_out(
+        rect,
+        crate::render::output_physical_size(output),
+        session.settings.animations.pins.distance,
+    );
+    session
+        .window_animations
+        .fade(surface, now, leaves, away, chosen);
 }
 
 /// Hide the pinned windows of a monitor, or show them again. Over a fullscreen
@@ -413,6 +463,7 @@ pub(super) fn sign_at<D: SessionDriver>(
         &session.settings.field.pins,
         session.settings.font.size,
         &output,
+        |record| if record.tucked { 1.0 } else { 0.0 },
     )?;
     sign.rect.to_f64().contains(local).then_some(output)
 }

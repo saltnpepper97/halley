@@ -69,7 +69,7 @@ All notable changes to this project will be documented in this file.
 - Add `Mod+Shift+P` (`toggle-pins-hidden`) to hide the pinned windows of a
   monitor and show them again. A small sign in a corner counts them meanwhile
   and brings them back with a click. `field.pins.hidden-corner` and
-  `hidden-margin` place it.
+  `hidden-margin` place it, and `animations.pins` sets how they fade.
 - Show which window wants your attention: its border and titlebar change colour
   until you focus it. `colour-attention` in `decorations.border` and
   `decorations.titlebars`, and `foreground-colour-attention`, set the colours.

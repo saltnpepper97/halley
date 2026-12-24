@@ -229,6 +229,20 @@ animations:
 end
 ```
 
+Pinned windows fade when they are hidden and when they come back, and slide
+`distance` pixels, 0 to 2000, towards the nearest edge of the monitor:
+
+```rune
+animations:
+  pins:
+    enabled true
+    duration-ms 180
+    curve "ease-out-cubic"
+    distance 60
+  end
+end
+```
+
 Halley's own notices and cards fade in and out over
 `animations.overlay.duration-ms`. The Alt+Tab rail has a time for opening, for
 moving to the next window and for closing, and one `curve` or spring for all

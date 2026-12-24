@@ -14,7 +14,12 @@ pub(super) fn collect(
     let output = context.output;
     let mut live_windows = Vec::new();
     for (stack_index, window) in context.space.elements().enumerate() {
-        if !crate::wayland::window_is_on_output(window, output, primary_output) {
+        // One that was just hidden is drawn until it has faded away.
+        let drawn = !crate::wayland::window_hidden(window)
+            || window
+                .wl_surface()
+                .is_some_and(|surface| context.window_animations.is_leaving(surface.as_ref()));
+        if !drawn || !crate::wayland::window_belongs_to_output(window, output, primary_output) {
             continue;
         }
         if window.wl_surface().is_some_and(|surface| {

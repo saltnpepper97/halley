@@ -997,6 +997,16 @@ animations:
     curve "ease-in-out-cubic"
   end
 
+  # Pinned windows fading away when you hide them, and coming back. They slide
+  # `distance` pixels towards the nearest edge of the monitor.
+  pins:
+    enabled true
+    motion "easing"
+    duration-ms 180
+    curve "ease-out-cubic"
+    distance 60
+  end
+
   # The Alt+Tab rail opening, moving to the next window, and closing. `motion`
   # and `curve` apply to all three. Without `curve`, opening slows down towards
   # the end and the others also start slowly.

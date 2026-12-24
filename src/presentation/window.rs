@@ -230,6 +230,10 @@ pub(crate) fn window_visual_state(
         .landing_visual(window_surface.as_ref(), now, landing_place)
         .unwrap_or(opening_rect);
     let mut opening_alpha = opening_visual.alpha();
+    if let Some((shown, away)) = window_animations.fade_visual(window_surface.as_ref(), now) {
+        opening_alpha *= shown;
+        animated_rect.loc += away;
+    }
     let mut opening_progress = opening_visual.progress() as f32;
     let mut opening_clamped_progress = opening_visual.clamped_progress() as f32;
     let mut opening_random_seed = opening_visual.random_seed();

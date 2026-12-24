@@ -7,7 +7,7 @@ use halley_config::{Pins, ScreenCorner};
 use smithay::output::Output;
 use smithay::utils::{Physical, Point, Rectangle, Size};
 
-use crate::window::records::WindowRecords;
+use crate::window::records::{WindowRecord, WindowRecords};
 
 /// Whether the pinned windows of each monitor are hidden.
 #[derive(Default)]
@@ -26,13 +26,16 @@ struct Monitor {
 
 impl PinState {
     /// Say whether a fullscreen window covers a monitor. It hides the pins until
-    /// the user asks for them, and leaves the choice from before alone.
-    pub(crate) fn set_fullscreen(&mut self, output: &str, fullscreen: bool) {
+    /// the user asks for them, and leaves the choice from before alone. Returns
+    /// whether that is new.
+    pub(crate) fn set_fullscreen(&mut self, output: &str, fullscreen: bool) -> bool {
         let monitor = self.monitors.entry(output.to_string()).or_default();
-        if monitor.fullscreen != fullscreen {
+        let changed = monitor.fullscreen != fullscreen;
+        if changed {
             monitor.fullscreen = fullscreen;
             monitor.over = false;
         }
+        changed
     }
 
     pub(crate) fn hidden(&self, output: &str) -> bool {
@@ -65,7 +68,7 @@ const GAP: i32 = 6;
 /// How wide a digit is, as a share of the text's size.
 const DIGIT: f32 = 0.62;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sign {
     pub rect: Rectangle<i32, Physical>,
     /// Where the pin goes.
@@ -73,20 +76,32 @@ pub(crate) struct Sign {
     pub count: usize,
     /// One of them wants attention.
     pub urgent: bool,
+    pub alpha: f32,
 }
 
 /// The sign on a monitor, in its own pixels, if anything is hidden there.
+/// `strength` says how strongly each window counts, from 0 to 1.
 pub(crate) fn sign(
     windows: &WindowRecords,
     pins: &Pins,
     text_size: u16,
     output: &Output,
+    strength: impl Fn(&WindowRecord) -> f32,
 ) -> Option<Sign> {
     let name = output.name();
+    let counts = |record: &&WindowRecord| record.output == name && strength(record) > 0.0;
+    let alpha = windows.records().map(|record| {
+        if record.output == name {
+            strength(record)
+        } else {
+            0.0
+        }
+    });
+    let alpha = alpha.fold(0.0, f32::max);
     // A dialog is hidden with its window and does not count.
     let count = windows
         .records()
-        .filter(|record| record.tucked && record.output == name)
+        .filter(counts)
         .filter(|record| {
             crate::window::stacking::parent_window_from(
                 windows.records().map(|record| &record.window),
@@ -100,9 +115,10 @@ pub(crate) fn sign(
         .to_physical(1);
     let urgent = windows
         .records()
-        .any(|record| record.tucked && record.urgent && record.output == name);
+        .any(|record| record.urgent && counts(&record));
     (count > 0).then(|| Sign {
         urgent,
+        alpha,
         ..place(count, pins, text_size, free)
     })
 }
@@ -135,6 +151,7 @@ fn place(count: usize, pins: &Pins, text_size: u16, free: Rectangle<i32, Physica
         pin: Rectangle::new(corner + Point::from((PADDING, PADDING)), (pin, pin).into()),
         count,
         urgent: false,
+        alpha: 1.0,
     }
 }
 

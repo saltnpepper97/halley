@@ -584,10 +584,12 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 // The nested tests can have a second output, which has no frames of
                 // its own.
                 let outputs = app.wayland.space.outputs().cloned().collect::<Vec<_>>();
-                let mut carry_animating = false;
+                let mut drawer_or_pins_animating = false;
                 for output in &outputs {
-                    super::pins::refresh(app, output);
-                    carry_animating |= super::carry::refresh(app, output, target_presentation_time);
+                    drawer_or_pins_animating |=
+                        super::pins::refresh(app, output, target_presentation_time);
+                    drawer_or_pins_animating |=
+                        super::carry::refresh(app, output, target_presentation_time);
                 }
                 let browse_animating =
                     super::browse::refresh(app, &output, target_presentation_time);
@@ -839,7 +841,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || closing_animating
                     || workspace_animating
                     || focus_cycle_animating
-                    || carry_animating
+                    || drawer_or_pins_animating
                     || browse_animating
                     || background_animating
                     || overlay_animating

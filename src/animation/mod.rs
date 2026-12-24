@@ -11,6 +11,7 @@ const MAX_OVERSHOOT_SCALE: f64 = 1.08;
 
 pub(crate) mod close;
 mod decay;
+mod fade;
 mod glide;
 mod launch;
 mod motion;
@@ -19,6 +20,7 @@ mod rise;
 
 pub(crate) use decay::scale_in_frame;
 pub use decay::{DecayReturn, DecayTarget, DecayVisual};
+pub(crate) use fade::way_out;
 pub(crate) use glide::{RectGlide, motion, scaled};
 pub(crate) use motion::MotionTimeline;
 
@@ -348,6 +350,7 @@ pub struct WindowAnimations {
     moving: HashMap<WlSurface, movement::MoveTimeline>,
     decaying: HashMap<WlSurface, decay::DecayTimeline>,
     landing: HashMap<WlSurface, glide::Landing>,
+    fading: HashMap<WlSurface, fade::Fade>,
 }
 
 impl WindowAnimations {
@@ -358,6 +361,7 @@ impl WindowAnimations {
             moving: HashMap::new(),
             decaying: HashMap::new(),
             landing: HashMap::new(),
+            fading: HashMap::new(),
         }
     }
 
@@ -449,6 +453,7 @@ impl WindowAnimations {
         self.opening.remove(surface);
         self.decaying.remove(surface);
         self.landing.remove(surface);
+        self.fading.remove(surface);
     }
 
     /// Retires finished timelines and reports whether a movement, a landing

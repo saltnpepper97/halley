@@ -24,7 +24,7 @@ pub(super) fn sign_elements(
         output,
         PinSlot::Hidden,
         sign.pin,
-        1.0,
+        sign.alpha,
         pins,
         overlays,
     ) {
@@ -39,14 +39,14 @@ pub(super) fn sign_elements(
         left + (room - size.w) / 2,
         sign.rect.loc.y + (sign.rect.size.h - size.h) / 2,
     );
-    draw.push_text(&mut elements, origin.into(), &count, color, 1.0)?;
+    draw.push_text(&mut elements, origin.into(), &count, color, sign.alpha)?;
     let (border, width) = if sign.urgent {
         (border_color(decorations.border_color_attention).into(), 2)
     } else {
         (visuals.fill, 0)
     };
     let visuals = visuals.outlined(border, width, sign.rect.size.h / 2);
-    let card = draw.card(sign.rect, visuals, visuals.fill, 1.0)?;
+    let card = draw.card(sign.rect, visuals, visuals.fill, sign.alpha)?;
     elements.push(SceneElement::UiCard(card));
     Ok(elements)
 }

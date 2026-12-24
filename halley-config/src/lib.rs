@@ -38,8 +38,9 @@ pub mod zoom;
 pub use alt_tab::AltTab;
 pub use animations::{
     AltTabAnimation, Animations, FullscreenAnimation, MaximizeAnimation, OverlayAnimation,
-    SmoothResizeAnimation, WindowCloseAnimation, WindowCloseAnimationType, WindowMoveAnimation,
-    WindowOpenAnimation, WindowOpenAnimationType, WindowResizeAnimation, WorkspaceAnimation,
+    PinsAnimation, SmoothResizeAnimation, WindowCloseAnimation, WindowCloseAnimationType,
+    WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType, WindowResizeAnimation,
+    WorkspaceAnimation,
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};

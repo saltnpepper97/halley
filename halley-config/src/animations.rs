@@ -192,6 +192,25 @@ impl Default for OverlayAnimation {
     }
 }
 
+/// Pinned windows going away when they are hidden, and coming back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PinsAnimation {
+    pub enabled: bool,
+    pub motion: AnimationMotion,
+    /// How far they slide towards the nearest edge while they fade.
+    pub distance: i32,
+}
+
+impl Default for PinsAnimation {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            motion: AnimationMotion::easing(180, AnimationCurve::EaseOutCubic),
+            distance: 60,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AltTabAnimation {
     pub enabled: bool,
@@ -232,6 +251,7 @@ pub struct Animations {
     pub smooth_resize: SmoothResizeAnimation,
     pub workspace: WorkspaceAnimation,
     pub overlay: OverlayAnimation,
+    pub pins: PinsAnimation,
     pub alt_tab: AltTabAnimation,
 }
 
@@ -248,6 +268,7 @@ impl Default for Animations {
             smooth_resize: SmoothResizeAnimation::default(),
             workspace: WorkspaceAnimation::default(),
             overlay: OverlayAnimation::default(),
+            pins: PinsAnimation::default(),
             alt_tab: AltTabAnimation::default(),
         }
     }
@@ -388,6 +409,11 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                 0..=2000,
                 defaults.overlay.motion,
             ),
+        },
+        pins: PinsAnimation {
+            enabled: config.get("animations.pins.enabled", defaults.pins.enabled),
+            motion: AnimationMotion::parse(config, "animations.pins", defaults.pins.motion),
+            distance: config.ranged("animations.pins.distance", defaults.pins.distance, 0..=2000),
         },
         alt_tab: AltTabAnimation {
             enabled: config.get("animations.alt-tab.enabled", defaults.alt_tab.enabled),

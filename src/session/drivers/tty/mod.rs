@@ -1384,7 +1384,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         .workspace_slides
         .tick(&output.name(), target_presentation_time);
     let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
-    super::pins::refresh(app, output);
+    let pins_animating = super::pins::refresh(app, output, target_presentation_time);
     let carry_animating = super::carry::refresh(app, output, target_presentation_time);
     let browse_animating = super::browse::refresh(app, output, target_presentation_time);
     super::tiling::refresh(app, output, target_presentation_time);
@@ -1430,8 +1430,11 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || background_animating
         || fullscreen_animating
         || maximize_animating;
-    let local_animating =
-        focus_cycle_animating || carry_animating || browse_animating || overlay_animating;
+    let local_animating = focus_cycle_animating
+        || pins_animating
+        || carry_animating
+        || browse_animating
+        || overlay_animating;
     let mut frame_demand = FrameDemand::new(
         geometry_animating,
         local_animating,

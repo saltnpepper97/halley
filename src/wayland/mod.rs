@@ -212,9 +212,11 @@ pub fn window_presentation_owner(window: &Window) -> Option<u32> {
 }
 
 pub fn window_is_on_output(window: &Window, output: &Output, primary: &Output) -> bool {
-    if window_hidden(window) {
-        return false;
-    }
+    !window_hidden(window) && window_belongs_to_output(window, output, primary)
+}
+
+/// Whether a window is one of a monitor's, hidden or not.
+pub fn window_belongs_to_output(window: &Window, output: &Output, primary: &Output) -> bool {
     window_output_name(window)
         .map(|owner| owner == output.name())
         // Windows are assigned during their initial map. Retaining this

@@ -442,6 +442,13 @@ fn build_logical(
             request.visuals.pins,
             request.visuals.font.size,
             output,
+            |record| {
+                request.desktop.window_animations.sign_strength(
+                    &record.surface,
+                    record.tucked,
+                    request.frame.target_presentation_time,
+                )
+            },
         )
     {
         elements.extend(pins::sign_elements(
