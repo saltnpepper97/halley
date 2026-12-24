@@ -281,6 +281,14 @@ fn end_fullscreen_now<D: SessionDriver>(
                 crate::wayland::set_window_output(&window, &restore_output);
             }
             session.wayland.space.relocate_element(&window, location);
+            // On a hidden workspace its place is in its record.
+            if let Some(id) = session.windows.id_for_surface(surface)
+                && let Some(record) = session.windows.record(id)
+                && record.parked.is_some()
+            {
+                let output = restore_output.unwrap_or_else(|| record.output.clone());
+                session.windows.place_offstage(id, &output, location);
+            }
         }
     }
     session.fullscreen.remove(surface);
@@ -299,7 +307,14 @@ pub(super) fn end_presentation_now<D: SessionDriver>(
     if let Some(restore) = session.maximize.take_restore(&record.surface) {
         session.render.fullscreen_textures.remove(&record.surface);
         configure_field_geometry(session, &restore);
-        let _ = session.cameras.apply_field_maximize(&record.output, None);
+        if record.parked.is_none() {
+            let _ = session.cameras.apply_field_maximize(&record.output, None);
+        }
+    }
+    if let Some(parked) = record.parked {
+        session
+            .cameras
+            .release_parked(&record.output, parked.workspace);
     }
 }
 

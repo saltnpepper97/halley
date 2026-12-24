@@ -83,6 +83,7 @@ pub(crate) mod trace;
 #[cfg(not(feature = "xwayland"))]
 #[path = "diagnostics/trace_disabled.rs"]
 pub(crate) mod trace;
+mod travel;
 #[path = "drivers/tty/mod.rs"]
 pub mod tty;
 #[path = "workspace/window_controls.rs"]

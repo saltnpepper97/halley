@@ -90,6 +90,25 @@ impl ParkedView {
             output_size,
         );
     }
+
+    /// Go back to the view from before a fullscreen or maximized window.
+    fn release(&mut self) {
+        let restore = self
+            .fullscreen
+            .take()
+            .map(|restore| (restore.center, restore.view_size));
+        let restore = self
+            .field_maximize
+            .take()
+            .map(|restore| (restore.center, restore.view_size))
+            .or(restore);
+        if let Some((center, view_size)) = restore {
+            self.camera.center = center;
+            self.camera.target_center = center;
+            self.camera.view_size = view_size;
+            self.camera.target_view_size = view_size;
+        }
+    }
 }
 
 /// Independent camera state keyed by Smithay output name.
@@ -261,21 +280,17 @@ impl OutputCameras {
             if scope.output != output_name {
                 continue;
             }
-            let restore = view
-                .fullscreen
-                .take()
-                .map(|restore| (restore.center, restore.view_size));
-            let restore = view
-                .field_maximize
-                .take()
-                .map(|restore| (restore.center, restore.view_size))
-                .or(restore);
-            if let Some((center, view_size)) = restore {
-                view.camera.center = center;
-                view.camera.target_center = center;
-                view.camera.view_size = view_size;
-                view.camera.target_view_size = view_size;
-            }
+            view.release();
+        }
+    }
+
+    /// The window presented on a hidden workspace left it.
+    pub(crate) fn release_parked(&mut self, output_name: &str, workspace: WorkspaceNumber) {
+        if let Some(view) = self
+            .parked
+            .get_mut(&PresentationScope::new(output_name, workspace))
+        {
+            view.release();
         }
     }
 

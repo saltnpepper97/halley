@@ -13,105 +13,22 @@ use halley_config::Direction;
 use halley_core::field::{Vec2, WindowId};
 use smithay::desktop::layer_map_for_output;
 use smithay::output::Output;
-use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size};
+use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::shell::wlr_layer::Layer;
 
+use super::travel::{
+    self, LocalRect, allowed, body, clear_spot, family, frame_corner, header, make_room, members,
+    origin_of, outer_size, output_named, settle, unit_of, view,
+};
 use super::{Session, SessionDriver, parking, workspaces};
 use crate::shell::carry::{Arrangement, Call, Called, Cover, Dragged, Hit, Place, Unit, motion};
-use crate::window::records::{Carried, Origin, WindowRecord};
-
-/// What stands in for a titlebar on windows that draw their own.
-const HEADER: i32 = 32;
-
-type LocalRect = Rectangle<i32, Physical>;
-
-fn output_named<D: SessionDriver>(session: &Session<D>, name: &str) -> Option<Output> {
-    session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == name)
-        .cloned()
-}
-
-fn origin_of<D: SessionDriver>(session: &Session<D>, output: &Output) -> Point<i32, Logical> {
-    session
-        .wayland
-        .space
-        .output_geometry(output)
-        .map(|geometry| geometry.loc)
-        .unwrap_or_default()
-}
-
-/// Windows stay put behind the lock screen, during a drag and while a
-/// screenshot is being chosen.
-fn allowed<D: SessionDriver>(session: &Session<D>) -> bool {
-    !session.session_lock.active()
-        && !session.interactions.has_grab()
-        && !session.capture.is_active()
-}
+use crate::window::records::WindowRecord;
 
 fn carry_motion<D: SessionDriver>(session: &Session<D>) -> halley_config::AnimationMotion {
     motion(
         session.settings.carry.duration_ms,
         session.settings.animations.enabled,
     )
-}
-
-fn outer_size<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> Size<i32, Logical> {
-    crate::titlebar::outer_size_for_client(
-        &record.window,
-        record.window.geometry().size,
-        &session.settings.decorations,
-        &session.settings.font,
-    )
-}
-
-/// A window as its thumbnail shows it: with its titlebar, without its border.
-fn body<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-    client: Rectangle<i32, Logical>,
-) -> Rectangle<i32, Logical> {
-    crate::titlebar::body_rect_for_client(
-        &record.window,
-        client,
-        &session.settings.decorations,
-        &session.settings.font,
-    )
-}
-
-/// The part of a window that must show for it to be recognised and dragged.
-fn header<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> i32 {
-    crate::titlebar::WindowChrome::for_window(
-        &record.window,
-        &session.settings.decorations,
-        &session.settings.font,
-    )
-    .titlebar_height
-    .unwrap_or(HEADER)
-}
-
-/// The windows of one unit, its main window included.
-fn members<D: SessionDriver>(session: &Session<D>, unit: WindowId) -> Vec<WindowId> {
-    session
-        .windows
-        .records()
-        .filter(|record| {
-            record.attached
-                && record
-                    .carried
-                    .as_ref()
-                    .is_some_and(|carried| carried.unit == unit)
-        })
-        .map(|record| record.id)
-        .collect()
-}
-
-/// The unit a carried window belongs to.
-fn unit_of<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<WindowId> {
-    let record = session.windows.record(id)?;
-    record.carried.as_ref().map(|carried| carried.unit)
 }
 
 /// What one monitor carries, in the order it was picked up.
@@ -351,60 +268,6 @@ pub(super) fn tap<D: SessionDriver>(
     true
 }
 
-/// A window with its dialogs, from the window at the bottom of them all.
-fn family<D: SessionDriver>(
-    session: &Session<D>,
-    id: WindowId,
-) -> Option<(WindowId, Vec<WindowId>)> {
-    let mut root = session.windows.record(id).filter(|record| record.shown())?;
-    while let Some(parent) = crate::window::stacking::parent_window_from(
-        session.windows.records().map(|record| &record.window),
-        &root.window,
-    )
-    .and_then(|parent| {
-        session.windows.records().find(|record| {
-            record.window == parent && record.shown() && record.output == root.output
-        })
-    }) {
-        // A window cannot really be its own ancestor, but an app can say so.
-        if parent.id == id || parent.id == root.id {
-            break;
-        }
-        root = parent;
-    }
-    Some((root.id, workspaces::with_dialogs(session, root)))
-}
-
-/// Where a window is on screen now, with its titlebar, in its monitor's pixels.
-fn seen_rect<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-    output: &Output,
-    now: Duration,
-) -> Option<LocalRect> {
-    let visual = crate::presentation::window::window_visual_state(
-        crate::presentation::window::WindowVisualContext {
-            space: &session.wayland.space,
-            cameras: &session.cameras,
-            output,
-            window_animations: &session.window_animations,
-            fullscreen: &session.fullscreen,
-            maximize: &session.maximize,
-            now,
-        },
-        &record.window,
-    )?;
-    if session.fullscreen.suppresses_window_chrome(&record.window) {
-        return Some(visual.animated_rect);
-    }
-    let client = Rectangle::from_size(record.window.geometry().size);
-    Some(crate::animation::map_rect(
-        body(session, record, client).to_physical(1),
-        client.to_physical(1),
-        visual.animated_rect,
-    ))
-}
-
 /// Pick up the focused window of a monitor.
 pub(super) fn pick_up_focused<D: SessionDriver>(session: &mut Session<D>, output: Option<&str>) {
     if let Some(record) = super::focused_window_record(session, output) {
@@ -418,211 +281,98 @@ pub(super) fn pick_up<D: SessionDriver>(session: &mut Session<D>, id: WindowId) 
         return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
-    let Some((root, family)) = family(session, id) else {
-        return false;
-    };
-    // A pinned window cannot be moved.
-    if family
-        .iter()
-        .any(|id| super::window_user_pinned(session, *id))
-    {
+    if !session.windows.record(id).is_some_and(WindowRecord::shown) {
         return false;
     }
-    let Some(output) = session
+    let Some(unit) = travel::unit_at_origin(session, id) else {
+        return false;
+    };
+    let Some(drawer) = session
         .windows
-        .record(root)
-        .and_then(|record| output_named(session, &record.output))
+        .record(unit.root)
+        .map(|record| record.output.clone())
     else {
         return false;
     };
-    let name = output.name();
-    if units_on(session, &name).len() >= session.settings.carry.max_windows as usize {
+    if units_on(session, &drawer).len() >= session.settings.carry.max_windows as usize {
         let now = crate::frame_clock::monotonic_now();
-        session.shell.carry.strip_mut(&name).shake(now);
+        session.shell.carry.strip_mut(&drawer).shake(now);
         session.request_redraw();
         return false;
     }
-    let order = next_order(session);
-    let workspace = session.workspaces.showing(&name);
-    let members = family
-        .into_iter()
-        .filter_map(|id| {
-            let record = session.windows.record(id)?;
-            let origin = Origin {
-                output: name.clone(),
-                workspace,
-                location: record.geometry.loc,
-                maximized: session.maximize.contains(&record.surface),
-                fullscreen: session.fullscreen.is_fullscreen_or_pending(&record.surface),
-            };
-            Some((
-                id,
-                Carried {
-                    unit: root,
-                    order,
-                    origin,
-                },
-            ))
-        })
-        .collect();
-    lift(session, &output, root, members, true);
+    lift(session, unit, true);
     true
 }
 
-fn next_order<D: SessionDriver>(session: &Session<D>) -> u64 {
-    session
-        .windows
-        .records()
-        .filter_map(|record| record.carried.as_ref())
-        .map(|carried| carried.order + 1)
-        .max()
-        .unwrap_or(0)
-}
-
-/// Take windows off the Field and into a monitor's drawer. `fresh` ones have
-/// just been picked up, so where they are now is where they came from.
-fn lift<D: SessionDriver>(
-    session: &mut Session<D>,
-    output: &Output,
-    root: WindowId,
-    members: Vec<(WindowId, Carried)>,
-    fresh: bool,
-) {
-    let now = crate::frame_clock::monotonic_now();
-    let name = output.name();
-    let had_focus = session
-        .windows
-        .focused()
-        .is_some_and(|focused| members.iter().any(|(id, _)| *id == focused));
-    let from = session
+/// Take a unit off the Field and into its monitor's drawer.
+fn lift<D: SessionDriver>(session: &mut Session<D>, unit: travel::Unit, fresh: bool) {
+    let root = unit.root;
+    let from = travel::take_up(session, unit, fresh);
+    let drawer = session
         .windows
         .record(root)
-        .and_then(|record| seen_rect(session, record, output, now));
-    workspaces::dismiss_popup(session);
-    let workspace = session.workspaces.showing(&name);
-    for (id, mut carried) in members {
-        let Some(record) = session.windows.record(id).cloned() else {
-            continue;
-        };
-        super::end_presentation_now(session, &record);
-        parking::park(session, id, workspace);
-        crate::wayland::set_window_output(&record.window, output);
-        let origin = origin_of(session, output);
-        if let Some(record) = session.windows.record_mut(id) {
-            if fresh {
-                carried.origin.location = record.geometry.loc - origin;
-            }
-            record.carried = Some(carried);
-            // Wherever it goes back to is up to the user now.
-            record.home = None;
-        }
-    }
-    if let Some(from) = from {
-        session.shell.carry.strip_mut(&name).arrive(root, from);
-    }
-    session.sync_fullscreen_camera(output, now);
-    session.wayland.space.refresh();
-    if had_focus {
-        super::focus_last_on_output(session, output);
-    } else {
-        super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
+        .map(|record| record.output.clone());
+    if let Some((from, drawer)) = from.zip(drawer) {
+        session.shell.carry.strip_mut(&drawer).arrive(root, from);
     }
     settle(session);
 }
 
-fn settle<D: SessionDriver>(session: &mut Session<D>) {
-    let time = session.start_time.elapsed().as_millis() as u32;
-    super::pointer::update_client_state(session, time);
-    session.request_redraw();
-}
-
-/// Put a unit on a monitor with its main window's frame at `outer` in the
-/// Field. It grows into place from its thumbnail.
+/// Put a carried unit down. It grows into place from its thumbnail.
 fn put_down<D: SessionDriver>(
     session: &mut Session<D>,
     unit: WindowId,
     output: &Output,
     outer: Point<i32, Logical>,
 ) -> Option<WindowRecord> {
-    let now = crate::frame_clock::monotonic_now();
-    let root = session.windows.record(unit)?.clone();
-    let location = crate::titlebar::client_location_for_outer(
-        &root.window,
-        outer,
-        &session.settings.decorations,
-        &session.settings.font,
-    );
-    let delta = location - root.geometry.loc;
-    let origin = origin_of(session, output);
-    // The thumbnail may be on another monitor. The window comes from there.
-    let thumbnail = output_named(session, &root.output).and_then(|from| {
-        let shift = origin_of(session, &from) - origin;
-        let strip = session.shell.carry.strip_mut(&root.output);
-        strip.take(unit, now).map(|mut rect| {
-            rect.loc += shift.to_physical(1);
-            rect
-        })
-    });
-    let members = members(session, unit);
-    for id in &members {
-        let Some(record) = session.windows.record(*id).cloned() else {
-            continue;
-        };
-        crate::wayland::set_window_output(&record.window, output);
-        session
-            .windows
-            .place_offstage(*id, &output.name(), record.geometry.loc + delta);
-    }
-    let wanted = parking::unpark(session, members.clone());
+    let from = take_thumbnail(session, unit, output);
     let motion = carry_motion(session);
-    let frame = body(
-        session,
-        &root,
-        Rectangle::new(location, root.window.geometry().size),
-    )
-    .to_physical(1);
-    for id in members {
-        let (Some(thumbnail), Some(record)) = (thumbnail, session.windows.record(id)) else {
-            continue;
-        };
-        let client = Rectangle::new(record.geometry.loc, record.window.geometry().size);
-        let from = crate::animation::map_rect(client.to_physical(1), frame, thumbnail);
-        let surface = record.surface.clone();
-        session.window_animations.land(surface, now, from, motion);
-    }
-    parking::apply_wants(session, wanted);
-    session.wayland.space.refresh();
-    session.request_redraw();
-    Some(root)
+    travel::put_down(session, unit, output, outer, from, motion)
 }
 
-/// The part of the Field a monitor shows, or will once nothing covers it.
-fn view<D: SessionDriver>(
-    session: &Session<D>,
+/// Take a unit's thumbnail out of its drawer, which may be on another monitor
+/// than `output`. Returns where it was, in `output`'s pixels.
+pub(super) fn take_thumbnail<D: SessionDriver>(
+    session: &mut Session<D>,
+    unit: WindowId,
     output: &Output,
-) -> Option<Rectangle<i32, Logical>> {
-    let name = output.name();
-    let view = session
-        .cameras
-        .field_restore_view(&name)
-        .or_else(|| session.cameras.view(&name))?;
-    let geometry = session.wayland.space.output_geometry(output)?;
-    Some(crate::presentation::camera::world_viewport(view, geometry))
+) -> Option<LocalRect> {
+    let drawer = session.windows.record(unit)?.output.clone();
+    let from = output_named(session, &drawer)?;
+    let shift = origin_of(session, &from) - origin_of(session, output);
+    let mut rect = session
+        .shell
+        .carry
+        .strip_mut(&drawer)
+        .take(unit, crate::frame_clock::monotonic_now())?;
+    rect.loc += shift.to_physical(1);
+    Some(rect)
 }
 
-/// Make sure something put down on a monitor can be seen: a game pauses,
-/// other fullscreen and maximized windows step back.
-fn make_room<D: SessionDriver>(session: &mut Session<D>, output: &Output, unit: WindowId) {
-    let Some(surface) = session
-        .windows
-        .record(unit)
-        .map(|record| record.surface.clone())
-    else {
+/// Send a carried window back to where it was picked up.
+fn send_back<D: SessionDriver>(session: &mut Session<D>, unit: WindowId) {
+    if !allowed(session) {
+        return;
+    }
+    session.windows.sync_from_space(&session.wayland.space);
+    let Some((output, showing)) = travel::way_back(session, unit) else {
         return;
     };
-    let name = output.name();
-    super::reveal::yield_fullscreen(session, &name, &surface);
-    super::reveal::yield_maximized(session, &name, &surface);
+    let motion = carry_motion(session);
+    let from = if showing {
+        take_thumbnail(session, unit, &output)
+    } else {
+        // Out of sight: it only leaves the drawer.
+        if let Some(record) = session.windows.record(unit) {
+            session.shell.carry.strip_mut(&record.output).dismiss(
+                unit,
+                motion,
+                crate::frame_clock::monotonic_now(),
+            );
+        }
+        None
+    };
+    travel::go_back(session, unit, from, motion);
 }
 
 /// Put a carried window down in the middle of what a monitor shows, and use
@@ -669,26 +419,6 @@ fn drop_in_view<D: SessionDriver>(
     super::focus_window(session, &root.window, SERIAL_COUNTER.next_serial());
     settle(session);
     true
-}
-
-/// A place at or near `wanted` where the window does not exactly cover
-/// another one.
-fn clear_spot(
-    wanted: Point<i32, Logical>,
-    taken: &[Point<i32, Logical>],
-    step: i32,
-) -> Point<i32, Logical> {
-    let mut spot = wanted;
-    for _ in 0..taken.len() {
-        let covers = |other: &Point<i32, Logical>| {
-            (other.x - spot.x).abs() < step / 2 && (other.y - spot.y).abs() < step / 2
-        };
-        if !taken.iter().any(covers) {
-            break;
-        }
-        spot += Point::from((step, step));
-    }
-    spot
 }
 
 /// Put down the window picked up last on a monitor, opening its drawer first.
@@ -747,91 +477,6 @@ fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
         super::focus_window(session, &top.window, SERIAL_COUNTER.next_serial());
     }
     settle(session);
-}
-
-/// Send a carried window back to where it was picked up. Focus stays where it
-/// is, unless the window covers the monitor again.
-fn send_back<D: SessionDriver>(session: &mut Session<D>, unit: WindowId) {
-    if !allowed(session) {
-        return;
-    }
-    session.windows.sync_from_space(&session.wayland.space);
-    let Some(record) = session.windows.record(unit).cloned() else {
-        return;
-    };
-    let Some(origin) = record
-        .carried
-        .as_ref()
-        .map(|carried| carried.origin.clone())
-    else {
-        return;
-    };
-    // Its monitor may be gone.
-    let Some(output) =
-        output_named(session, &origin.output).or_else(|| output_named(session, &record.output))
-    else {
-        return;
-    };
-    let name = output.name();
-    let workspace = session.workspaces.model().clamp(origin.workspace);
-    let location = origin.location + origin_of(session, &output);
-    if session.workspaces.showing(&name) == workspace {
-        let (left, _, top, _) = crate::titlebar::frame_extents(
-            &record.window,
-            &session.settings.decorations,
-            &session.settings.font,
-        );
-        put_down(session, unit, &output, location - Point::from((left, top)));
-        if origin.fullscreen {
-            if let Some(record) = session.windows.record(unit).cloned() {
-                super::set_record_fullscreen(session, record, true);
-            }
-        } else if origin.maximized {
-            super::set_surface_field_maximized(session, &record.surface, true);
-        }
-        if origin.fullscreen || origin.maximized {
-            crate::wayland::focus::select_output(&mut session.wayland, &output);
-            super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
-        }
-        settle(session);
-        return;
-    }
-    // Out of sight: it only leaves the drawer, and waits there as parked.
-    let now = crate::frame_clock::monotonic_now();
-    let motion = carry_motion(session);
-    session
-        .shell
-        .carry
-        .strip_mut(&record.output)
-        .dismiss(unit, motion, now);
-    let delta = location - record.geometry.loc;
-    for id in members(session, unit) {
-        let Some(member) = session.windows.record(id).cloned() else {
-            continue;
-        };
-        crate::wayland::set_window_output(&member.window, &output);
-        session
-            .windows
-            .place_offstage(id, &name, member.geometry.loc + delta);
-        let Some(record) = session.windows.record_mut(id) else {
-            continue;
-        };
-        record.carried = None;
-        if let Some(parked) = record.parked.as_mut() {
-            parked.workspace = workspace;
-            if id == unit {
-                parked.wants.maximized =
-                    origin.maximized.then_some(true).or(parked.wants.maximized);
-                if origin.fullscreen {
-                    parked.wants.fullscreen = Some(crate::window::records::FullscreenWant {
-                        entering: true,
-                        by_client: false,
-                    });
-                }
-            }
-        }
-    }
-    session.request_redraw();
 }
 
 /// Put a carried window down on the monitor in use, because the user chose it
@@ -1133,20 +778,6 @@ pub(super) fn pull_handle<D: SessionDriver>(session: &mut Session<D>, output: &s
     set_shown(session, output, inwards);
 }
 
-/// The corner of a window's frame when its client is at the origin.
-fn frame_corner<D: SessionDriver>(
-    session: &Session<D>,
-    record: &WindowRecord,
-) -> Point<i32, Logical> {
-    crate::titlebar::outer_rect_for_client(
-        &record.window,
-        Rectangle::from_size(record.window.geometry().size),
-        &session.settings.decorations,
-        &session.settings.font,
-    )
-    .loc
-}
-
 /// Pull a window out of the drawer by the point where it was grabbed. It stays
 /// under the mouse as it grows, and is an ordinary window being moved from then on.
 pub(super) fn drag_out<D: SessionDriver>(
@@ -1287,22 +918,5 @@ pub(super) fn drag_finished<D: SessionDriver>(session: &mut Session<D>) {
             )
         })
         .collect();
-    lift(session, &output, root, members, false);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn windows_put_down_one_after_another_do_not_cover_each_other() {
-        let middle = Point::from((400, 300));
-        let mut taken = Vec::new();
-        for index in 0..5 {
-            let spot = clear_spot(middle, &taken, 42);
-            assert_eq!(spot, Point::from((400 + 42 * index, 300 + 42 * index)));
-            taken.push(spot);
-        }
-        assert_eq!(clear_spot((900, 300).into(), &taken, 42), (900, 300).into());
-    }
+    lift(session, travel::Unit { root, members }, false);
 }
