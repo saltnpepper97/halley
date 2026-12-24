@@ -106,6 +106,12 @@ input:
   # across windows and outputs, but never raises windows merely by hovering.
   focus-mode "click"
 
+  # Whether moving the mouse to another monitor focuses the window you last used
+  # there, so typing, Alt+Tab and Bring follow. The mouse has to stay for a
+  # moment, in milliseconds, so that passing through does nothing.
+  focus-monitor-on-enter false
+  focus-monitor-delay-ms 150
+
   # Whether clicking a window also brings it to the top. When false, the click
   # still focuses and activates the window without changing window order.
   raise-on-click true

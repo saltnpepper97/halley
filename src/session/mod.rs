@@ -46,6 +46,8 @@ pub(crate) mod input;
 mod launch;
 #[path = "windows/lifecycle.rs"]
 mod lifecycle;
+#[path = "windows/monitor_crossing.rs"]
+mod monitor_crossing;
 #[path = "workspace/navigation.rs"]
 mod navigation;
 #[path = "windows/opening.rs"]

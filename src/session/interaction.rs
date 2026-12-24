@@ -28,6 +28,7 @@ pub struct InteractionState {
     pub(super) pointer_constraints: super::pointer::PointerConstraintLifecycle,
     pub(super) client_pointer_route: Option<super::pointer::ClientPointerRoute>,
     pub(crate) titlebar_hovered: Option<crate::titlebar::ButtonTarget>,
+    pub(super) monitor_crossing: super::monitor_crossing::MonitorCrossing,
     pub(crate) steam_close_pressed: Option<smithay::desktop::Window>,
     pub(crate) titlebar_pressed: Option<crate::titlebar::ButtonTarget>,
     pub(super) titlebar_last_click: Option<crate::titlebar::LastClick>,
@@ -113,6 +114,7 @@ impl Default for InteractionState {
             client_pointer_route: None,
             titlebar_hovered: None,
             titlebar_pressed: None,
+            monitor_crossing: super::monitor_crossing::MonitorCrossing::default(),
             steam_close_pressed: None,
             titlebar_last_click: None,
         }

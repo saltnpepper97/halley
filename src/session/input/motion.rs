@@ -325,6 +325,7 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         }
         if let Some(route) = route.as_ref() {
             super::super::focus::update_hover(session, route, SERIAL_COUNTER.next_serial());
+            super::super::monitor_crossing::pointer_moved(session, &route.output);
         }
         let titlebar_hovered = route.as_ref().and_then(|route| match &route.target {
             crate::input::pointer::PointerTarget::Decoration {

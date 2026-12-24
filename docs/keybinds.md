@@ -521,3 +521,10 @@ window at the destination view center. Warps do not synthesize hover focus;
 physical mouse movement resumes normal hover selection. Transfers are blocked
 while a pointer grab, lock, or confinement is active. Failed transfers do not
 move the pointer. Keyboard panning alone never warps the pointer.
+
+In click focus mode, moving the mouse to another monitor changes nothing until
+you click. With `input.focus-monitor-on-enter true` it focuses the window last
+used there, as `Mod+Alt+Arrow` does, so typing, [Alt+Tab](alt-tab.md) and
+[Bring](bring.md) follow the mouse between monitors. Inside a monitor you still
+click. The mouse has to stay for `input.focus-monitor-delay-ms` (150, up to
+5000), and nothing happens while you drag, or while a game holds the mouse.

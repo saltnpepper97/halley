@@ -298,7 +298,8 @@ pub(super) fn update_hover<D: SessionDriver>(
     }
 }
 
-fn hover_is_blocked<D: SessionDriver>(session: &Session<D>) -> bool {
+/// Whether moving the mouse must not change focus right now.
+pub(super) fn hover_is_blocked<D: SessionDriver>(session: &Session<D>) -> bool {
     let pointer_grabbed = session
         .seat
         .get_pointer()

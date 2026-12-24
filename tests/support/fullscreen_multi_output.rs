@@ -496,3 +496,57 @@ fn alt_tab_stays_on_the_monitor_in_use() {
     assert_eq!(input.key(15, false)["open"], false);
     input.key(56, false);
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; focus follows the mouse between monitors"]
+fn moving_the_mouse_to_a_monitor_focuses_what_was_used_there() {
+    for enabled in [true, false] {
+        let mut fixture = Fixture::with_two_outputs(&format!(
+            "animations:\n enabled false\nend\ninput:\n focus-monitor-on-enter {enabled}\n focus-monitor-delay-ms 300\nend\n"
+        ));
+        let input = Input::new(&fixture);
+        let full = u32::MAX;
+        let mut clients = Vec::new();
+        for (title, remote) in [("near", false), ("other", false), ("far", true)] {
+            clients.push(native_window_named(
+                &fixture,
+                title,
+                "halley.test.crossing",
+                [0, full, 0, full],
+            ));
+            let id = fixture.window(title).id;
+            place(&mut fixture, id, remote);
+        }
+        let [near, other, far] = ["near", "other", "far"].map(|title| fixture.window(title).id);
+        // Corners without a window, so that only the monitor can matter.
+        let (here, there) = ((3.0, 3.0), (1283.0, 3.0));
+        let stay = || thread::sleep(Duration::from_millis(500));
+        input.motion(here.0, here.1);
+        stay();
+        request_native_focus(&mut fixture, other);
+        request_native_focus(&mut fixture, near);
+        input.motion(here.0, here.1);
+        input.motion(here.0 + 1.0, here.1);
+        stay();
+        assert_eq!(input.state()["focused"], near);
+
+        // Only passing through.
+        input.motion(there.0, there.1);
+        input.motion(here.0, here.1);
+        stay();
+        assert_eq!(input.state()["focused"], near);
+
+        input.motion(there.0, there.1);
+        assert_eq!(input.state()["focused"], near, "not yet");
+        stay();
+        let state = input.state();
+        assert_eq!(state["focused"], if enabled { far } else { near });
+        assert_eq!(
+            state["selected_output"],
+            if enabled { "winit-2" } else { "winit" }
+        );
+        input.motion(here.0, here.1);
+        stay();
+        assert_eq!(input.state()["focused"], near, "back to the last one used");
+    }
+}

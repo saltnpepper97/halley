@@ -50,6 +50,11 @@ pub struct Input {
     pub repeat_rate: i32,
     pub repeat_delay: i32,
     pub focus_mode: FocusMode,
+    /// Whether moving the mouse to another monitor focuses the window last used
+    /// there.
+    pub focus_monitor_on_enter: bool,
+    /// How long the mouse has to stay there first.
+    pub focus_monitor_delay_ms: u32,
     pub raise_on_click: bool,
     /// The longest gap between two clicks that still make a double-click on a
     /// titlebar.
@@ -73,6 +78,8 @@ impl Default for Input {
             repeat_rate: DEFAULT_REPEAT_RATE,
             repeat_delay: DEFAULT_REPEAT_DELAY,
             focus_mode: FocusMode::Click,
+            focus_monitor_on_enter: false,
+            focus_monitor_delay_ms: 150,
             raise_on_click: true,
             double_click_ms: 500,
             drag_threshold: 8.0,
@@ -141,6 +148,8 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
             "repeat-rate",
             "repeat-delay",
             "focus-mode",
+            "focus-monitor-on-enter",
+            "focus-monitor-delay-ms",
             "raise-on-click",
             "double-click-ms",
             "drag-threshold",
@@ -181,6 +190,15 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
             )));
         }
     };
+    let focus_monitor_on_enter = optional_bool(input_fields, "focus-monitor-on-enter", "input")?
+        .unwrap_or(defaults.focus_monitor_on_enter);
+    let focus_monitor_delay_ms = optional_u32(input_fields, "focus-monitor-delay-ms", "input")?
+        .unwrap_or(defaults.focus_monitor_delay_ms);
+    if focus_monitor_delay_ms > 5000 {
+        return Err(InputParseError(
+            "input.focus-monitor-delay-ms must be between 0 and 5000".to_string(),
+        ));
+    }
     let raise_on_click =
         optional_bool(input_fields, "raise-on-click", "input")?.unwrap_or(defaults.raise_on_click);
     let double_click_ms = optional_integer(input_fields, "double-click-ms", "input")?.map_or(
@@ -231,6 +249,8 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
         repeat_rate,
         repeat_delay,
         focus_mode,
+        focus_monitor_on_enter,
+        focus_monitor_delay_ms,
         raise_on_click,
         double_click_ms,
         drag_threshold,
@@ -904,6 +924,8 @@ input:
   repeat-rate 45
   repeat-delay 350
   focus-mode "hover"
+  focus-monitor-on-enter true
+  focus-monitor-delay-ms 80
   raise-on-click false
   double-click-ms 300
   drag-threshold 4.5
@@ -931,6 +953,8 @@ end
         assert_eq!(input.repeat_rate, 45);
         assert_eq!(input.repeat_delay, 350);
         assert_eq!(input.focus_mode, FocusMode::Hover);
+        assert!(input.focus_monitor_on_enter);
+        assert_eq!(input.focus_monitor_delay_ms, 80);
         assert!(!input.raise_on_click);
         assert_eq!(input.keyboard.layout, "ca");
         assert_eq!(input.keyboard.variant, "multix");

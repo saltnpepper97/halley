@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Add `input.focus-monitor-on-enter`: moving the mouse to another monitor
+  focuses the window last used there. `focus-monitor-delay-ms` is how long it has
+  to stay. Off by default.
 - Give Bring (`Mod+B`), Tiling (`Mod+G`) and Carry (`Mod+C`) default keys, with
   the rest of their actions, and put the three on the basics card.
 - Point out Bring, Tiling and Carry once each, at the moment they would first
