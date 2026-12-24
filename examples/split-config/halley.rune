@@ -71,6 +71,30 @@ keybinds:
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
 
+  # Bring: choose windows out of sight to come here, and send the focused one
+  # back where it came from.
+  "$var.mod+b" "bring"
+  "$var.mod+shift+b" "bring-back"
+
+  # Carry: pick up the focused window, put down the last one, and open the
+  # drawer to select in it with the arrow keys.
+  "$var.mod+c" "carry"
+  "$var.mod+shift+c" "carry-drop"
+  "$var.mod+ctrl+c" "carry-drawer"
+
+  # Join: put another window beside the focused one, or separate the two. The
+  # rest only work in a join: rotate, share the space equally, show all of it,
+  # and swap toward the other window. Anywhere else Mod+Shift+Arrow focuses
+  # another monitor.
+  "$var.mod+j" "join"
+  "$var.mod+r" "join-rotate"
+  "$var.mod+ctrl+r" "join-equalize"
+  "$var.mod+shift+o" "join-fit"
+  "$var.mod+shift+left" "join-swap left"
+  "$var.mod+shift+right" "join-swap right"
+  "$var.mod+shift+up" "join-swap up"
+  "$var.mod+shift+down" "join-swap down"
+
   "$var.mod+shift+r" "reload"
   "$var.mod+t" "default-terminal"
   "$var.mod+d" "fuzzel"

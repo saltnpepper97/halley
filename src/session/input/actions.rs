@@ -46,6 +46,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
     output_name: Option<&str>,
     origin: DispatchOrigin,
 ) {
+    super::super::hints::used(session, &action);
     if origin == DispatchOrigin::Keyboard
         && action_hides_cursor_for_keyboard_navigation(&action)
         && session.cursor_policy.keyboard_navigation()

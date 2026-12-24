@@ -64,7 +64,7 @@ Resizing it, using it or moving it a little does not count.
 
 ## Keys
 
-The actions have no default keys. These are the suggested ones:
+These are the default keys:
 
 ```rune
 "$var.mod+b" "bring"

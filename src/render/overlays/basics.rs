@@ -69,6 +69,18 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
             or_none(key(halley_config::Action::ZoomFit)),
             "Zoom out to see everything",
         ),
+        (
+            or_none(key(halley_config::Action::Bring)),
+            "Bring windows here from out of sight",
+        ),
+        (
+            or_none(key(halley_config::Action::Join)),
+            "Join two windows side by side",
+        ),
+        (
+            or_none(key(halley_config::Action::CarryPickUp)),
+            "Carry a window with you",
+        ),
     ]
 }
 
@@ -263,11 +275,27 @@ mod tests {
         };
         assert_eq!(
             chords(BackendKind::Tty),
-            ["Super+D", "Super+Left-drag", "Super+Q", "Super+O"]
+            [
+                "Super+D",
+                "Super+Left-drag",
+                "Super+Q",
+                "Super+O",
+                "Super+B",
+                "Super+J",
+                "Super+C"
+            ]
         );
         assert_eq!(
             chords(BackendKind::Winit),
-            ["Alt+D", "Alt+Left-drag", "Alt+Q", "Alt+O"]
+            [
+                "Alt+D",
+                "Alt+Left-drag",
+                "Alt+Q",
+                "Alt+O",
+                "Alt+B",
+                "Alt+J",
+                "Alt+C"
+            ]
         );
     }
 

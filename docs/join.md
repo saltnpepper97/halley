@@ -61,7 +61,7 @@ the pair was maximized, the window that is left fills the monitor.
 
 ## Keys
 
-The actions have no default keys. These are the suggested ones:
+These are the default keys:
 
 ```rune
 "$var.mod+j" "join"

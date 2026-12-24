@@ -37,6 +37,8 @@ mod foreign_toplevel;
 pub(crate) mod gesture;
 #[path = "input/grab.rs"]
 mod grab;
+#[path = "onboarding/hints.rs"]
+mod hints;
 #[path = "capture/image_copy_capture.rs"]
 mod image_copy_capture;
 pub(crate) mod input;

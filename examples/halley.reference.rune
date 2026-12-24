@@ -392,6 +392,10 @@ overlays:
     # Short answers in the middle of the monitor, such as why two windows cannot
     # be joined.
     message-duration-ms 2000
+    # Point out Bring, Join and Carry, once each, when they would first help.
+    # One you have already used is never pointed out.
+    hints true
+    hint-duration-ms 7000
   end
 
   # Per-monitor camera scale shown while zooming. Activity keeps the card

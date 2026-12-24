@@ -513,6 +513,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             true,
         ),
         user_state: super::basics::UserState::load(),
+        hints: Default::default(),
         pointer: Pointer::new((100.0, 100.0)),
         cursor: CursorManager::new(&runtime_config.cursor),
         cursor_policy: super::cursor::Policy::new(&runtime_config.cursor, loop_handle.clone()),
@@ -1386,6 +1387,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let carry_animating = super::carry::refresh(app, output, target_presentation_time);
     let bring_animating = super::bring::refresh(app, output, target_presentation_time);
     super::join::refresh(app, output, target_presentation_time);
+    super::hints::refresh(app, output, target_presentation_time);
     let background_animating = app.background_animates_on_output(output, target_presentation_time);
     let overlay_animating = app
         .shell

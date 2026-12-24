@@ -167,6 +167,24 @@ fn in_view<D: SessionDriver>(
     layout::share_in_view(rect, screen, &over) >= session.settings.bring.in_view.max(f32::EPSILON)
 }
 
+/// Whether a window of the workspace on show is entirely outside the view.
+/// Windows behind others do not count: they are still where the user looks.
+pub(super) fn out_of_view<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+    now: Duration,
+) -> bool {
+    let screen = screen_of(session, output).size;
+    session
+        .windows
+        .records()
+        .filter(|record| record.attached && record.shown() && record.output == output.name())
+        .filter(|record| !crate::window::closing::pending(&record.window))
+        .filter_map(|record| travel::seen_rect(session, record, output, now))
+        .map(|rect| session.cameras.once_settled(&output.name(), rect))
+        .any(|rect| layout::share_in_view(rect, screen, &[]) <= 0.0)
+}
+
 fn screen_of<D: SessionDriver>(session: &Session<D>, output: &Output) -> LocalRect {
     Rectangle::from_size(
         session

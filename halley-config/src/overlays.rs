@@ -5,6 +5,7 @@ use crate::reader::{Reader, Setting};
 pub const DEFAULT_SUCCESS_DURATION_MS: u64 = 4_000;
 pub const DEFAULT_ERROR_DURATION_MS: u64 = 9_000;
 pub const DEFAULT_MESSAGE_DURATION_MS: u64 = 2_000;
+pub const DEFAULT_HINT_DURATION_MS: u64 = 7_000;
 pub const DEFAULT_ZOOM_INDICATOR_HOLD_DURATION_MS: u64 = 750;
 pub const DEFAULT_ZOOM_INDICATOR_FADE_DURATION_MS: u64 = 180;
 
@@ -76,6 +77,9 @@ pub struct Notifications {
     pub error_duration_ms: u64,
     /// For short answers in the middle of the monitor.
     pub message_duration_ms: u64,
+    /// Whether Halley points out a feature, once, when it would help.
+    pub hints: bool,
+    pub hint_duration_ms: u64,
 }
 
 impl Default for Notifications {
@@ -87,6 +91,8 @@ impl Default for Notifications {
             success_duration_ms: DEFAULT_SUCCESS_DURATION_MS,
             error_duration_ms: DEFAULT_ERROR_DURATION_MS,
             message_duration_ms: DEFAULT_MESSAGE_DURATION_MS,
+            hints: true,
+            hint_duration_ms: DEFAULT_HINT_DURATION_MS,
         }
     }
 }
@@ -315,6 +321,12 @@ fn parse_notifications(config: &Reader, defaults: Notifications) -> Notification
             config,
             "overlays.notifications.message-duration-ms",
             defaults.message_duration_ms,
+        ),
+        hints: config.get("overlays.notifications.hints", defaults.hints),
+        hint_duration_ms: duration(
+            config,
+            "overlays.notifications.hint-duration-ms",
+            defaults.hint_duration_ms,
         ),
     }
 }

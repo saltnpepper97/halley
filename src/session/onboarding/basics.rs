@@ -8,6 +8,7 @@
 //! the same version does not reset dismissal. None of this state belongs in halley.rune.
 //! Deleting the state file forgets dismissal and offers the card again.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,7 @@ const STATE_DIR: &str = "halley";
 const STATE_FILE: &str = "state.rune";
 const PENDING_CONFIG_KEY: &str = "basics-card-pending-config";
 const DISMISSED_KEY: &str = "basics-card-dismissed";
+const HINT_DONE_KEY: &str = "hint-done";
 const DISMISSED_VERSION_KEY: &str = "basics-card-dismissed-version";
 // A package version bump re-offers the card, without rewriting user config.
 const BASICS_CARD_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -37,6 +39,8 @@ pub(super) struct UserState {
     basics_card_pending_config: Option<String>,
     basics_card_dismissed: bool,
     basics_card_dismissed_version: Option<String>,
+    /// Hints that were shown, or whose feature was used without one.
+    hints_done: BTreeSet<String>,
 }
 
 impl UserState {
@@ -92,6 +96,7 @@ impl UserState {
                 DISMISSED_VERSION_KEY => {
                     state.basics_card_dismissed_version = unquote(value).map(str::to_string);
                 }
+                HINT_DONE_KEY => state.hints_done.extend(unquote(value).map(str::to_string)),
                 _ => {}
             }
         }
@@ -136,6 +141,16 @@ impl UserState {
         self.persist();
     }
 
+    pub fn hint_done(&self, name: &str) -> bool {
+        self.hints_done.contains(name)
+    }
+
+    pub fn finish_hint(&mut self, name: &str) {
+        if self.hints_done.insert(name.to_string()) {
+            self.persist();
+        }
+    }
+
     fn persist(&self) {
         let Some(path) = self.path.as_deref() else {
             return;
@@ -166,6 +181,9 @@ impl UserState {
         ));
         if let Some(version) = self.basics_card_dismissed_version.as_deref() {
             text.push_str(&format!("{DISMISSED_VERSION_KEY} \"{version}\"\n"));
+        }
+        for name in &self.hints_done {
+            text.push_str(&format!("{HINT_DONE_KEY} \"{name}\"\n"));
         }
         // Write through a temporary sibling so a crash cannot leave a
         // truncated state file behind.
@@ -244,6 +262,20 @@ mod tests {
 
     fn config(name: &str) -> PathBuf {
         PathBuf::from("/home/user/.config/halley").join(name)
+    }
+
+    #[test]
+    fn finished_hints_are_remembered_beside_the_card() {
+        let dir = ScratchDir::new("hints");
+        let mut state = UserState::load_from(dir.path());
+        assert!(!state.hint_done("bring"));
+        state.finish_hint("bring");
+        state.finish_hint("join");
+        state.dismiss_basics_card();
+        let state = UserState::load_from(dir.path());
+        assert!(state.hint_done("bring") && state.hint_done("join"));
+        assert!(!state.hint_done("carry"));
+        assert!(state.basics_card_dismissed());
     }
 
     #[test]

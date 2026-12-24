@@ -79,7 +79,7 @@ just opens one.
 
 ## Keys
 
-The four actions have no default keys. These are the suggested ones:
+These are the default keys. `carry-scatter` has none:
 
 ```rune
 "$var.mod+c" "carry"

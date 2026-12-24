@@ -353,6 +353,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             false,
         ),
         user_state: super::basics::UserState::load(),
+        hints: Default::default(),
         pointer: Pointer::new((100.0, 100.0)),
         cursor: CursorManager::new(&runtime_config.cursor),
         cursor_policy: super::cursor::Policy::new(&runtime_config.cursor, event_loop.handle()),

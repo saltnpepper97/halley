@@ -45,6 +45,8 @@ overlays:
     success-duration-ms 4000
     error-duration-ms 9000
     message-duration-ms 2000
+    hints true
+    hint-duration-ms 7000
   end
 
   zoom-indicator:
@@ -163,15 +165,29 @@ they inherit it. Both colour spellings are accepted, and colours use the same
 private `radius` is clamped from `0` to `256` pixels. `borders` and `radius`
 remain configured but have no visible effect while `background false`.
 
+## Hints
+
+Halley points out three features, once each, at the moment they would first
+help: [Bring](bring.md) when a window ends up out of view, [Join](join.md) when
+two windows stand next to each other, and [Carry](carry.md) when a window is
+sent to another workspace. A hint names the key you have bound, and one without
+a key is not shown. A feature you have already used is never pointed out.
+
+Hints wait for the basics card to be dismissed, for other notices to go and for
+fullscreen windows to leave, and there are at least two minutes between them.
+They never take input, and nested sessions do not show them. `hints false` turns
+them off, and `hint-duration-ms` is how long one stays. Which ones are done is
+remembered in the same state file as the basics card.
+
 ## Basics card
 
 Each Halley package version's first native session shows a **Halley
 basics** card: the Field-first mental model plus the essential operations
-(the launcher, moving a window, closing a window, and zoom to fit).
+(the launcher, moving a window, closing a window, zoom to fit, Bring, Join and Carry).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,
-`Mod+Left-drag`, `Mod+Q` and `Mod+O`, with `Mod` spelled as the
+`Mod+Left-drag`, `Mod+Q`, `Mod+O`, `Mod+B`, `Mod+J` and `Mod+C`, with `Mod` spelled as the
 effective key: `Super` on a native session, `Alt` while nested under `--winit`.
 A rebinding renames its row, and an unbound action reads **No shortcut**. When
 no binding opens a common launcher, the first row names the terminal binding

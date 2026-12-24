@@ -39,6 +39,12 @@ shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
 | Focus | `Super+H` | Center the last-focused Field window |
 | Trail | `Super+,` / `Super+.` | Previous/next Trail entry |
+| Bring | `Super+B` / `Super+Shift+B` | [Bring](bring.md) windows out of sight here, or send the focused one back |
+| Carry | `Super+C` / `Super+Shift+C` | [Carry](carry.md) the focused window, or put the last one down |
+| Carry | `Super+Ctrl+C` | Open the drawer |
+| Join | `Super+J` | [Join](join.md) another window to the focused one, or separate the two |
+| Join | `Super+R` / `Super+Ctrl+R` / `Super+Shift+O` | In a join: rotate, share the space equally, or show all of it |
+| Join | `Super+Shift+Arrow` | In a join: swap the two windows |
 | Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
 | Workspace | `Super+Shift+1` … `Super+Shift+0` | Send the focused window to workspace 1 to 10 |
 | Monitor | `Super+Shift+Arrow` | Focus an adjacent monitor |
@@ -393,7 +399,7 @@ hidden it.
 The first native session of each Halley package version also shows the
 basics card: the Field-first mental model and only the essential chords
 (`Mod+D` launcher, `Mod+Left-drag` move, `Mod+Q` close,
-`Mod+O` zoom to fit). It appears until dismissed for that version, captures just
+`Mod+O` zoom to fit, `Mod+B` bring, `Mod+J` join, `Mod+C` carry). It appears until dismissed for that version, captures just
 `Enter`, `Escape`, and the first pointer press or touch, and records the
 dismissed version so it stays hidden on later launches of that same version. Reopen it by hand
 with `halleyctl basics`. See

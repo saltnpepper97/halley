@@ -110,6 +110,7 @@ pub struct Session<D: SessionDriver> {
     pub(super) launch: super::launch::LaunchState,
     /// One-time onboarding state, persisted outside the configuration.
     pub(super) user_state: super::basics::UserState,
+    pub(super) hints: super::hints::Hints,
     pub pointer: Pointer,
     pub cursor: CursorManager,
     pub(crate) cursor_policy: super::cursor::Policy<D>,

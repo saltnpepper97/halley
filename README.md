@@ -98,7 +98,7 @@ one loop:
 
 ### Retrieval
 
-Finding a window again comes down to three questions:
+Finding a window again comes down to four questions:
 
 - **What's next to this?** `Super+Arrow` moves focus to the nearest window in
   that direction.
@@ -107,6 +107,8 @@ Finding a window again comes down to three questions:
   `Super+H` centers the last-focused window.
 - **What's out there?** `Super+O` zooms out until you can see every window on
   every monitor; click one to zoom back in on it.
+- **Can it come to me?** `Super+B` shows everything you cannot see from here.
+  Pick a window and it comes to you.
 
 ---
 
@@ -149,6 +151,9 @@ See [Field behavior](docs/field.md) for configuration and behavior.
 |---|---|
 | `Super+D` | Open the launcher |
 | `Super+T` | Open a terminal |
+| `Super+B` | Bring windows here from out of sight |
+| `Super+J` | Join two windows side by side |
+| `Super+C` | Carry a window with you |
 | `Super+Q` | Close the focused window |
 | `Super+Left-drag` | Move a window |
 | `Super+Right-drag` | Resize a window |

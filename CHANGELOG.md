@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Give Bring (`Mod+B`), Join (`Mod+J`) and Carry (`Mod+C`) default keys, with
+  the rest of their actions, and put the three on the basics card.
+- Point out Bring, Join and Carry once each, at the moment they would first
+  help, unless they were already used. `overlays.notifications.hints` turns this
+  off, and `hint-duration-ms` is how long a hint stays.
 - Add numbered workspaces: ten on every monitor, each its own Field with its
   own windows, position and zoom, coming back exactly as you left it.
   `Mod+1` to `Mod+0` switch the current monitor and leave the others alone, and
@@ -31,16 +36,15 @@ All notable changes to this project will be documented in this file.
   monitors, and in the drawer. Pick one, type to find it, or mark several, and
   they land beside the window you are using. Another key sends a brought window
   back exactly where it was, until you move it well away or send it elsewhere.
-  The actions `bring` and `bring-back` have no default keys, and the new
-  `bring:` section sets it up. See `docs/bring.md`.
+  The new `bring:` section sets
+  it up. See `docs/bring.md`.
 - Add Carry: pick windows up into a drawer at the side of the monitor, travel to
   another workspace or part of the Field with them as small live pictures, and
   put them down there with a click, a drag or the keyboard. Right-click sends
   one back where it came from, and everything can be put down at once, spread
   out. A new titlebar button picks a window up, launching an app you are
   carrying brings it out, and the drawer hides itself for maximized and
-  fullscreen windows. The actions `carry`, `carry-drop`, `carry-drawer` and
-  `carry-scatter` have no default keys. The new `carry:` section,
+  fullscreen windows. The new `carry:` section,
   `carry-side` in a `view.output` block and
   `decorations.titlebars.show-carry-button` set it up. Apps still cannot
   minimize themselves. See `docs/carry.md`.
@@ -48,9 +52,8 @@ All notable changes to this project will be documented in this file.
   one, with a shared divider you can drag. Pick the other window by a letter, by
   pointing or by dragging it, and the side with an arrow key. The two move,
   resize, maximize and travel together, and can be swapped, rotated and shared
-  out equally. Separating them gives each its own size back. The actions `join`,
-  `join-swap`, `join-rotate`, `join-equalize` and `join-fit` have no default
-  keys, and the new `join:` section sets it up. `halleyctl window list` says what
+  out equally. Separating them gives each its own size back. The new
+  `join:` section sets it up. `halleyctl window list` says what
   a window is joined with. See `docs/join.md`.
 - Add the `join` keybind scope, for keys that only work in a join.
 - Add `overlays.notifications.message-duration-ms`, for short answers in the

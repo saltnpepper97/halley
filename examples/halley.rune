@@ -123,6 +123,26 @@ keybinds:
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
+  # Bring windows here from out of sight, or send the focused one back.
+  "$var.mod+b" "bring"
+  "$var.mod+shift+b" "bring-back"
+
+  # Carry the focused window, put the last one down, or open the drawer.
+  "$var.mod+c" "carry"
+  "$var.mod+shift+c" "carry-drop"
+  "$var.mod+ctrl+c" "carry-drawer"
+
+  # Join another window to the focused one, or separate them. The rest only
+  # work in a join; elsewhere Mod+Shift+Arrow focuses another monitor.
+  "$var.mod+j" "join"
+  "$var.mod+r" "join-rotate"
+  "$var.mod+ctrl+r" "join-equalize"
+  "$var.mod+shift+o" "join-fit"
+  "$var.mod+shift+left" "join-swap left"
+  "$var.mod+shift+right" "join-swap right"
+  "$var.mod+shift+up" "join-swap up"
+  "$var.mod+shift+down" "join-swap down"
+
   # Workspaces 1 to 10 on this monitor. Shift sends the focused window there
   # and leaves you where you are.
   "$var.mod+1" "workspace-1"

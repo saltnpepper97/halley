@@ -417,6 +417,28 @@ impl OverlayManager {
         }
     }
 
+    /// Point something out where notices appear, unless one is already there.
+    pub fn show_hint(
+        &mut self,
+        output: String,
+        text: String,
+        duration_ms: u64,
+        now: Duration,
+    ) -> bool {
+        if self.basics.is_some() || self.notification.as_ref().is_some_and(|n| !n.finished(now)) {
+            return false;
+        }
+        self.show_notification(
+            output,
+            text,
+            None,
+            NotificationKind::Success,
+            duration_ms,
+            now,
+        );
+        true
+    }
+
     pub fn clear_config_error(&mut self, now: Duration) -> bool {
         let Some(notification) = self.notification.as_mut() else {
             return false;
