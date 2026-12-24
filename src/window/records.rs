@@ -32,6 +32,9 @@ pub struct WindowRecord {
     /// Set while the user carries the window. It is parked meanwhile, whatever
     /// workspace is showing.
     pub carried: Option<Carried>,
+    /// Set on a main window the user brought here, for as long as it can go
+    /// back.
+    pub brought: Option<Brought>,
     /// Where the window goes back to when its unplugged monitor returns.
     pub home: Option<Home>,
 }
@@ -76,6 +79,25 @@ pub struct Origin {
     pub location: Point<i32, Logical>,
     pub maximized: bool,
     pub fullscreen: bool,
+}
+
+/// A window the user brought from somewhere else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Brought {
+    /// Position in the order things were brought.
+    pub order: u64,
+    /// Where it and its dialogs came from.
+    pub members: Vec<(WindowId, Carried)>,
+    /// Where it came down. It forgets the rest once it is moved away from here.
+    pub landed: Landed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Landed {
+    pub output: String,
+    pub workspace: WorkspaceNumber,
+    /// From its monitor's top-left corner in the Field.
+    pub location: Point<i32, Logical>,
 }
 
 /// A fullscreen change asked for while a window was parked.
@@ -211,6 +233,7 @@ impl WindowRecords {
                 parked: None,
                 urgent: false,
                 carried: None,
+                brought: None,
                 home: None,
             },
         );

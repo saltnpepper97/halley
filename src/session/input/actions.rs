@@ -197,6 +197,14 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::DecayBounceToggle => {
             session.settings.decay.bounce = !session.settings.decay.bounce;
         }
+        super::dispatch::SessionControl::Bring => {
+            if let Some(output) = action_output {
+                super::super::bring::toggle(session, &output);
+            }
+        }
+        super::dispatch::SessionControl::BringBack => {
+            super::super::bring::send_back(session);
+        }
         super::dispatch::SessionControl::CarryPickUp => {
             super::super::carry::pick_up_focused(session, action_output.as_deref());
         }

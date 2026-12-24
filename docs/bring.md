@@ -1,0 +1,106 @@
+# Bring
+
+Fetch a window to where you are, without going to get it. Your view does not
+move. When you are done with the window, one key sends it back where it was.
+
+[Carry](carry.md) is for taking windows with you. Bring is for having them come
+to you.
+
+## Choosing
+
+`Mod+B`, if you add the binds [below](#keys), dims the monitor and shows the
+windows you cannot see from here as live pictures:
+
+- windows out of view or covered by others
+- windows on other workspaces, with the workspace's number
+- windows on other monitors, with the monitor's name
+- windows you are [carrying](carry.md)
+
+Each one flies in from where it is. The one you used last comes first and is
+already selected, so `Mod+B`, `Enter` brings it straight here.
+
+| Key | What it does |
+|---|---|
+| Letters | Show only windows with that in their title or app name |
+| Arrows, `Tab` | Select another window |
+| `Enter` | Bring the selected window, or all marked ones |
+| `Space` | Mark the selected window, to bring several together |
+| `Shift+Enter` | Go to the selected window instead |
+| `Backspace` | Delete a letter; with `Ctrl`, all of them |
+| `Esc` | Bring nothing |
+
+Since `Space` marks, type words without spaces: `newtab` finds "New Tab".
+
+With the mouse, click a window to bring it along with any marked ones,
+right-click to mark it, and click beside the pictures to bring nothing.
+
+## Landing
+
+A window lands beside the one you are using if there is room, or else near the
+middle. Its dialogs come with it. A window that was maximized or fullscreen
+comes as an ordinary one. If something covers the monitor, a game pauses, and
+other fullscreen or maximized windows step back.
+
+Pinned windows cannot be moved, so choosing one goes to it instead. A pinned
+window marked with others is left where it is.
+
+## Sending back
+
+`Mod+Shift+B` sends the focused window back to the exact workspace and place it
+came from. If it was maximized or fullscreen, it is again. If the focused window
+was not brought, the one you brought last goes back. If there is none, nothing
+happens.
+
+A brought window is an ordinary window and stays as long as you like. It forgets
+where it came from when you:
+
+- move it well away from where it landed, by default more than half its own width
+  or height
+- send it to another workspace or monitor
+- carry it
+
+Resizing it, using it or moving it a little does not count.
+
+## Keys
+
+The actions have no default keys. These are the suggested ones:
+
+```rune
+"$var.mod+b" "bring"
+"$var.mod+shift+b" "bring-back"
+```
+
+| Action | What it does |
+|---|---|
+| `bring` | Choose windows to bring; press again to bring nothing |
+| `bring-back` | Send a brought window back |
+
+## Configuration
+
+```rune
+bring:
+  gap 28
+  max-height 0.42
+  forget-distance 0.5
+end
+```
+
+| Setting | Accepts | Default | What it does |
+|---|---|---|---|
+| `gap` | 0 to 256 | 28 | Space between pictures |
+| `margin` | 0.0 to 0.4 | 0.06 | Share of the monitor left free on every side |
+| `max-height` | 0.05 to 1.0 | 0.42 | Most of the monitor's height one picture may take |
+| `radius` | 0 to 64 | 10 | Corner radius of pictures |
+| `border-width` | 0 to 16 | 3 | Border of pictures |
+| `border-colour` | hex colour | unfocused border | Its colour |
+| `active-border-colour` | hex colour | focused border | Its colour when selected |
+| `marked-border-colour` | hex colour | focused border | Its colour when marked |
+| `titles` | `true`, `false` | `true` | Show titles under pictures |
+| `hints` | `true`, `false` | `true` | Show the keys at the bottom |
+| `in-view` | 0.0 to 1.0 | 0.35 | A window is left out when at least this share of it already shows |
+| `landing-gap` | 0 to 512 | 16 | Space between a brought window and the one beside it |
+| `forget-distance` | 0.0 to 100.0 | 0.5 | How far a brought window can be moved before it forgets where it came from, as a share of its own size |
+| `duration-ms` | 0 to 2000 | 260 | How long windows take to move |
+
+The dimming behind the pictures is `overlays.backdrop`. With
+`animations.enabled false`, everything moves at once.

@@ -73,7 +73,7 @@ impl<D: SessionDriver> PointerWarpHandler for Session<D> {
             || self.interactions.has_grab()
             || (pointer.is_grabbed() && !super::client_click_grab_active(self))
             || self.capture.is_active()
-            || self.shell.focus_cycle.is_open()
+            || self.shell.choosing_window()
             || self.shell.overlays.confirmation_modal_active()
             || self.shell.overlays.basics_card_accepts_input()
         {

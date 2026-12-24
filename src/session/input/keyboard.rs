@@ -9,6 +9,8 @@ enum KeyboardOutcome {
     ZoomFitLeave,
     FocusCycleCancel,
     FocusCycleIntercept,
+    Bring(crate::session::bring::Key),
+    BringIntercept,
     Carry(crate::session::carry::SelectKey),
     CarryIntercept,
     CaptureAccept,
@@ -180,7 +182,11 @@ pub(super) fn handle<D, B>(
                 }
                 return FilterResult::Intercept(KeyboardOutcome::FocusCycleIntercept);
             }
-            match modal_key_routing(data.capture.is_active(), state, release_is_suppressed) {
+            match modal_key_routing(
+                data.capture.is_active() || data.shell.bring.is_open(),
+                state,
+                release_is_suppressed,
+            ) {
                 ModalKeyRouting::SuppressRelease => {
                     return FilterResult::Intercept(KeyboardOutcome::CaptureIntercept);
                 }
@@ -226,6 +232,31 @@ pub(super) fn handle<D, B>(
             }
             if state != KeyState::Pressed {
                 return FilterResult::Forward;
+            }
+            if data.shell.bring.is_open() {
+                let sym = handle.raw_latin_sym_or_raw_current_sym();
+                let toggled = match_keyboard_binding(
+                    &data.keyboard.binds,
+                    modifiers,
+                    data.keyboard.side_modifiers,
+                    crate::input::BindingContext::default(),
+                    sym,
+                    keycode,
+                )
+                .filter(|bind| bind.action == halley_config::Action::Bring);
+                if let Some(bind) = toggled {
+                    return FilterResult::Intercept(KeyboardOutcome::Action(bind.clone()));
+                }
+                let key = super::bring::key(
+                    sym,
+                    handle.modified_sym().key_char(),
+                    modifiers.shift,
+                    modifiers.ctrl,
+                    modifiers.alt || modifiers.logo,
+                );
+                return FilterResult::Intercept(
+                    key.map_or(KeyboardOutcome::BringIntercept, KeyboardOutcome::Bring),
+                );
             }
             let sym = handle.raw_latin_sym_or_raw_current_sym();
             // A launcher or another panel in use gets its keys.
@@ -325,6 +356,13 @@ pub(super) fn handle<D, B>(
             if state == KeyState::Pressed {
                 session.interactions.suppressed_keys.suppress(keycode);
             }
+        }
+        Some(KeyboardOutcome::Bring(key)) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+            crate::session::bring::key(session, key);
+        }
+        Some(KeyboardOutcome::BringIntercept) => {
+            session.interactions.suppressed_keys.suppress(keycode);
         }
         Some(KeyboardOutcome::Carry(key)) => {
             session.interactions.suppressed_keys.suppress(keycode);

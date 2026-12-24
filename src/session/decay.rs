@@ -160,7 +160,7 @@ pub(super) fn is_faint<D: SessionDriver>(session: &Session<D>, window: &Window) 
 fn scene<D: SessionDriver>(session: &Session<D>, now: Duration) -> Option<Scene> {
     let busy = session.session_lock.active()
         || session.capture.is_active()
-        || session.shell.focus_cycle.is_open()
+        || session.shell.choosing_window()
         || session.shell.overlays.confirmation_modal_active()
         || session.interactions.has_grab();
     if busy {

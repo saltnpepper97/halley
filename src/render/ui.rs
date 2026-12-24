@@ -25,6 +25,7 @@ pub enum UiSlot {
     AppIcon(u32),
     SessionLockBackdrop,
     FocusCycleBackdrop,
+    BringBackdrop,
     ShellBackdrop,
     SourceChooserBackdrop,
     /// One of the four dimmed regions around the capture selection.

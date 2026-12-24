@@ -21,6 +21,7 @@ use super::RenderRequest;
 use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
+mod bring;
 mod capture_ui;
 mod carry;
 mod chrome;
@@ -30,6 +31,7 @@ mod desktop;
 mod effects;
 mod live_collection;
 mod overview;
+mod picture;
 mod privacy;
 mod window_stack;
 mod windows;
@@ -338,6 +340,35 @@ fn build_logical(
         &mut focus_cycle,
     )?;
     elements.extend(focus_cycle);
+    elements.extend(bring::bring_elements(
+        renderer,
+        output,
+        bring::BringRenderContext {
+            state: request.overlays.bring,
+            config: request.visuals.bring,
+            windows: request.desktop.windows,
+            style: picture::PictureStyle {
+                window_rules: request.desktop.window_rules,
+                decorations: request.visuals.decorations,
+                font: request.visuals.font,
+                overlays: request.overlays.overlay_config,
+                fullscreen: request.desktop.fullscreen,
+                privacy,
+                radius: request.visuals.bring.radius,
+                border_width: request.visuals.bring.border_width,
+            },
+            shadow: request.visuals.shadows.overlay,
+            screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
+            now: request.frame.target_presentation_time,
+        },
+        crate::render::overlays::preview::OverlayPreviewRenderers {
+            titlebar: request.resources.titlebar_renderer,
+            decoration: request.resources.window_decoration_renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        request.resources.shadow_renderer,
+    )?);
     // Native XDG and X11 override-redirect popups use a desktop popup plane.
     // It sits in front of panels (`Layer::Top`) so menus are not clipped by a
     // status bar, while overlay surfaces and compositor UI remain authoritative.
@@ -370,13 +401,17 @@ fn build_logical(
             state: request.overlays.carry,
             config: request.visuals.carry,
             windows: request.desktop.windows,
-            window_rules: request.desktop.window_rules,
-            decorations: request.visuals.decorations,
-            font: request.visuals.font,
-            overlays: request.overlays.overlay_config,
-            fullscreen: request.desktop.fullscreen,
+            style: picture::PictureStyle {
+                window_rules: request.desktop.window_rules,
+                decorations: request.visuals.decorations,
+                font: request.visuals.font,
+                overlays: request.overlays.overlay_config,
+                fullscreen: request.desktop.fullscreen,
+                privacy,
+                radius: request.visuals.carry.radius,
+                border_width: request.visuals.carry.border_width,
+            },
             shadow: request.visuals.shadows.overlay,
-            privacy,
             screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
             now: request.frame.target_presentation_time,
         },

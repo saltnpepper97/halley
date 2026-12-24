@@ -1057,11 +1057,18 @@ fn send_output_frame_callbacks(app: &mut TtyApp, output: &Output) {
         .map(OutputFrameState::frame_callback_sequence)
         .unwrap_or_default();
     if !app.session_lock.active() {
-        crate::shell::carry::send_thumbnail_frames(
-            &app.shell.carry,
+        let now = crate::frame_clock::monotonic_now();
+        let name = output.name();
+        let mut seen = crate::shell::carry::seen(&app.shell.carry, &app.windows, &name, now);
+        seen.extend(crate::shell::bring::seen(
+            &app.shell.bring,
             &app.windows,
+            &name,
+            now,
+        ));
+        crate::wayland::frame_callbacks::send_picture_frames(
+            seen,
             output,
-            crate::frame_clock::monotonic_now(),
             elapsed,
             frame_callback_sequence,
         );
@@ -1386,6 +1393,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     );
     let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
     let carry_animating = super::carry::refresh(app, output, target_presentation_time);
+    let bring_animating = super::bring::refresh(app, output, target_presentation_time);
     let background_animating = app.background_animates_on_output(output, target_presentation_time);
     let overlay_animating = app
         .shell
@@ -1427,8 +1435,11 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || background_animating
         || fullscreen_animating
         || maximize_animating;
-    let local_animating =
-        bearings_animating || focus_cycle_animating || carry_animating || overlay_animating;
+    let local_animating = bearings_animating
+        || focus_cycle_animating
+        || carry_animating
+        || bring_animating
+        || overlay_animating;
     let mut frame_demand = FrameDemand::new(
         geometry_animating,
         local_animating,
@@ -1485,6 +1496,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 capture_overlay: app.capture.overlay(),
                 bearings: &app.shell.bearings,
                 focus_cycle: &app.shell.focus_cycle,
+                bring: &app.shell.bring,
                 carry: &app.shell.carry,
                 overlays: &app.shell.overlays,
                 overlay_config: &app.settings.overlays,
@@ -1493,6 +1505,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 decorations: &app.settings.decorations,
                 pins: &app.settings.field.pins,
                 decay: &app.settings.decay,
+                bring: &app.settings.bring,
                 carry: &app.settings.carry,
                 font: &app.settings.font,
                 debug: app.settings.debug,
@@ -1590,6 +1603,7 @@ fn auto_vrr_eligible(app: &TtyApp, output: &Output, now: Duration) -> bool {
         || app.capture.is_active()
         || app.settings.debug.overlay_fps
         || app.shell.focus_cycle.session().is_some()
+        || app.shell.bring.visible(&output.name())
         || app.shell.bearings.mix(&output.name()) > 0.002
         || app
             .shell

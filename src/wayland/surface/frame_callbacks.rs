@@ -45,6 +45,20 @@ pub fn callback_output(
     Some(output.clone())
 }
 
+/// Let windows shown as live pictures on a monitor draw their next frame.
+pub(crate) fn send_picture_frames<'a>(
+    windows: impl IntoIterator<Item = &'a smithay::desktop::Window>,
+    output: &smithay::output::Output,
+    elapsed: std::time::Duration,
+    sequence: u32,
+) {
+    for window in windows {
+        window.send_frame(output, elapsed, FALLBACK_THROTTLE, |surface, states| {
+            callback_output(surface, states, output, sequence, false)
+        });
+    }
+}
+
 #[cfg(test)]
 pub fn already_sent_in_sequence(last: Option<(&str, u32)>, output: &str, sequence: u32) -> bool {
     last.is_some_and(|(last_output, last_sequence)| {

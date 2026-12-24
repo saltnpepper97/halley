@@ -1,0 +1,173 @@
+//! Bring with real clients: what the mosaic shows, where windows come down, and
+//! that they go back exactly where they were.
+use super::fullscreen_multi_output::{Input, place};
+use super::workspaces::{bounds, switch};
+use super::*;
+
+// Captured pixels are blue first.
+const RED: [u8; 3] = [0, 0, 255];
+const GREEN: [u8; 3] = [0, 255, 0];
+
+const BRING: u32 = 87; // F11
+const BACK: u32 = 110; // Insert
+const CARRY: u32 = 59; // F1
+const DROP: u32 = 60; // F2
+const FULLSCREEN: u32 = 68; // F10
+const ENTER: u32 = 28;
+const ESCAPE: u32 = 1;
+const SPACE: u32 = 57;
+const SHIFT: u32 = 42;
+const R: u32 = 19;
+const Z: u32 = 44;
+const LEFT: u32 = 272;
+
+fn settle() {
+    thread::sleep(Duration::from_millis(450));
+}
+
+fn tap(input: &Input, key: u32) {
+    input.key(key, true);
+    input.key(key, false);
+    settle();
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; bring with real clients"]
+fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
+    let mut fixture = Fixture::with_two_outputs("");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    let green_id = fixture.window("green").id;
+    place(&mut fixture, green_id, false);
+    let (mut queue, mut red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    red.resize_for_configures = true;
+    let id = fixture.window("red").id;
+    place(&mut fixture, id, false);
+    request_native_focus(&mut fixture, green_id);
+    settle();
+    let green_home = bounds(&mut fixture, GREEN).expect("drawn");
+    request_native_focus(&mut fixture, id);
+    settle();
+    let red_home = bounds(&mut fixture, RED).expect("drawn");
+
+    // On an empty workspace both are out of sight. The mosaic shows them, and
+    // choosing nothing leaves everything alone.
+    switch(&mut fixture, "winit", 2);
+    settle();
+    tap(&input, BRING);
+    assert!(bounds(&mut fixture, RED).is_some() && bounds(&mut fixture, GREEN).is_some());
+    tap(&input, ESCAPE);
+    assert_eq!(bounds(&mut fixture, RED), None);
+    assert_eq!(fixture.window("red").workspace, 1);
+
+    // The one used last is already selected. The user stays where they are.
+    tap(&input, BRING);
+    tap(&input, ENTER);
+    let info = fixture.window("red");
+    assert_eq!(
+        (info.workspace, info.visible, info.focused),
+        (2, true, true)
+    );
+    let landed = bounds(&mut fixture, RED).expect("here");
+    assert_eq!(landed[2], red_home[2], "its own size");
+    assert_eq!(bounds(&mut fixture, GREEN), None, "still over there");
+
+    // It is in view, so only the other one is offered. It lands beside.
+    tap(&input, BRING);
+    tap(&input, ENTER);
+    let beside = bounds(&mut fixture, GREEN).expect("beside");
+    assert!(fixture.window("green").focused);
+    assert_eq!(bounds(&mut fixture, RED), Some(landed), "nothing moved");
+    assert!(
+        beside[0] >= landed[0] + landed[2] || beside[0] + beside[2] <= landed[0],
+        "{beside:?} beside {landed:?}"
+    );
+
+    // Back goes the focused one, then the other.
+    tap(&input, BACK);
+    assert_eq!(fixture.window("green").workspace, 1);
+    assert_eq!(bounds(&mut fixture, GREEN), None);
+    tap(&input, BACK);
+    assert_eq!(fixture.window("red").workspace, 1);
+    tap(&input, BACK);
+    switch(&mut fixture, "winit", 1);
+    settle();
+    assert_eq!(bounds(&mut fixture, RED), Some(red_home));
+    request_native_focus(&mut fixture, green_id);
+    settle();
+    assert_eq!(bounds(&mut fixture, GREEN), Some(green_home));
+    request_native_focus(&mut fixture, id);
+
+    // Typing finds one, and nothing typed reaches an app or brings the wrong
+    // window. Marking brings several together.
+    switch(&mut fixture, "winit", 2);
+    settle();
+    tap(&input, BRING);
+    tap(&input, Z);
+    tap(&input, ENTER);
+    assert!(!fixture.window("red").visible && !fixture.window("green").visible);
+    tap(&input, ESCAPE);
+    tap(&input, BRING);
+    tap(&input, SPACE);
+    tap(&input, 106); // Right
+    tap(&input, SPACE);
+    tap(&input, ENTER);
+    assert!(fixture.window("red").visible && fixture.window("green").visible);
+
+    // Carried and put down again, one has a new home. The other goes back.
+    request_native_focus(&mut fixture, id);
+    tap(&input, CARRY);
+    tap(&input, DROP);
+    settle();
+    settle();
+    assert!(fixture.window("red").focused);
+    tap(&input, BACK);
+    assert_eq!(fixture.window("green").workspace, 1);
+    tap(&input, BACK);
+    assert_eq!(fixture.window("red").workspace, 2);
+
+    // Going there instead, and bringing with the mouse.
+    tap(&input, BRING);
+    input.key(SHIFT, true);
+    tap(&input, ENTER);
+    input.key(SHIFT, false);
+    settle();
+    assert!(fixture.window("green").focused);
+    assert_eq!(fixture.window("green").workspace, 1);
+    tap(&input, BRING);
+    tap(&input, R);
+    let picture = bounds(&mut fixture, RED).expect("the only one left");
+    input.motion(
+        (picture[0] + picture[2] / 2) as f64,
+        picture[1] as f64 + 10.0,
+    );
+    input.button(LEFT, true);
+    input.button(LEFT, false);
+    settle();
+    let info = fixture.window("red");
+    assert_eq!((info.workspace, info.focused), (1, true));
+
+    // A fullscreen window comes as a window and goes back to fullscreen.
+    tap(&input, FULLSCREEN);
+    wait_for("fullscreen", || {
+        queue.roundtrip(&mut red).unwrap();
+        (bounds(&mut fixture, RED)?[2] > 1000).then_some(())
+    });
+    switch(&mut fixture, "winit", 3);
+    settle();
+    tap(&input, BRING);
+    tap(&input, ENTER);
+    queue.roundtrip(&mut red).unwrap();
+    settle();
+    assert_eq!(fixture.window("red").workspace, 3);
+    assert!(bounds(&mut fixture, RED).unwrap()[2] < 1000);
+    tap(&input, BACK);
+    queue.roundtrip(&mut red).unwrap();
+    switch(&mut fixture, "winit", 1);
+    wait_for("fullscreen again", || {
+        queue.roundtrip(&mut red).unwrap();
+        (bounds(&mut fixture, RED)?[2] > 1000).then_some(())
+    });
+}

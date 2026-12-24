@@ -84,7 +84,7 @@ The `decay-bounce-toggle` action turns the bounce on or off until the
 configuration is next loaded. It has no default key:
 
 ```rune
-"$var.mod+shift+b" "decay-bounce-toggle"
+"$var.mod+ctrl+b" "decay-bounce-toggle"
 ```
 
 With `animations.enabled false`, windows decay and come back without animating.

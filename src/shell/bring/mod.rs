@@ -1,0 +1,572 @@
+//! The mosaic of windows that are out of sight, to choose some to bring here.
+//!
+//! This is only what is shown and chosen. `session::bring` decides which
+//! windows are in it and what happens to the chosen ones. Before every frame it
+//! calls [`BringState::arrange`]; every picture then eases from wherever it is
+//! on screen to where it belongs.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use halley_config::{AnimationMotion, Direction};
+use halley_core::field::WindowId;
+use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
+
+use crate::animation::{MotionTimeline, RectGlide, motion, scaled};
+
+pub(crate) mod layout;
+
+type Rect = Rectangle<i32, Physical>;
+
+/// How much the selected picture grows.
+const EMPHASIS: f64 = 1.04;
+
+/// A window that can be chosen, with its dialogs.
+#[derive(Clone, Debug)]
+pub(crate) struct Candidate {
+    pub id: WindowId,
+    /// Every window of the unit, from front to back.
+    pub members: Vec<WindowId>,
+    pub title: String,
+    pub app: Option<String>,
+    /// Where it is, when that is not simply out of view here.
+    pub place: Option<String>,
+    pub size: Size<i32, Logical>,
+    /// Where it comes in from, and goes back to when it is not chosen.
+    pub from: Rect,
+}
+
+impl Candidate {
+    /// Whether what was typed is in the title or the app's name. Spaces do not
+    /// count, because Space marks a window instead.
+    fn matches(&self, query: &str) -> bool {
+        let plain = |text: &str| {
+            text.chars()
+                .filter(|letter| !letter.is_whitespace())
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        let query = plain(query);
+        plain(&self.title).contains(&query)
+            || self
+                .app
+                .as_deref()
+                .is_some_and(|app| plain(app).contains(&query))
+    }
+}
+
+/// A strength from 0 to 1 that eases to wherever it was last told to go.
+#[derive(Clone, Copy, Debug)]
+struct Fade {
+    timeline: MotionTimeline,
+    target: f64,
+}
+
+impl Fade {
+    fn new() -> Self {
+        Self {
+            timeline: MotionTimeline::between(motion(0, false), Duration::ZERO, 0.0, 0.0, 0.0),
+            target: 0.0,
+        }
+    }
+
+    fn go_to(&mut self, target: f64, motion: AnimationMotion, now: Duration) {
+        if target != self.target {
+            let from = self.timeline.value_at(now);
+            self.timeline = MotionTimeline::between(motion, now, from, target, 0.0);
+            self.target = target;
+        }
+    }
+
+    fn at(&self, now: Duration) -> f32 {
+        self.timeline.value_at(now).clamp(0.0, 1.0) as f32
+    }
+
+    fn finished(&self, now: Duration) -> bool {
+        self.timeline.is_finished_at(now)
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Card {
+    window: Candidate,
+    glide: RectGlide,
+    fade: Fade,
+    /// Position in the order things were marked.
+    marked: Option<u32>,
+}
+
+impl Card {
+    fn picture(&self, selected: bool, now: Duration) -> Picture<'_> {
+        Picture {
+            window: &self.window,
+            rect: self.glide.rect_at(now),
+            alpha: self.fade.at(now),
+            selected,
+            marked: self.marked.is_some(),
+        }
+    }
+}
+
+/// A picture on its way out, on the monitor it is shown on.
+struct Leaving {
+    output: String,
+    card: Card,
+    /// It turns into the window itself, so it stays in front.
+    landing: bool,
+}
+
+/// What covers the desktop behind the mosaic, and the line above it.
+struct Shade {
+    fade: Fade,
+    query: String,
+    found: bool,
+}
+
+struct Mosaic {
+    output: String,
+    cards: Vec<Card>,
+    query: String,
+    selected: Option<WindowId>,
+    marks: u32,
+    /// Where the pictures that match belong, in order.
+    slots: Vec<(WindowId, Rect)>,
+}
+
+impl Mosaic {
+    fn matching(&self) -> impl Iterator<Item = &Card> {
+        self.cards
+            .iter()
+            .filter(|card| card.window.matches(&self.query))
+    }
+
+    fn select_first(&mut self) {
+        let first = self.matching().next().map(|card| card.window.id);
+        self.selected = first;
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct BringState {
+    open: Option<Mosaic>,
+    leaving: Vec<Leaving>,
+    shades: HashMap<String, Shade>,
+}
+
+/// One picture to draw.
+#[derive(Clone, Debug)]
+pub(crate) struct Picture<'a> {
+    pub window: &'a Candidate,
+    pub rect: Rect,
+    pub alpha: f32,
+    pub selected: bool,
+    pub marked: bool,
+}
+
+/// The line above the mosaic.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Line<'a> {
+    pub query: &'a str,
+    /// Whether any window matches.
+    pub found: bool,
+}
+
+impl BringState {
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// The monitor the mosaic is on.
+    pub(crate) fn output(&self) -> Option<&str> {
+        self.open.as_ref().map(|mosaic| mosaic.output.as_str())
+    }
+
+    pub(crate) fn open(
+        &mut self,
+        output: String,
+        windows: Vec<Candidate>,
+        motion: AnimationMotion,
+        now: Duration,
+    ) {
+        let cards = windows
+            .into_iter()
+            .map(|window| {
+                // One still on its way out turns round where it is.
+                let returning = self
+                    .leaving
+                    .iter()
+                    .position(|leaving| {
+                        leaving.card.window.id == window.id && leaving.output == output
+                    })
+                    .map(|index| self.leaving.swap_remove(index).card);
+                let (glide, fade) = returning
+                    .map(|card| (card.glide, card.fade))
+                    .unwrap_or_else(|| (RectGlide::resting(window.from), Fade::new()));
+                Card {
+                    window,
+                    glide,
+                    fade,
+                    marked: None,
+                }
+            })
+            .collect::<Vec<_>>();
+        let shade = self.shades.entry(output.clone()).or_insert_with(|| Shade {
+            fade: Fade::new(),
+            query: String::new(),
+            found: true,
+        });
+        shade.fade.go_to(1.0, motion, now);
+        let mut mosaic = Mosaic {
+            output,
+            cards,
+            query: String::new(),
+            selected: None,
+            marks: 0,
+            slots: Vec::new(),
+        };
+        mosaic.select_first();
+        self.open = Some(mosaic);
+    }
+
+    /// Put the mosaic away. The windows go back to where they came in from,
+    /// except those that are about to [`land`](Self::land).
+    pub(crate) fn close(&mut self, landing: &[WindowId], motion: AnimationMotion, now: Duration) {
+        let Some(mosaic) = self.open.take() else {
+            return;
+        };
+        if let Some(shade) = self.shades.get_mut(&mosaic.output) {
+            shade.fade.go_to(0.0, motion, now);
+        }
+        for mut card in mosaic.cards {
+            let landing = landing.contains(&card.window.id);
+            card.fade.go_to(0.0, motion, now);
+            if !landing {
+                card.glide.go_to(card.window.from, motion, now);
+            }
+            self.leaving.push(Leaving {
+                output: mosaic.output.clone(),
+                card,
+                landing,
+            });
+        }
+    }
+
+    /// Let a chosen picture follow its window down to `to`.
+    pub(crate) fn land(&mut self, id: WindowId, to: Rect, motion: AnimationMotion, now: Duration) {
+        for leaving in &mut self.leaving {
+            if leaving.landing && leaving.card.window.id == id {
+                leaving.card.glide.go_to(to, motion, now);
+            }
+        }
+    }
+
+    /// Show a window going out of sight from where it was on a monitor.
+    pub(crate) fn send_off(
+        &mut self,
+        output: String,
+        window: Candidate,
+        from: Rect,
+        motion: AnimationMotion,
+        now: Duration,
+    ) {
+        let mut glide = RectGlide::resting(from);
+        glide.go_to(window.from, motion, now);
+        let fade = Fade {
+            timeline: MotionTimeline::between(motion, now, 1.0, 0.0, 0.0),
+            target: 0.0,
+        };
+        self.leaving.push(Leaving {
+            output,
+            card: Card {
+                window,
+                glide,
+                fade,
+                marked: None,
+            },
+            landing: false,
+        });
+    }
+
+    /// Follow what the windows are called now, and drop those that are gone.
+    pub(crate) fn update(&mut self, mut now_called: impl FnMut(&mut Candidate) -> bool) {
+        self.leaving
+            .retain_mut(|leaving| now_called(&mut leaving.card.window));
+        let Some(mosaic) = self.open.as_mut() else {
+            return;
+        };
+        mosaic.cards.retain_mut(|card| now_called(&mut card.window));
+        if !mosaic
+            .matching()
+            .any(|card| Some(card.window.id) == mosaic.selected)
+        {
+            mosaic.select_first();
+        }
+    }
+
+    /// Put every picture where it belongs.
+    pub(crate) fn arrange(&mut self, room: layout::Room, motion: AnimationMotion, now: Duration) {
+        let Some(mosaic) = self.open.as_mut() else {
+            return;
+        };
+        let (ids, sizes): (Vec<_>, Vec<_>) = mosaic
+            .matching()
+            .map(|card| (card.window.id, card.window.size))
+            .unzip();
+        mosaic.slots = ids.into_iter().zip(layout::mosaic(&sizes, room)).collect();
+        for card in &mut mosaic.cards {
+            let slot = mosaic
+                .slots
+                .iter()
+                .find(|(id, _)| *id == card.window.id)
+                .map(|(_, slot)| *slot);
+            card.fade
+                .go_to(if slot.is_some() { 1.0 } else { 0.0 }, motion, now);
+            if let Some(slot) = slot {
+                let grown = mosaic.selected == Some(card.window.id);
+                card.glide.go_to(
+                    if grown { scaled(slot, EMPHASIS) } else { slot },
+                    motion,
+                    now,
+                );
+            }
+        }
+        if let Some(shade) = self.shades.get_mut(&mosaic.output) {
+            shade.query.clone_from(&mosaic.query);
+            shade.found = !mosaic.slots.is_empty();
+        }
+    }
+
+    /// Whether anything still moves. Drops what is done.
+    pub(crate) fn tick(&mut self, output: &str, now: Duration) -> bool {
+        let moving = |card: &Card| !card.glide.finished(now) || !card.fade.finished(now);
+        let animating = self.leaving.iter().any(|leaving| leaving.output == output)
+            || self
+                .shades
+                .get(output)
+                .is_some_and(|shade| !shade.fade.finished(now) || shade.fade.target == 0.0)
+            || self
+                .open
+                .as_ref()
+                .is_some_and(|mosaic| mosaic.output == output && mosaic.cards.iter().any(moving));
+        self.leaving.retain(|leaving| moving(&leaving.card));
+        self.shades
+            .retain(|_, shade| shade.fade.target > 0.0 || !shade.fade.finished(now));
+        animating
+    }
+
+    pub(crate) fn forget_output(&mut self, output: &str) {
+        if self.output() == Some(output) {
+            self.open = None;
+        }
+        self.leaving.retain(|leaving| leaving.output != output);
+        self.shades.remove(output);
+    }
+
+    /// Whether any of it is on a monitor.
+    pub(crate) fn visible(&self, output: &str) -> bool {
+        self.shades.contains_key(output)
+            || self.leaving.iter().any(|leaving| leaving.output == output)
+    }
+
+    /// How strongly the desktop is covered, and the line above the mosaic.
+    pub(crate) fn shade(&self, output: &str, now: Duration) -> Option<(f32, Line<'_>)> {
+        let shade = self.shades.get(output)?;
+        Some((
+            shade.fade.at(now),
+            Line {
+                query: &shade.query,
+                found: shade.found,
+            },
+        ))
+    }
+
+    /// What to draw on a monitor, front to back.
+    pub(crate) fn pictures(&self, output: &str, now: Duration) -> Vec<Picture<'_>> {
+        let selected = self.selected();
+        let picture = |card, selected| Card::picture(card, selected, now);
+        let mut pictures = Vec::new();
+        let leaving = |landing: bool| {
+            self.leaving
+                .iter()
+                .filter(move |leaving| leaving.output == output && leaving.landing == landing)
+        };
+        pictures.extend(leaving(true).map(|leaving| picture(&leaving.card, false)));
+        if let Some(mosaic) = self.open.as_ref().filter(|mosaic| mosaic.output == output) {
+            let is_selected = |card: &&Card| Some(card.window.id) == selected;
+            pictures.extend(
+                mosaic
+                    .cards
+                    .iter()
+                    .filter(is_selected)
+                    .map(|card| picture(card, true)),
+            );
+            pictures.extend(
+                mosaic
+                    .cards
+                    .iter()
+                    .filter(|card| !is_selected(card))
+                    .map(|card| picture(card, false)),
+            );
+        }
+        pictures.extend(leaving(false).map(|leaving| picture(&leaving.card, false)));
+        pictures.retain(|picture| picture.alpha > 0.0);
+        pictures
+    }
+
+    pub(crate) fn rect(&self, id: WindowId, now: Duration) -> Option<Rect> {
+        let mosaic = self.open.as_ref()?;
+        mosaic
+            .cards
+            .iter()
+            .find(|card| card.window.id == id)
+            .map(|card| card.glide.rect_at(now))
+    }
+
+    pub(crate) fn selected(&self) -> Option<WindowId> {
+        self.open.as_ref()?.selected
+    }
+
+    pub(crate) fn selected_title(&self) -> Option<&str> {
+        let mosaic = self.open.as_ref()?;
+        mosaic
+            .cards
+            .iter()
+            .find(|card| Some(card.window.id) == mosaic.selected)
+            .map(|card| card.window.title.as_str())
+    }
+
+    /// The picture at a place on the mosaic's monitor.
+    pub(crate) fn hit(&self, point: Point<f64, Physical>) -> Option<WindowId> {
+        let mosaic = self.open.as_ref()?;
+        let point = point.to_i32_floor();
+        mosaic
+            .slots
+            .iter()
+            .find(|(_, slot)| slot.contains(point))
+            .map(|(id, _)| *id)
+    }
+
+    pub(crate) fn select(&mut self, id: WindowId) -> bool {
+        let Some(mosaic) = self.open.as_mut() else {
+            return false;
+        };
+        let changed = mosaic.selected != Some(id);
+        mosaic.selected = Some(id);
+        changed
+    }
+
+    /// The windows to act on: the marked ones, or else the selected one.
+    pub(crate) fn chosen(&self) -> Vec<WindowId> {
+        let Some(mosaic) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let mut marked = mosaic
+            .cards
+            .iter()
+            .filter_map(|card| Some((card.marked?, card.window.id)))
+            .collect::<Vec<_>>();
+        marked.sort_unstable_by_key(|(order, _)| *order);
+        if marked.is_empty() {
+            return mosaic.selected.into_iter().collect();
+        }
+        marked.into_iter().map(|(_, id)| id).collect()
+    }
+
+    pub(crate) fn type_text(&mut self, text: &str) {
+        self.edit(|query| query.push_str(text));
+    }
+
+    pub(crate) fn erase(&mut self) {
+        self.edit(|query| {
+            query.pop();
+        });
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.edit(String::clear);
+    }
+
+    fn edit(&mut self, change: impl FnOnce(&mut String)) {
+        if let Some(mosaic) = self.open.as_mut() {
+            let before = mosaic.query.clone();
+            change(&mut mosaic.query);
+            if mosaic.query != before {
+                mosaic.select_first();
+            }
+        }
+    }
+
+    pub(crate) fn go(&mut self, direction: Direction) {
+        let Some(mosaic) = self.open.as_mut() else {
+            return;
+        };
+        let rects = mosaic
+            .slots
+            .iter()
+            .map(|(_, slot)| *slot)
+            .collect::<Vec<_>>();
+        let next = mosaic
+            .slots
+            .iter()
+            .position(|(id, _)| Some(*id) == mosaic.selected)
+            .and_then(|from| layout::neighbour(&rects, from, direction));
+        if let Some(next) = next {
+            mosaic.selected = Some(mosaic.slots[next].0);
+        }
+    }
+
+    /// Select the next or previous window, round from the end to the start.
+    pub(crate) fn cycle(&mut self, forward: bool) {
+        let Some(mosaic) = self.open.as_mut() else {
+            return;
+        };
+        let ids = mosaic
+            .matching()
+            .map(|card| card.window.id)
+            .collect::<Vec<_>>();
+        if let Some(from) = ids.iter().position(|id| Some(*id) == mosaic.selected) {
+            let step = if forward { 1 } else { ids.len() - 1 };
+            mosaic.selected = Some(ids[(from + step) % ids.len()]);
+        }
+    }
+
+    /// Mark the selected window to come with others, or take the mark off.
+    /// What was typed is done with then.
+    pub(crate) fn mark(&mut self) {
+        let Some(mosaic) = self.open.as_mut() else {
+            return;
+        };
+        let order = mosaic.marks;
+        let Some(card) = mosaic
+            .cards
+            .iter_mut()
+            .find(|card| Some(card.window.id) == mosaic.selected)
+        else {
+            return;
+        };
+        card.marked = match card.marked {
+            Some(_) => None,
+            None => Some(order),
+        };
+        mosaic.marks += 1;
+        mosaic.query.clear();
+    }
+}
+
+/// Windows whose pictures are on a monitor.
+pub(crate) fn seen<'a>(
+    state: &BringState,
+    windows: &'a crate::window::records::WindowRecords,
+    output: &str,
+    now: Duration,
+) -> Vec<&'a smithay::desktop::Window> {
+    state
+        .pictures(output, now)
+        .iter()
+        .flat_map(|picture| &picture.window.members)
+        .filter_map(|id| Some(&windows.record(*id)?.window))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

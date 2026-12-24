@@ -216,6 +216,19 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             announcement: None,
         };
     }
+    if session.shell.bring.is_open() {
+        return Snapshot {
+            role: Role::Group,
+            label: match session.shell.bring.selected_title() {
+                Some("") => "Bring a window, Untitled window".into(),
+                Some(title) => format!("Bring a window, {title}"),
+                None => "Bring a window, none found".into(),
+            },
+            focused: true,
+            identity: session.shell.bring.selected().map_or(0, |id| id.as_u64()),
+            announcement: None,
+        };
+    }
     if let Some(rows) = session.shell.overlays.basics_rows() {
         use crate::render::overlays::basics::{FOOTER, MODEL, MODEL_SUBTEXT, TITLE};
         let rows = rows

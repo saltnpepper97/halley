@@ -455,7 +455,7 @@ fn bearing_press<D: SessionDriver>(
     let mut intercepted = intercepted;
     if button == BTN_LEFT
         && state == ButtonState::Pressed
-        && !session.shell.focus_cycle.is_open()
+        && !session.shell.choosing_window()
         && let Some((target, output)) = bearing_at_pointer(
             &session.pointer,
             &session.wayland.space,

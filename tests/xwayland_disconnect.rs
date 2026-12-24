@@ -42,6 +42,8 @@ mod accessible_capture;
 mod alt_tab_visibility;
 #[path = "support/bearings_restore.rs"]
 mod bearings_restore;
+#[path = "support/bring.rs"]
+mod bring;
 #[path = "support/carry.rs"]
 mod carry;
 #[path = "support/decay.rs"]
@@ -159,7 +161,7 @@ impl Fixture {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let config = path.join("halley.rune");
         let bindings = if two_outputs {
-            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n"
+            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"bring\"\n  \"Insert\" \"bring-back\"\n"
         } else {
             ""
         };

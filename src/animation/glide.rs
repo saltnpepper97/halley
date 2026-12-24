@@ -25,6 +25,28 @@ const AT_ONCE: AnimationMotion = AnimationMotion::Easing(halley_config::EasingMo
     curve: halley_config::AnimationCurve::Linear,
 });
 
+/// How Halley moves things the user takes from one place to another.
+pub(crate) fn motion(duration_ms: u32, animate: bool) -> AnimationMotion {
+    AnimationMotion::Easing(halley_config::EasingMotion {
+        duration_ms: if animate { duration_ms } else { 0 },
+        curve: halley_config::AnimationCurve::EaseOutCubic,
+    })
+}
+
+/// A rectangle grown or shrunk about its middle.
+pub(crate) fn scaled(rect: Rectangle<i32, Physical>, scale: f64) -> Rectangle<i32, Physical> {
+    let (w, h) = (f64::from(rect.size.w), f64::from(rect.size.h));
+    let (grown_w, grown_h) = ((w * scale).round() as i32, (h * scale).round() as i32);
+    Rectangle::new(
+        (
+            rect.loc.x - (grown_w - rect.size.w) / 2,
+            rect.loc.y - (grown_h - rect.size.h) / 2,
+        )
+            .into(),
+        (grown_w.max(1), grown_h.max(1)).into(),
+    )
+}
+
 impl RectGlide {
     pub(crate) fn resting(rect: Rectangle<i32, Physical>) -> Self {
         Self {

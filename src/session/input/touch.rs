@@ -220,6 +220,14 @@ where
         super::screenshot::activate(session, hit);
         return;
     }
+    if session.shell.bring.is_open() {
+        session
+            .interactions
+            .screenshot_touches
+            .suppress(event.slot());
+        super::bring::press(session, screen, false);
+        return;
+    }
     if super::carry::tap(session, screen) {
         session
             .interactions

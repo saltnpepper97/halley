@@ -17,11 +17,12 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::travel::{
-    self, LocalRect, allowed, body, clear_spot, family, frame_corner, header, make_room, members,
-    origin_of, outer_size, output_named, settle, unit_of, view,
+    self, LocalRect, allowed, body, family, frame_corner, header, make_room, members, origin_of,
+    outer_size, output_named, settle, unit_of, view,
 };
 use super::{Session, SessionDriver, parking, workspaces};
-use crate::shell::carry::{Arrangement, Call, Called, Cover, Dragged, Hit, Place, Unit, motion};
+use crate::animation::motion;
+use crate::shell::carry::{Arrangement, Call, Called, Cover, Dragged, Hit, Place, Unit};
 use crate::window::records::WindowRecord;
 
 fn carry_motion<D: SessionDriver>(session: &Session<D>) -> halley_config::AnimationMotion {
@@ -181,7 +182,7 @@ fn usable_point<D: SessionDriver>(
     output: &Output,
     position: Point<f64, Logical>,
 ) -> Option<Point<f64, Physical>> {
-    if !allowed(session) || session.shell.focus_cycle.is_open() || session.popup_grab.is_some() {
+    if !allowed(session) || session.shell.choosing_window() || session.popup_grab.is_some() {
         return None;
     }
     let geometry = session.wayland.space.output_geometry(output)?;
@@ -392,27 +393,13 @@ fn drop_in_view<D: SessionDriver>(
         return false;
     };
     let size = outer_size(session, record);
-    let step = header(session, record) + session.settings.carry.scatter_gap;
-    let taken = session
-        .windows
-        .records()
-        .filter(|record| record.shown() && record.output == output.name())
-        .map(|record| {
-            crate::titlebar::outer_rect_for_client(
-                &record.window,
-                record.geometry,
-                &session.settings.decorations,
-                &session.settings.font,
-            )
-            .loc
-        })
+    let taken = travel::frames_on(session, &output.name())
+        .into_iter()
+        .map(|(_, frame)| frame)
         .collect::<Vec<_>>();
-    let middle = Point::from((
-        view.loc.x + (view.size.w - size.w) / 2,
-        // A window taller than the view keeps its titlebar in it.
-        view.loc.y + ((view.size.h - size.h) / 2).max(0),
-    ));
-    let Some(root) = put_down(session, unit, output, clear_spot(middle, &taken, step)) else {
+    let gap = session.settings.carry.scatter_gap;
+    let spot = travel::middle(session, record, size, view, &taken, gap);
+    let Some(root) = put_down(session, unit, output, spot) else {
         return false;
     };
     crate::wayland::focus::select_output(&mut session.wayland, output);

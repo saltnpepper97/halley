@@ -373,7 +373,7 @@ overlays:
     dark-text "#f0f5fa"
   end
 
-  # What covers the desktop behind dialogs, the screenshot tools and Alt+Tab.
+  # What covers the desktop behind dialogs, the screenshot tools, Alt+Tab and Bring.
   backdrop:
     colour "#05080d"
     opacity 0.62
@@ -652,6 +652,40 @@ decay:
   icon-size 64
 end
 
+# Fetch windows that are out of sight to where you are, from a mosaic of live
+# pictures. See docs/bring.md. Bind the `bring` actions under `keybinds:`.
+bring:
+  # Space between pictures, the share of the monitor left free on every side,
+  # and the most of its height one picture may take.
+  gap 28
+  margin 0.06
+  max-height 0.42
+
+  radius 10
+  border-width 3
+  # Colours of the borders. Left out, they use the borders of unfocused windows,
+  # and of focused ones for the selected and the marked pictures.
+  # border-colour "#474d59"
+  # active-border-colour "#d65d26"
+  # marked-border-colour "#83a598"
+
+  # Titles under the pictures, and the list of keys at the bottom.
+  titles true
+  hints true
+
+  # A window is left out when at least this share of it already shows.
+  in-view 0.35
+
+  # Space between a window that was brought and the one you are using.
+  landing-gap 16
+
+  # How far you can move a brought window before it forgets where it came from,
+  # as a share of its own width and height.
+  forget-distance 0.5
+
+  duration-ms 260
+end
+
 # Pick windows up, go somewhere else and put them down there. Carried windows
 # sit in a drawer at one side of the monitor as small live pictures. See
 # docs/carry.md. Bind the `carry` actions under `keybinds:` to use it from the
@@ -892,6 +926,11 @@ keybinds:
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
+
+  # Bring: choose windows out of sight to come here, and send the focused one
+  # back where it came from.
+  "$var.mod+b" "bring"
+  "$var.mod+shift+b" "bring-back"
 
   # Carry: pick up the focused window, put down the last one, and open the
   # drawer to select in it with the arrow keys.

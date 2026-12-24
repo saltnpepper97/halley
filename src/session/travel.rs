@@ -266,6 +266,7 @@ pub(super) fn take_up<D: SessionDriver>(
                 carried.origin.location = record.geometry.loc - origin;
             }
             record.carried = Some(carried);
+            record.brought = None;
             // Wherever it goes back to is up to the user now.
             record.home = None;
         }
@@ -469,9 +470,76 @@ pub(super) fn make_room<D: SessionDriver>(
     super::reveal::yield_maximized(session, &name, &surface);
 }
 
+/// Where a window goes when it may go anywhere: the middle of the view, off
+/// other windows' corners so that each titlebar shows.
+pub(super) fn middle<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+    size: Size<i32, Logical>,
+    view: Rectangle<i32, Logical>,
+    taken: &[Rectangle<i32, Logical>],
+    gap: i32,
+) -> Point<i32, Logical> {
+    let middle = Point::from((
+        view.loc.x + (view.size.w - size.w) / 2,
+        // A window taller than the view keeps its titlebar in it.
+        view.loc.y + ((view.size.h - size.h) / 2).max(0),
+    ));
+    let taken = taken.iter().map(|rect| rect.loc).collect::<Vec<_>>();
+    clear_spot(middle, &taken, header(session, record) + gap)
+}
+
+/// The frames of the windows on show on a monitor, from back to front.
+pub(super) fn frames_on<D: SessionDriver>(
+    session: &Session<D>,
+    output: &str,
+) -> Vec<(WindowId, Rectangle<i32, Logical>)> {
+    session
+        .wayland
+        .space
+        .elements()
+        .filter_map(|window| {
+            let surface = smithay::wayland::seat::WaylandFocus::wl_surface(window)?;
+            let id = session.windows.id_for_surface(&surface)?;
+            let record = session.windows.record(id)?;
+            (record.shown() && record.output == output)
+                .then(|| (id, frame_at_rest(session, record)))
+        })
+        .collect()
+}
+
+/// A window's frame, as it is or will be once it is no longer fullscreen or
+/// maximized.
+pub(super) fn frame_at_rest<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+) -> Rectangle<i32, Logical> {
+    crate::titlebar::outer_rect_for_client(
+        &record.window,
+        client_at_rest(session, record),
+        &session.settings.decorations,
+        &session.settings.font,
+    )
+}
+
+/// The same for the client's part of the window.
+pub(super) fn client_at_rest<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+) -> Rectangle<i32, Logical> {
+    if let Some(restore) = session.maximize.restore(&record.surface) {
+        return restore.geometry;
+    }
+    let location = session
+        .fullscreen
+        .restore_location(&record.surface)
+        .map_or(record.geometry.loc, |(location, _)| location);
+    Rectangle::new(location, record.window.geometry().size)
+}
+
 /// A place at or near `wanted` where the window does not exactly cover
 /// another one.
-pub(super) fn clear_spot(
+fn clear_spot(
     wanted: Point<i32, Logical>,
     taken: &[Point<i32, Logical>],
     step: i32,

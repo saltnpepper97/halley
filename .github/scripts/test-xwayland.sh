@@ -80,6 +80,7 @@ cases=(
     x11_fullscreen_negotiation::fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints
     x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_refuses_minimize
     workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
+    bring::windows_out_of_sight_come_here_and_go_back_where_they_were
     carry::carried_windows_travel_come_down_and_go_back_where_they_were
     decay::typing_decays_unused_windows_and_the_mouse_brings_them_back
 )

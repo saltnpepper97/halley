@@ -11,10 +11,10 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
-nodes, physics and the old decay are gone; workspaces, the new Decay and Carry
-are in; docks and joining windows into pairs are still to come. As each change
-lands, update this section in the same branch so it always describes Halley as
-it is.
+nodes, physics and the old decay are gone; workspaces, the new Decay, Carry and
+Bring are in; docks and joining windows into pairs are still to come. As each
+change lands, update this section in the same branch so it always describes
+Halley as it is.
 
 ### Workspaces
 - **Fixed set per monitor:** Every monitor has its own workspaces, numbered
@@ -69,6 +69,21 @@ it is.
 - **Launching:** A carried window comes out by itself only with proof that the
   user launched it (an activation token tied to input). Otherwise it only asks
   for attention.
+
+### Bring
+- **Things come to the user:** The view, workspace and monitor never change.
+  Only choosing to go to a window instead does that.
+- **Only what is out of sight:** The mosaic shows windows the user cannot see
+  from here: out of view or covered, on other workspaces and monitors, and
+  carried. It opens by a key, never by a corner or an edge, and only chooses:
+  nothing is closed or rearranged in it.
+- **An ordinary window:** A brought window stays for as long as the user likes.
+  Nothing times out, pulls it back or asks whether to keep it.
+- **The way back:** It can be sent back exactly where it was until the user makes
+  it at home: moved well away from where it landed, sent to another workspace or
+  monitor, or carried. Resizing, focusing and a nudge do not count.
+- **Units and pins:** Windows move with their dialogs, by the same rules as Carry
+  (`session::travel`). Pinned windows cannot be brought, only gone to.
 
 ### Decay
 - **Only a picture:** Decay never changes a window's size, place, order or

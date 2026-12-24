@@ -26,6 +26,13 @@ All notable changes to this project will be documented in this file.
   new `decay:` section sets the wait, sizes, timings, colours and bounce, or
   turns it off, and the `decay-bounce-toggle` action switches the bounce. See
   `docs/decay.md`.
+- Add Bring: fetch windows that are out of sight without leaving where you are.
+  A mosaic of live pictures shows windows out of view, on other workspaces and
+  monitors, and in the drawer. Pick one, type to find it, or mark several, and
+  they land beside the window you are using. Another key sends a brought window
+  back exactly where it was, until you move it well away or send it elsewhere.
+  The actions `bring` and `bring-back` have no default keys, and the new
+  `bring:` section sets it up. See `docs/bring.md`.
 - Add Carry: pick windows up into a drawer at the side of the monitor, travel to
   another workspace or part of the Field with them as small live pictures, and
   put them down there with a click, a drag or the keyboard. Right-click sends

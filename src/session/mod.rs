@@ -12,6 +12,7 @@ use crate::wayland;
 mod autostart;
 #[path = "onboarding/basics.rs"]
 mod basics;
+pub(crate) mod bring;
 #[path = "protocol/buffer_release.rs"]
 mod buffer_release;
 mod carry;

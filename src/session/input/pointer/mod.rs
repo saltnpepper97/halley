@@ -68,7 +68,7 @@ struct DesktopRefreshBlockers {
     constraint_active: bool,
     compositor_grab_active: bool,
     capture_active: bool,
-    focus_cycle_open: bool,
+    choosing_window: bool,
     session_locked: bool,
     fullscreen_active: bool,
 }
@@ -78,7 +78,7 @@ fn desktop_refresh_allowed(blockers: DesktopRefreshBlockers) -> bool {
         && !blockers.constraint_active
         && !blockers.compositor_grab_active
         && !blockers.capture_active
-        && !blockers.focus_cycle_open
+        && !blockers.choosing_window
         && !blockers.session_locked
         && !blockers.fullscreen_active
 }
@@ -524,7 +524,7 @@ pub(crate) fn refresh_desktop_client_focus<D: SessionDriver>(session: &mut Sessi
         constraint_active: has_active_constraint(session),
         compositor_grab_active: session.interactions.has_grab(),
         capture_active: session.capture.is_active(),
-        focus_cycle_open: session.shell.focus_cycle.is_open(),
+        choosing_window: session.shell.choosing_window(),
         session_locked: session.session_lock.active(),
         fullscreen_active,
     };
@@ -647,6 +647,13 @@ pub(super) fn cursor_override<D: SessionDriver>(
         .capture
         .is_active()
         .then_some(smithay::input::pointer::CursorIcon::Default)
+        .or_else(|| {
+            session
+                .shell
+                .bring
+                .is_open()
+                .then_some(smithay::input::pointer::CursorIcon::Default)
+        })
 }
 
 fn cursor_presentation_visible(policy_visible: bool, constraint_visible: bool) -> bool {

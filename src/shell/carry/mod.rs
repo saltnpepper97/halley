@@ -9,11 +9,11 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use halley_config::{AnimationCurve, AnimationMotion, Carry, CarrySide, Direction, EasingMotion};
+use halley_config::{AnimationMotion, Carry, CarrySide, Direction};
 use halley_core::field::WindowId;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
-use crate::animation::{MotionTimeline, RectGlide};
+use crate::animation::{MotionTimeline, RectGlide, motion, scaled};
 
 pub(crate) mod layout;
 
@@ -158,28 +158,8 @@ pub(crate) struct Thumbnail {
     pub active: bool,
 }
 
-pub(crate) fn motion(duration_ms: u32, animate: bool) -> AnimationMotion {
-    AnimationMotion::Easing(EasingMotion {
-        duration_ms: if animate { duration_ms } else { 0 },
-        curve: AnimationCurve::EaseOutCubic,
-    })
-}
-
 fn resting(value: f64) -> MotionTimeline {
     MotionTimeline::between(motion(0, false), Duration::ZERO, value, value, 0.0)
-}
-
-fn scaled(rect: Rectangle<i32, Physical>, scale: f64) -> Rectangle<i32, Physical> {
-    let (w, h) = (f64::from(rect.size.w), f64::from(rect.size.h));
-    let (grown_w, grown_h) = ((w * scale).round() as i32, (h * scale).round() as i32);
-    Rectangle::new(
-        (
-            rect.loc.x - (grown_w - rect.size.w) / 2,
-            rect.loc.y - (grown_h - rect.size.h) / 2,
-        )
-            .into(),
-        (grown_w.max(1), grown_h.max(1)).into(),
-    )
 }
 
 impl Default for Strip {
@@ -670,21 +650,18 @@ impl Strip {
     }
 }
 
-/// Let carried windows that can be seen draw their next frame.
-pub(crate) fn send_thumbnail_frames(
+/// Carried windows whose thumbnails can be seen on a monitor.
+pub(crate) fn seen<'a>(
     state: &CarryState,
-    windows: &crate::window::records::WindowRecords,
-    output: &smithay::output::Output,
+    windows: &'a crate::window::records::WindowRecords,
+    output: &str,
     now: Duration,
-    elapsed: Duration,
-    sequence: u32,
-) {
-    let name = output.name();
-    let Some(strip) = state.strip(&name) else {
-        return;
-    };
-    let Some(place) = strip.place else {
-        return;
+) -> Vec<&'a smithay::desktop::Window> {
+    let Some((strip, place)) = state
+        .strip(output)
+        .and_then(|strip| Some((strip, strip.place?)))
+    else {
+        return Vec::new();
     };
     let screen = Rectangle::from_size(place.screen);
     let seen = strip
@@ -693,23 +670,16 @@ pub(crate) fn send_thumbnail_frames(
         .filter(|thumbnail| thumbnail.rect.overlaps(screen))
         .map(|thumbnail| thumbnail.id)
         .collect::<Vec<_>>();
-    for record in windows.records().filter(|record| {
-        record
-            .carried
-            .as_ref()
-            .is_some_and(|carried| seen.contains(&carried.unit))
-    }) {
-        record.window.send_frame(
-            output,
-            elapsed,
-            crate::wayland::frame_callbacks::FALLBACK_THROTTLE,
-            |surface, states| {
-                crate::wayland::frame_callbacks::callback_output(
-                    surface, states, output, sequence, false,
-                )
-            },
-        );
-    }
+    windows
+        .records()
+        .filter(|record| {
+            record
+                .carried
+                .as_ref()
+                .is_some_and(|carried| seen.contains(&carried.unit))
+        })
+        .map(|record| &record.window)
+        .collect()
 }
 
 #[cfg(test)]

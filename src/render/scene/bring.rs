@@ -1,0 +1,326 @@
+//! The mosaic of windows that can be brought here.
+
+use halley_config::Bring;
+
+use super::overview::truncate_chars;
+use super::picture::{PictureStyle, UnitPicture, border_color, unit_picture};
+use super::*;
+use crate::render::overlays::preview::OverlayPreviewRenderers;
+use crate::render::overlays::shell::{
+    OverlayRgb, OverlayVisuals, label_card_element, resolve_text,
+};
+
+const HINTS: &str = "Enter  bring     Space  mark     Shift+Enter  go there     Esc  cancel";
+const PROMPT: &str = "Type to find a window";
+const NOTHING: &str = "No windows out of sight";
+const NO_MATCH: &str = "no match";
+
+/// Strength of the titles of pictures that are not selected.
+const QUIET: f32 = 0.7;
+/// Space between text and the edge of its label.
+const TEXT_PADDING: (i32, i32) = (8, 4);
+/// Space between a picture and its title, and a place name and its corner.
+const TITLE_GAP: i32 = 6;
+const PLACE_INSET: i32 = 8;
+
+pub(super) struct BringRenderContext<'a> {
+    pub state: &'a crate::shell::bring::BringState,
+    pub config: &'a Bring,
+    pub windows: &'a crate::window::records::WindowRecords,
+    pub style: PictureStyle<'a>,
+    pub shadow: halley_config::ShadowLayer,
+    /// The monitor in the pixels the scene is built in.
+    pub screen: Rectangle<i32, Physical>,
+    pub now: std::time::Duration,
+}
+
+/// Which point of a label's top edge is given.
+#[derive(Clone, Copy)]
+enum Anchor {
+    Middle,
+    Left,
+    Right,
+}
+
+struct Label<'a> {
+    text: &'a str,
+    at: (i32, i32),
+    anchor: Anchor,
+    color: OverlayRgb,
+    fill: Option<OverlayRgb>,
+    alpha: f32,
+}
+
+/// Front to back.
+pub(super) fn bring_elements(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    context: BringRenderContext<'_>,
+    mut renderers: OverlayPreviewRenderers<'_>,
+    shadow_renderer: &mut crate::render::effects::shadow::ShadowRenderer,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    let BringRenderContext {
+        state,
+        config,
+        windows,
+        style,
+        shadow,
+        screen,
+        now,
+    } = context;
+    let name = output.name();
+    let mut elements = Vec::new();
+    let visuals = crate::render::overlays::shell::resolve_visuals(style.overlays);
+    let color = |own: Option<[f32; 3]>, usual| own.unwrap_or_else(|| border_color(usual));
+    let quiet = color(
+        config.border_color,
+        style.decorations.border_color_unfocused,
+    );
+    let active = color(
+        config.active_border_color,
+        style.decorations.border_color_focused,
+    );
+    let marked = color(
+        config.marked_border_color,
+        style.decorations.border_color_focused,
+    );
+
+    for picture in state.pictures(&name, now) {
+        let window = picture.window;
+        let Some(root) = windows.record(window.id) else {
+            continue;
+        };
+        if !picture.rect.overlaps(screen) {
+            continue;
+        }
+        let mut card = Vec::new();
+        let rect = picture.rect;
+        let right = rect.loc.x + rect.size.w;
+        if picture.marked {
+            card.extend(label(
+                renderer,
+                &mut renderers,
+                visuals,
+                Label {
+                    text: "✓",
+                    at: (rect.loc.x + PLACE_INSET, rect.loc.y + PLACE_INSET),
+                    anchor: Anchor::Left,
+                    color: resolve_text(
+                        &style.overlays.palette,
+                        halley_config::OverlayColorMode::Auto,
+                        marked.into(),
+                    ),
+                    fill: Some(marked.into()),
+                    alpha: picture.alpha,
+                },
+            )?);
+        }
+        if let Some(place) = window.place.as_deref() {
+            card.extend(label(
+                renderer,
+                &mut renderers,
+                visuals,
+                Label {
+                    text: place,
+                    at: (right - PLACE_INSET, rect.loc.y + PLACE_INSET),
+                    anchor: Anchor::Right,
+                    color: visuals.text,
+                    fill: Some(visuals.fill),
+                    alpha: picture.alpha,
+                },
+            )?);
+        }
+        let dialogs = window
+            .members
+            .iter()
+            .filter(|id| **id != window.id)
+            .filter_map(|id| windows.record(*id))
+            .collect();
+        let border = if picture.marked {
+            marked
+        } else if picture.selected {
+            active
+        } else {
+            quiet
+        };
+        card.extend(unit_picture(
+            renderer,
+            &style,
+            UnitPicture {
+                root,
+                dialogs,
+                rect,
+                alpha: picture.alpha,
+                border,
+                border_alpha: picture.alpha,
+            },
+            &mut renderers,
+        )?);
+        append_overlay_shadows(
+            renderer,
+            output,
+            &format!("bring-{}", window.id.as_u64()),
+            shadow,
+            shadow_renderer,
+            &mut card,
+        )?;
+        elements.extend(card);
+        if config.titles
+            && !style
+                .privacy
+                .redact_window(Some(&style.window_rules.applied(&root.surface)), false)
+        {
+            let title = match window.title.trim() {
+                "" => window.app.as_deref().unwrap_or("Untitled window"),
+                title => title,
+            };
+            elements.extend(title_under(
+                renderer,
+                &mut renderers,
+                visuals,
+                title,
+                rect,
+                config.border_width,
+                picture.selected,
+                picture.alpha,
+            )?);
+        }
+    }
+
+    let Some((strength, line)) = state.shade(&name, now) else {
+        return Ok(elements);
+    };
+    let middle = screen.size.w / 2;
+    let usable = smithay::desktop::layer_map_for_output(output)
+        .non_exclusive_zone()
+        .to_physical(1);
+    let text = match (line.query, line.found) {
+        ("", true) => PROMPT.to_string(),
+        ("", false) => NOTHING.to_string(),
+        (query, true) => query.to_string(),
+        (query, false) => format!("{query}  ({NO_MATCH})"),
+    };
+    elements.extend(label(
+        renderer,
+        &mut renderers,
+        visuals,
+        Label {
+            text: &text,
+            at: (middle, usable.loc.y + config.gap.max(TITLE_GAP) / 2),
+            anchor: Anchor::Middle,
+            color: if line.query.is_empty() {
+                visuals.subtext
+            } else {
+                visuals.text
+            },
+            fill: Some(visuals.fill),
+            alpha: strength,
+        },
+    )?);
+    if config.hints
+        && let Some(size) = renderers
+            .text
+            .measure(renderer, HINTS, visuals.subtext.bytes())?
+    {
+        elements.extend(label(
+            renderer,
+            &mut renderers,
+            visuals,
+            Label {
+                text: HINTS,
+                at: (
+                    middle,
+                    usable.loc.y + usable.size.h - size.h - 2 * TEXT_PADDING.1 - config.gap / 2,
+                ),
+                anchor: Anchor::Middle,
+                color: visuals.subtext,
+                fill: Some(visuals.fill),
+                alpha: strength,
+            },
+        )?);
+    }
+    elements.push(SceneElement::Border(crate::render::solid_color_element(
+        renderers
+            .ui
+            .active_slot_id(crate::render::ui::UiSlot::BringBackdrop),
+        screen,
+        visuals.backdrop(strength),
+    )));
+    Ok(elements)
+}
+
+fn label(
+    renderer: &mut GlesRenderer,
+    renderers: &mut OverlayPreviewRenderers<'_>,
+    visuals: OverlayVisuals,
+    label: Label<'_>,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    let mut elements = Vec::new();
+    let rgb = label.color.bytes();
+    let Some(text) = renderers.text.measure(renderer, label.text, rgb)? else {
+        return Ok(elements);
+    };
+    let (pad_x, pad_y) = TEXT_PADDING;
+    let size = (text.w + 2 * pad_x, text.h + 2 * pad_y);
+    let x = match label.anchor {
+        Anchor::Left => label.at.0,
+        Anchor::Middle => label.at.0 - size.0 / 2,
+        Anchor::Right => label.at.0 - size.0,
+    };
+    let origin = (x + pad_x, label.at.1 + pad_y).into();
+    if let Some(text) = renderers
+        .text
+        .element(renderer, origin, label.text, rgb, label.alpha)?
+    {
+        elements.push(SceneElement::UiText(text.element));
+    }
+    if let Some(fill) = label.fill {
+        elements.push(SceneElement::UiCard(label_card_element(
+            renderer,
+            renderers.ui,
+            Rectangle::new((x, label.at.1).into(), size.into()),
+            visuals,
+            fill,
+            label.alpha,
+        )?));
+    }
+    Ok(elements)
+}
+
+/// A window's title under its picture, cut short where the picture ends.
+#[allow(clippy::too_many_arguments)]
+fn title_under(
+    renderer: &mut GlesRenderer,
+    renderers: &mut OverlayPreviewRenderers<'_>,
+    visuals: OverlayVisuals,
+    title: &str,
+    rect: Rectangle<i32, Physical>,
+    border: i32,
+    selected: bool,
+    alpha: f32,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    // The width of one letter is near enough: the font is usually monospace.
+    let rgb = visuals.text.bytes();
+    let letter = renderers
+        .text
+        .measure(renderer, "n", rgb)?
+        .map_or(8, |size| size.w.max(1));
+    let room = (rect.size.w - 2 * TEXT_PADDING.0) / letter - 1;
+    let title = truncate_chars(title, room.max(3) as usize);
+    label(
+        renderer,
+        renderers,
+        visuals,
+        Label {
+            text: &title,
+            at: (
+                rect.loc.x + rect.size.w / 2,
+                rect.loc.y + rect.size.h + border + TITLE_GAP / 2,
+            ),
+            anchor: Anchor::Middle,
+            color: visuals.text,
+            fill: Some(visuals.fill),
+            alpha: if selected { alpha } else { alpha * QUIET },
+        },
+    )
+}

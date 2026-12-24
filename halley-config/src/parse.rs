@@ -350,6 +350,8 @@ const ACTIONS: &[(&str, Action)] = &[
     ("bearings-show", Action::BearingsShow),
     ("bearings-toggle", Action::BearingsToggle),
     ("decay-bounce-toggle", Action::DecayBounceToggle),
+    ("bring", Action::Bring),
+    ("bring-back", Action::BringBack),
     ("carry", Action::CarryPickUp),
     ("carry-drop", Action::CarryDrop),
     ("carry-scatter", Action::CarryScatter),

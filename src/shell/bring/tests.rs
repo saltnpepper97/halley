@@ -1,0 +1,227 @@
+use super::layout::{Room, at_the_edge, beside, mosaic, neighbour, share_in_view};
+use super::*;
+
+const NOW: Duration = Duration::from_secs(10);
+const LATER: Duration = Duration::from_secs(20);
+
+fn room() -> Room {
+    Room {
+        rect: Rectangle::new((100, 50).into(), (1700, 900).into()),
+        gap: 20,
+        label: 24,
+        max_height: 400,
+    }
+}
+
+fn candidate(id: u64, title: &str) -> Candidate {
+    Candidate {
+        id: WindowId::new(id),
+        members: vec![WindowId::new(id)],
+        title: title.into(),
+        app: Some(format!("org.example.App{id}")),
+        place: None,
+        size: (1200, 800).into(),
+        from: Rectangle::new((-1200, 100).into(), (1200, 800).into()),
+    }
+}
+
+fn opened(titles: &[&str]) -> BringState {
+    let mut state = BringState::default();
+    let windows = titles
+        .iter()
+        .zip(1..)
+        .map(|(title, id)| candidate(id, title))
+        .collect();
+    state.open("one".into(), windows, motion(200, true), NOW);
+    state.arrange(room(), motion(200, true), NOW);
+    state
+}
+
+fn ids(state: &BringState, now: Duration) -> Vec<u64> {
+    let mut ids = state
+        .pictures("one", now)
+        .iter()
+        .map(|picture| picture.window.id.as_u64())
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids
+}
+
+#[test]
+fn a_mosaic_of_any_number_fits_without_overlapping() {
+    for count in 1..40 {
+        let sizes = (0..count)
+            .map(|index| match index % 4 {
+                0 => (1920, 1080),
+                1 => (800, 1400),
+                2 => (300, 200),
+                _ => (5000, 400),
+            })
+            .map(Size::from)
+            .collect::<Vec<_>>();
+        let rects = mosaic(&sizes, room());
+        assert_eq!(rects.len(), count);
+        for (index, rect) in rects.iter().enumerate() {
+            assert!(room().rect.contains_rect(*rect), "{count}: {rect:?}");
+            assert!(rect.size.h <= 400 && rect.size.h <= sizes[index].h);
+            assert!(rects[..index].iter().all(|other| !other.overlaps(*rect)));
+        }
+    }
+}
+
+#[test]
+fn arrows_go_through_rows() {
+    let rects = mosaic(&[Size::from((1200, 800)); 6], room());
+    assert_eq!(rects[0].loc.y, rects[2].loc.y, "two rows of three");
+    assert_eq!(neighbour(&rects, 0, Direction::Right), Some(1));
+    assert_eq!(neighbour(&rects, 1, Direction::Down), Some(4));
+    assert_eq!(neighbour(&rects, 5, Direction::Up), Some(2));
+    assert_eq!(neighbour(&rects, 0, Direction::Up), None);
+    assert_eq!(neighbour(&rects, 5, Direction::Right), None);
+}
+
+#[test]
+fn far_away_windows_come_in_from_their_own_side() {
+    let screen = Size::from((1920, 1080));
+    let at =
+        |x: i32, y: i32| at_the_edge(Rectangle::new((x, y).into(), (400, 300).into()), screen).loc;
+    assert_eq!(at(-90_000, 200), Point::from((-400, 200)));
+    assert_eq!(at(7_000, 9_000), Point::from((1920, 1080)));
+    assert_eq!(at(100, 100), Point::from((100, 100)), "already in view");
+}
+
+#[test]
+fn a_brought_window_lands_beside_the_one_in_use() {
+    let view = Rectangle::new((0, 0).into(), (1920, 1080).into());
+    let rect = |x, y, w, h| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+    let left = rect(100, 100, 800, 600);
+    let size = Size::from((700, 500));
+    let first = beside(size, view, Some(left), &[], &[], 10).unwrap();
+    assert_eq!(first, Point::from((910, 100)));
+    // The next one keeps off both.
+    let second = beside(
+        (300, 300).into(),
+        view,
+        Some(left),
+        &[Rectangle::new(first, size)],
+        &[],
+        10,
+    )
+    .unwrap();
+    let second = rect(second.x, second.y, 300, 300);
+    assert!(view.contains_rect(second));
+    assert!(!second.overlaps(left) && !second.overlaps(Rectangle::new(first, size)));
+    // Between two sides it takes the one that covers less.
+    let middle = rect(700, 100, 500, 600);
+    let busy = rect(1250, 0, 600, 1000);
+    let spot = beside((500, 500).into(), view, Some(middle), &[], &[busy], 10).unwrap();
+    assert_eq!(spot, Point::from((190, 100)));
+    // No room at all.
+    assert_eq!(
+        beside(size, view, Some(rect(0, 0, 1900, 1060)), &[], &[], 10),
+        None
+    );
+}
+
+#[test]
+fn a_covered_window_is_out_of_sight() {
+    let screen = Size::from((1000, 1000));
+    let rect = |x, y, w, h| Rectangle::<i32, Physical>::new((x, y).into(), (w, h).into());
+    let window = rect(100, 100, 400, 400);
+    assert_eq!(share_in_view(window, screen, &[]), 1.0);
+    assert_eq!(share_in_view(window, screen, &[rect(0, 0, 900, 900)]), 0.0);
+    assert_eq!(
+        share_in_view(window, screen, &[rect(100, 100, 200, 400)]),
+        0.5
+    );
+    assert_eq!(share_in_view(rect(-200, 0, 400, 400), screen, &[]), 0.5);
+}
+
+#[test]
+fn the_most_recent_window_is_selected_and_typing_narrows_them() {
+    let mut state = opened(&["Notes", "Spotify Premium", "Terminal"]);
+    assert_eq!(state.chosen(), [WindowId::new(1)]);
+    state.type_text("SPO");
+    state.arrange(room(), motion(200, true), NOW);
+    assert_eq!(state.chosen(), [WindowId::new(2)]);
+    assert_eq!(ids(&state, LATER), [2]);
+    // Words can run together, since Space is taken.
+    state.clear();
+    state.type_text("spotifyprem");
+    assert_eq!(state.chosen(), [WindowId::new(2)]);
+    state.clear();
+    state.type_text("app3");
+    assert_eq!(state.chosen(), [WindowId::new(3)], "the app's name");
+    state.type_text("zzz");
+    state.arrange(room(), motion(200, true), NOW);
+    assert!(state.chosen().is_empty());
+    assert!(!state.shade("one", LATER).unwrap().1.found);
+    state.erase();
+    state.clear();
+    state.arrange(room(), motion(200, true), LATER);
+    assert_eq!(state.chosen(), [WindowId::new(1)]);
+}
+
+#[test]
+fn marked_windows_come_together_in_the_order_they_were_marked() {
+    let mut state = opened(&["a", "b", "c"]);
+    state.cycle(false);
+    state.mark();
+    state.type_text("a");
+    state.mark();
+    assert_eq!(state.chosen(), [WindowId::new(3), WindowId::new(1)]);
+    state.mark();
+    assert_eq!(state.chosen(), [WindowId::new(3)]);
+}
+
+#[test]
+fn pictures_start_where_the_window_is_and_go_back_there() {
+    let mut state = opened(&["a", "b"]);
+    let from = candidate(1, "a").from;
+    assert_eq!(state.rect(WindowId::new(1), NOW), Some(from));
+    let slot = state.rect(WindowId::new(1), LATER).unwrap();
+    assert!(room().rect.contains_rect(slot));
+
+    // Opened again on the way out, they turn round where they are.
+    state.close(&[], motion(200, true), LATER);
+    assert!(!state.is_open());
+    let halfway = LATER + Duration::from_millis(60);
+    let shown = state.pictures("one", halfway)[0].rect;
+    let id = state.pictures("one", halfway)[0].window.id;
+    let windows = vec![candidate(1, "a"), candidate(2, "b")];
+    state.open("one".into(), windows, motion(200, true), halfway);
+    assert_eq!(state.rect(id, halfway), Some(shown));
+
+    state.close(&[], motion(200, true), LATER + LATER);
+    assert!(state.visible("one"));
+    assert!(state.tick("one", LATER * 3), "one more frame without it");
+    assert!(!state.visible("one"));
+    assert!(!state.tick("one", LATER * 3));
+}
+
+#[test]
+fn a_chosen_picture_follows_its_window_down() {
+    let mut state = opened(&["a", "b"]);
+    let id = WindowId::new(2);
+    let slot = state.rect(id, LATER).unwrap();
+    let place = Rectangle::new((40, 40).into(), (1200, 800).into());
+    state.close(&[id], motion(200, true), LATER);
+    state.land(id, place, motion(200, true), LATER);
+    let front = |state: &BringState, now| {
+        let pictures = state.pictures("one", now);
+        (pictures[0].window.id, pictures[0].rect)
+    };
+    assert_eq!(front(&state, LATER), (id, slot));
+    let (shown, rect) = front(&state, LATER + Duration::from_millis(199));
+    assert_eq!(shown, id);
+    assert!((rect.loc.x - place.loc.x).abs() < 3, "{rect:?}");
+}
+
+#[test]
+fn a_window_that_closes_leaves_the_mosaic() {
+    let mut state = opened(&["a", "b"]);
+    state.update(|window| window.id != WindowId::new(1));
+    assert_eq!(state.chosen(), [WindowId::new(2)]);
+    state.update(|_| false);
+    assert!(state.chosen().is_empty());
+}

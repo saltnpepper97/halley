@@ -18,7 +18,7 @@ mod movement;
 
 pub(crate) use decay::scale_in_frame;
 pub use decay::{DecayReturn, DecayTarget, DecayVisual};
-pub(crate) use glide::RectGlide;
+pub(crate) use glide::{RectGlide, motion, scaled};
 pub(crate) use motion::MotionTimeline;
 
 #[derive(Clone, Copy, Debug)]

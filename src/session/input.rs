@@ -22,6 +22,7 @@ use crate::wayland;
 
 pub(crate) mod actions;
 mod axis;
+mod bring;
 mod button;
 mod carry;
 mod dispatch;
@@ -808,6 +809,9 @@ where
     );
     // Modal owners claim pointer events in this order before screenshot and grabs.
     if modal::capture(session, event, proposed_position) {
+        return;
+    }
+    if bring::handle_pointer(session, event) {
         return;
     }
     if super::screenshot::handle_pointer(session, event) {

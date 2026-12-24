@@ -202,7 +202,9 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     if session.shell.focus_cycle.is_open() {
         return matches!(action, halley_config::Action::FocusCycle(_));
     }
-    !session.shell.overlays.confirmation_modal_active() && !session.capture.is_active()
+    !session.shell.overlays.confirmation_modal_active()
+        && !session.capture.is_active()
+        && !session.shell.bring.is_open()
 }
 
 #[cfg(test)]

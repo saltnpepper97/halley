@@ -93,6 +93,10 @@ pub enum Action {
     /// Turn the bounce of windows returning from Decay on or off until the
     /// config is next loaded.
     DecayBounceToggle,
+    /// Choose windows out of sight to bring here, or stop choosing.
+    Bring,
+    /// Send a brought window back where it came from.
+    BringBack,
     /// Pick up the focused window.
     CarryPickUp,
     /// Put down the window picked up last.
