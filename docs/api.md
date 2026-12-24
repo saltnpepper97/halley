@@ -252,6 +252,5 @@ Tests own their accept deadlines, socket timeouts, stalls, and disconnects.
 
 `halley-api` owns compositor commands, observations, and optional public
 protocol bindings. It does not own an application event loop, launcher search,
-widgets, or dismissal decisions. `halley-ui` owns reusable layout, components,
-text editing, rendering, and accessibility. Applications interpret UI events and
-invoke the SDK themselves; the UI toolkit does not depend on the SDK.
+widgets, or dismissal decisions. Applications bring their own UI toolkit and
+invoke the SDK themselves.

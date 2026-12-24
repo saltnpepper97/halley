@@ -1151,13 +1151,13 @@ dependencies = [
  "accesskit",
  "accesskit_unix",
  "calloop",
+ "cosmic-text",
  "drm-ffi",
  "futures-util",
  "glam",
  "halley-config",
  "halley-core",
  "halley-ipc",
- "halley-ui",
  "image",
  "libc",
  "png",
@@ -1233,20 +1233,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zbus",
-]
-
-[[package]]
-name = "halley-ui"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e48f30e4516be3418cb009f6b022f4b6f046acb6a33891fb65845e720ed0d7ed"
-dependencies = [
- "cosmic-text",
- "image",
- "resvg",
- "taffy",
- "thiserror 2.0.21",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -3016,17 +3002,6 @@ dependencies = [
  "pkg-config",
  "toml",
  "version-compare",
-]
-
-[[package]]
-name = "taffy"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "639627c87f43b9181c811f40a6296409e093a17bc761214cba3c15df74f86b99"
-dependencies = [
- "arrayvec",
- "serde",
- "slotmap",
 ]
 
 [[package]]

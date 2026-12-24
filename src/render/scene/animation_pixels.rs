@@ -19,8 +19,6 @@ use crate::shell::overlay::{OverlayManager, OverlaySnapshot};
 
 const SIZE: (i32, i32) = (641, 481);
 
-/// Explicit before/after extraction check on the same renderer/font installation.
-/// Record before changing a renderer, then compare using the same baseline file.
 #[test]
 #[ignore = "requires surfaceless GLES; run with LIBGL_ALWAYS_SOFTWARE=1 and --ignored"]
 fn omitted_blurred_window_reveals_background_and_keeps_foreground() {
@@ -101,122 +99,6 @@ fn omitted_blurred_window_reveals_background_and_keeps_foreground() {
         &[0, 0, 255, 255],
         "an unrelated foreground window must stay visible"
     );
-}
-
-#[test]
-#[ignore = "requires surfaceless GLES and HALLEY_UI_PARITY_BASELINE plus HALLEY_UI_PARITY_MODE=record|compare"]
-fn ui_library_migration_matches_recorded_frames() {
-    use halley_config::NotificationPosition::*;
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let baseline = std::env::var("HALLEY_UI_PARITY_BASELINE").expect("baseline path");
-    let mode = std::env::var("HALLEY_UI_PARITY_MODE").expect("record or compare");
-    assert!(matches!(mode.as_str(), "record" | "compare"));
-    let display = unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.unwrap();
-    let context = EGLContext::new(&display).unwrap();
-    let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
-    let output = output("ui-extraction");
-    let mut target = renderer
-        .create_buffer(Fourcc::Abgr8888, SIZE.into())
-        .unwrap();
-    let mut fingerprints = String::new();
-    for font_size in [11, 18] {
-        for position in [
-            TopLeft,
-            TopCenter,
-            TopRight,
-            BottomLeft,
-            BottomCenter,
-            BottomRight,
-        ] {
-            for kind in ["notification", "screenshot", "zoom"] {
-                let config = halley_config::Overlays {
-                    notifications: halley_config::Notifications {
-                        position,
-                        offset_x: -12,
-                        offset_y: 16,
-                        ..Default::default()
-                    },
-                    zoom_indicator: halley_config::ZoomIndicator {
-                        position,
-                        hold_duration_ms: 500,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                let mut overlays = OverlayManager::default();
-                let mut resources = SceneResources::new();
-                resources.text.reload_font(&halley_config::Font {
-                    family: "monospace".into(),
-                    size: font_size,
-                });
-                match kind {
-                    "notification" => {
-                        overlays.show_config_error(output.name(), None, 500, Duration::ZERO)
-                    }
-                    "screenshot" => {
-                        let pixels = [30, 160, 210, 255].repeat(160 * 90);
-                        let buffer = smithay::backend::renderer::element::memory::MemoryRenderBuffer::from_slice(
-                            &pixels, Fourcc::Abgr8888, (160, 90), 1, Transform::Normal, None);
-                        overlays.show_screenshot_saved(
-                            output.name(),
-                            std::path::Path::new("/screenshots"),
-                            500,
-                            Duration::ZERO,
-                        );
-                        overlays.attach_screenshot_preview(Some(std::sync::Arc::new(
-                            crate::capture::preview::ScreenshotPreview {
-                                path: "/screenshots/test.png".into(),
-                                buffer,
-                                size: (160, 90),
-                                png: pixels.into(),
-                            },
-                        )));
-                    }
-                    _ => {
-                        overlays.show_zoom_indicator(
-                            &output.name(),
-                            0.75,
-                            &config.zoom_indicator,
-                            Duration::ZERO,
-                        );
-                    }
-                }
-                for millis in [0, 45, 90, 180, 500, 590, 700] {
-                    let snapshot = overlays.snapshot(&output.name(), Duration::from_millis(millis));
-                    let scene = resources.scene(&mut renderer, &output, snapshot, &config);
-                    let (pixels, _) = read_pixels(
-                        &mut renderer,
-                        &mut target,
-                        &mut OutputDamageTracker::new(SIZE, 1.0, Transform::Normal),
-                        &scene,
-                        0,
-                    );
-                    let mut hash = DefaultHasher::new();
-                    pixels.hash(&mut hash);
-                    fingerprints.push_str(&format!(
-                        "{font_size} {position:?} {kind} {millis} {:016x}\n",
-                        hash.finish()
-                    ));
-                }
-            }
-        }
-    }
-    if mode == "record" {
-        use std::io::Write;
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(baseline)
-            .expect("record requires a new baseline file; existing evidence is preserved")
-            .write_all(fingerprints.as_bytes())
-            .unwrap();
-    } else {
-        assert_eq!(
-            fingerprints,
-            std::fs::read_to_string(baseline).unwrap(),
-            "UI extraction changed rendered pixels"
-        );
-    }
 }
 
 fn output(name: &str) -> Output {

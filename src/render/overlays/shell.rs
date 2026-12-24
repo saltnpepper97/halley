@@ -10,6 +10,8 @@ use crate::render::draw::DrawContext;
 use crate::render::scene::SceneElement;
 use crate::render::ui::{LabelRenderElement, OverlayCardStyle, UiRenderer};
 
+/// Space around the text of a notification.
+const NOTIFICATION_PADDING: (i32, i32) = (16, 8);
 /// Space between the two lines of a notification.
 const NOTIFICATION_LINE_GAP: i32 = 4;
 
@@ -457,12 +459,9 @@ fn notification_elements(
         size = (size.w.max(text_size.w), top + text_size.h).into();
         lines.push((text, color, top));
     }
-    let layout = ctx.text.padded_label_layout(size)?;
-    let card_size: smithay::utils::Size<i32, Logical> = (
-        layout.card.width.round() as i32,
-        layout.card.height.round() as i32,
-    )
-        .into();
+    let (pad_x, pad_y) = NOTIFICATION_PADDING;
+    let card_size: smithay::utils::Size<i32, Logical> =
+        (size.w + pad_x * 2, size.h + pad_y * 2).into();
     let monitor = Rectangle::<i32, Logical>::from_size(screen.size.to_logical(1));
     let card = if notification.centered {
         Rectangle::new(
@@ -480,11 +479,7 @@ fn notification_elements(
     for (text, color, top) in lines {
         ctx.push_text(
             elements,
-            (
-                card.loc.x + layout.label.origin.x.round() as i32,
-                card.loc.y + layout.label.origin.y.round() as i32 + top,
-            )
-                .into(),
+            (card.loc.x + pad_x, card.loc.y + pad_y + top).into(),
             &text,
             color.bytes(),
             notification.mix,
