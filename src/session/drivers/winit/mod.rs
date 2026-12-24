@@ -365,7 +365,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         idle_service: None,
         presentation_state,
         commit_timing: super::commit_timing::Policy::new(event_loop.handle()),
-        tile_changes: super::tiling::change::Changes::new(event_loop.handle()),
+        resizes: super::resizing::Resizes::new(event_loop.handle()),
         tilings: Default::default(),
         dpms_requests: super::output_power::Requests::new(event_loop.handle()),
         drm_syncobj_state: None,

@@ -32,6 +32,11 @@ just like fullscreen below. Disabling `animations.enabled`, disabling
 `window-move.enabled`, or choosing an easing duration of zero makes new moves
 immediate. Reloaded settings apply to subsequent moves. Fullscreen and maximize transitions keep their own animation settings.
 
+Resizing a floating window with the keyboard uses `animations.window-resize`,
+which takes the same settings and lasts 200 ms by default. The window starts
+moving at once, and its app catches up on the way. Tiles use
+[`tiling.duration-ms`](tiling.md#configuration) instead.
+
 Interactive pointer resize has its own `animations.smooth-resize` block. It is
 enabled by default with a 90 ms response duration: lower values track the
 pointer more tightly, while higher values soften rapid changes. Halley advances

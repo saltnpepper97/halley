@@ -356,10 +356,10 @@ direct.
 
 ```rune
 # Add these inside keybinds: to move in 10-unit steps.
-"$var.mod+alt+left" "window-move left 10"
-"$var.mod+alt+right" "window-move right 10"
-"$var.mod+alt+up" "window-move up 10"
-"$var.mod+alt+down" "window-move down 10"
+"$var.mod+ctrl+shift+left" "window-move left 10"
+"$var.mod+ctrl+shift+right" "window-move right 10"
+"$var.mod+ctrl+shift+up" "window-move up 10"
+"$var.mod+ctrl+shift+down" "window-move down 10"
 ```
 
 Distances range from `1` through `2147483647`. Field units are logical coordinates

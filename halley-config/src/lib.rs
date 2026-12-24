@@ -37,7 +37,7 @@ pub use animations::{
     AltTabAnimation, AnimationCurve, AnimationMotion, Animations, EasingMotion,
     FullscreenAnimation, MaximizeAnimation, OverlayAnimation, SmoothResizeAnimation, SpringMotion,
     WindowCloseAnimation, WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation,
-    WindowOpenAnimationType, WorkspaceAnimation,
+    WindowOpenAnimationType, WindowResizeAnimation, WorkspaceAnimation,
 };
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};

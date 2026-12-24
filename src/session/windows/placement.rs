@@ -7,6 +7,8 @@ use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::seat::WaylandFocus;
 
+use super::resizing::Target;
+
 use super::{Session, SessionDriver, resolve_window};
 
 pub(crate) fn set_output<D: SessionDriver>(
@@ -226,7 +228,21 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
     {
         return false;
     }
-    let Some(current) = session.wayland.space.element_geometry(&record.window) else {
+    let Some(place) = super::tiling::place_of(session, &record) else {
+        return false;
+    };
+    let animations = &session.settings.animations;
+    let motion = (animations.enabled && animations.window_resize.enabled)
+        .then_some(animations.window_resize.motion);
+    if motion.is_none() {
+        // Changing size ends a move, so stay where the window is seen.
+        super::settle_window_movement(session, &record.window);
+        session.windows.sync_from_space(&session.wayland.space);
+    }
+    // Quick presses add up, even before the app has answered the last one.
+    let Some(current) = super::resizing::destination(session, id)
+        .or_else(|| session.wayland.space.element_geometry(&record.window))
+    else {
         return false;
     };
     let requested = keyboard_resize_dimensions(current.size, direction, &session.settings.field);
@@ -238,22 +254,8 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
     if size == current.size {
         return false;
     }
-    // Resize from the visible position, just as a pointer resize does. Changing
-    // size would otherwise invalidate the move animation and expose its endpoint.
-    super::settle_window_movement(session, &record.window);
-    let Some(current) = session.wayland.space.element_geometry(&record.window) else {
-        return false;
-    };
-    if let Some(toplevel) = record.window.toplevel() {
-        toplevel.with_pending_state(|pending| pending.size = Some(size));
-        toplevel.send_pending_configure();
-    } else {
-        crate::xwayland::configure_window(
-            session,
-            &record.window,
-            Rectangle::new(current.loc, size),
-        );
-    }
+    let client = Rectangle::new(current.loc, size);
+    super::resizing::start(session, &place, vec![Target { id, client }], motion);
     session.request_redraw();
     true
 }
@@ -342,6 +344,7 @@ pub(super) fn place_window<D: SessionDriver>(
     if !frame_fits_coordinates(session, &record.window, Rectangle::new(next, current.size)) {
         return false;
     }
+    super::resizing::let_go(session, &record.surface);
     if next != current.loc {
         session.window_animations.move_window(
             record.surface.clone(),

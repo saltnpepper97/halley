@@ -68,6 +68,7 @@ mod protocol;
 mod protocol_setup;
 #[path = "display/render_completion.rs"]
 mod render_completion;
+mod resizing;
 #[path = "workspace/reveal.rs"]
 pub(crate) mod reveal;
 #[path = "capture/screenshot.rs"]

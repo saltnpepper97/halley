@@ -18,17 +18,19 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
-pub(super) mod change;
 pub(super) mod drag;
 
+use super::resizing::{self, Target};
 use super::{Session, SessionDriver, bring, travel};
 use crate::window::Layer;
 use crate::window::records::{Behind, WindowRecord};
 use crate::window::tilings::{Floating, Place};
-use change::Target;
 
 /// The workspace a window is on, unless it is carried or closed.
-fn place_of<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> Option<Place> {
+pub(super) fn place_of<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+) -> Option<Place> {
     (record.attached && record.carried.is_none())
         .then(|| (record.output.clone(), session.workspaces.of(record)))
 }
@@ -60,7 +62,7 @@ pub(super) fn focused_is_tile<D: SessionDriver>(session: &Session<D>, output: &s
 }
 
 /// Whether nothing else decides where a window is right now.
-fn at_ease<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> bool {
+pub(super) fn at_ease<D: SessionDriver>(session: &Session<D>, record: &WindowRecord) -> bool {
     record.attached
         && record.carried.is_none()
         && !session.fullscreen.is_fullscreen_or_pending(&record.surface)
@@ -74,6 +76,13 @@ fn held<D: SessionDriver>(session: &Session<D>) -> Option<WindowId> {
         crate::input::grab::Grab::MoveWindow { id, .. } => *id,
         _ => None,
     }
+}
+
+/// How windows get to a new place because of tiling.
+fn glide<D: SessionDriver>(session: &Session<D>) -> Option<halley_config::AnimationMotion> {
+    let duration = session.settings.tiling.duration_ms;
+    (session.settings.animations.enabled && duration > 0)
+        .then(|| crate::animation::motion(duration, true))
 }
 
 fn gap<D: SessionDriver>(session: &Session<D>) -> i32 {
@@ -297,7 +306,7 @@ fn settle_floating<D: SessionDriver>(session: &mut Session<D>, id: WindowId, to_
     if let Some(place) = place
         && let Some(target) = resting(session, id, to_its_spot)
     {
-        change::start(session, &place, vec![target], true);
+        resizing::start(session, &place, vec![target], glide(session));
     }
 }
 
@@ -438,7 +447,7 @@ pub(super) fn closed<D: SessionDriver>(
         record.behind = None;
         crate::wayland::set_window_hidden(&record.window, false);
     }
-    change::forget(session, surface);
+    resizing::forget(session, surface);
 }
 
 /// Keep a monitor's view on its tiles, or let go of it.
@@ -609,7 +618,7 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
         .into_iter()
         .filter_map(|id| resting(session, id, true))
         .collect();
-    change::start(session, place, targets, true);
+    resizing::start(session, place, targets, glide(session));
     travel::settle(session);
 }
 
@@ -1007,7 +1016,7 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
         session.interactions.grab(),
         crate::input::grab::Grab::ResizeWindow(_)
     );
-    let under_way = session.tile_changes.under_way(place);
+    let under_way = session.resizes.under_way(place);
     if under_way && resizing {
         return;
     }
@@ -1043,7 +1052,8 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
         tiling.placed = placed;
     }
     if !targets.is_empty() {
-        change::start(session, place, targets, !resizing);
+        let motion = glide(session).filter(|_| !resizing);
+        resizing::start(session, place, targets, motion);
     }
 }
 

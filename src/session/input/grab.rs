@@ -13,6 +13,7 @@ pub(crate) fn settle_window_movement<D: SessionDriver>(
     let Some(surface) = window.wl_surface() else {
         return;
     };
+    crate::session::resizing::let_go(session, surface.as_ref());
     let Some(current) = session.wayland.space.element_geometry(window) else {
         return;
     };

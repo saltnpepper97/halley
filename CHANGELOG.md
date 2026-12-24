@@ -71,6 +71,8 @@ All notable changes to this project will be documented in this file.
   behind dialogs, the screenshot tools and Alt+Tab. The source picker and
   Alt+Tab now use the same backdrop strength as the rest, so they are slightly
   darker.
+- Animate resizing a window with the keyboard, set up by the new
+  `animations.window-resize` block.
 - Add `animations.overlay` and `animations.alt-tab` for the timing of notices,
   cards and the Alt+Tab rail. They now also follow `animations.enabled`, which
   they ignored before.

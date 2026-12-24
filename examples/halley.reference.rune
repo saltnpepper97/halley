@@ -787,6 +787,15 @@ animations:
     # Or use motion "spring" with damping-ratio 1.0 and stiffness 800.0.
   end
 
+  # Resizing a floating window with the keyboard. Tiles use the timing under
+  # `tiling:`.
+  window-resize:
+    enabled true
+    motion "easing"
+    duration-ms 200
+    curve "ease-out-cubic"
+  end
+
   # Low-pass filtering for pointer-driven window resize. Lower durations hug
   # the pointer more tightly; release stops at the currently presented size.
   smooth-resize:

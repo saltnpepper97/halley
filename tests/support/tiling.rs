@@ -350,3 +350,56 @@ fn windows_partly_out_of_view_are_tiled_and_others_come_when_chosen() {
     assert!(desk.fixture.window("green").tiled && desk.drawn(GREEN));
     assert!(desk.rect(BLUE)[2] < alone[2]);
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; resizing with a real client"]
+fn a_floating_window_glides_to_the_size_and_place_the_keys_give_it() {
+    let mut desk = Desk::new();
+    let red = desk.open("red", [u32::MAX, 0, 0, u32::MAX]);
+    desk.focus(red);
+    let own = desk.rect(RED);
+    desk.tap(WIDER);
+    let step = desk.rect(RED)[2] - own[2];
+    assert!(step > 0);
+
+    // Both presses count, although the app has answered neither.
+    let before = desk.rect(RED);
+    for _ in 0..2 {
+        desk.input.key(WIDER, true);
+        desk.input.key(WIDER, false);
+    }
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        seen.push(desk.rect(RED)[2]);
+        for client in &mut desk.clients {
+            client.queue.roundtrip(&mut client.state).unwrap();
+        }
+    }
+    let end = before[2] + 2 * step;
+    assert!(
+        seen.iter()
+            .any(|width| (before[2] + 1..end).contains(width)),
+        "{seen:?} on the way from {} to {end}",
+        before[2]
+    );
+    assert!(seen.is_sorted(), "no jumping back: {seen:?}");
+    desk.settle();
+    let after = desk.rect(RED);
+    assert_eq!(after[2..], [end, before[3]]);
+    assert_eq!(after[..2], before[..2], "it stays where it is");
+
+    desk.fixture.ack(Request::Window(WindowRequest::Move {
+        direction: halley_ipc::WindowMoveDirection::Left,
+        selector: Some(WindowSelector::Id(red)),
+        output: None,
+    }));
+    let seen = (0..4).map(|_| desk.rect(RED)[0]).collect::<Vec<_>>();
+    desk.settle();
+    let end = desk.rect(RED)[0];
+    assert!(end < after[0]);
+    assert!(
+        seen.iter().any(|left| (end + 1..after[0]).contains(left)),
+        "{seen:?} on the way from {} to {end}",
+        after[0]
+    );
+}

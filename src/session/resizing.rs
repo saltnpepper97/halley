@@ -1,9 +1,9 @@
-//! Giving several windows new sizes in one go.
+//! Giving windows new sizes, one or several in one go.
 //!
 //! Apps answer a new size in their own time. The new contents of those that
 //! answer first are held back until all have, and then every window shows its
-//! new size in the same frame, so tiles never overlap or come apart. An app
-//! that does not answer is waited for only briefly.
+//! new size in the same frame, so that tiles never overlap or come
+//! apart. An app that does not answer is waited for only briefly.
 //!
 //! What the user sees does not wait: the windows set off at once with the
 //! contents they have, and get their new ones on the way.
@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{LoopHandle, RegistrationToken};
+use halley_config::AnimationMotion;
 use halley_core::field::WindowId;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -20,22 +21,23 @@ use smithay::utils::{Logical, Rectangle, Serial};
 use smithay::wayland::compositor::{Barrier, CompositorHandler, add_blocker, with_states};
 use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
-use super::super::travel::{self, LocalRect};
-use super::super::{Session, SessionDriver};
+use super::tiling::{at_ease, is_tile, place_of};
+use super::travel::{self, LocalRect};
+use super::{Session, SessionDriver};
 use crate::window::records::WindowRecord;
 use crate::window::tilings::Place;
 
 /// How long all windows wait for an app that does not answer.
 const PATIENCE: Duration = Duration::from_millis(200);
 
-/// Changes the apps have been asked for and not yet answered.
-pub(in crate::session) struct Changes<D: SessionDriver> {
+/// Resizes the apps have been asked for and not yet answered.
+pub(super) struct Resizes<D: SessionDriver> {
     handle: LoopHandle<'static, Session<D>>,
     changes: Vec<Change>,
 }
 
-impl<D: SessionDriver> Changes<D> {
-    pub(in crate::session) fn new(handle: LoopHandle<'static, Session<D>>) -> Self {
+impl<D: SessionDriver> Resizes<D> {
+    pub(super) fn new(handle: LoopHandle<'static, Session<D>>) -> Self {
         Self {
             handle,
             changes: Vec::new(),
@@ -76,24 +78,27 @@ struct Change {
 }
 
 /// Put windows of one place somewhere else. A change still under way there is
-/// finished first.
+/// finished first. `motion` is how they get there; without one they are there at
+/// once.
 pub(super) fn start<D: SessionDriver>(
     session: &mut Session<D>,
     place: &Place,
     targets: Vec<Target>,
-    glide: bool,
+    motion: Option<AnimationMotion>,
 ) {
     let now = crate::frame_clock::monotonic_now();
     let moves = with_dialogs(session, &targets);
     let from = moves
         .iter()
-        .filter(|_| glide)
+        .filter(|_| motion.is_some())
         .filter_map(|go| Some((*go, on_screen(session, go.id, now)?)))
         .collect::<Vec<_>>();
-    if let Some(change) = session.tile_changes.take(place) {
+    if let Some(change) = session.resizes.take(place) {
         finish(session, change);
     }
-    set_off(session, from, now);
+    if let Some(motion) = motion {
+        set_off(session, from, motion, now);
+    }
     let waiting = targets
         .iter()
         .filter_map(|target| ask(session, *target))
@@ -110,18 +115,18 @@ pub(super) fn start<D: SessionDriver>(
         return;
     }
     let key = place.clone();
-    let alarm = session.tile_changes.handle.insert_source(
+    let alarm = session.resizes.handle.insert_source(
         Timer::from_duration(PATIENCE),
         move |_, _, session| {
             if let Some(index) = session
-                .tile_changes
+                .resizes
                 .changes
                 .iter()
                 .position(|change| change.place == key)
             {
                 // Not through `take`, since this is its alarm, which ends by
                 // itself.
-                let change = session.tile_changes.changes.swap_remove(index);
+                let change = session.resizes.changes.swap_remove(index);
                 finish(session, change);
             }
             TimeoutAction::Drop
@@ -130,7 +135,7 @@ pub(super) fn start<D: SessionDriver>(
     match alarm {
         Ok(token) => {
             change.alarm = Some(token);
-            session.tile_changes.changes.push(change);
+            session.resizes.changes.push(change);
         }
         // Without an alarm an app could hold the others up for good.
         Err(_) => finish(session, change),
@@ -139,7 +144,7 @@ pub(super) fn start<D: SessionDriver>(
 
 /// Tell an app whether it is a tile, so that it draws no shadow or rounded
 /// corners of its own and fills its size exactly.
-pub(in crate::session) fn set_tiled(toplevel: &ToplevelSurface, tiled: bool) {
+pub(super) fn set_tiled(toplevel: &ToplevelSurface, tiled: bool) {
     toplevel.with_pending_state(|state| {
         for side in [
             State::TiledLeft,
@@ -161,7 +166,7 @@ fn ask<D: SessionDriver>(session: &Session<D>, target: Target) -> Option<(WlSurf
     let record = session.windows.record(target.id)?;
     // X11 has no such answer to wait for, so it is only told at the end.
     let toplevel = record.window.toplevel()?;
-    set_tiled(toplevel, super::is_tile(session, target.id));
+    set_tiled(toplevel, is_tile(session, target.id));
     toplevel.with_pending_state(|state| state.size = Some(target.client.size));
     let serial = toplevel.send_pending_configure()?;
     // A window that is out of sight may not answer until it shows.
@@ -171,12 +176,9 @@ fn ask<D: SessionDriver>(session: &Session<D>, target: Target) -> Option<(WlSurf
 
 /// Runs before a surface shows new contents. Holds back an app's answer until
 /// the others have answered.
-pub(in crate::session) fn before_commit<D: SessionDriver>(
-    session: &mut Session<D>,
-    surface: &WlSurface,
-) {
+pub(super) fn before_commit<D: SessionDriver>(session: &mut Session<D>, surface: &WlSurface) {
     let Some(change) = session
-        .tile_changes
+        .resizes
         .changes
         .iter_mut()
         .find(|change| change.waiting.iter().any(|(waiting, _)| waiting == surface))
@@ -205,23 +207,48 @@ pub(in crate::session) fn before_commit<D: SessionDriver>(
     if change.waiting.is_empty() {
         let place = change.place.clone();
         // Not from inside the commit itself.
-        session.tile_changes.handle.insert_idle(move |session| {
+        session.resizes.handle.insert_idle(move |session| {
             let ready = session
-                .tile_changes
+                .resizes
                 .changes
                 .iter()
                 .any(|change| change.place == place && change.waiting.is_empty());
-            if ready && let Some(change) = session.tile_changes.take(&place) {
+            if ready && let Some(change) = session.resizes.take(&place) {
                 finish(session, change);
             }
         });
     }
 }
 
+/// Where a window is being put, until its app has answered.
+pub(super) fn destination<D: SessionDriver>(
+    session: &Session<D>,
+    id: WindowId,
+) -> Option<Rectangle<i32, Logical>> {
+    let mut moves = session.resizes.changes.iter().flat_map(|it| &it.moves);
+    moves.find(|go| go.id == id).map(|go| go.client)
+}
+
+/// Something else decides where a window is from now on.
+pub(super) fn let_go<D: SessionDriver>(session: &mut Session<D>, surface: &WlSurface) {
+    let Some(id) = session.windows.id_for_surface(surface) else {
+        return;
+    };
+    let mut going = false;
+    for change in &mut session.resizes.changes {
+        let before = change.moves.len();
+        change.moves.retain(|go| go.id != id);
+        going |= change.moves.len() != before;
+    }
+    if going {
+        session.window_animations.arrived(surface, true);
+    }
+}
+
 /// An app that closed no longer answers.
 pub(super) fn forget<D: SessionDriver>(session: &mut Session<D>, surface: &WlSurface) {
     let mut ready = Vec::new();
-    for change in &mut session.tile_changes.changes {
+    for change in &mut session.resizes.changes {
         let before = change.waiting.len();
         change.waiting.retain(|(waiting, _)| waiting != surface);
         if change.waiting.is_empty() && before > 0 {
@@ -229,7 +256,7 @@ pub(super) fn forget<D: SessionDriver>(session: &mut Session<D>, surface: &WlSur
         }
     }
     for place in ready {
-        if let Some(change) = session.tile_changes.take(&place) {
+        if let Some(change) = session.resizes.take(&place) {
             finish(session, change);
         }
     }
@@ -267,13 +294,9 @@ fn with_dialogs<D: SessionDriver>(session: &Session<D>, targets: &[Target]) -> V
 fn set_off<D: SessionDriver>(
     session: &mut Session<D>,
     from: Vec<(Target, LocalRect)>,
+    motion: AnimationMotion,
     now: Duration,
 ) {
-    let config = &session.settings.tiling;
-    if !session.settings.animations.enabled || config.duration_ms == 0 {
-        return;
-    }
-    let motion = crate::animation::motion(config.duration_ms, true);
     for (go, from) in from {
         let Some(record) = session.windows.record(go.id) else {
             continue;
@@ -295,9 +318,7 @@ fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
             continue;
         };
         // It may have left, or been taken hold of, since it was asked.
-        if super::place_of(session, &record).as_ref() == Some(&change.place)
-            && super::at_ease(session, &record)
-        {
+        if place_of(session, &record).as_ref() == Some(&change.place) && at_ease(session, &record) {
             put(session, &record, go.client);
             let late = crate::xwayland::is_x11(&record.window)
                 || change
@@ -352,5 +373,5 @@ fn on_screen<D: SessionDriver>(
 ) -> Option<LocalRect> {
     let record = session.windows.record(id).filter(|record| record.shown())?;
     let output = travel::output_named(session, &record.output)?;
-    super::super::presented_window_rect(session, &record.window, &output, now)
+    super::presented_window_rect(session, &record.window, &output, now)
 }

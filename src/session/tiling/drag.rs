@@ -10,8 +10,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Rectangle, Size};
 use smithay::wayland::seat::WaylandFocus;
 
+use super::super::resizing::{self, Target};
 use super::super::{Session, SessionDriver, carry, travel};
-use super::change::{self, Target};
 use super::{
     at_ease, frame, in_sight, limits, may_tile, on_monitor, rectangle, room_at, tile_place,
 };
@@ -146,7 +146,8 @@ fn float_under_pointer<D: SessionDriver>(session: &mut Session<D>, id: WindowId)
         let along = ((at.x - client.loc.x as f32) / width).clamp(0.0, 1.0);
         client.loc.x = (at.x - along * client.size.w as f32).round() as i32;
     }
-    change::start(session, &place, vec![Target { id, client }], true);
+    let motion = super::glide(session);
+    resizing::start(session, &place, vec![Target { id, client }], motion);
 }
 
 /// The sides of a tile with a gap to another one, and how wide that is.

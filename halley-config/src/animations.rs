@@ -190,6 +190,26 @@ pub struct WindowMoveAnimation {
     pub motion: AnimationMotion,
 }
 
+/// A window getting a new size from the keyboard. Pointer resizing has
+/// [`SmoothResizeAnimation`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowResizeAnimation {
+    pub enabled: bool,
+    pub motion: AnimationMotion,
+}
+
+impl Default for WindowResizeAnimation {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            motion: AnimationMotion::Easing(EasingMotion {
+                duration_ms: 200,
+                curve: AnimationCurve::EaseOutCubic,
+            }),
+        }
+    }
+}
+
 impl Default for WindowMoveAnimation {
     fn default() -> Self {
         Self {
@@ -271,6 +291,7 @@ pub struct Animations {
     pub window_open: WindowOpenAnimation,
     pub window_close: WindowCloseAnimation,
     pub window_move: WindowMoveAnimation,
+    pub window_resize: WindowResizeAnimation,
     pub fullscreen: FullscreenAnimation,
     pub maximize: MaximizeAnimation,
     pub smooth_resize: SmoothResizeAnimation,
@@ -286,6 +307,7 @@ impl Default for Animations {
             window_open: WindowOpenAnimation::default(),
             window_close: WindowCloseAnimation::default(),
             window_move: WindowMoveAnimation::default(),
+            window_resize: WindowResizeAnimation::default(),
             fullscreen: FullscreenAnimation::default(),
             maximize: MaximizeAnimation::default(),
             smooth_resize: SmoothResizeAnimation::default(),
@@ -365,6 +387,17 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                 defaults.window_move.motion,
             ),
         },
+        window_resize: WindowResizeAnimation {
+            enabled: config.get(
+                "animations.window-resize.enabled",
+                defaults.window_resize.enabled,
+            ),
+            motion: AnimationMotion::parse(
+                config,
+                "animations.window-resize",
+                defaults.window_resize.motion,
+            ),
+        },
         smooth_resize: SmoothResizeAnimation {
             enabled: config.get(
                 "animations.smooth-resize.enabled",
@@ -423,6 +456,26 @@ mod tests {
 
     fn reader(config: &RuneConfig) -> Reader {
         Reader::new(config).unwrap()
+    }
+
+    #[test]
+    fn keyboard_resizing_has_its_own_motion() {
+        let config = RuneConfig::from_str(
+            "animations:\n  window-resize:\n    duration-ms 90\n    curve \"linear\"\n  end\nend\n",
+        )
+        .unwrap();
+        let animations = parse_animations(&reader(&config));
+        assert_eq!(
+            animations.window_resize,
+            WindowResizeAnimation {
+                enabled: true,
+                motion: AnimationMotion::Easing(EasingMotion {
+                    duration_ms: 90,
+                    curve: AnimationCurve::Linear,
+                }),
+            }
+        );
+        assert_eq!(animations.window_move, WindowMoveAnimation::default());
     }
 
     #[test]
