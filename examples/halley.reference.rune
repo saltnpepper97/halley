@@ -549,6 +549,44 @@ workspaces:
   follow-moved-window false
 end
 
+# Quietens the windows you are not using while you type in one: they shrink into
+# cards showing their app icon. It only changes how they look. Nothing moves,
+# resizes, closes or pauses, and using the mouse brings everything back.
+decay:
+  enabled true
+
+  # How long to wait. The wait starts with the first key you type after last
+  # using the mouse, and starts again when you use it.
+  delay-seconds 45
+
+  # Keys to type in that time, so that a stray key does not count as work.
+  min-keys 4
+
+  # Windows left alone, counting the focused one. The most recently used ones
+  # stay. A window and its dialogs count as one.
+  keep-windows 2
+
+  # Whether pinned windows decay too. They never count towards keep-windows.
+  pinned false
+
+  # Size of the focused window, if there is room around it, and of the cards.
+  focused-scale 1.03
+  decayed-scale 0.62
+
+  # How long windows take to decay and to come back. `bounce` makes them
+  # overshoot slightly on the way back, using its own duration. The
+  # `decay-bounce-toggle` action switches it until the config is next loaded.
+  duration-ms 1500
+  restore-duration-ms 205
+  bounce true
+  bounce-duration-ms 264
+
+  # The card behind the icon, and the icon size at 100% zoom.
+  background-colour "#14161a"
+  background-opacity 0.88
+  icon-size 64
+end
+
 # Animation settings are reloaded for future motion. Existing window-open and
 # window-close animations keep the parameters with which they started.
 animations:

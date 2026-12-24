@@ -22,6 +22,7 @@ mod commit_timing;
 mod config_source;
 #[path = "input/cursor.rs"]
 mod cursor;
+mod decay;
 #[path = "startup/environment.rs"]
 pub mod environment;
 #[path = "workspace/ext_workspace.rs"]

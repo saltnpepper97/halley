@@ -16,6 +16,7 @@ pub struct RuntimeSettings {
     pub background: halley_config::Background,
     pub field: halley_config::Field,
     pub workspaces: halley_config::Workspaces,
+    pub decay: halley_config::Decay,
     pub zoom: halley_config::Zoom,
     pub screenshot: halley_config::Screenshot,
     pub debug: halley_config::Debug,
@@ -48,6 +49,7 @@ impl RuntimeSettings {
             background: config.background.clone(),
             field: config.field,
             workspaces: config.workspaces,
+            decay: config.decay,
             zoom: config.field.zoom,
             screenshot: config.screenshot.clone(),
             debug: config.debug,
@@ -63,6 +65,7 @@ impl RuntimeSettings {
             || self.background != config.background
             || self.zoom != config.field.zoom
             || self.field.pins != config.field.pins
+            || self.decay != config.decay
             || self.configured_overlays != config.overlays
             || self.debug.overlay_fps != config.debug.overlay_fps
             || self.layer_rules != config.layer_rules
@@ -79,6 +82,7 @@ impl RuntimeSettings {
         self.background = config.background.clone();
         self.field = config.field;
         self.workspaces = config.workspaces;
+        self.decay = config.decay;
         self.configured_overlays = config.overlays;
         self.overlays = config
             .overlays

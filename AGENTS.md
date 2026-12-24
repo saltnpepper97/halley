@@ -11,8 +11,8 @@ Do not change any of these on your own. If a task seems to need one changed,
 stop and tell the user. Once they agree, update this file.
 
 Halley's design is being reworked (from November 2026). Clusters, Arrange,
-nodes, physics and the old decay are gone and workspaces are in; a new decay and
-docks are still to come. As each change lands, update this section in the same branch so it always describes Halley as
+nodes, physics and the old decay are gone; workspaces and the new Decay are in;
+docks and joining windows into pairs are still to come. As each change lands, update this section in the same branch so it always describes Halley as
 it is.
 
 ### Workspaces
@@ -51,6 +51,22 @@ it is.
   so do not build on it.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
+
+### Decay
+- **Only a picture:** Decay never changes a window's size, place, order or
+  state, and clients are never told about it. Geometry sent to a client uses
+  the resting rectangle, never the decayed one.
+- **While working, not while away:** The wait starts with the first key that
+  reaches a window after the mouse was last used, and needs a few keys. Mouse
+  use starts it again.
+- **Focused and previous stay:** Everything else visible on the focused monitor
+  decays. Pinned windows are left out by default. Windows that belong together
+  count as one group, which is how pairs will count.
+- **Back at once:** Using the mouse, or changing focus, workspace, monitor or
+  view, restores every window from whatever is on screen at that moment. No
+  animation may jump.
+- **On by default for now,** while it is being tested. It will be off by default
+  when released.
 
 ### Upstream dependencies
 Smithay and smithay-drm-extras must use the same explicitly pinned revision of
@@ -93,7 +109,7 @@ it; Halley currently needs a revision newer than Smithay 0.7 for blur support.
   `docs/older-spellings.md` says which. Halley never rewrites a user's config.
 - Compatibility to remove eventually, once the user agrees configs have moved
   on: accepting and ignoring retired sections and settings (`apogee:`,
-  `clusters:`, `node:`, `physics:`, the old `decay:` keys and the rest listed in
+  `clusters:`, `node:`, `physics:`, the two old `decay:` delays and the rest listed in
   `docs/older-spellings.md`). Keep them until then so existing configs don't
   break.
 

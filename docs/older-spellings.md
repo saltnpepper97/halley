@@ -48,8 +48,8 @@ in the table linked above.
 
 `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
 Apogee. `clusters:`, `tile:` and `stacking:` are no longer read, because
-clusters are gone. `node:`, `physics:`, `placement:` and `decay:` are no longer
-read, because windows no longer collapse into nodes. A config that still has
+clusters are gone. `node:`, `physics:` and `placement:` are no longer read,
+because windows no longer collapse into nodes. A config that still has
 them loads normally; `halleyctl config verify` points them out so they can be
 deleted.
 
@@ -61,6 +61,9 @@ These are no longer read. A config that still has them loads normally;
 - `decay-zone:` (or `focus-ring:`) inside a `view.output` entry, and
   `debug.show-decay-zone` (or `debug.show-focus-ring`): the decay they
   belonged to is gone.
+- `decay.outside-delay-seconds` and `decay.inside-delay-seconds`: `decay:` is
+  now a [different feature](decay.md) with one `delay-seconds`. It still follows
+  `decay.enabled`.
 - `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
   because windows no longer collapse into nodes.
 - `zoom.max`, `zoom.smooth`, `zoom.filter` and `zoom.sharpen` in a top-level

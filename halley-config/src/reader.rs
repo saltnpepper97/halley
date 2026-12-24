@@ -589,13 +589,13 @@ end
     #[test]
     fn retired_and_repeated_settings_warn() {
         let findings = check(
-            "decay:\n  enabled true\nend\ntrail:\n  wrap true\n  wrap false\nend\ntrail:\n  wrap false\nend\n",
+            "physics:\n  enabled true\nend\ntrail:\n  wrap true\n  wrap false\nend\ntrail:\n  wrap false\nend\n",
         );
         assert!(findings.errors.is_empty());
         assert_eq!(
             messages(&findings.warnings),
             [
-                "decay is no longer used and can be deleted",
+                "physics is no longer used and can be deleted",
                 "trail.wrap is set more than once; only the first counts",
                 "trail is set more than once; only the first counts",
             ]

@@ -111,6 +111,8 @@
 "cycle_focus_backward" => Ok(FocusCycle(Backward))
 "default-terminal" => Ok(OpenTerminal)
 "default_terminal" => Ok(OpenTerminal)
+"decay-bounce-toggle" => Ok(DecayBounceToggle)
+"decay_bounce_toggle" => Ok(DecayBounceToggle)
 "drag-pan" => Ok(PointerDragPan)
 "drag_pan" => Ok(PointerDragPan)
 "field-jump" => Ok(PointerDragPan)

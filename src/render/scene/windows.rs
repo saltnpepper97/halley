@@ -62,6 +62,7 @@ pub(super) struct LiveWindowContext<'a> {
         Option<&'a smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
     pub(super) decorations: &'a halley_config::Decorations,
     pub(super) pins: &'a halley_config::Pins,
+    pub(super) decay: &'a halley_config::Decay,
     pub(super) overlays: &'a halley_config::Overlays,
     pub(super) font: &'a halley_config::Font,
     pub(super) blur: halley_config::Blur,
@@ -108,6 +109,8 @@ fn window_blur_epoch(visual: &crate::presentation::window::WindowVisualState) ->
     (visual.camera_center.x.round() as i32).hash(&mut hash);
     (visual.camera_center.y.round() as i32).hash(&mut hash);
     quantized_f32(visual.opening_alpha).hash(&mut hash);
+    quantized_f32(visual.decay.scale as f32).hash(&mut hash);
+    quantized_f32(visual.decay.content as f32).hash(&mut hash);
     if let Some(presentation) = visual.fullscreen {
         quantized_f32(presentation.transition_completion as f32).hash(&mut hash);
     }
@@ -203,6 +206,11 @@ pub(super) fn live_window_elements(
         * context
             .fullscreen
             .chrome_alpha(window_surface.as_ref(), context.target_presentation_time);
+    // Decay fades what belongs to the application, and the title bar with it,
+    // into a card. Unmanaged menus follow their window without one.
+    let decay = visual.decay;
+    let content_alpha = content_alpha * decay.content as f32;
+    let titlebar_alpha = chrome_alpha * decay.content as f32;
     let server_titlebar = chrome_visible && chrome.has_server_titlebar();
     let node_id = context.nodes.id_for_surface(window_surface.as_ref());
     let user_pinned = node_id.is_some_and(|id| {
@@ -271,7 +279,7 @@ pub(super) fn live_window_elements(
             destination,
         ))
     }));
-    if server_titlebar && chrome_alpha > 0.0 {
+    if server_titlebar && titlebar_alpha > 0.0 {
         append_titlebar_elements(
             renderer,
             window,
@@ -284,7 +292,7 @@ pub(super) fn live_window_elements(
             border_width,
             titlebar_metrics.radius as f32,
             Some(window_surface.as_ref()) == context.focused,
-            chrome_alpha,
+            titlebar_alpha,
             context.decorations,
             context.titlebar_hovered,
             context.titlebar_pressed,
@@ -410,6 +418,53 @@ pub(super) fn live_window_elements(
         }
     }
 
+    let is_focused = Some(window_surface.as_ref()) == context.focused;
+    let border_color = crate::render::window_border_color(context.decorations, is_focused);
+    let bordered = managed
+        && context.window_rules.applied(window_surface.as_ref()).border != Some(false)
+        && border_width > 0;
+    let mut card_border = None;
+    if managed && decay.backdrop > 0.0 {
+        let card = decay_card::Card {
+            silhouette: decay_card::silhouette(
+                visual.animated_rect,
+                server_titlebar.then_some(titlebar_height),
+                border_width,
+            ),
+            radius: if rounded_available {
+                content_radius
+            } else {
+                0.0
+            },
+            scale: visual.zoom_scale,
+            alpha: visual.opening_alpha,
+            decay,
+        };
+        // Front to back: the icon, the contents already added, then the card.
+        if let Some(icon) = record_app_id(context.nodes, node_id)
+            .and_then(|app_id| card.icon(renderer, node_renderer, app_id, context.decay))
+        {
+            elements.insert(0, icon);
+        }
+        elements.push(card.background(
+            renderer,
+            window_decoration_renderer,
+            window_surface.as_ref(),
+            context.decay,
+        ));
+        // The title bar took the place of the top border. Put one there for
+        // when the title bar is gone.
+        if server_titlebar && bordered {
+            card_border = Some(card.border(
+                renderer,
+                window_decoration_renderer,
+                window_surface.as_ref(),
+                border_width,
+                border_color,
+            ));
+        }
+    }
+
     let surface_size =
         with_renderer_surface_state(window_surface.as_ref(), |state| state.surface_size())
             .flatten();
@@ -506,13 +561,7 @@ pub(super) fn live_window_elements(
         }
     }
 
-    let is_focused = Some(window_surface.as_ref()) == context.focused;
-    let border_color = crate::render::window_border_color(context.decorations, is_focused);
-    if managed
-        && context.window_rules.applied(window_surface.as_ref()).border != Some(false)
-        && border_width > 0
-        && chrome_alpha > 0.0
-    {
+    if bordered && chrome_alpha > 0.0 {
         if rounded_available
             && let Some(border) = if server_titlebar {
                 window_decoration_renderer.body_border_element(
@@ -580,6 +629,7 @@ pub(super) fn live_window_elements(
             elements.extend(strips.into_iter().map(SceneElement::Border));
         }
     }
+    elements.extend(card_border.into_iter().flatten());
     if managed && chrome_alpha > 0.0 {
         let border_outset = border_width.max(0);
         let caster = if server_titlebar {
@@ -665,7 +715,7 @@ pub(super) fn live_window_elements(
                     visual.zoom_scale,
                 )
             },
-            chrome_alpha,
+            titlebar_alpha,
             context.pins,
             context.overlays,
             context.decorations,
@@ -706,6 +756,13 @@ pub(super) fn live_window_elements(
         popup_elements,
         elements,
     })
+}
+
+fn record_app_id(
+    nodes: &crate::nodes::NodesState,
+    id: Option<halley_core::field::NodeId>,
+) -> Option<&str> {
+    nodes.record(id?)?.app_id.as_deref()
 }
 
 /// Stable identity for a titlebar part, falling back to a fresh `Id` for

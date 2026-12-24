@@ -31,6 +31,7 @@ pub(super) enum SessionControl {
     CenterLastFocused,
     BearingsShow,
     BearingsToggle,
+    DecayBounceToggle,
     MonitorFocus(halley_config::MonitorTarget),
     Workspace(halley_config::WorkspaceNumber),
     MoveToWorkspace(halley_config::WorkspaceNumber),
@@ -92,6 +93,7 @@ pub(super) fn dispatch_action(
         Action::Reload => return SessionControl::Reload,
         Action::BearingsShow => return SessionControl::BearingsShow,
         Action::BearingsToggle => return SessionControl::BearingsToggle,
+        Action::DecayBounceToggle => return SessionControl::DecayBounceToggle,
         Action::OpenTerminal => match terminal_command {
             Some(command) => spawn::spawn_detached(
                 command,

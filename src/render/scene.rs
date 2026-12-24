@@ -24,6 +24,7 @@ mod animation_pixels;
 mod capture_ui;
 mod chrome;
 mod close_stack;
+mod decay_card;
 mod desktop;
 mod effects;
 mod live_collection;

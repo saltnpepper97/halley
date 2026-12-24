@@ -393,6 +393,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         workspaces: crate::session::workspaces::WorkspacesState::new(
             runtime_config.workspaces.count,
         ),
+        decay: super::decay::DecayState::default(),
         capture: crate::capture::CaptureState::default(),
         interactions: super::InteractionState::default(),
         touch: super::touch::TouchState::default(),
@@ -548,6 +549,9 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     window.wl_surface().is_some_and(|surface| {
                         app.window_animations
                             .is_animating(surface.as_ref(), target_presentation_time)
+                            || app
+                                .window_animations
+                                .is_decay_moving(surface.as_ref(), target_presentation_time)
                     })
                 });
                 let movement_animating = app.wayland.space.elements().any(|window| {
@@ -647,6 +651,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                         visuals: VisualContext {
                             decorations: &app.settings.decorations,
                             pins: &app.settings.field.pins,
+                            decay: &app.settings.decay,
                             font: &app.settings.font,
                             debug: app.settings.debug,
                             blur: app.settings.effects.blur,

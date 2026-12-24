@@ -89,6 +89,7 @@ fn append(
         focused: request.desktop.focused,
         decorations: request.visuals.decorations,
         pins: request.visuals.pins,
+        decay: request.visuals.decay,
         overlays: request.overlays.overlay_config,
         font: request.visuals.font,
         blur: request.visuals.blur,

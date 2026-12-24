@@ -42,6 +42,9 @@ pub mod slot {
     /// uses an additional offset so changing texture content also changes the
     /// render-element identity.
     pub const TITLEBAR_GLYPH: usize = 32;
+    pub const DECAY_CARD: usize = 8;
+    pub const DECAY_CARD_FALLBACK: usize = 9;
+    pub const DECAY_BORDER: usize = 10;
     pub const BORDER_FALLBACK: usize = 48;
     pub const BODY_BORDER_FALLBACK: usize = 56;
 }

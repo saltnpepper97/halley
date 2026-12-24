@@ -57,6 +57,9 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
         return finish(session);
     }
     notify_surface_outside_press(session, route.as_ref(), button, state);
+    if decayed_window_press(session, click, &route) {
+        return finish(session);
+    }
     if decoration_pointer_grab(session, click, &route) || titlebar_click(session, click, &route) {
         return finish(session);
     }
@@ -194,6 +197,49 @@ fn route_through_popup_grab<D: SessionDriver>(
         session.popup_grab = None;
     }
     false
+}
+
+/// A press on a window that Decay still hides brings it into use. The press
+/// goes no further: whatever lies under it could not be seen.
+fn decayed_window_press<D: SessionDriver>(
+    session: &mut Session<D>,
+    click: Click,
+    route: &Option<crate::input::pointer::PointerRoute>,
+) -> bool {
+    let Some(crate::input::pointer::PointerRoute {
+        target:
+            crate::input::pointer::PointerTarget::Window(window)
+            | crate::input::pointer::PointerTarget::Decoration { window, .. },
+        output,
+        ..
+    }) = route
+    else {
+        return false;
+    };
+    if click.state != ButtonState::Pressed || !super::super::decay::is_faint(session, window) {
+        return false;
+    }
+    // A chord such as Mod+drag is meant for the window, not its contents.
+    let bound = bindings_enabled(session)
+        && match_pointer_bind(
+            &session.keyboard.binds,
+            &session.keyboard_handle().modifier_state(),
+            session.keyboard.side_modifiers,
+            binding_context_for_output(Some(&output.name())),
+            click.button,
+        )
+        .is_some();
+    if bound {
+        return false;
+    }
+    wayland::focus::select_output(&mut session.wayland, output);
+    super::super::focus::focus_window_from_pointer(session, window, click.serial);
+    session
+        .interactions
+        .suppressed_buttons
+        .suppress(click.button);
+    session.request_redraw();
+    true
 }
 
 /// A move, resize or pan chord pressed on a server-side decoration starts

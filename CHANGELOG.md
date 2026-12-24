@@ -18,6 +18,14 @@ All notable changes to this project will be documented in this file.
   one and go back when it returns. Taskbars can list and switch workspaces
   through `ext-workspace-v1`, and scripts with `halleyctl workspace`. See
   `docs/workspaces.md`.
+- Add Decay: while you type in one window, the windows you are not using shrink
+  into quiet cards showing their app icon, and using the mouse brings them back
+  at once. It starts 45 seconds after you begin typing, keeps the focused and
+  the previous window, and leaves pinned windows and other monitors alone. It
+  only changes how windows look: nothing moves, resizes, closes or pauses. The
+  new `decay:` section sets the wait, sizes, timings, colours and bounce, or
+  turns it off, and the `decay-bounce-toggle` action switches the bounce. See
+  `docs/decay.md`.
 - Add the optional `halley-surface-dismissal-v1` Wayland interface for clients
   watching their own layer surfaces. Outside left presses are one-shot
   notifications; the client owns dismissal and the click keeps its normal target.
@@ -116,8 +124,8 @@ All notable changes to this project will be documented in this file.
 ### Removed
 - Remove nodes: windows no longer collapse into markers. This takes out
   `Mod+N` and the `toggle-state` action, the titlebar minimize button,
-  automatic decay with its notice, landmark spacing and physics, the `node:`,
-  `decay:`, `physics:` and `placement:` sections, `field.close-restore-nodes`,
+  automatic collapsing with its notice, landmark spacing and physics, the
+  `node:`, `physics:` and `placement:` sections, the two old `decay:` delays, `field.close-restore-nodes`,
   `animations.node`, `effects.shadows.node`, and `halleyctl node collapse`,
   `restore` and `toggle`. Configs that still have the settings load normally,
   and a key bound to `toggle-state` does nothing.

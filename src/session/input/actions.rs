@@ -181,6 +181,9 @@ pub(crate) fn dispatch<D: SessionDriver>(
             session.shell.bearings.toggle();
             session.request_redraw();
         }
+        super::dispatch::SessionControl::DecayBounceToggle => {
+            session.settings.decay.bounce = !session.settings.decay.bounce;
+        }
         super::dispatch::SessionControl::Screenshot => {
             let window_available = session.wayland.space.elements().any(|window| {
                 window.wl_surface().is_some()

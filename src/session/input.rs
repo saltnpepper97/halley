@@ -760,6 +760,9 @@ where
         crate::wayland::session_lock::handle_input(session, event);
         return;
     }
+    if uses_pointer(event) {
+        super::decay::wake(session);
+    }
     if let InputEvent::PointerButton { event } = event
         && event.state() == ButtonState::Released
         && session
@@ -791,6 +794,14 @@ where
         .pointer
         .process_input_event(event, &session.wayland.space);
     let proposed_position = session.pointer.position();
+    super::decay::pointer_moved(
+        session,
+        (
+            proposed_position.0 - position_before.0,
+            proposed_position.1 - position_before.1,
+        )
+            .into(),
+    );
     // Modal owners claim pointer events in this order before screenshot and grabs.
     if modal::capture(session, event, proposed_position) {
         return;
@@ -828,6 +839,18 @@ fn is_user_activity<B: InputBackend>(event: &InputEvent<B>) -> bool {
             | InputEvent::SwitchToggle { .. }
             | InputEvent::Special(_)
     )
+}
+
+/// Buttons, scrolling, touch and gestures. Motion counts too once it has gone
+/// far enough, which only the pointer's position can tell.
+fn uses_pointer<B: InputBackend>(event: &InputEvent<B>) -> bool {
+    is_user_activity(event)
+        && !matches!(
+            event,
+            InputEvent::Keyboard { .. }
+                | InputEvent::PointerMotion { .. }
+                | InputEvent::PointerMotionAbsolute { .. }
+        )
 }
 
 fn update_capture_pointer<D: SessionDriver>(session: &mut Session<D>, position: (f64, f64)) {

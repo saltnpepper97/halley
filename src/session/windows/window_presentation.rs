@@ -502,7 +502,7 @@ pub(crate) fn presented_window_rect<D: SessionDriver>(
         },
         window,
     )
-    .map(|visual| visual.animated_rect)
+    .map(|visual| visual.resting_rect)
 }
 
 pub(crate) fn configure_field_geometry<D: SessionDriver>(

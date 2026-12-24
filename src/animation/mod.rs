@@ -10,10 +10,13 @@ use smithay::utils::{Physical, Point, Rectangle};
 const MAX_OVERSHOOT_SCALE: f64 = 1.08;
 
 pub(crate) mod close;
+mod decay;
 mod launch;
 mod motion;
 mod movement;
 
+pub(crate) use decay::scale_in_frame;
+pub use decay::{DecayReturn, DecayTarget, DecayVisual};
 pub(crate) use motion::MotionTimeline;
 
 #[derive(Clone, Copy, Debug)]
@@ -319,6 +322,7 @@ pub struct WindowAnimations {
     config: Animations,
     opening: HashMap<WlSurface, WindowOpenTimeline>,
     moving: HashMap<WlSurface, movement::MoveTimeline>,
+    decaying: HashMap<WlSurface, decay::DecayTimeline>,
 }
 
 impl WindowAnimations {
@@ -327,6 +331,7 @@ impl WindowAnimations {
             config,
             opening: HashMap::new(),
             moving: HashMap::new(),
+            decaying: HashMap::new(),
         }
     }
 
@@ -408,9 +413,11 @@ impl WindowAnimations {
     pub fn remove(&mut self, surface: &WlSurface) {
         self.moving.remove(surface);
         self.opening.remove(surface);
+        self.decaying.remove(surface);
     }
 
-    /// Retires finished timelines and reports whether a movement was removed.
+    /// Retires finished timelines and reports whether a movement or a return
+    /// from Decay was removed.
     /// Callers need this signal to schedule one more frame from the live
     /// client geometry after that presentation state is dropped.
     pub fn cleanup(&mut self, now: Duration) -> bool {
@@ -418,7 +425,9 @@ impl WindowAnimations {
             .retain(|_, timeline| !timeline.is_finished_at(now));
         let moving_before = self.moving.len();
         self.moving.retain(|_, timeline| !timeline.finished(now));
-        self.moving.len() != moving_before
+        let decaying_before = self.decaying.len();
+        self.decaying.retain(|_, timeline| !timeline.finished(now));
+        self.moving.len() != moving_before || self.decaying.len() != decaying_before
     }
 }
 

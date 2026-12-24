@@ -255,6 +255,7 @@ halleyctl portal status
 - [Controlling windows with `halleyctl node`](docs/window-control.md)
 - [Bearings](docs/bearings.md)
 - [Zoom to fit](docs/zoom-fit.md)
+- [Decay](docs/decay.md)
 - [Alt+Tab](docs/alt-tab.md)
 - [Animations](docs/animations.md)
 - [Window decorations](docs/decorations.md)

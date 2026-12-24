@@ -327,7 +327,7 @@ resolving `keycode-N`.
 
 The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `maximize-focused`, `toggle-focused-pin`, `zoom-fit`,
-`bearings-show`, `bearings-toggle`, `cycle-focus`, `cycle-focus-backward`,
+`bearings-show`, `bearings-toggle`, `decay-bounce-toggle`, `cycle-focus`, `cycle-focus-backward`,
 `trail-prev`, `trail-next`, `center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and

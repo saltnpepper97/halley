@@ -16,6 +16,7 @@ pub(super) fn install_overlay_timer<D: SessionDriver>(
             |_, _, session| {
                 let now = crate::frame_clock::monotonic_now();
                 let overlays_changed = session.shell.overlays.wakeup(now);
+                super::decay::tick(session, now);
                 let resize_changed = input::wakeup_smooth_resize(session, now);
                 if overlays_changed || resize_changed {
                     session.request_redraw();

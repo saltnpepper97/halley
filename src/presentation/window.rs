@@ -18,6 +18,10 @@ pub(crate) struct WindowVisualState {
     pub(crate) camera_rect: Rectangle<i32, Physical>,
     pub(crate) presentation_rect: Rectangle<i32, Physical>,
     pub(crate) animated_rect: Rectangle<i32, Physical>,
+    /// Where the window would be without Decay. Clients are only ever told
+    /// about this one: Decay is a picture, not a place.
+    pub(crate) resting_rect: Rectangle<i32, Physical>,
+    pub(crate) decay: crate::animation::DecayVisual,
     pub(crate) opening_alpha: f32,
     opening_progress: f32,
     opening_clamped_progress: f32,
@@ -255,6 +259,13 @@ pub(crate) fn window_visual_state(
     } else {
         output_local_zoom_scale(presentation_space, view.scale)
     };
+    let mut resting_rect = animated_rect;
+    let mut decay = window_animations.decay_visual(window_surface.as_ref(), now);
+    animated_rect = crate::animation::scale_in_frame(
+        resting_rect,
+        window_animations.decay_lift(window_surface.as_ref()) * f64::from(inherited_zoom_scale),
+        decay.scale,
+    );
     if let Some(owner_xid) = crate::wayland::window_presentation_owner(window)
         && let Some(owner) = crate::xwayland::window_for_xid(space, owner_xid)
         && let Some(owner_visual) = window_visual_state(context, &owner)
@@ -268,6 +279,12 @@ pub(crate) fn window_visual_state(
             owner_visual.presentation_rect,
             owner_visual.animated_rect,
         );
+        resting_rect = crate::animation::map_rect(
+            presentation_rect,
+            owner_visual.presentation_rect,
+            owner_visual.resting_rect,
+        );
+        decay = owner_visual.decay;
         opening_alpha = owner_visual.opening_alpha;
         opening_progress = owner_visual.opening_progress;
         opening_clamped_progress = owner_visual.opening_clamped_progress;
@@ -284,6 +301,8 @@ pub(crate) fn window_visual_state(
         camera_rect,
         presentation_rect,
         animated_rect,
+        resting_rect,
+        decay,
         opening_alpha,
         opening_progress,
         opening_clamped_progress,
@@ -310,6 +329,8 @@ pub struct WindowPresentation {
     source_geometry: Rectangle<i32, Logical>,
     root_origin: Point<f64, Logical>,
     visual_geometry: Rectangle<i32, Logical>,
+    /// Where clients are told the window is, whatever Decay shows.
+    resting_geometry: Rectangle<i32, Logical>,
     hit_geometry: Rectangle<i32, Logical>,
     decoration_scale: f32,
 }
@@ -377,8 +398,9 @@ impl WindowPresentation {
             source_geometry,
             root_origin,
             visual_geometry,
+            resting_geometry: global_geometry(visual.resting_rect),
             hit_geometry,
-            decoration_scale: visual.zoom_scale,
+            decoration_scale: visual.zoom_scale * visual.decay.scale as f32,
         })
     }
 
@@ -463,7 +485,7 @@ impl WindowPresentation {
         popup_constraint_in_parent(
             output_geometry,
             self.source_geometry,
-            self.visual_geometry,
+            self.resting_geometry,
             popup_toplevel_coords,
         )
     }
@@ -475,7 +497,12 @@ impl WindowPresentation {
     /// output camera is at rest, so XWayland geometry must use this mapped
     /// origin rather than `Space::element_location`.
     pub(crate) fn root_screen_origin(&self) -> Point<i32, Logical> {
-        self.screen_from_source(self.root_origin).to_i32_round()
+        map_point(
+            self.root_origin,
+            self.source_geometry.to_f64(),
+            self.resting_geometry.to_f64(),
+        )
+        .to_i32_round()
     }
 
     /// The root wl_surface origin in Field/source coordinates.
@@ -494,7 +521,12 @@ impl WindowPresentation {
         &self,
         screen: Point<i32, Logical>,
     ) -> Point<i32, Logical> {
-        self.source_from_screen(screen.to_f64()).to_i32_round()
+        map_point(
+            screen.to_f64(),
+            self.resting_geometry.to_f64(),
+            self.source_geometry.to_f64(),
+        )
+        .to_i32_round()
     }
 
     pub fn surface_origin(&self, surface: &WlSurface) -> Option<Point<f64, Logical>> {

@@ -227,6 +227,7 @@ pub struct OverlayContext<'a> {
 pub struct VisualContext<'a> {
     pub decorations: &'a Decorations,
     pub pins: &'a halley_config::Pins,
+    pub decay: &'a halley_config::Decay,
     pub font: &'a halley_config::Font,
     pub debug: halley_config::Debug,
     pub blur: halley_config::Blur,

@@ -90,6 +90,9 @@ pub enum Action {
     ZoomFit,
     BearingsShow,
     BearingsToggle,
+    /// Turn the bounce of windows returning from Decay on or off until the
+    /// config is next loaded.
+    DecayBounceToggle,
     FocusCycle(FocusCycleDirection),
     Trail(TrailDirection),
     FocusDirection(Direction),

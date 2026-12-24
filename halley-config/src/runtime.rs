@@ -9,6 +9,7 @@ use crate::background::parse_background;
 use crate::bearings::parse_bearings;
 use crate::cursor::parse_cursor;
 use crate::debug::parse_debug;
+use crate::decay::parse_decay;
 use crate::decorations::parse_decorations;
 use crate::effects::parse_effects;
 use crate::field::parse_field;
@@ -20,10 +21,10 @@ use crate::screenshot::parse_screenshot;
 use crate::trail::parse_trail;
 use crate::workspaces::parse_workspaces;
 use crate::{
-    Animations, Autostart, Background, Bearings, ConfigDiagnostic, Cursor, Debug, Decorations,
-    Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays, Screenshot, Trail,
-    ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env, parse_input, parse_keybinds,
-    parse_rules, parse_view_checked,
+    Animations, Autostart, Background, Bearings, ConfigDiagnostic, Cursor, Debug, Decay,
+    Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
+    Screenshot, Trail, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env, parse_input,
+    parse_keybinds, parse_rules, parse_view_checked,
 };
 
 /// One validated snapshot of every setting the running compositor currently
@@ -46,6 +47,7 @@ pub struct RuntimeConfig {
     pub animations: Animations,
     pub bearings: Bearings,
     pub trail: Trail,
+    pub decay: Decay,
     pub font: Font,
     pub overlays: Overlays,
     pub effects: Effects,
@@ -106,6 +108,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         animations: parse_animations(&reader),
         bearings: parse_bearings(&reader),
         trail: parse_trail(&reader),
+        decay: parse_decay(&reader),
         font: parse_font(&reader),
         overlays: parse_overlays(&reader),
         effects: parse_effects(&reader),

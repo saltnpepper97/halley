@@ -169,6 +169,7 @@ fn save_region_inner<D: SessionDriver>(
                         visuals: VisualContext {
                             decorations,
                             pins: &session.settings.field.pins,
+                            decay: &session.settings.decay,
                             font: &session.settings.font,
                             debug: session.settings.debug,
                             blur,
@@ -470,6 +471,7 @@ where
             visuals: VisualContext {
                 decorations,
                 pins: &session.settings.field.pins,
+                decay: &session.settings.decay,
                 font: &session.settings.font,
                 debug: session.settings.debug,
                 blur,

@@ -103,6 +103,7 @@ pub(super) fn handle<D, B>(
     let keyboard = session.keyboard_handle();
     let bindings_enabled = bindings_enabled(session);
     session.keyboard.delivery.begin();
+    let mut is_modifier = false;
     let action = keyboard.input::<KeyboardOutcome, _>(
         session,
         keycode,
@@ -110,6 +111,7 @@ pub(super) fn handle<D, B>(
         SERIAL_COUNTER.next_serial(),
         time,
         |data, modifiers, handle| {
+            is_modifier = handle.modified_sym().is_modifier_key();
             if data.shell.overlays.exit_modal_active() {
                 if state == KeyState::Released {
                     return if release_is_suppressed {
@@ -242,6 +244,10 @@ pub(super) fn handle<D, B>(
         },
     );
     crate::input::keyboard_delivery::finish(session);
+    // Only keys that reached an application show that it is being worked in.
+    if action.is_none() && state == KeyState::Pressed && !is_modifier {
+        super::super::decay::key_typed(session, crate::frame_clock::monotonic_now());
+    }
     let pointer_output = session
         .wayland
         .space

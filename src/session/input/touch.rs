@@ -225,6 +225,14 @@ where
     };
     crate::wayland::focus::select_output(&mut session.wayland, &route.output);
     let serial = SERIAL_COUNTER.next_serial();
+    // A touch on a window that Decay still hides only brings it into use.
+    if let crate::input::pointer::PointerTarget::Window(window)
+    | crate::input::pointer::PointerTarget::Decoration { window, .. } = &route.target
+        && super::decay::is_faint(session, window)
+    {
+        super::focus::focus_window_from_pointer(session, window, serial);
+        return;
+    }
     match &route.target {
         crate::input::pointer::PointerTarget::Window(window) => {
             super::focus::focus_window_from_pointer(session, window, serial);

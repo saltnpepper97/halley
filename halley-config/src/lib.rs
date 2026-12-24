@@ -7,6 +7,7 @@ pub mod chord;
 mod color;
 pub mod cursor;
 pub mod debug;
+pub mod decay;
 pub mod decorations;
 pub mod diagnostic;
 pub mod effects;
@@ -44,6 +45,7 @@ pub use bootstrap::{
 pub use chord::parse_chord;
 pub use cursor::Cursor;
 pub use debug::Debug;
+pub use decay::Decay;
 pub use decorations::{
     BorderColor, Decorations, TitlebarButtonPosition, TitlebarContentPosition, Titlebars,
 };

@@ -341,6 +341,7 @@ const ACTIONS: &[(&str, Action)] = &[
     ("zoom-fit", Action::ZoomFit),
     ("bearings-show", Action::BearingsShow),
     ("bearings-toggle", Action::BearingsToggle),
+    ("decay-bounce-toggle", Action::DecayBounceToggle),
     (
         "cycle-focus",
         Action::FocusCycle(crate::FocusCycleDirection::Forward),

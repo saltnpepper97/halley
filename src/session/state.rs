@@ -140,6 +140,7 @@ pub struct Session<D: SessionDriver> {
         crate::window::recovery::PresentationCloseSizeRecovery,
     pub cameras: OutputCameras,
     pub(crate) workspaces: super::workspaces::WorkspacesState,
+    pub(crate) decay: super::decay::DecayState,
     pub capture: crate::capture::CaptureState,
     pub interactions: super::InteractionState,
     pub(super) touch: super::touch::TouchState,
@@ -406,6 +407,9 @@ impl<D: SessionDriver> Session<D> {
             );
         }
         super::workspaces::set_count(self, config.workspaces.count);
+        if self.settings.decay != config.decay {
+            super::decay::wake(self);
+        }
         self.settings.reload_non_input(config);
         if decorations_changed {
             // A changed border width or titlebar height resizes the frame

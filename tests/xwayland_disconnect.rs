@@ -42,6 +42,8 @@ mod accessible_capture;
 mod alt_tab_visibility;
 #[path = "support/bearings_restore.rs"]
 mod bearings_restore;
+#[path = "support/decay.rs"]
+mod decay;
 #[path = "support/fifo_nested.rs"]
 mod fifo_nested;
 #[path = "support/fullscreen_multi_output.rs"]

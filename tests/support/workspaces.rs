@@ -29,7 +29,7 @@ fn workspace(fixture: &mut Fixture, output: &str, number: u8) -> WorkspaceInfo {
 }
 
 /// Left edge, top edge and width of a colour on the first output.
-fn bounds(fixture: &mut Fixture, rgb: [u8; 3]) -> Option<[usize; 3]> {
+pub(super) fn bounds(fixture: &mut Fixture, rgb: [u8; 3]) -> Option<[usize; 3]> {
     let (pixels, width) = capture_frame_pixels_on(fixture, Some("winit"));
     let mut found: Option<[usize; 3]> = None;
     for (index, pixel) in pixels.chunks_exact(4).enumerate() {
