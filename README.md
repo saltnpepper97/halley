@@ -13,7 +13,7 @@
 
 ---
 
-> **A spatial desktop where windows drift away when you're done and return when you need them.**
+> **A quiet desktop that leaves room for you.**
 
 Halley is a spatial Wayland compositor built for multi-monitor desktops. Each
 display has its own infinite Field: a camera over freely overlapping windows,
@@ -133,7 +133,12 @@ maximize state.
   the other monitors alone. See [workspaces](docs/workspaces.md).
 - **Free overlap** — normal active windows overlap by default instead of being
   forced through a global no-overlap solver.
-- **Pins** — fix a window in place so it cannot be moved or resized by accident.
+- **Pins** — keep a window in its place on the screen while you pan, zoom and
+  switch workspaces.
+- **Tiling** — let the windows you see share the monitor, and put them back when
+  you turn it off. See [tiling](docs/tiling.md).
+- **Carry** — take windows along in a drawer and put them down somewhere else.
+  See [carry](docs/carry.md).
 - **Move or carry** — Mod+drag crosses monitor boundaries, while
   Mod+Shift+drag dwells at an edge to carry the window through its current
   output's Field.

@@ -206,10 +206,8 @@ All notable changes to this project will be documented in this file.
   letters, so a rebound action shows its real chord, an unbound one reads "No
   shortcut", and the launcher row names the terminal binding when no launcher is
   bound. Orca reads the same labels.
-- Rewrite the README around what Halley does: a new headline,
-  retrieval as three questions that now include Trail, the core concepts, and a
-  short essential keybinds table. The full default keybinds table moved to
-  `docs/keybinds.md`.
+- Rewrite the README around what Halley does, with a short essential keybinds
+  table. The full default keybinds table moved to `docs/keybinds.md`.
 - Update both official Smithay dependencies to the December 16 revision, which
   fixes a hardware cursor write past its buffer and several protocol bugs, and
   x11rb to 0.14. Adapt virtual-keyboard and text-input integration while
