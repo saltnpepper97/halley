@@ -54,7 +54,7 @@ pub(super) fn carry_elements(
             renderer,
             rect,
             OverlayCardStyle {
-                content_radius: rect.size.w as f32 / 2.0,
+                content_radius: rect.size.w.min(rect.size.h) as f32 / 2.0,
                 fill: opaque(color),
                 border: opaque(color),
                 border_px: 0.0,

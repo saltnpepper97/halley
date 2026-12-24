@@ -581,7 +581,13 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     .workspace_slides
                     .tick(&output.name(), target_presentation_time);
                 let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
-                let carry_animating = super::carry::refresh(app, &output, target_presentation_time);
+                // The nested tests can have a second output, which has no frames of
+                // its own.
+                let outputs = app.wayland.space.outputs().cloned().collect::<Vec<_>>();
+                let mut carry_animating = false;
+                for output in &outputs {
+                    carry_animating |= super::carry::refresh(app, output, target_presentation_time);
+                }
                 let bring_animating = super::bring::refresh(app, &output, target_presentation_time);
                 super::tiling::refresh(app, &output, target_presentation_time);
                 let background_animating =

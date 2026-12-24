@@ -626,7 +626,7 @@ fn change_output<D: SessionDriver>(
             reassigned.external_configure.into_iter().collect(),
         );
     }
-    // A carried window goes into the other monitor's drawer.
+    // A carried window stays in the drawer.
     if record.carried.is_none() && session.workspaces.showing(&target.name()) == workspace {
         let wanted = parking::unpark(session, vec![id]);
         parking::apply_wants(session, wanted);

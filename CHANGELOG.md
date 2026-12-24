@@ -41,9 +41,9 @@ All notable changes to this project will be documented in this file.
   stays as it is. Another key sends a brought window back exactly where it was,
   until you move it well away or send it elsewhere. The new `bring:` section
   sets it up. See `docs/bring.md`.
-- Add Carry: pick windows up into a drawer at the side of the monitor, travel to
-  another workspace or part of the Field with them as small live pictures, and
-  put them down there with a click, a drag or the keyboard. Right-click sends
+- Add Carry: pick windows up into a drawer at any side of the monitor, travel to
+  another monitor, workspace or part of the Field with them as small live
+  pictures, and put them down there with a click, a drag or the keyboard. Right-click sends
   one back where it came from, and everything can be put down at once, spread
   out. A fullscreen or maximized window stays as it is, with what you put down on
   top. A new titlebar button picks a window up, launching an app you are

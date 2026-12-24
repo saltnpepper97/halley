@@ -9,6 +9,7 @@ fn place() -> Place {
 }
 
 struct Drawer {
+    here: bool,
     strip: Strip,
     units: Vec<Unit>,
     cover: Cover,
@@ -21,6 +22,7 @@ struct Drawer {
 impl Drawer {
     fn with(count: u64) -> Self {
         let mut drawer = Self {
+            here: true,
             strip: Strip::default(),
             units: Vec::new(),
             cover: Cover::None,
@@ -49,6 +51,7 @@ impl Drawer {
 
     fn frame(&mut self) {
         self.strip.arrange(Arrangement {
+            here: self.here,
             units: &self.units,
             place: place(),
             cover: self.cover,
@@ -338,4 +341,71 @@ fn a_drawer_that_opened_by_itself_hides_again_after_a_while() {
     drawer.cover = Cover::None;
     drawer.settle();
     assert!(!drawer.strip.shown() && !drawer.strip.lingering());
+}
+
+#[test]
+fn the_drawer_leaves_one_monitor_for_another_and_stays_as_open_as_it_was() {
+    let mut drawer = Drawer::with(3);
+    assert_smooth(&mut drawer, |drawer| drawer.here = false);
+    assert!(!drawer.on_screen() && !drawer.strip.shown());
+    assert!(
+        drawer.strip.handle(drawer.now).is_some(),
+        "the handle stays"
+    );
+    drawer.here = true;
+    drawer.settle();
+    assert!(drawer.on_screen());
+
+    let mut state = CarryState::default();
+    let now = Duration::ZERO;
+    assert!(state.follow("one") && !state.follow("one") && state.follow("two"));
+    assert!(state.is_on("two") && !state.is_on("one"));
+    state.strip_mut("one");
+    state.set_shown("two", false);
+    assert!(!state.strip("one").unwrap().open);
+    assert!(!state.strip_mut("three").open, "a new monitor too");
+    state.set_shown("one", true);
+    assert!(state.strips.values().all(|strip| strip.open));
+
+    // Opened by itself for a moment, it does not stay open elsewhere.
+    state.set_shown("one", false);
+    state.strip_mut("two").show();
+    state.strip_mut("two").linger(now);
+    assert_eq!(state.lingered(now), ["two"]);
+    state.strip_mut("two").hide();
+    assert!(!state.strip("one").unwrap().open);
+}
+
+#[test]
+fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
+    let mut state = CarryState::default();
+    let id = WindowId::new(1);
+    let now = Duration::from_secs(1);
+    let units = [Unit {
+        id,
+        size: (1600, 900).into(),
+        urgent: false,
+    }];
+    let config = Carry::default();
+    let arrange = |state: &mut CarryState| {
+        for output in ["one", "two"] {
+            state.strip_mut(output).arrange(Arrangement {
+                here: output == "two",
+                units: &units,
+                place: place(),
+                cover: Cover::None,
+                pointer: None,
+                selected: None,
+                config: &config,
+                animate: false,
+                now,
+            });
+        }
+    };
+    arrange(&mut state);
+    assert_eq!(state.take(id, "one", now).unwrap().0, "two");
+    assert!(state.take(id, "two", now).is_none(), "gone everywhere");
+    arrange(&mut state);
+    state.strip_mut("two").shown = false;
+    assert_eq!(state.take(id, "one", now).unwrap().0, "one");
 }

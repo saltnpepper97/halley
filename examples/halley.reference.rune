@@ -756,10 +756,11 @@ end
 # docs/carry.md. Bind the `carry` actions under `keybinds:` to use it from the
 # keyboard.
 carry:
-  # "left" or "right". `carry-side` in a `view.output` block sets one monitor.
+  # "left", "right", "top" or "bottom". `carry-side` in a `view.output` block
+  # sets one monitor.
   side "right"
 
-  # Windows each monitor can carry.
+  # Windows you can carry at once. The drawer is on the monitor you are using.
   max-windows 12
 
   # The widest the drawer gets, as a share of the monitor, and the largest

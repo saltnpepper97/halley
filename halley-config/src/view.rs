@@ -185,7 +185,7 @@ fn parse_carry_side(
         .map(|(_, side)| Some(*side))
         .ok_or_else(|| {
             ViewParseError(format!(
-                "view.output {output:?}: carry-side must be \"left\" or \"right\""
+                "view.output {output:?}: carry-side must be \"left\", \"right\", \"top\" or \"bottom\""
             ))
         })
 }

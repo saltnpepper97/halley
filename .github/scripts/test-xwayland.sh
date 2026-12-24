@@ -88,6 +88,7 @@ cases=(
     tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it
     window_animations::windows_rise_and_sink
     window_animations::windows_unfold_and_fold
+    carry::one_drawer_goes_along_to_the_monitor_in_use
     carry::carried_windows_come_down_on_what_covers_the_monitor
     fullscreen_multi_output::moving_the_mouse_to_a_monitor_focuses_what_was_used_there
     fullscreen_multi_output::alt_tab_stays_on_the_monitor_in_use

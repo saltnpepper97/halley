@@ -70,7 +70,7 @@ pub struct Parked {
 }
 
 /// A window the user picked up to put down somewhere else. Its record's
-/// `output` is the monitor it is carried on.
+/// `output` is the monitor it was last on, which is not where it is shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Carried {
     /// The main window it is carried with: itself, or the one it is a dialog

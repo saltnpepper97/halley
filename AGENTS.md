@@ -53,8 +53,10 @@ update this section in the same branch so it always describes Halley as it is.
 
 ### Carry
 - **Travelling, not storage:** The user picks windows up into a drawer at one
-  side of the monitor and puts them down somewhere else. Each monitor has its
-  own drawer, which stays through workspace switches, panning and zooming.
+  side of the monitor and puts them down somewhere else. There is one
+  drawer, on the monitor in use. It goes along to another monitor, as open or
+  hidden as it was, and stays through workspace switches, panning and zooming.
+  A drag does not take it along.
 - **Only a picture:** Thumbnails are scaled by Halley. Carried apps are never
   resized or told. A carried window never has keyboard focus.
 - **A hard limit:** A full drawer refuses with a shake and never puts anything

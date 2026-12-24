@@ -29,7 +29,7 @@ pub(super) fn handle_pointer<D: SessionDriver, B: InputBackend>(
         }
         let press = session.shell.carry.press.take().expect("checked above");
         if carry::hit(session).is_some_and(|(_, hit)| hit == press.hit) {
-            carry::click(session, &press.output, press.hit, button);
+            carry::click(session, &press.output, press.hit, button, press.shown);
         }
         session.request_redraw();
         return true;
@@ -42,12 +42,14 @@ pub(super) fn handle_pointer<D: SessionDriver, B: InputBackend>(
     let Some((output, hit)) = hit.filter(|_| matches!(button, BTN_LEFT | BTN_RIGHT)) else {
         return false;
     };
+    let shown = carry::is_shown(session, &output.name());
     wayland::focus::select_output(&mut session.wayland, &output);
     session.shell.carry.press = Some(Press {
         output: output.name(),
         hit,
         button,
         at: session.pointer.position().into(),
+        shown,
     });
     true
 }
@@ -69,7 +71,7 @@ pub(super) fn pointer_moved<D: SessionDriver>(session: &mut Session<D>) {
     session.shell.carry.press = None;
     match press.hit {
         Hit::Thumbnail(id) => {
-            carry::drag_out(session, id, press.button, press.at);
+            carry::drag_out(session, id, &press.output, press.button, press.at);
             if !session.interactions.has_grab() {
                 session
                     .interactions
@@ -83,7 +85,8 @@ pub(super) fn pointer_moved<D: SessionDriver>(session: &mut Session<D>) {
                 .interactions
                 .screenshot_buttons
                 .suppress(press.button);
-            carry::pull_handle(session, &press.output, position.0 - press.at.x);
+            let pull = Point::from(position) - press.at;
+            carry::pull_handle(session, &press.output, pull);
         }
     }
 }

@@ -3,16 +3,22 @@ use std::collections::BTreeMap;
 use crate::motion::{AnimationCurve, AnimationMotion, MotionStyle};
 use crate::reader::Reader;
 
-/// The side of a monitor its drawer of carried windows is on.
+/// The side of a monitor the drawer of carried windows is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CarrySide {
     Left,
     #[default]
     Right,
+    Top,
+    Bottom,
 }
 
-pub(crate) const CARRY_SIDES: &[(&str, CarrySide)] =
-    &[("left", CarrySide::Left), ("right", CarrySide::Right)];
+pub(crate) const CARRY_SIDES: &[(&str, CarrySide)] = &[
+    ("left", CarrySide::Left),
+    ("right", CarrySide::Right),
+    ("top", CarrySide::Top),
+    ("bottom", CarrySide::Bottom),
+];
 
 /// Picking windows up, taking them somewhere else and putting them down.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,9 +26,10 @@ pub struct Carry {
     pub side: CarrySide,
     /// Monitors that differ from `side`, set in their `view.output` block.
     pub sides: BTreeMap<String, CarrySide>,
-    /// Most windows one monitor carries. A window and its dialogs count once.
+    /// Most windows carried at once. A window and its dialogs count once.
     pub max_windows: u32,
-    /// Most of a monitor's width the drawer may take, from 0 to 1.
+    /// Most of a monitor's width the drawer may take, or of its height at the
+    /// top and bottom, from 0 to 1.
     pub max_width: f32,
     pub thumbnail_width: i32,
     /// Space between thumbnails, and between them and the monitor's edge.
@@ -221,10 +228,17 @@ end
     }
 
     #[test]
-    fn a_monitor_can_keep_its_drawer_on_the_other_side() {
-        let carry =
-            parse("view:\n  output:\n    name \"DP-2\"\n    carry-side \"left\"\n  end\nend\n");
-        assert_eq!(carry.side_on("DP-1"), CarrySide::Right);
-        assert_eq!(carry.side_on("DP-2"), CarrySide::Left);
+    fn a_monitor_can_have_the_drawer_on_any_side() {
+        for (name, side) in CARRY_SIDES {
+            let carry = parse(&format!(
+                "view:\n  output:\n    name \"DP-2\"\n    carry-side \"{name}\"\n  end\nend\n"
+            ));
+            assert_eq!(carry.side_on("DP-1"), CarrySide::Right);
+            assert_eq!(carry.side_on("DP-2"), *side);
+            assert_eq!(
+                parse(&format!("carry:\n  side \"{name}\"\nend\n")).side,
+                *side
+            );
+        }
     }
 }

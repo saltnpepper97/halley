@@ -256,3 +256,64 @@ fn carried_windows_come_down_on_what_covers_the_monitor() {
         assert_eq!(bounds(&mut fixture, RED), Some(own));
     }
 }
+
+fn bounds_on(fixture: &mut Fixture, output: &str, color: [u8; 3]) -> Option<[usize; 4]> {
+    let (pixels, width) = capture_frame_pixels_on(fixture, Some(output));
+    let mut found: Option<[usize; 4]> = None;
+    for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+        if pixel[..3] == color {
+            let (x, y) = (index % width, index / width);
+            let [left, top, right, bottom] = found.unwrap_or([x, y, x, y]);
+            found = Some([left.min(x), top.min(y), right.max(x), bottom.max(y)]);
+        }
+    }
+    found
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; the drawer follows to another monitor"]
+fn one_drawer_goes_along_to_the_monitor_in_use() {
+    let mut fixture = Fixture::with_two_outputs(
+        "carry:\n  thumbnail-width 160\nend\nview:\n  output:\n    name \"winit-2\"\n    carry-side \"bottom\"\n  end\nend\n",
+    );
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_red_queue, _red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    let red = fixture.window("red").id;
+    place(&mut fixture, red, false);
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    let green = fixture.window("green").id;
+    place(&mut fixture, green, true);
+    request_native_focus(&mut fixture, red);
+    settle();
+
+    tap(&input, CARRY);
+    assert!(bounds_on(&mut fixture, "winit", RED).is_some_and(|it| it[0] > 1000));
+    assert_eq!(bounds_on(&mut fixture, "winit-2", RED), None);
+
+    // Using the other monitor takes it there, to the side it has there.
+    request_native_focus(&mut fixture, green);
+    settle();
+    assert_eq!(bounds_on(&mut fixture, "winit", RED), None);
+    let there = bounds_on(&mut fixture, "winit-2", RED).expect("it came along");
+    assert!(there[1] > 600, "{there:?}");
+
+    // Put down there, and picked up there, it is the same drawer.
+    tap(&input, DROP);
+    let info = fixture.window("red");
+    assert_eq!(info.output.as_deref(), Some("winit-2"));
+    assert!(info.focused);
+    tap(&input, CARRY);
+    request_native_focus(&mut fixture, green);
+    tap(&input, CARRY);
+    tap(&input, SCATTER);
+    let (red, green) = (fixture.window("red"), fixture.window("green"));
+    assert!(red.visible && green.visible);
+
+    // Hidden on one monitor, it is hidden on the next.
+    tap(&input, CARRY);
+    tap(&input, DRAWER);
+    tap(&input, DRAWER);
+    assert_eq!(bounds_on(&mut fixture, "winit-2", GREEN), None);
+}

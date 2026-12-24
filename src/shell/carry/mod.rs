@@ -1,5 +1,5 @@
-//! The drawer: a strip of live thumbnails of carried windows on one side of a
-//! monitor, and the handle that opens it.
+//! The drawer: a strip of live thumbnails of carried windows on one side of the
+//! monitor in use, and the handle that opens it.
 //!
 //! This is only what is shown. Which windows are carried is in their
 //! `WindowRecord`s, and `session::carry` decides what happens to them. Before
@@ -27,9 +27,13 @@ const EMPHASIS: f64 = 1.05;
 /// What a window shrinks to as it goes back to a workspace out of sight.
 const LEAVING_SCALE: f64 = 0.8;
 
+/// There is one drawer. Every monitor has a strip to show it on, and only the
+/// one the drawer is on does; the others show just the handle.
 #[derive(Default)]
 pub(crate) struct CarryState {
     strips: HashMap<String, Strip>,
+    /// The monitor the drawer is on.
+    on: Option<String>,
     /// The monitor whose drawer the keyboard is in, and the window selected.
     pub selecting: Option<(String, WindowId)>,
     pub press: Option<Press>,
@@ -44,6 +48,8 @@ pub(crate) struct Press {
     pub hit: Hit,
     pub button: u32,
     pub at: Point<f64, Logical>,
+    /// Whether the drawer was open on this monitor before the press.
+    pub shown: bool,
 }
 
 /// A window pulled out of the drawer by the mouse and not let go yet. Letting
@@ -80,7 +86,7 @@ pub(crate) enum Hit {
     Thumbnail(WindowId),
 }
 
-/// What covers the monitor, which hides its drawer.
+/// What covers the monitor, which hides the drawer there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Cover {
     #[default]
@@ -99,6 +105,8 @@ pub(crate) struct Unit {
 
 /// Everything a strip needs to know for one frame.
 pub(crate) struct Arrangement<'a> {
+    /// Whether the drawer is on this monitor.
+    pub here: bool,
     pub units: &'a [Unit],
     pub place: Place,
     pub cover: Cover,
@@ -131,6 +139,8 @@ pub(crate) struct Strip {
     arriving: HashMap<WindowId, Rectangle<i32, Physical>>,
     /// The user's choice. A covered monitor hides the drawer anyway.
     open: bool,
+    /// Whether the drawer is on this monitor.
+    here: bool,
     /// Opened over what covers the monitor, until that changes.
     peek: bool,
     cover: Cover,
@@ -176,6 +186,7 @@ impl Default for Strip {
             arriving: HashMap::new(),
             open: true,
             peek: false,
+            here: false,
             cover: Cover::None,
             lingering: None,
             shown: false,
@@ -196,7 +207,80 @@ impl CarryState {
     }
 
     pub(crate) fn strip_mut(&mut self, output: &str) -> &mut Strip {
-        self.strips.entry(output.to_string()).or_default()
+        let open = self.strips.values().all(|strip| strip.open);
+        self.strips
+            .entry(output.to_string())
+            .or_insert_with(|| Strip {
+                open,
+                ..Strip::default()
+            })
+    }
+
+    /// Move the drawer to a monitor. Returns whether it was on another one.
+    pub(crate) fn follow(&mut self, output: &str) -> bool {
+        let moved = self.on.as_deref() != Some(output);
+        if moved {
+            self.on = Some(output.to_string());
+        }
+        moved
+    }
+
+    pub(crate) fn is_on(&self, output: &str) -> bool {
+        self.on.as_deref() == Some(output)
+    }
+
+    /// Open or hide the drawer. That goes for every monitor it is taken to,
+    /// unless it only opens over what covers this one.
+    pub(crate) fn set_shown(&mut self, output: &str, shown: bool) {
+        let strip = self.strip_mut(output);
+        if shown {
+            strip.show();
+        } else {
+            strip.hide();
+        }
+        if strip.cover == Cover::None {
+            for strip in self.strips.values_mut() {
+                strip.open = shown;
+                strip.lingering = None;
+            }
+        }
+    }
+
+    /// Say no: there is no room for another window.
+    pub(crate) fn shake(&mut self, now: Duration) {
+        for strip in self.strips.values_mut() {
+            strip.shake(now);
+        }
+    }
+
+    /// Take a thumbnail out for its window to start from: where it can be seen,
+    /// or else on the monitor `near`. Returns the monitor it was on too.
+    pub(crate) fn take(
+        &mut self,
+        id: WindowId,
+        near: &str,
+        now: Duration,
+    ) -> Option<(String, Rectangle<i32, Physical>)> {
+        self.strips
+            .iter_mut()
+            .filter_map(|(output, strip)| {
+                let shown = strip.shown;
+                let rect = strip.take(id, now)?;
+                Some(((!shown, output != near), output.clone(), rect))
+            })
+            .min_by_key(|(order, _, _)| *order)
+            .map(|(_, output, rect)| (output, rect))
+    }
+
+    /// Let a thumbnail shrink away: its window went somewhere out of sight.
+    pub(crate) fn dismiss(&mut self, id: WindowId, motion: AnimationMotion, now: Duration) {
+        for strip in self.strips.values_mut() {
+            if strip.shown {
+                strip.dismiss(id, motion, now);
+            } else {
+                strip.take(id, now);
+            }
+        }
     }
 
     /// The thumbnail selected with the keyboard on one monitor.
@@ -218,6 +302,9 @@ impl CarryState {
 
     pub(crate) fn forget_output(&mut self, output: &str) {
         self.strips.remove(output);
+        if self.is_on(output) {
+            self.on = None;
+        }
     }
 
     /// Whether a handle shown only for an app asking for attention has been
@@ -263,6 +350,7 @@ impl Strip {
         }
     }
 
+    /// Close it here, such as after it opened by itself.
     pub(crate) fn hide(&mut self) {
         self.lingering = None;
         if self.cover == Cover::None {
@@ -285,8 +373,7 @@ impl Strip {
         self.lingering.is_some_and(|until| until <= now)
     }
 
-    /// Say no: there is no room for another window.
-    pub(crate) fn shake(&mut self, now: Duration) {
+    fn shake(&mut self, now: Duration) {
         self.shaken_at = Some(now);
     }
 
@@ -296,8 +383,7 @@ impl Strip {
         self.arriving.insert(id, rect);
     }
 
-    /// Take a thumbnail out for its window to start from.
-    pub(crate) fn take(&mut self, id: WindowId, now: Duration) -> Option<Rectangle<i32, Physical>> {
+    fn take(&mut self, id: WindowId, now: Duration) -> Option<Rectangle<i32, Physical>> {
         if let Some(rect) = self.arriving.remove(&id) {
             return Some(rect);
         }
@@ -305,8 +391,7 @@ impl Strip {
         Some(self.items.remove(index).glide.rect_at(now))
     }
 
-    /// Let a thumbnail shrink away: its window went somewhere out of sight.
-    pub(crate) fn dismiss(&mut self, id: WindowId, motion: AnimationMotion, now: Duration) {
+    fn dismiss(&mut self, id: WindowId, motion: AnimationMotion, now: Duration) {
         let Some(rect) = self.take(id, now) else {
             return;
         };
@@ -322,6 +407,7 @@ impl Strip {
     /// Bring everything up to date with the windows there are.
     pub(crate) fn arrange(&mut self, with: Arrangement<'_>) {
         let Arrangement {
+            here,
             units,
             place,
             cover,
@@ -350,9 +436,10 @@ impl Strip {
         let sizes = units.iter().map(|unit| unit.size).collect::<Vec<_>>();
         let slots = layout::slots(&sizes, place, config);
         let was_shown = self.shown;
-        self.shown = !units.is_empty() && self.wants_shown();
+        self.here = here;
+        self.shown = here && !units.is_empty() && self.wants_shown();
         let offset = if self.shown {
-            0
+            Point::default()
         } else {
             layout::hidden_offset(&slots, place)
         };
@@ -367,15 +454,9 @@ impl Strip {
         let was_empty = previous.is_empty();
         for (unit, slot) in units.iter().zip(slots) {
             let mut target = slot;
-            target.loc.x += offset;
+            target.loc += offset;
             if self.emphasised == Some(unit.id) {
-                let grown = scaled(target, EMPHASIS);
-                // Away from the edge, where the handle is.
-                let x = match place.side {
-                    CarrySide::Left => target.loc.x,
-                    CarrySide::Right => target.loc.x + target.size.w - grown.size.w,
-                };
-                target = Rectangle::new((x, grown.loc.y).into(), grown.size);
+                target = layout::grown(target, scaled(target, EMPHASIS).size, place.side);
             }
             let known = previous
                 .iter()
@@ -388,7 +469,7 @@ impl Strip {
                 // from the edge.
                 (_, None) => {
                     let mut from = slot;
-                    from.loc.x += layout::hidden_offset(&[slot], place);
+                    from.loc += layout::hidden_offset(&[slot], place);
                     Item {
                         unit: *unit,
                         glide: RectGlide::resting(from),
@@ -437,6 +518,8 @@ impl Strip {
         let urgent = self.items.iter().any(|item| item.unit.urgent);
         self.urgent_since = urgent.then(|| self.urgent_since.unwrap_or(now));
         let fullscreen = self.cover == Cover::Fullscreen;
+        // On the monitor the drawer is on, or would be, its thumbnails say so.
+        let hidden = !self.wants_shown();
         let near =
             pointer.is_some_and(|pointer| layout::near_handle(pointer, place, config, fullscreen));
         let calling = self.urgent_since.is_some_and(|since| {
@@ -451,12 +534,12 @@ impl Strip {
                 0.0
             }
         } else if !config.handle {
-            if calling && !self.shown {
+            if calling && hidden {
                 config.handle_active_opacity
             } else {
                 0.0
             }
-        } else if near || (urgent && !self.shown) {
+        } else if near || (urgent && hidden) {
             config.handle_active_opacity
         } else {
             config.handle_opacity
@@ -627,32 +710,15 @@ impl Strip {
             .map(|item| item.unit.id)
     }
 
-    /// The nearest thumbnail in a direction, staying in its column for up and
-    /// down.
+    /// The nearest thumbnail in a direction.
     pub(crate) fn neighbour(&self, id: WindowId, direction: Direction) -> Option<WindowId> {
-        let from = self.slot(id)?;
-        let center = |slot: Rectangle<i32, Physical>| {
-            (slot.loc.x + slot.size.w / 2, slot.loc.y + slot.size.h / 2)
-        };
-        let (x, y) = center(from);
-        self.items
-            .iter()
-            .filter(|item| item.unit.id != id)
-            .filter_map(|item| {
-                let (other_x, other_y) = center(item.slot);
-                let (dx, dy) = (other_x - x, other_y - y);
-                let same_column = from.loc.x < item.slot.loc.x + item.slot.size.w
-                    && item.slot.loc.x < from.loc.x + from.size.w;
-                let (ahead, distance) = match direction {
-                    Direction::Up => (same_column && dy < 0, -dy),
-                    Direction::Down => (same_column && dy > 0, dy),
-                    Direction::Left => (!same_column && dx < 0, dy.abs()),
-                    Direction::Right => (!same_column && dx > 0, dy.abs()),
-                };
-                ahead.then_some((distance, item.unit.id))
-            })
-            .min_by_key(|(distance, _)| *distance)
-            .map(|(_, id)| id)
+        let others = self.items.iter().filter(|item| item.unit.id != id);
+        layout::neighbour(
+            self.slot(id)?,
+            others.map(|item| (item.unit.id, item.slot)),
+            direction,
+            self.side(),
+        )
     }
 }
 

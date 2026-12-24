@@ -2,8 +2,8 @@
 
 Pick windows up, go somewhere else, and put them down there. While you carry
 them they sit in a drawer at one side of the monitor as small live pictures.
-Use it to take something with you to another workspace or part of the Field, or
-to clear some space for a moment.
+Use it to take something with you to another monitor, workspace or part of the
+Field, or to clear some space for a moment.
 
 Carried windows are only drawn smaller. Their apps keep running at their real
 size and are not told anything.
@@ -17,14 +17,15 @@ size and are not told anything.
 A window's dialogs come with it. Pinned windows stay where they are. Only you can
 pick windows up: an app that asks to be minimized is still refused.
 
-The drawer holds 12 windows on each monitor. When it is full it shakes, and
-nothing is picked up. A second column starts when the first is full, and
-then thumbnails shrink to fit.
+The drawer holds 12 windows. When it is full it shakes, and nothing is picked
+up. A second column starts when the first is full, or a second row at the top and
+bottom, and then thumbnails shrink to fit.
 
 ## Going somewhere
 
-The drawer stays in place while you pan, zoom and switch workspaces. Every
-monitor has its own. Alt+Tab, zoom to fit, the Trail and Decay leave
+The drawer stays in place while you pan, zoom and switch workspaces. There is one
+for all monitors, and it is on the one you are using: focus another monitor and
+it goes there, open or hidden as you left it. Alt+Tab, zoom to fit, the Trail and Decay leave
 carried windows alone.
 
 ## Putting down
@@ -57,8 +58,8 @@ top of it. The drawer stays hidden there, so the window comes out at once.
 
 ## The handle
 
-A thin line at the edge of the monitor shows that you are carrying something.
-Click it, or pull it, to hide or open the drawer. Hovering never opens it. With
+A thin line at the edge of every monitor shows that you are carrying something.
+Click it, or pull it, to hide or open the drawer there. Hovering never opens it. With
 nothing in the drawer there is no handle.
 
 The drawer hides itself while a window is maximized or fullscreen and comes back
@@ -105,9 +106,9 @@ end
 
 | Setting | Accepts | Default | What it does |
 |---|---|---|---|
-| `side` | `"left"`, `"right"` | `"right"` | Where the drawer is |
-| `max-windows` | 1 to 24 | 12 | Windows each monitor can carry |
-| `max-width` | 0.05 to 0.5 | 0.2 | Widest the drawer gets, as a share of the monitor |
+| `side` | `"left"`, `"right"`, `"top"`, `"bottom"` | `"right"` | Where the drawer is |
+| `max-windows` | 1 to 24 | 12 | Windows you can carry at once |
+| `max-width` | 0.05 to 0.5 | 0.2 | Widest the drawer gets, as a share of the monitor; at the top and bottom, how high |
 | `thumbnail-width` | 48 to 1024 | 260 | Largest width of a thumbnail |
 | `gap` | 0 to 128 | 14 | Space around thumbnails |
 | `radius` | 0 to 64 | 8 | Corner radius of thumbnails |
@@ -129,14 +130,15 @@ end
 | `linger-ms` | 0 to 30000 | 1500 | How long a drawer that opened by itself stays open after a window came out |
 | `scatter-gap` | 0 to 256 | 10 | Extra space between windows put down together |
 
-To put the drawer on another side of one monitor, set `carry-side` in its
+The drawer stays clear of bars and panels on its side. To put it on another side of
+one monitor, set `carry-side` in its
 `view.output` block. The block can have only a name and this:
 
 ```rune
 view:
   output:
     name "DP-1"
-    carry-side "left"
+    carry-side "bottom"
   end
 end
 ```

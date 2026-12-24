@@ -18,6 +18,8 @@ const CLOSE: &[u8] = include_bytes!("../../assets/titlebars/close.svg");
 const MAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/maximize.svg");
 const CARRY_LEFT: &[u8] = include_bytes!("../../assets/titlebars/carry-left.svg");
 const CARRY_RIGHT: &[u8] = include_bytes!("../../assets/titlebars/carry-right.svg");
+const CARRY_TOP: &[u8] = include_bytes!("../../assets/titlebars/carry-top.svg");
+const CARRY_BOTTOM: &[u8] = include_bytes!("../../assets/titlebars/carry-bottom.svg");
 const UNMAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/unmaximize.svg");
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -27,14 +29,18 @@ enum Icon {
     Unmaximize,
     CarryLeft,
     CarryRight,
+    CarryTop,
+    CarryBottom,
 }
 
-const ICONS: [(Icon, &[u8]); 5] = [
+const ICONS: [(Icon, &[u8]); 7] = [
     (Icon::Close, CLOSE),
     (Icon::Maximize, MAXIMIZE),
     (Icon::Unmaximize, UNMAXIMIZE),
     (Icon::CarryLeft, CARRY_LEFT),
     (Icon::CarryRight, CARRY_RIGHT),
+    (Icon::CarryTop, CARRY_TOP),
+    (Icon::CarryBottom, CARRY_BOTTOM),
 ];
 
 impl Icon {
@@ -46,6 +52,8 @@ impl Icon {
             Control::Carry => match drawer {
                 CarrySide::Left => Self::CarryLeft,
                 CarrySide::Right => Self::CarryRight,
+                CarrySide::Top => Self::CarryTop,
+                CarrySide::Bottom => Self::CarryBottom,
             },
         }
     }

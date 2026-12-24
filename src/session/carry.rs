@@ -1,5 +1,5 @@
-//! Carrying windows: picking them up into a monitor's drawer, travelling, and
-//! putting them down again.
+//! Carrying windows: picking them up into the drawer, travelling, and putting
+//! them down again. The drawer goes with the user from monitor to monitor.
 //!
 //! A carried window is parked, like one on a workspace that is not showing,
 //! and its record says where it came from. Only the user picks windows up;
@@ -32,15 +32,11 @@ fn carry_motion<D: SessionDriver>(session: &Session<D>) -> halley_config::Animat
     )
 }
 
-/// What one monitor carries, in the order it was picked up.
-fn units_on<D: SessionDriver>(session: &Session<D>, output: &str) -> Vec<Unit> {
+/// What the user carries, in the order it was picked up.
+fn units<D: SessionDriver>(session: &Session<D>) -> Vec<Unit> {
     let mut units = BTreeMap::<u64, (Option<&WindowRecord>, bool)>::new();
     for record in session.windows.records() {
-        let Some(carried) = record
-            .carried
-            .as_ref()
-            .filter(|_| record.attached && record.output == output)
-        else {
+        let Some(carried) = record.carried.as_ref().filter(|_| record.attached) else {
             continue;
         };
         let unit = units.entry(carried.order).or_default();
@@ -100,7 +96,21 @@ fn adopt_orphans<D: SessionDriver>(session: &mut Session<D>) {
     }
 }
 
-/// Lay a monitor's drawer out for the next frame. Returns whether it is still
+/// Take the drawer to the monitor in use. It waits for a drag to end.
+fn follow<D: SessionDriver>(session: &mut Session<D>) {
+    if session.interactions.has_grab() {
+        return;
+    }
+    let Some(output) = crate::wayland::focus::selected_output(&session.wayland).map(Output::name)
+    else {
+        return;
+    };
+    if session.shell.carry.follow(&output) {
+        session.request_redraw();
+    }
+}
+
+/// Lay the drawer out on a monitor for the next frame. Returns whether it is still
 /// moving.
 pub(super) fn refresh<D: SessionDriver>(
     session: &mut Session<D>,
@@ -108,8 +118,9 @@ pub(super) fn refresh<D: SessionDriver>(
     now: Duration,
 ) -> bool {
     adopt_orphans(session);
+    follow(session);
     let name = output.name();
-    let units = units_on(session, &name);
+    let units = units(session);
     if units.is_empty() && session.shell.carry.strip(&name).is_none() {
         return false;
     }
@@ -149,8 +160,10 @@ pub(super) fn refresh<D: SessionDriver>(
         session.shell.carry.selecting = None;
     }
     let selected = session.shell.carry.selected_on(&name);
+    let here = session.shell.carry.is_on(&name);
     let strip = session.shell.carry.strip_mut(&name);
     strip.arrange(Arrangement {
+        here,
         units: &units,
         place,
         cover,
@@ -259,12 +272,14 @@ pub(super) fn tap<D: SessionDriver>(
     let Some((output, hit)) = hit_at(session, position) else {
         return false;
     };
+    let shown = is_shown(session, &output.name());
     crate::wayland::focus::select_output(&mut session.wayland, &output);
     click(
         session,
         &output.name(),
         hit,
         crate::input::buttons::BTN_LEFT,
+        shown,
     );
     true
 }
@@ -288,16 +303,9 @@ pub(super) fn pick_up<D: SessionDriver>(session: &mut Session<D>, id: WindowId) 
     let Some(unit) = travel::unit_at_origin(session, id) else {
         return false;
     };
-    let Some(drawer) = session
-        .windows
-        .record(unit.root)
-        .map(|record| record.output.clone())
-    else {
-        return false;
-    };
-    if units_on(session, &drawer).len() >= session.settings.carry.max_windows as usize {
+    if units(session).len() >= session.settings.carry.max_windows as usize {
         let now = crate::frame_clock::monotonic_now();
-        session.shell.carry.strip_mut(&drawer).shake(now);
+        session.shell.carry.shake(now);
         session.request_redraw();
         return false;
     }
@@ -305,16 +313,16 @@ pub(super) fn pick_up<D: SessionDriver>(session: &mut Session<D>, id: WindowId) 
     true
 }
 
-/// Take a unit off the Field and into its monitor's drawer.
+/// Take a unit off the Field and into the drawer.
 fn lift<D: SessionDriver>(session: &mut Session<D>, unit: travel::Unit, fresh: bool) {
     let root = unit.root;
     let from = travel::take_up(session, unit, fresh);
-    let drawer = session
+    let output = session
         .windows
         .record(root)
         .map(|record| record.output.clone());
-    if let Some((from, drawer)) = from.zip(drawer) {
-        session.shell.carry.strip_mut(&drawer).arrive(root, from);
+    if let Some((from, output)) = from.zip(output) {
+        session.shell.carry.strip_mut(&output).arrive(root, from);
     }
     settle(session);
 }
@@ -331,21 +339,17 @@ fn put_down<D: SessionDriver>(
     travel::put_down(session, unit, output, outer, from, motion)
 }
 
-/// Take a unit's thumbnail out of its drawer, which may be on another monitor
+/// Take a unit's thumbnail out of the drawer, which may be on another monitor
 /// than `output`. Returns where it was, in `output`'s pixels.
 pub(super) fn take_thumbnail<D: SessionDriver>(
     session: &mut Session<D>,
     unit: WindowId,
     output: &Output,
 ) -> Option<LocalRect> {
-    let drawer = session.windows.record(unit)?.output.clone();
-    let from = output_named(session, &drawer)?;
+    let now = crate::frame_clock::monotonic_now();
+    let (from, mut rect) = session.shell.carry.take(unit, &output.name(), now)?;
+    let from = output_named(session, &from)?;
     let shift = origin_of(session, &from) - origin_of(session, output);
-    let mut rect = session
-        .shell
-        .carry
-        .strip_mut(&drawer)
-        .take(unit, crate::frame_clock::monotonic_now())?;
     rect.loc += shift.to_physical(1);
     Some(rect)
 }
@@ -364,13 +368,8 @@ fn send_back<D: SessionDriver>(session: &mut Session<D>, unit: WindowId) {
         take_thumbnail(session, unit, &output)
     } else {
         // Out of sight: it only leaves the drawer.
-        if let Some(record) = session.windows.record(unit) {
-            session.shell.carry.strip_mut(&record.output).dismiss(
-                unit,
-                motion,
-                crate::frame_clock::monotonic_now(),
-            );
-        }
+        let now = crate::frame_clock::monotonic_now();
+        session.shell.carry.dismiss(unit, motion, now);
         None
     };
     travel::go_back(session, unit, from, motion);
@@ -412,12 +411,12 @@ fn drop_in_view<D: SessionDriver>(
     true
 }
 
-/// Put down the window picked up last on a monitor, opening its drawer first.
+/// Put the window picked up last down on a monitor, opening the drawer first.
 pub(super) fn drop_last<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     leave(session, output, Called::Last);
 }
 
-/// Put down everything a monitor carries, opening its drawer first.
+/// Put everything down on a monitor, opening the drawer first.
 pub(super) fn scatter<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     leave(session, output, Called::All);
 }
@@ -426,17 +425,17 @@ fn drop_last_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     let Some(output) = output_named(session, output) else {
         return;
     };
-    if let Some(unit) = units_on(session, &output.name()).last() {
+    if let Some(unit) = units(session).last() {
         drop_in_view(session, unit.id, &output);
     }
 }
 
-/// Put down everything a monitor carries, spread out from the middle.
+/// Put everything down on a monitor, spread out from the middle.
 fn scatter_now<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     let Some(output) = output_named(session, output) else {
         return;
     };
-    let units = units_on(session, &output.name());
+    let units = units(session);
     let Some(last) = units.last().map(|unit| unit.id) else {
         return;
     };
@@ -492,10 +491,7 @@ pub(super) fn call<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> 
     let Some(unit) = unit_of(session, id) else {
         return false;
     };
-    let Some(name) = session
-        .windows
-        .record(unit)
-        .map(|record| record.output.clone())
+    let Some(name) = crate::wayland::focus::selected_output(&session.wayland).map(Output::name)
     else {
         return false;
     };
@@ -503,10 +499,10 @@ pub(super) fn call<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> 
     true
 }
 
-/// Bring windows out of a drawer. A hidden one opens for a moment first, so
-/// that it shows where they come from. Asking again hurries it along.
+/// Bring windows out of the drawer on a monitor. A hidden one opens for a moment
+/// first, so that it shows where they come from. Asking again hurries it along.
 fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called) {
-    if !allowed(session) || units_on(session, drawer).is_empty() {
+    if !allowed(session) || units(session).is_empty() {
         return;
     }
     // The drawer stays hidden there, so there is nothing to wait for.
@@ -576,6 +572,7 @@ fn bring_out<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Cal
 /// Work due without any input: windows leaving a drawer that has opened, and
 /// the handle going out again.
 pub(super) fn tick<D: SessionDriver>(session: &mut Session<D>, now: Duration) {
+    follow(session);
     if session.shell.carry.calls.iter().any(|call| call.at <= now) {
         let (due, waiting) = std::mem::take(&mut session.shell.carry.calls)
             .into_iter()
@@ -664,18 +661,23 @@ pub(super) fn carried_parent<'a, D: SessionDriver>(
         .find(|record| record.window == parent && record.carried.is_some())
 }
 
+pub(super) fn is_shown<D: SessionDriver>(session: &Session<D>, output: &str) -> bool {
+    session
+        .shell
+        .carry
+        .strip(output)
+        .is_some_and(crate::shell::carry::Strip::shown)
+}
+
 /// Hide the drawer, or show it. Hiding it counts as having seen it.
 fn set_shown<D: SessionDriver>(session: &mut Session<D>, output: &str, shown: bool) {
-    let strip = session.shell.carry.strip_mut(output);
-    if shown {
-        strip.show();
-    } else {
-        strip.hide();
+    session.shell.carry.set_shown(output, shown);
+    if !shown {
         if session.shell.carry.selected_on(output).is_some() {
             session.shell.carry.selecting = None;
         }
         for record in session.windows.records_mut() {
-            if record.carried.is_some() && record.output == output {
+            if record.carried.is_some() {
                 record.urgent = false;
             }
         }
@@ -690,7 +692,7 @@ pub(super) fn toggle_drawer<D: SessionDriver>(session: &mut Session<D>, output: 
         set_shown(session, output, false);
         return;
     }
-    let Some(last) = units_on(session, output).last().map(|unit| unit.id) else {
+    let Some(last) = units(session).last().map(|unit| unit.id) else {
         return;
     };
     set_shown(session, output, true);
@@ -743,21 +745,18 @@ pub(super) fn select_key<D: SessionDriver>(session: &mut Session<D>, key: Select
     session.request_redraw();
 }
 
-/// A click on the drawer.
+/// A click on the drawer. `was_shown` is whether it was open there before the
+/// click, which brings it to its monitor.
 pub(super) fn click<D: SessionDriver>(
     session: &mut Session<D>,
     output: &str,
     hit: Hit,
     button: u32,
+    was_shown: bool,
 ) {
     match hit {
         Hit::Handle => {
-            let shown = session
-                .shell
-                .carry
-                .strip(output)
-                .is_some_and(crate::shell::carry::Strip::shown);
-            set_shown(session, output, !shown);
+            set_shown(session, output, !was_shown);
         }
         Hit::Thumbnail(id) if button == crate::input::buttons::BTN_RIGHT => send_back(session, id),
         Hit::Thumbnail(id) => {
@@ -769,15 +768,16 @@ pub(super) fn click<D: SessionDriver>(
 }
 
 /// Pull the handle: inwards opens the drawer, towards the edge hides it.
-pub(super) fn pull_handle<D: SessionDriver>(session: &mut Session<D>, output: &str, distance: f64) {
+pub(super) fn pull_handle<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    pull: Point<f64, Logical>,
+) {
     let Some(strip) = session.shell.carry.strip(output) else {
         return;
     };
-    let inwards = match strip.side() {
-        halley_config::CarrySide::Left => distance > 0.0,
-        halley_config::CarrySide::Right => distance < 0.0,
-    };
-    set_shown(session, output, inwards);
+    let shown = crate::shell::carry::layout::inwards(strip.side(), pull);
+    set_shown(session, output, shown);
 }
 
 /// Pull a window out of the drawer by the point where it was grabbed. It stays
@@ -785,6 +785,7 @@ pub(super) fn pull_handle<D: SessionDriver>(session: &mut Session<D>, output: &s
 pub(super) fn drag_out<D: SessionDriver>(
     session: &mut Session<D>,
     unit: WindowId,
+    drawer: &str,
     button: u32,
     grabbed: Point<f64, Logical>,
 ) {
@@ -796,12 +797,11 @@ pub(super) fn drag_out<D: SessionDriver>(
     let Some(record) = session.windows.record(unit).cloned() else {
         return;
     };
-    let Some((source, target)) =
-        output_named(session, &record.output).zip(output_at_pointer(session))
+    let Some((source, target)) = output_named(session, drawer).zip(output_at_pointer(session))
     else {
         return;
     };
-    let strip = session.shell.carry.strip(&record.output);
+    let strip = session.shell.carry.strip(drawer);
     let Some((thumbnail, slot)) =
         strip.and_then(|strip| strip.rect(unit, now).zip(strip.slot(unit)))
     else {

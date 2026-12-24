@@ -2,7 +2,7 @@
 //! rectangles are in a monitor's logical pixels from its top-left corner,
 //! except for [`scatter`], which works in the Field.
 
-use halley_config::{Carry, CarrySide};
+use halley_config::{Carry, CarrySide, Direction};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
 const COLUMNS: usize = 2;
@@ -22,8 +22,42 @@ pub(crate) struct Place {
     pub screen: Size<i32, Physical>,
 }
 
-/// A slot for each window, in order: down the column at the edge, then down
-/// the next one.
+/// At the top and bottom everything is laid out as at the left and right, with
+/// the axes swapped: columns become rows.
+fn lies(side: CarrySide) -> bool {
+    matches!(side, CarrySide::Top | CarrySide::Bottom)
+}
+
+fn flipped(rect: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+    Rectangle::new(
+        (rect.loc.y, rect.loc.x).into(),
+        (rect.size.h, rect.size.w).into(),
+    )
+}
+
+impl Place {
+    /// The place on its side, for a drawer that is at the left or right then.
+    fn upright(self) -> Self {
+        let side = match self.side {
+            CarrySide::Left | CarrySide::Right => return self,
+            CarrySide::Top => CarrySide::Left,
+            CarrySide::Bottom => CarrySide::Right,
+        };
+        Self {
+            side,
+            usable: flipped(self.usable),
+            screen: (self.screen.h, self.screen.w).into(),
+        }
+    }
+
+    /// A rectangle laid out in the upright place, where it really goes.
+    fn placed(self, rect: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+        if lies(self.side) { flipped(rect) } else { rect }
+    }
+}
+
+/// A slot for each window, in order: along the edge, and then along the next
+/// column, or row at the top and bottom.
 pub(crate) fn slots(
     sizes: &[Size<i32, Logical>],
     place: Place,
@@ -32,21 +66,37 @@ pub(crate) fn slots(
     if sizes.is_empty() {
         return Vec::new();
     }
-    let one = columns(sizes, 1, place, config);
+    let lies = lies(place.side);
+    let sizes = sizes
+        .iter()
+        .map(|size| {
+            if lies {
+                Size::from((size.h, size.w))
+            } else {
+                *size
+            }
+        })
+        .collect::<Vec<_>>();
+    let longest = lies.then_some(f64::from(config.thumbnail_width));
+    let upright = place.upright();
+    let (one, shrink) = columns(&sizes, 1, upright, longest, config);
     // One column until it is full.
-    if one.1 >= 1.0 || sizes.len() == 1 {
-        one.0
+    let slots = if shrink >= 1.0 || sizes.len() == 1 {
+        one
     } else {
-        columns(sizes, COLUMNS, place, config).0
-    }
+        columns(&sizes, COLUMNS, upright, longest, config).0
+    };
+    slots.into_iter().map(|slot| place.placed(slot)).collect()
 }
 
 /// The slots of a layout with `count` columns, whose rows line up, and how much
-/// it had to shrink thumbnails to fit the monitor's height.
+/// it had to shrink thumbnails to fit the monitor's height. Thumbnails are at
+/// most `longest` high, or as high as they may be wide.
 fn columns(
     sizes: &[Size<i32, Logical>],
     count: usize,
     place: Place,
+    longest: Option<f64>,
     config: &Carry,
 ) -> (Vec<Rectangle<i32, Physical>>, f64) {
     let gap = f64::from(config.gap);
@@ -60,10 +110,11 @@ fn columns(
         .iter()
         .map(|size| {
             let (w, h) = (f64::from(size.w.max(1)), f64::from(size.h.max(1)));
-            let scale = (width / w).min(width / h);
+            let scale = (width / w).min(longest.unwrap_or(width) / h);
             (w * scale, h * scale)
         })
         .collect::<Vec<_>>();
+    let width = fitted.iter().map(|size| size.0).fold(0.0, f64::max);
     let rows = sizes.len().div_ceil(count);
     // A row is as high as the tallest thumbnail in it.
     let heights = (0..rows)
@@ -86,9 +137,10 @@ fn columns(
         .map(|(index, (w, h))| {
             let (column, row) = (index / rows, index % rows);
             let from_edge = gap + step * column as f64 + width * shrink / 2.0;
-            let x = match place.side {
-                CarrySide::Left => usable.loc.x + from_edge,
-                CarrySide::Right => usable.loc.x + usable.size.w - from_edge,
+            let x = if place.side == CarrySide::Left {
+                usable.loc.x + from_edge
+            } else {
+                usable.loc.x + usable.size.w - from_edge
             };
             let above = heights[..row].iter().sum::<f64>() * shrink + gap * row as f64;
             let y = top + above + heights[row] * shrink / 2.0;
@@ -103,35 +155,98 @@ fn columns(
 }
 
 /// How far slots move to be off the monitor.
-pub(crate) fn hidden_offset(slots: &[Rectangle<i32, Physical>], place: Place) -> i32 {
+pub(crate) fn hidden_offset(
+    slots: &[Rectangle<i32, Physical>],
+    place: Place,
+) -> Point<i32, Physical> {
+    let start = |at: fn(&Rectangle<i32, Physical>) -> i32| slots.iter().map(at).min().unwrap_or(0);
+    let end = |at: fn(&Rectangle<i32, Physical>) -> i32| slots.iter().map(at).max().unwrap_or(0);
     match place.side {
-        CarrySide::Left => {
-            -slots
-                .iter()
-                .map(|slot| slot.loc.x + slot.size.w)
-                .max()
-                .unwrap_or(0)
-                - HIDDEN_MARGIN
-        }
-        CarrySide::Right => {
-            place.screen.w
-                - slots
-                    .iter()
-                    .map(|slot| slot.loc.x)
-                    .min()
-                    .unwrap_or(place.screen.w)
-                + HIDDEN_MARGIN
-        }
+        CarrySide::Left => (-end(|slot| slot.loc.x + slot.size.w) - HIDDEN_MARGIN, 0),
+        CarrySide::Right => (place.screen.w - start(|slot| slot.loc.x) + HIDDEN_MARGIN, 0),
+        CarrySide::Top => (0, -end(|slot| slot.loc.y + slot.size.h) - HIDDEN_MARGIN),
+        CarrySide::Bottom => (0, place.screen.h - start(|slot| slot.loc.y) + HIDDEN_MARGIN),
+    }
+    .into()
+}
+
+/// A slot grown to `size`, away from the edge, where the handle is.
+pub(crate) fn grown(
+    slot: Rectangle<i32, Physical>,
+    size: Size<i32, Physical>,
+    side: CarrySide,
+) -> Rectangle<i32, Physical> {
+    let middle = slot.loc + Point::from(((slot.size.w - size.w) / 2, (slot.size.h - size.h) / 2));
+    let loc = match side {
+        CarrySide::Left => (slot.loc.x, middle.y),
+        CarrySide::Right => (slot.loc.x + slot.size.w - size.w, middle.y),
+        CarrySide::Top => (middle.x, slot.loc.y),
+        CarrySide::Bottom => (middle.x, slot.loc.y + slot.size.h - size.h),
+    };
+    Rectangle::new(loc.into(), size)
+}
+
+/// Whether a pull of the handle goes into the monitor.
+pub(crate) fn inwards(side: CarrySide, pull: Point<f64, Logical>) -> bool {
+    match side {
+        CarrySide::Left => pull.x > 0.0,
+        CarrySide::Right => pull.x < 0.0,
+        CarrySide::Top => pull.y > 0.0,
+        CarrySide::Bottom => pull.y < 0.0,
     }
 }
 
+/// The nearest of `slots` in a direction from `from`, staying in its column for
+/// up and down, or in its row for left and right at the top and bottom.
+pub(crate) fn neighbour<T>(
+    from: Rectangle<i32, Physical>,
+    slots: impl IntoIterator<Item = (T, Rectangle<i32, Physical>)>,
+    direction: Direction,
+    side: CarrySide,
+) -> Option<T> {
+    let turned = |rect| if lies(side) { flipped(rect) } else { rect };
+    let direction = match direction {
+        _ if !lies(side) => direction,
+        Direction::Up => Direction::Left,
+        Direction::Left => Direction::Up,
+        Direction::Down => Direction::Right,
+        Direction::Right => Direction::Down,
+    };
+    let from = turned(from);
+    let center = |slot: Rectangle<i32, Physical>| {
+        (slot.loc.x + slot.size.w / 2, slot.loc.y + slot.size.h / 2)
+    };
+    let (x, y) = center(from);
+    slots
+        .into_iter()
+        .filter_map(|(id, slot)| {
+            let slot = turned(slot);
+            let (other_x, other_y) = center(slot);
+            let (dx, dy) = (other_x - x, other_y - y);
+            let same_column =
+                from.loc.x < slot.loc.x + slot.size.w && slot.loc.x < from.loc.x + from.size.w;
+            let (ahead, distance) = match direction {
+                Direction::Up => (same_column && dy < 0, -dy),
+                Direction::Down => (same_column && dy > 0, dy),
+                Direction::Left => (!same_column && dx < 0, dy.abs()),
+                Direction::Right => (!same_column && dx > 0, dy.abs()),
+            };
+            ahead.then_some((distance, id))
+        })
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, id)| id)
+}
+
 pub(crate) fn handle(place: Place, config: &Carry) -> Rectangle<i32, Physical> {
+    place.placed(upright_handle(place.upright(), config))
+}
+
+fn upright_handle(place: Place, config: &Carry) -> Rectangle<i32, Physical> {
     let length = config.handle_length.min(place.usable.size.h).max(1);
-    let x = match place.side {
-        CarrySide::Left => place.usable.loc.x + HANDLE_INSET,
-        CarrySide::Right => {
-            place.usable.loc.x + place.usable.size.w - HANDLE_INSET - config.handle_width
-        }
+    let x = if place.side == CarrySide::Left {
+        place.usable.loc.x + HANDLE_INSET
+    } else {
+        place.usable.loc.x + place.usable.size.w - HANDLE_INSET - config.handle_width
     };
     Rectangle::new(
         (x, place.usable.loc.y + (place.usable.size.h - length) / 2).into(),
@@ -141,22 +256,21 @@ pub(crate) fn handle(place: Place, config: &Carry) -> Rectangle<i32, Physical> {
 
 /// Where a click counts as one on the handle. It reaches the edge.
 pub(crate) fn handle_hit(place: Place, config: &Carry) -> Rectangle<i32, Physical> {
-    let handle = handle(place, config);
-    Rectangle::new(
-        (
-            match place.side {
-                CarrySide::Left => place.usable.loc.x,
-                CarrySide::Right => handle.loc.x - HANDLE_SLACK,
-            },
-            handle.loc.y - HANDLE_SLACK,
-        )
-            .into(),
+    let upright = place.upright();
+    let handle = upright_handle(upright, config);
+    let x = if upright.side == CarrySide::Left {
+        upright.usable.loc.x
+    } else {
+        handle.loc.x - HANDLE_SLACK
+    };
+    place.placed(Rectangle::new(
+        (x, handle.loc.y - HANDLE_SLACK).into(),
         (
             HANDLE_INSET + handle.size.w + HANDLE_SLACK,
             handle.size.h + HANDLE_SLACK * 2,
         )
             .into(),
-    )
+    ))
 }
 
 /// Whether the mouse is close enough to brighten the handle. Under a
@@ -167,11 +281,18 @@ pub(crate) fn near_handle(
     config: &Carry,
     whole_edge: bool,
 ) -> bool {
+    let point = if lies(place.side) {
+        Point::from((point.y, point.x))
+    } else {
+        point
+    };
+    let place = place.upright();
     let reach = f64::from(config.handle_reach);
-    let handle = handle(place, config).to_f64();
-    let across = match place.side {
-        CarrySide::Left => point.x - handle.loc.x - handle.size.w,
-        CarrySide::Right => handle.loc.x - point.x,
+    let handle = upright_handle(place, config).to_f64();
+    let across = if place.side == CarrySide::Left {
+        point.x - handle.loc.x - handle.size.w
+    } else {
+        handle.loc.x - point.x
     };
     across <= reach
         && (whole_edge
@@ -226,6 +347,13 @@ pub(crate) fn scatter(
 mod tests {
     use super::*;
 
+    const SIDES: [CarrySide; 4] = [
+        CarrySide::Left,
+        CarrySide::Right,
+        CarrySide::Top,
+        CarrySide::Bottom,
+    ];
+
     fn place(side: CarrySide) -> Place {
         Place {
             side,
@@ -246,7 +374,7 @@ mod tests {
     #[test]
     fn any_number_fits_without_touching() {
         let config = Carry::default();
-        for side in [CarrySide::Left, CarrySide::Right] {
+        for side in SIDES {
             for count in 1..=24 {
                 let place = place(side);
                 let sizes = sizes(count);
@@ -254,11 +382,13 @@ mod tests {
                 assert_eq!(slots.len(), count);
                 for (index, slot) in slots.iter().enumerate() {
                     assert!(place.usable.contains_rect(*slot), "{count}: {slot:?}");
-                    let inner = match side {
-                        CarrySide::Left => slot.loc.x + slot.size.w,
-                        CarrySide::Right => 2560 - slot.loc.x,
+                    let (inner, across) = match side {
+                        CarrySide::Left => (slot.loc.x + slot.size.w, 2560.0),
+                        CarrySide::Right => (2560 - slot.loc.x, 2560.0),
+                        CarrySide::Top => (slot.loc.y + slot.size.h - 40, 1440.0),
+                        CarrySide::Bottom => (1440 - slot.loc.y, 1440.0),
                     };
-                    assert!(f64::from(inner) <= 2560.0 * 0.2 + 1.0, "{count}: {slot:?}");
+                    assert!(f64::from(inner) <= across * 0.2 + 1.0, "{count}: {slot:?}");
                     let aspect = f64::from(slot.size.w) / f64::from(slot.size.h);
                     let wanted = f64::from(sizes[index].w) / f64::from(sizes[index].h);
                     assert!((aspect - wanted).abs() < 0.05, "{aspect} {wanted}");
@@ -303,12 +433,12 @@ mod tests {
 
     #[test]
     fn a_hidden_drawer_is_off_the_monitor() {
-        for side in [CarrySide::Left, CarrySide::Right] {
+        for side in SIDES {
             let place = place(side);
             let slots = slots(&sizes(9), place, &Carry::default());
             let offset = hidden_offset(&slots, place);
             for mut slot in slots {
-                slot.loc.x += offset;
+                slot.loc += offset;
                 assert!(!slot.overlaps(Rectangle::from_size(place.screen)));
             }
         }
@@ -317,7 +447,7 @@ mod tests {
     #[test]
     fn the_handle_stays_clear_of_thumbnails_and_reaches_the_edge() {
         let config = Carry::default();
-        for side in [CarrySide::Left, CarrySide::Right] {
+        for side in SIDES {
             let place = place(side);
             let handle = handle(place, &config);
             let hit = handle_hit(place, &config);
@@ -327,18 +457,56 @@ mod tests {
                     .iter()
                     .all(|slot| !slot.overlaps(handle))
             );
-            let edge = match side {
-                CarrySide::Left => hit.loc.x,
-                CarrySide::Right => hit.loc.x + hit.size.w,
+            let (edge, at_edge) = match side {
+                CarrySide::Left => (hit.loc.x, 0),
+                CarrySide::Right => (hit.loc.x + hit.size.w, 2560),
+                CarrySide::Top => (hit.loc.y, 40),
+                CarrySide::Bottom => (hit.loc.y + hit.size.h, 1440),
             };
-            assert!(edge == 0 || edge == 2560);
-            let middle = Point::from((f64::from(hit.loc.x + 6), 740.0));
+            assert_eq!(edge, at_edge);
+            let inside = |along: f64| {
+                if lies(side) {
+                    Point::from((along, f64::from(hit.loc.y + 6)))
+                } else {
+                    Point::from((f64::from(hit.loc.x + 6), along))
+                }
+            };
+            let middle = inside(if lies(side) { 1280.0 } else { 740.0 });
             assert!(near_handle(middle, place, &config, false));
             assert!(!near_handle((1280.0, 740.0).into(), place, &config, true));
-            let corner = Point::from((f64::from(hit.loc.x + 6), 60.0));
+            let corner = inside(60.0);
             assert!(!near_handle(corner, place, &config, false));
             assert!(near_handle(corner, place, &config, true));
         }
+    }
+
+    #[test]
+    fn at_the_bottom_wide_windows_share_one_row() {
+        let config = Carry::default();
+        let place = place(CarrySide::Bottom);
+        let wide = |count| vec![Size::from((1600, 900)); count];
+        let row = slots(&wide(6), place, &config);
+        assert!(row.iter().all(|slot| slot.loc.y == row[0].loc.y));
+        assert!(row.windows(2).all(|pair| pair[0].loc.x < pair[1].loc.x));
+        assert_eq!(row[0].size.w, config.thumbnail_width);
+        let bottom = row[0].loc.y + row[0].size.h;
+        assert_eq!(1440 - bottom, config.gap, "against the edge");
+
+        let two = slots(&wide(12), place, &config);
+        assert!(two[6].loc.y < two[0].loc.y, "the second row is further in");
+        let step = |direction| {
+            let others = two.iter().enumerate().filter(|(index, _)| *index != 1);
+            neighbour(
+                two[1],
+                others.map(|(index, slot)| (index, *slot)),
+                direction,
+                place.side,
+            )
+        };
+        assert_eq!(step(Direction::Right), Some(2));
+        assert_eq!(step(Direction::Left), Some(0));
+        assert_eq!(step(Direction::Up), Some(7));
+        assert_eq!(step(Direction::Down), None);
     }
 
     #[test]
