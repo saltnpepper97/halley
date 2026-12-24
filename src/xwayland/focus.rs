@@ -197,6 +197,17 @@ impl<D: SessionDriver> KeyboardTarget<Session<D>> for KeyboardFocusTarget {
         }
     }
 
+    fn key_repeat(
+        &self,
+        seat: &Seat<Session<D>>,
+        session: &mut Session<D>,
+        key: KeysymHandle<'_>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        self.target().key_repeat(seat, session, key, serial, time);
+    }
+
     fn modifiers(
         &self,
         seat: &Seat<Session<D>>,

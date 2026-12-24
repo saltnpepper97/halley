@@ -28,7 +28,7 @@ categories = ["os::linux-apis", "gui"]
 rune-cfg = "0.7.1"
 
 [dependencies]
-smithay = { git = "https://github.com/Smithay/smithay.git", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = [
+smithay = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0c15bf2823d20964082911909d1c", default-features = false, features = [
   "backend_egl",
   "renderer_gl",
   "backend_session",
@@ -42,9 +42,10 @@ smithay = { git = "https://github.com/Smithay/smithay.git", rev = "65aa86fa5236e
   "use_system_lib",
   "desktop",
 ] }
-smithay-drm-extras = { git = "https://github.com/Smithay/smithay.git", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca" }
+smithay-drm-extras = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0c15bf2823d20964082911909d1c" }
 calloop = "0.14.4"
-cgmath = "0.18"
+# The version Smithay uses, so that its matrices can be used as they are.
+glam = { version = "0.34", default-features = false, features = ["std"] }
 halley-ui = "=0.1.2"
 halley-api = { version = "0.6.0", path = "halley-api", features = ["wayland-server"] }
 eventline = "0.9.0"

@@ -2,7 +2,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::error::Error;
 use std::hash::{Hash, Hasher};
 
-use cgmath::{Matrix3, SquareMatrix, Vector2};
+use glam::{Affine2, Vec2};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, WaylandSurfaceTexture,
@@ -1042,15 +1042,20 @@ fn draw_masked_texture(
     // `src`/`dst` may have been cropped or moved into an opening snapshot;
     // combining that relocated destination with an output-local clip shifts
     // the mask and removes the top/left of real clients.
-    let uv_to_draw = texture_matrix(
+    let draw_to_uv = texture_matrix(
         mask.source,
         mask.destination,
         texture.size(),
         transform,
         texture.is_y_inverted(),
-    )
-    .invert()
-    .unwrap_or_else(Matrix3::identity);
+    );
+    let uv_to_draw = if draw_to_uv.matrix2.determinant() == 0.0 {
+        Affine2::IDENTITY
+    } else {
+        draw_to_uv.inverse()
+    };
+    let [x_axis, y_axis] = [uv_to_draw.matrix2.x_axis, uv_to_draw.matrix2.y_axis];
+    let origin = uv_to_draw.translation;
     let uniforms = [
         Uniform::new(
             "clip_size",
@@ -1064,18 +1069,9 @@ fn draw_masked_texture(
             ),
         ),
         Uniform::new("corner_radii", (mask.radii.top, mask.radii.bottom)),
-        Uniform::new(
-            "uv_to_draw_col_0",
-            (uv_to_draw.x.x, uv_to_draw.x.y, uv_to_draw.x.z),
-        ),
-        Uniform::new(
-            "uv_to_draw_col_1",
-            (uv_to_draw.y.x, uv_to_draw.y.y, uv_to_draw.y.z),
-        ),
-        Uniform::new(
-            "uv_to_draw_col_2",
-            (uv_to_draw.z.x, uv_to_draw.z.y, uv_to_draw.z.z),
-        ),
+        Uniform::new("uv_to_draw_col_0", (x_axis.x, x_axis.y, 0.0)),
+        Uniform::new("uv_to_draw_col_1", (y_axis.x, y_axis.y, 0.0)),
+        Uniform::new("uv_to_draw_col_2", (origin.x, origin.y, 1.0)),
         Uniform::new("content_color", content_color),
     ];
     frame.render_texture_from_to(
@@ -1097,53 +1093,28 @@ fn texture_matrix(
     texture_size: smithay::utils::Size<i32, Buffer>,
     transform: Transform,
     y_inverted: bool,
-) -> Matrix3<f32> {
-    let transformed_source_size = transform.transform_size(src.size);
-    let scale = transformed_source_size.to_f64() / destination.size.to_f64();
-    let mut matrix = Matrix3::from_nonuniform_scale(scale.x as f32, scale.y as f32);
-    let transformed_size = transformed_source_size;
-    let translation = match transform {
-        Transform::Normal => Matrix3::identity(),
-        Transform::_90 => Matrix3::from_translation(Vector2::new(0.0, transformed_size.w as f32)),
-        Transform::_180 => Matrix3::from_translation(Vector2::new(
-            transformed_size.w as f32,
-            transformed_size.h as f32,
-        )),
-        Transform::_270 => Matrix3::from_translation(Vector2::new(transformed_size.h as f32, 0.0)),
-        Transform::Flipped => {
-            Matrix3::from_translation(Vector2::new(transformed_size.w as f32, 0.0))
-        }
-        Transform::Flipped90 => Matrix3::identity(),
-        Transform::Flipped180 => {
-            Matrix3::from_translation(Vector2::new(0.0, transformed_size.h as f32))
-        }
-        Transform::Flipped270 => Matrix3::from_translation(Vector2::new(
-            transformed_size.h as f32,
-            transformed_size.w as f32,
-        )),
+) -> Affine2 {
+    let source = transform.transform_size(src.size);
+    let (width, height) = (source.w as f32, source.h as f32);
+    let scale = source / destination.size.to_f64();
+    let origin = match transform {
+        Transform::Normal | Transform::Flipped90 => Vec2::ZERO,
+        Transform::_90 => Vec2::new(0.0, width),
+        Transform::_180 => Vec2::new(width, height),
+        Transform::_270 => Vec2::new(height, 0.0),
+        Transform::Flipped => Vec2::new(width, 0.0),
+        Transform::Flipped180 => Vec2::new(0.0, height),
+        Transform::Flipped270 => Vec2::new(height, width),
     };
-    let transform = transform.matrix().to_cols_array();
-    matrix = Matrix3::new(
-        transform[0],
-        transform[1],
-        0.0,
-        transform[2],
-        transform[3],
-        0.0,
-        transform[4],
-        transform[5],
-        1.0,
-    ) * matrix;
-    matrix = translation * matrix;
-    matrix = Matrix3::from_translation(Vector2::new(src.loc.x as f32, src.loc.y as f32)) * matrix;
-    matrix = Matrix3::from_nonuniform_scale(
+    let to_uv = Vec2::new(
         1.0 / texture_size.w.max(1) as f32,
         1.0 / texture_size.h.max(1) as f32,
-    ) * matrix;
-    if y_inverted {
-        matrix = Matrix3::new(1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0) * matrix;
-    }
-    matrix
+    );
+    let flip = Vec2::new(1.0, if y_inverted { -1.0 } else { 1.0 });
+    Affine2::from_scale(flip * to_uv)
+        * Affine2::from_translation(Vec2::new(src.loc.x as f32, src.loc.y as f32) + origin)
+        * transform.matrix()
+        * Affine2::from_scale(Vec2::new(scale.x as f32, scale.y as f32))
 }
 
 pub fn scaled_metric(base: i32, scale: f32) -> i32 {

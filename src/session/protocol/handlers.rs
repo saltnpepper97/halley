@@ -1135,6 +1135,11 @@ impl<D: SessionDriver> XdgDecorationHandler for Session<D> {
         wayland::decoration::unset_mode(toplevel);
         self.request_redraw();
     }
+
+    /// Smithay has already forgotten the mode, so the window decorates itself.
+    fn decoration_destroyed(&mut self, _toplevel: ToplevelSurface) {
+        self.request_redraw();
+    }
 }
 
 impl<D: SessionDriver> SeatHandler for Session<D> {
