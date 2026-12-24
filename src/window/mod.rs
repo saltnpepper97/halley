@@ -54,6 +54,11 @@ impl ManagedWindowStack {
         &self.layers
     }
 
+    /// A window that comes back later starts in front, whatever it was before.
+    pub(crate) fn leave_layer(&mut self, surface: &WlSurface) {
+        self.layers.remove(surface);
+    }
+
     pub fn remove(&mut self, surface: &WlSurface) {
         self.layers.remove(surface);
         self.order.retain(|candidate| candidate != surface);

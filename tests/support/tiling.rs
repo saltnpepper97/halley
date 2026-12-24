@@ -640,3 +640,48 @@ fn a_brought_window_finds_its_way_back_from_any_tile() {
     desk.settle();
     assert_eq!(desk.rect(GREEN), own);
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_tile_sent_back_to_another_monitor_lands_on_top_there() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    let green = desk.open("green", [0, full, 0, full]);
+    let red = desk.open("red", [full, 0, 0, full]);
+    for id in [green, red] {
+        place(&mut desk.fixture, id, true);
+        desk.settle();
+        // One right over the other.
+        desk.fixture.ack(Request::Window(WindowRequest::MoveTo {
+            x: 300,
+            y: 200,
+            selector: Some(WindowSelector::Id(id)),
+            output: None,
+        }));
+    }
+    desk.focus(red);
+    let shown = |desk: &mut Desk, rgb: [u8; 3]| {
+        let (pixels, _) = capture_frame_pixels_on(&mut desk.fixture, Some("winit-2"));
+        pixels.chunks_exact(4).filter(|it| it[..3] == rgb).count()
+    };
+    let on_top = |desk: &mut Desk| shown(desk, RED) > 0 && shown(desk, GREEN) == 0;
+    assert!(on_top(&mut desk));
+
+    desk.input.motion(100.0, 100.0);
+    let blue = desk.open("blue", [0, 0, full, full]);
+    desk.focus(blue);
+    desk.tap(TILING);
+    desk.tap(BRING);
+    desk.tap(ENTER);
+    desk.settle();
+    assert!(desk.fixture.window("red").tiled);
+    assert_eq!(shown(&mut desk, RED), 0);
+
+    desk.tap(BACK);
+    desk.settle();
+    assert_eq!(
+        desk.fixture.window("red").output.as_deref(),
+        Some("winit-2")
+    );
+    assert!(on_top(&mut desk));
+}

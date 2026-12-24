@@ -64,6 +64,9 @@ fn take_off_screen<D: SessionDriver>(
     // Nothing is left to animate, so any transition is over.
     session.finish_x11_fullscreen_presentation(surface);
     session.window_animations.remove(surface);
+    // One put down somewhere else is no tile there, and must not go below the
+    // windows it lands on.
+    session.wayland.managed_windows.leave_layer(surface);
     session.render.fullscreen_textures.remove(surface);
     super::cancel_grab_for_surface(session, surface);
     super::touch::cancel_surface(session, surface);
