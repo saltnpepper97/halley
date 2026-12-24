@@ -21,7 +21,7 @@ overlays:
   error-colour "auto"
   border-colour "auto"
   radius 8
-  borders true
+  borders "meaningful"
   border-size 3
 
   palette:
@@ -73,7 +73,20 @@ the desktop theme. `system` explicitly follows the XDG Settings portal's
 `org.freedesktop.appearance` `color-scheme` preference, updates live, and falls
 back to `auto` when the portal reports no preference or is unavailable.
 `radius` is the overlay content-corner radius in pixels; `0` is square.
-`borders false` removes overlay borders. `border-size` sets their width in
+`borders` decides which cards have a border:
+
+| Value | Cards with a border |
+|---|---|
+| `"meaningful"` | Those that wait for your answer (the exit confirmation, the screenshot and source pickers, the basics card), errors, and the selected card in Alt+Tab |
+| `true` | Those, and every other notice, the zoom indicator and all Alt+Tab cards |
+| `false` | None |
+
+The default is `"meaningful"`. Errors use `error-colour` for their border.
+`zoom-indicator.borders` overrides this for the zoom indicator alone. Pictures
+in [Bring](bring.md) and the [Carry](carry.md) drawer have border settings of
+their own.
+
+`border-size` sets their width in
 pixels and is clamped from `0` to `64`; it is independent of
 `decorations.border.size`. `border-colour` is also independent of window
 styling.
@@ -92,6 +105,10 @@ Halley's label chrome.
 Window preview textures use `decorations.border.radius`; the one surrounding
 overlay border uses `overlays.radius`. Both settings use the same content-radius
 semantics, so setting both to `8` produces matching curves.
+
+When the configuration cannot be loaded, a notice says on which line and why, and
+the last good one stays in use. `halleyctl config verify` lists everything that
+is wrong.
 
 Notification positions are `top-left`, `top-center`, `top-right`,
 `bottom-left`, `bottom-center`, and `bottom-right`. Durations are positive

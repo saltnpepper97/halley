@@ -152,7 +152,7 @@ fn ui_library_migration_matches_recorded_frames() {
                 });
                 match kind {
                     "notification" => {
-                        overlays.show_config_error(output.name(), 500, Duration::ZERO)
+                        overlays.show_config_error(output.name(), None, 500, Duration::ZERO)
                     }
                     "screenshot" => {
                         let pixels = [30, 160, 210, 255].repeat(160 * 90);
@@ -380,7 +380,7 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
             };
             let mut overlays = OverlayManager::default();
             if case == "notification" {
-                overlays.show_config_error("actual".into(), 300, Duration::ZERO);
+                overlays.show_config_error("actual".into(), None, 300, Duration::ZERO);
             } else if case == "zoom" {
                 overlays.show_zoom_indicator(
                     "actual",
@@ -673,7 +673,7 @@ fn display_scaling_matches_full_repaint_with_text_blur_shadows_and_buffer_reuse(
         let mut tracker = OutputDamageTracker::new(size, 1.0, Transform::Normal);
         let config = halley_config::Overlays::default();
         let mut overlays = OverlayManager::default();
-        overlays.show_config_error("scaled-actual".into(), 300, Duration::ZERO);
+        overlays.show_config_error("scaled-actual".into(), None, 300, Duration::ZERO);
         for tick in 0..45 {
             let now = Duration::from_millis(tick * 20);
             overlays.wakeup(now);

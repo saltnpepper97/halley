@@ -142,7 +142,8 @@ pub struct InitialConfig {
 #[derive(Clone, Debug)]
 pub enum ConfigReload {
     Loaded(Box<halley_config::RuntimeConfig>),
-    Rejected,
+    /// The first thing wrong with it.
+    Rejected(Option<Box<halley_config::ConfigDiagnostic>>),
 }
 
 #[derive(Clone)]
@@ -314,7 +315,7 @@ fn classify_reload(checked: halley_config::CheckedConfig) -> ConfigReload {
                 "config: reload rejected, keeping last valid config: {}",
                 messages(&errors)
             );
-            ConfigReload::Rejected
+            ConfigReload::Rejected(errors.into_iter().next().map(Box::new))
         }
     }
 }
@@ -490,7 +491,7 @@ mod tests {
         };
         assert!(matches!(
             classify_reload(checked(Err(vec![diagnostic]))),
-            ConfigReload::Rejected
+            ConfigReload::Rejected(Some(problem)) if problem.message == "invalid keybind"
         ));
         assert!(matches!(
             classify_reload(checked(Ok(halley_config::RuntimeConfig::default()))),

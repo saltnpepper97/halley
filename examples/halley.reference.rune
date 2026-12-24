@@ -358,7 +358,10 @@ overlays:
   error-colour "auto"
   border-colour "auto"
   radius 8
-  borders true
+  # Which cards have a border. "meaningful" gives one to those that wait for your
+  # answer, report an error (in the error colour) or are selected in Alt+Tab.
+  # true gives one to notices and the zoom indicator too, and false to none.
+  borders "meaningful"
   border-size 3
 
   # The colours behind "auto", "light" and "dark" everywhere in Halley's own

@@ -136,8 +136,7 @@ fn snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
         state.announcement = session
             .shell
             .overlays
-            .accessibility_notification(crate::frame_clock::monotonic_now())
-            .map(str::to_owned);
+            .accessibility_notification(crate::frame_clock::monotonic_now());
     }
     state
 }

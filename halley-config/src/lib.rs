@@ -75,8 +75,8 @@ pub use output::{OutputConfig, Vrr};
 pub use overlays::{
     Backdrop, DEFAULT_ERROR_DURATION_MS, DEFAULT_SUCCESS_DURATION_MS,
     DEFAULT_ZOOM_INDICATOR_FADE_DURATION_MS, DEFAULT_ZOOM_INDICATOR_HOLD_DURATION_MS,
-    NotificationPosition, Notifications, OverlayColorMode, Overlays, Palette, SystemColorScheme,
-    ZoomIndicator,
+    NotificationPosition, Notifications, OverlayBorders, OverlayColorMode, Overlays, Palette,
+    SystemColorScheme, ZoomIndicator,
 };
 pub use parse::{ParseError, parse_keybinds};
 pub use problem::{Place, Problem};

@@ -234,22 +234,16 @@ impl<D: SessionDriver> Session<D> {
     /// Show the startup configuration notice. A successful load is silent;
     /// only a configuration that failed to load is reported.
     pub fn initialize_config_notification(&mut self) {
-        if !self.config_source.take_startup_error() {
-            return;
+        if let Some(problem) = self.config_source.take_startup_error() {
+            self.show_config_error(Some(&problem));
         }
-        let output = self.notification_output_name();
-        self.shell.overlays.show_config_error(
-            output,
-            self.settings.overlays.notifications.error_duration_ms,
-            crate::frame_clock::monotonic_now(),
-        );
-        self.request_redraw();
     }
 
-    pub fn show_config_reload_error(&mut self) {
+    pub fn show_config_error(&mut self, problem: Option<&halley_config::ConfigDiagnostic>) {
         let output = self.notification_output_name();
         self.shell.overlays.show_config_error(
             output,
+            problem,
             self.settings.overlays.notifications.error_duration_ms,
             crate::frame_clock::monotonic_now(),
         );

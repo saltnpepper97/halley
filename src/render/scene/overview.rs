@@ -270,7 +270,12 @@ pub(super) fn focus_cycle_elements(
             .source_dimensions(id)
             .unwrap_or((fallback_size.w, fallback_size.h));
         let body = aspect_fit_rect(body_bounds, source_width, source_height);
-        let card = preview_card_rect(body, overlay_visuals.border_px);
+        let card_visuals = if selected {
+            overlay_visuals
+        } else {
+            overlay_visuals.informing()
+        };
+        let card = preview_card_rect(body, card_visuals.border_px);
 
         // Top-right monitor badge, over the preview.
         let monitor = truncate_chars(&record.output, 10);
@@ -429,7 +434,7 @@ pub(super) fn focus_cycle_elements(
                 renderer,
                 ui_renderer,
                 card,
-                overlay_visuals,
+                card_visuals,
                 if selected {
                     overlay_visuals.fill.mix(overlay_visuals.border, 0.12)
                 } else {
@@ -441,17 +446,18 @@ pub(super) fn focus_cycle_elements(
     }
 
     let hints = "Tab  next     Shift+Tab  previous     Esc  cancel";
-    if let Some(size) = ui_text.measure(renderer, hints, overlay_visuals.subtext.bytes())?
-        && let Some(text) = ui_text.element(
-            renderer,
-            ((screen.w - size.w) / 2, screen.h - size.h - 28).into(),
-            hints,
-            overlay_visuals.subtext.bytes(),
-            alpha,
-        )?
-    {
-        elements.push(SceneElement::UiText(text.element));
+    crate::render::draw::DrawContext {
+        renderer,
+        ui: &mut *ui_renderer,
+        text: &mut *ui_text,
     }
+    .push_hints(
+        &mut elements,
+        (screen.w / 2, screen.h - 24).into(),
+        hints,
+        overlay_visuals,
+        alpha,
+    )?;
     let backdrop_color = overlay_visuals.backdrop(alpha);
     elements.push(SceneElement::Border(crate::render::solid_color_element(
         ui_renderer.active_slot_id(crate::render::ui::UiSlot::FocusCycleBackdrop),

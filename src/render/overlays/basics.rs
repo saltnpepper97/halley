@@ -181,10 +181,7 @@ pub fn elements(
         )?;
         elements.push(SceneElement::UiCard(ctx.card(
             chip,
-            OverlayVisuals {
-                border_px: 0.0,
-                ..visuals
-            },
+            visuals.label_chrome(),
             visuals.key_fill,
             0.96 * mix,
         )?));

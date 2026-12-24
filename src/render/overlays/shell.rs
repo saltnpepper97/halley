@@ -4,11 +4,14 @@ use smithay::backend::renderer::Color32F;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Buffer, Logical, Physical, Rectangle};
 
-use halley_config::OverlayColorMode;
+use halley_config::{OverlayBorders, OverlayColorMode};
 
 use crate::render::draw::DrawContext;
 use crate::render::scene::SceneElement;
 use crate::render::ui::{LabelRenderElement, OverlayCardStyle, UiRenderer};
+
+/// Space between the two lines of a notification.
+const NOTIFICATION_LINE_GAP: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayRgb {
@@ -54,7 +57,10 @@ pub struct OverlayVisuals {
     pub subtext: OverlayRgb,
     pub key_fill: OverlayRgb,
     pub border: OverlayRgb,
+    /// For cards whose border means something: they wait for an answer, report an
+    /// error or are selected. See [`informing`](Self::informing) for the others.
     pub border_px: f32,
+    everywhere: bool,
     pub radius: f32,
     pub backdrop: OverlayRgb,
 }
@@ -64,6 +70,21 @@ impl OverlayVisuals {
     pub fn backdrop(&self, mix: f32) -> Color32F {
         let OverlayRgb { r, g, b, a } = self.backdrop;
         Color32F::new(r, g, b, a * mix)
+    }
+
+    /// For a card that only tells the user something.
+    pub(crate) fn informing(self) -> Self {
+        if self.everywhere {
+            self
+        } else {
+            self.label_chrome()
+        }
+    }
+
+    /// For a card that says something is wrong.
+    fn reporting_error(mut self) -> Self {
+        self.border = self.error;
+        self
     }
 
     pub(crate) fn label_chrome(mut self) -> Self {
@@ -85,11 +106,13 @@ pub fn resolve_visuals(config: &halley_config::Overlays) -> OverlayVisuals {
         subtext: text.mix(fill, 0.20),
         key_fill: fill.mix(text, 0.10),
         border,
-        border_px: if config.borders {
-            config.border_size_px.max(0) as f32
-        } else {
-            0.0
+        border_px: match config.borders {
+            OverlayBorders::Never => 0.0,
+            OverlayBorders::Meaningful | OverlayBorders::Everywhere => {
+                config.border_size_px.max(0) as f32
+            }
         },
+        everywhere: config.borders == OverlayBorders::Everywhere,
         radius: config.radius_px.max(0) as f32,
         backdrop: OverlayRgb {
             a: config.backdrop.opacity,
@@ -224,7 +247,7 @@ pub fn elements(
     if config.zoom_indicator.enabled
         && let Some(zoom_indicator) = snapshot.zoom_indicator
     {
-        let zoom_visuals = resolve_zoom_indicator_visuals(config, visuals);
+        let zoom_visuals = resolve_zoom_indicator_visuals(config, visuals.informing());
         zoom_indicator_elements(
             ctx,
             screen,
@@ -399,16 +422,35 @@ fn notification_elements(
     elements: &mut Vec<SceneElement>,
 ) -> Result<(), Box<dyn Error>> {
     if notification.screenshot.is_some() {
+        let visuals = visuals.informing();
         return super::screenshot::elements(ctx, screen, notification, config, visuals, elements);
     }
     let max_text_width = ((screen.size.w as f32 * 0.70).round() as i32 - 32).max(80);
-    let color = match notification.kind {
-        crate::shell::overlay::NotificationKind::Success => visuals.text,
-        crate::shell::overlay::NotificationKind::Error => visuals.error,
+    let (visuals, color) = match notification.kind {
+        crate::shell::overlay::NotificationKind::Success => (visuals.informing(), visuals.text),
+        crate::shell::overlay::NotificationKind::Error => {
+            (visuals.reporting_error(), visuals.error)
+        }
     };
-    let (message, text_size) =
-        fit_middle(ctx, &notification.message, color.bytes(), max_text_width)?;
-    let layout = ctx.text.padded_label_layout(text_size)?;
+    // The headline, then what explains it in ordinary text.
+    let mut lines = Vec::new();
+    let mut size = smithay::utils::Size::<i32, Buffer>::default();
+    for (text, color) in [
+        (Some(&notification.message), color),
+        (notification.detail.as_ref(), visuals.text),
+    ] {
+        let Some(text) = text else {
+            continue;
+        };
+        let (text, text_size) = fit_middle(ctx, text, color.bytes(), max_text_width)?;
+        let top = match lines.is_empty() {
+            true => 0,
+            false => size.h + NOTIFICATION_LINE_GAP,
+        };
+        size = (size.w.max(text_size.w), top + text_size.h).into();
+        lines.push((text, color, top));
+    }
+    let layout = ctx.text.padded_label_layout(size)?;
     let card_size: smithay::utils::Size<i32, Logical> = (
         layout.card.width.round() as i32,
         layout.card.height.round() as i32,
@@ -419,20 +461,20 @@ fn notification_elements(
         card_size,
         config,
         notification.mix,
-    );
-    let card = card.to_physical(1);
-    if let Some(text) = ctx.text.element(
-        ctx.renderer,
-        (
-            card.loc.x + layout.label.origin.x.round() as i32,
-            card.loc.y + layout.label.origin.y.round() as i32,
-        )
-            .into(),
-        &message,
-        color.bytes(),
-        notification.mix,
-    )? {
-        elements.push(SceneElement::UiText(text.element));
+    )
+    .to_physical(1);
+    for (text, color, top) in lines {
+        ctx.push_text(
+            elements,
+            (
+                card.loc.x + layout.label.origin.x.round() as i32,
+                card.loc.y + layout.label.origin.y.round() as i32 + top,
+            )
+                .into(),
+            &text,
+            color.bytes(),
+            notification.mix,
+        )?;
     }
     elements.push(SceneElement::UiCard(ctx.card(
         card,
@@ -628,6 +670,23 @@ mod tests {
     }
 
     #[test]
+    fn a_border_means_something_unless_the_user_wants_them_everywhere() {
+        let widths = |borders| {
+            let visuals = resolve_visuals(&halley_config::Overlays {
+                borders,
+                border_size_px: 4,
+                ..Default::default()
+            });
+            (visuals.border_px, visuals.informing().border_px)
+        };
+        assert_eq!(widths(OverlayBorders::Meaningful), (4.0, 0.0));
+        assert_eq!(widths(OverlayBorders::Everywhere), (4.0, 4.0));
+        assert_eq!(widths(OverlayBorders::Never), (0.0, 0.0));
+        let visuals = resolve_visuals(&Default::default());
+        assert_eq!(visuals.reporting_error().border, visuals.error);
+    }
+
+    #[test]
     fn translucent_overlay_colours_are_premultiplied_for_smithay() {
         let white_at_half_alpha = OverlayRgb {
             r: 1.0,
@@ -667,7 +726,7 @@ mod tests {
     #[test]
     fn zoom_indicator_border_override_uses_overlay_border_size() {
         let config = halley_config::Overlays {
-            borders: false,
+            borders: OverlayBorders::Never,
             border_size_px: 7,
             zoom_indicator: halley_config::ZoomIndicator {
                 borders: Some(true),

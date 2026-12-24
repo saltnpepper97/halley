@@ -89,6 +89,14 @@ All notable changes to this project will be documented in this file.
   and an app that asks for a lower rate gets that rate.
 - Remove the built-in titlebar exception for the DankMaterialShell settings
   window. It is now treated like any other window.
+- Give borders in Halley's own interface a meaning. Only cards that wait for an
+  answer, errors and the selected Alt+Tab card have one by default, and errors
+  use the error colour. `overlays.borders` now also takes `"meaningful"`, the new
+  default; `true` still gives every card a border and `false` none.
+- Put the key hints at the bottom of Alt+Tab on a card, so they can be read over
+  the dimmed desktop.
+- Say on which line the configuration is wrong and why in the notice shown when
+  it cannot be loaded, instead of only naming a command to run.
 - Start without the "Configuration successfully loaded" notice. Halley now
   shows a configuration notice at startup only when the configuration fails
   to load.

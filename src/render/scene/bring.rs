@@ -217,27 +217,20 @@ pub(super) fn bring_elements(
             alpha: strength,
         },
     )?);
-    if config.hints
-        && let Some(size) = renderers
-            .text
-            .measure(renderer, HINTS, visuals.subtext.bytes())?
-    {
-        elements.extend(label(
+    if config.hints {
+        let bottom = usable.loc.y + usable.size.h - config.gap / 2;
+        crate::render::draw::DrawContext {
             renderer,
-            &mut renderers,
+            ui: &mut *renderers.ui,
+            text: &mut *renderers.text,
+        }
+        .push_hints(
+            &mut elements,
+            (middle, bottom).into(),
+            HINTS,
             visuals,
-            Label {
-                text: HINTS,
-                at: (
-                    middle,
-                    usable.loc.y + usable.size.h - size.h - 2 * TEXT_PADDING.1 - config.gap / 2,
-                ),
-                anchor: Anchor::Middle,
-                color: visuals.subtext,
-                fill: Some(visuals.fill),
-                alpha: strength,
-            },
-        )?);
+            strength,
+        )?;
     }
     elements.push(SceneElement::Border(crate::render::solid_color_element(
         renderers

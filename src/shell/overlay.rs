@@ -42,6 +42,7 @@ pub enum NotificationKind {
 struct Notification {
     output: String,
     message: String,
+    detail: Option<String>,
     kind: NotificationKind,
     shown_at: Duration,
     enter_from: f32,
@@ -152,6 +153,8 @@ pub struct OverlayManager {
 #[derive(Clone, Debug)]
 pub struct NotificationSnapshot {
     pub message: String,
+    /// A second line that explains the first.
+    pub detail: Option<String>,
     pub screenshot: Option<std::sync::Arc<crate::capture::preview::ScreenshotPreview>>,
     pub hovered_action: Option<super::screenshot::ScreenshotAction>,
     pub kind: NotificationKind,
@@ -194,11 +197,14 @@ impl OverlayManager {
     }
 
     #[cfg(feature = "dbus")]
-    pub fn accessibility_notification(&self, now: Duration) -> Option<&str> {
+    pub fn accessibility_notification(&self, now: Duration) -> Option<String> {
         self.notification
             .as_ref()
             .filter(|n| !n.finished(now) && n.dismissed.is_none())
-            .map(|n| n.message.as_str())
+            .map(|n| match &n.detail {
+                Some(detail) => format!("{}. {detail}", n.message),
+                None => n.message.clone(),
+            })
     }
 
     pub fn show_exit(&mut self, _now: Duration) -> bool {
@@ -267,11 +273,25 @@ impl OverlayManager {
         true
     }
 
-    pub fn show_config_error(&mut self, output: String, duration_ms: u64, now: Duration) {
+    /// Say where the config is wrong and why, or how to find out.
+    pub fn show_config_error(
+        &mut self,
+        output: String,
+        problem: Option<&halley_config::ConfigDiagnostic>,
+        duration_ms: u64,
+        now: Duration,
+    ) {
+        let message = match problem.and_then(|problem| problem.line) {
+            Some(line) => format!("Config not loaded: line {line}"),
+            None => "Config not loaded".to_string(),
+        };
+        let reason = problem
+            .and_then(|problem| problem.message.lines().find(|line| !line.trim().is_empty()))
+            .map_or("Run `halleyctl config verify` to see why.", str::trim);
         self.show_notification(
             output,
-            "Current configuration was unable to load properly. Run `halleyctl config verify` to see why."
-                .to_string(),
+            message,
+            Some(reason.to_string()),
             NotificationKind::Error,
             duration_ms,
             now,
@@ -288,6 +308,7 @@ impl OverlayManager {
         self.show_notification(
             output,
             format!("Screenshot saved to {}", directory.display()),
+            None,
             NotificationKind::Success,
             duration_ms,
             now,
@@ -370,6 +391,7 @@ impl OverlayManager {
         self.show_notification(
             output,
             message.into(),
+            None,
             NotificationKind::Error,
             duration_ms,
             now,
@@ -391,6 +413,7 @@ impl OverlayManager {
         &mut self,
         output: String,
         message: String,
+        detail: Option<String>,
         kind: NotificationKind,
         duration_ms: u64,
         now: Duration,
@@ -404,6 +427,7 @@ impl OverlayManager {
         self.notification = Some(Notification {
             output,
             message,
+            detail,
             kind,
             shown_at: now,
             enter_from,
@@ -491,6 +515,7 @@ impl OverlayManager {
                 (notification.output == output && !notification.finished(now)).then(|| {
                     NotificationSnapshot {
                         message: notification.message.clone(),
+                        detail: notification.detail.clone(),
                         screenshot: notification.screenshot.clone(),
                         hovered_action: notification.hovered_action,
                         kind: notification.kind,
@@ -604,7 +629,9 @@ mod tests {
                 "basics" => {
                     overlays.show_basics_card("DP-1".into(), Vec::new(), Duration::ZERO);
                 }
-                "notification" => overlays.show_config_error("DP-1".into(), 500, Duration::ZERO),
+                "notification" => {
+                    overlays.show_config_error("DP-1".into(), None, 500, Duration::ZERO)
+                }
                 "zoom" => {
                     overlays.show_zoom_indicator(
                         "DP-1",
@@ -663,15 +690,41 @@ mod tests {
     #[test]
     fn repeated_error_replaces_message_lifetime_without_flashing_out() {
         let mut overlays = OverlayManager::default();
-        overlays.show_config_error("DP-1".into(), 9_000, Duration::ZERO);
+        overlays.show_config_error("DP-1".into(), None, 9_000, Duration::ZERO);
         let halfway = Duration::from_millis(100);
         let before = overlays.snapshot("DP-1", halfway).notification.unwrap().mix;
 
-        overlays.show_config_error("DP-1".into(), 9_000, halfway);
+        overlays.show_config_error("DP-1".into(), None, 9_000, halfway);
         let after = overlays.snapshot("DP-1", halfway).notification.unwrap().mix;
 
         assert_eq!(before, after);
         assert!(after > 0.0);
+    }
+
+    #[test]
+    fn a_config_error_says_where_and_why() {
+        let shown = |problem: Option<&halley_config::ConfigDiagnostic>| {
+            let mut overlays = OverlayManager::default();
+            overlays.show_config_error("DP-1".into(), problem, 9_000, Duration::ZERO);
+            let notification = overlays
+                .snapshot("DP-1", Duration::from_secs(1))
+                .notification
+                .unwrap();
+            (notification.message, notification.detail.unwrap())
+        };
+        let mut problem =
+            halley_config::ConfigDiagnostic::message(None, "bring.gap must be a number\nmore");
+        let reason = "bring.gap must be a number".to_string();
+        assert_eq!(
+            shown(Some(&problem)),
+            ("Config not loaded".into(), reason.clone())
+        );
+        problem.line = Some(212);
+        assert_eq!(
+            shown(Some(&problem)),
+            ("Config not loaded: line 212".into(), reason)
+        );
+        assert!(shown(None).1.contains("halleyctl config verify"));
     }
 
     #[test]
@@ -685,7 +738,7 @@ mod tests {
         );
         assert!(!overlays.clear_config_error(Duration::from_millis(10)));
 
-        overlays.show_config_error("DP-1".into(), 9_000, Duration::from_millis(20));
+        overlays.show_config_error("DP-1".into(), None, 9_000, Duration::from_millis(20));
         assert!(overlays.clear_config_error(Duration::from_millis(30)));
     }
 

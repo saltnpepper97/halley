@@ -1,3 +1,5 @@
+use rune_cfg::Value;
+
 use crate::reader::{Reader, Setting};
 
 pub const DEFAULT_SUCCESS_DURATION_MS: u64 = 4_000;
@@ -165,6 +167,29 @@ fn rgb8(r: u8, g: u8, b: u8) -> [f32; 3] {
     [r, g, b].map(|channel| f32::from(channel) / 255.0)
 }
 
+/// Which of Halley's own cards have a border.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverlayBorders {
+    /// Those that wait for an answer, report an error or are selected.
+    #[default]
+    Meaningful,
+    Everywhere,
+    Never,
+}
+
+impl OverlayBorders {
+    fn read(value: &Value) -> Option<Self> {
+        match value {
+            Value::Bool(true) => Some(Self::Everywhere),
+            Value::Bool(false) => Some(Self::Never),
+            Value::String(text) if text.trim().eq_ignore_ascii_case("meaningful") => {
+                Some(Self::Meaningful)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Overlays {
     pub palette: Palette,
@@ -174,7 +199,7 @@ pub struct Overlays {
     pub error_color: OverlayColorMode,
     pub border_color: OverlayColorMode,
     pub radius_px: i32,
-    pub borders: bool,
+    pub borders: OverlayBorders,
     pub border_size_px: i32,
     pub notifications: Notifications,
     pub zoom_indicator: ZoomIndicator,
@@ -190,7 +215,7 @@ impl Default for Overlays {
             error_color: OverlayColorMode::Auto,
             border_color: OverlayColorMode::Auto,
             radius_px: 8,
-            borders: true,
+            borders: OverlayBorders::default(),
             border_size_px: 3,
             notifications: Notifications::default(),
             zoom_indicator: ZoomIndicator::default(),
@@ -242,7 +267,13 @@ pub(crate) fn parse_overlays(config: &Reader) -> Overlays {
         error_color: color(config, "overlays.error-colour").unwrap_or(defaults.error_color),
         border_color: color(config, "overlays.border-colour").unwrap_or(defaults.border_color),
         radius_px: config.ranged("overlays.radius", defaults.radius_px, 0..=256),
-        borders: config.get("overlays.borders", defaults.borders),
+        borders: config
+            .checked(
+                "overlays.borders",
+                "\"meaningful\", true or false",
+                OverlayBorders::read,
+            )
+            .unwrap_or(defaults.borders),
         border_size_px: config.ranged("overlays.border-size", defaults.border_size_px, 0..=64),
         notifications: parse_notifications(config, defaults.notifications),
         zoom_indicator: parse_zoom_indicator(config, defaults.zoom_indicator),
@@ -355,6 +386,22 @@ mod tests {
     }
 
     #[test]
+    fn borders_are_meaningful_everywhere_or_nowhere() {
+        let borders = |value: &str| {
+            let src = format!("overlays:\n  borders {value}\nend\n");
+            let config = RuneConfig::from_str(&src).unwrap();
+            let reader = reader(&config);
+            let borders = parse_overlays(&reader).borders;
+            (borders, reader.finish(None).errors.len())
+        };
+        assert_eq!(borders("true"), (OverlayBorders::Everywhere, 0));
+        assert_eq!(borders("false"), (OverlayBorders::Never, 0));
+        assert_eq!(borders("\"meaningful\""), (OverlayBorders::Meaningful, 0));
+        assert_eq!(borders("\"some\"").1, 1);
+        assert_eq!(Overlays::default().borders, OverlayBorders::Meaningful);
+    }
+
+    #[test]
     fn parses_shared_style_and_notification_settings() {
         let config = RuneConfig::from_str(
             r##"
@@ -394,7 +441,7 @@ end
         let overlays = parse_overlays(&reader(&config));
 
         assert_eq!(overlays.radius_px, 12);
-        assert!(!overlays.borders);
+        assert_eq!(overlays.borders, OverlayBorders::Never);
         assert_eq!(overlays.border_size_px, 5);
         assert_eq!(
             overlays.notifications.position,

@@ -36,8 +36,8 @@ impl ConfigSource {
         true
     }
 
-    pub(crate) fn take_startup_error(&mut self) -> bool {
-        self.startup_diagnostic.take().is_some()
+    pub(crate) fn take_startup_error(&mut self) -> Option<halley_config::ConfigDiagnostic> {
+        self.startup_diagnostic.take()
     }
 }
 
@@ -53,8 +53,8 @@ mod tests {
         let mut source = ConfigSource::new(Some(path), Some(diagnostic));
 
         assert_eq!(source.path(), Some(Path::new("/example/config.rune")));
-        assert!(source.take_startup_error());
-        assert!(!source.take_startup_error());
+        assert_eq!(source.take_startup_error().unwrap().message, "invalid");
+        assert!(source.take_startup_error().is_none());
         assert!(!source.request_reload());
     }
 }
