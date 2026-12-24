@@ -187,6 +187,45 @@ uniform vec3 uv_to_draw_col_0;
 uniform vec3 uv_to_draw_col_1;
 uniform vec3 uv_to_draw_col_2;
 uniform vec4 content_color;
+// The texture in pixels when it is drawn enlarged, or zero.
+uniform vec2 enlarged_from;
+
+vec4 texel(vec2 position) {
+    vec2 uv = clamp(position, vec2(0.5), enlarged_from - 0.5) / enlarged_from;
+    vec4 color = texture2D(tex, uv);
+#if defined(NO_ALPHA)
+    color.a = 1.0;
+#endif
+    return color;
+}
+
+// Catmull-Rom filtering. Linear filtering averages neighbouring pixels, which
+// makes text soft as soon as a window is drawn slightly larger than the
+// application drew it. At the original size this gives the original pixels, so
+// growing does not jump. The four middle weights are read in one lookup.
+vec4 enlarged(vec2 uv) {
+    vec2 position = uv * enlarged_from;
+    vec2 center = floor(position - 0.5) + 0.5;
+    vec2 f = position - center;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    vec2 p0 = center - 1.0;
+    vec2 p12 = center + w2 / w12;
+    vec2 p3 = center + 2.0;
+    vec4 color =
+        (texel(vec2(p0.x, p0.y)) * w0.x + texel(vec2(p12.x, p0.y)) * w12.x
+            + texel(vec2(p3.x, p0.y)) * w3.x) * w0.y
+        + (texel(vec2(p0.x, p12.y)) * w0.x + texel(vec2(p12.x, p12.y)) * w12.x
+            + texel(vec2(p3.x, p12.y)) * w3.x) * w12.y
+        + (texel(vec2(p0.x, p3.y)) * w0.x + texel(vec2(p12.x, p3.y)) * w12.x
+            + texel(vec2(p3.x, p3.y)) * w3.x) * w3.y;
+    // The filter can overshoot at hard edges. Colours are premultiplied.
+    color.a = clamp(color.a, 0.0, 1.0);
+    return vec4(clamp(color.rgb, vec3(0.0), vec3(color.a)), color.a);
+}
 
 // Signed distance to a rounded rectangle, negative inside.
 //
@@ -197,6 +236,9 @@ uniform vec4 content_color;
 // invisible while the radius stays large - a radius animating to zero, as the
 // fullscreen transition does, dims the entire window just before it lands.
 float rounded_alpha(vec2 coords, vec2 size, vec2 radii) {
+    if (radii == vec2(0.0)) {
+        return 1.0;
+    }
     // A square edge paired with rounded corners on the opposite edge joins
     // titlebar and content. Do not fade that shared edge into the backdrop.
     if (radii.x == 0.0 && radii.y > 0.0) {
@@ -222,10 +264,15 @@ void main() {
         mask = rounded_alpha(coords, size, corner_radii);
     }
 
-    vec4 sampled = texture2D(tex, v_coords);
+    vec4 sampled;
+    if (enlarged_from.x > 0.0) {
+        sampled = enlarged(v_coords);
+    } else {
+        sampled = texture2D(tex, v_coords);
 #if defined(NO_ALPHA)
-    sampled.a = 1.0;
+        sampled.a = 1.0;
 #endif
+    }
     // Smithay uses premultiplied blending. Apply the mask exactly once to
     // both RGB and alpha; multiplying RGB by alpha here creates dark halos.
     gl_FragColor = sampled * content_color * (mask * alpha);
@@ -693,6 +740,7 @@ impl WindowDecorationRenderer {
                     UniformName::new("uv_to_draw_col_1", UniformType::_3f),
                     UniformName::new("uv_to_draw_col_2", UniformType::_3f),
                     UniformName::new("content_color", UniformType::_4f),
+                    UniformName::new("enlarged_from", UniformType::_2f),
                 ],
             )?;
             let border = renderer.compile_custom_texture_shader(
@@ -803,6 +851,7 @@ impl RenderElement<GlesRenderer> for RoundedSurfaceElement {
                     destination: self.destination,
                     clip: self.clip,
                     radii: self.radii,
+                    sharp: true,
                 },
                 (1.0, 1.0, 1.0, 1.0),
             ),
@@ -823,6 +872,7 @@ impl RenderElement<GlesRenderer> for RoundedSurfaceElement {
                         destination: self.destination,
                         clip: self.clip,
                         radii: self.radii,
+                        sharp: false,
                     },
                     (color.r(), color.g(), color.b(), color.a()),
                 )
@@ -897,6 +947,7 @@ impl RenderElement<GlesRenderer> for RoundedTextureElement {
                 destination: self.base.geometry(Scale::from(1.0)),
                 clip: self.clip,
                 radii: self.radii,
+                sharp: false,
             },
             self.content_color,
         )
@@ -1006,6 +1057,8 @@ struct MaskGeometry {
     destination: Rectangle<i32, Physical>,
     clip: Rectangle<i32, Physical>,
     radii: CornerRadii,
+    /// Keep the texture sharp when it is drawn larger than it is.
+    sharp: bool,
 }
 
 fn proxy_texture_source(
@@ -1056,6 +1109,13 @@ fn draw_masked_texture(
     };
     let [x_axis, y_axis] = [uv_to_draw.matrix2.x_axis, uv_to_draw.matrix2.y_axis];
     let origin = uv_to_draw.translation;
+    let drawn = transform.transform_size(src.size);
+    let grows = f64::from(dst.size.w) > drawn.w || f64::from(dst.size.h) > drawn.h;
+    let enlarged_from = if mask.sharp && grows {
+        (texture.width() as f32, texture.height() as f32)
+    } else {
+        (0.0, 0.0)
+    };
     let uniforms = [
         Uniform::new(
             "clip_size",
@@ -1073,6 +1133,7 @@ fn draw_masked_texture(
         Uniform::new("uv_to_draw_col_1", (y_axis.x, y_axis.y, 0.0)),
         Uniform::new("uv_to_draw_col_2", (origin.x, origin.y, 1.0)),
         Uniform::new("content_color", content_color),
+        Uniform::new("enlarged_from", enlarged_from),
     ];
     frame.render_texture_from_to(
         texture,

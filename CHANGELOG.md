@@ -22,8 +22,8 @@ All notable changes to this project will be documented in this file.
   into quiet cards showing their app icon, and using the mouse brings them back
   at once. It starts 45 seconds after you begin typing, keeps the focused and
   the previous window, and leaves pinned windows and other monitors alone. It
-  only changes how windows look: nothing moves, resizes, closes or pauses. The
-  new `decay:` section sets the wait, sizes, timings, colours and bounce, or
+  only changes how windows look: nothing moves, resizes, closes or pauses, and
+  the slightly larger window you type in stays sharp. The new `decay:` section sets the wait, sizes, timings, colours and bounce, or
   turns it off, and the `decay-bounce-toggle` action switches the bounce. See
   `docs/decay.md`.
 - Add Bring: fetch windows that are out of sight without leaving where you are.

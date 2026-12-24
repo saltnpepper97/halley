@@ -253,6 +253,10 @@ pub(super) fn live_window_elements(
     // turning them into managed toplevels.
     let rounded = content_radius > 0.0;
     let rounded_available = rounded && window_decoration_renderer.available(renderer);
+    // Decay draws the window in use a little larger than its application drew it,
+    // which only the shader behind the rounding does without blurring it.
+    let masked = rounded_available
+        || (visual.decay.scale > 1.0 && window_decoration_renderer.available(renderer));
     let surface_location = crate::render::window_surface_location(location, window.geometry());
     let (popup_surfaces, surface_elements) =
         crate::render::window_surface_elements(renderer, window, surface_location, content_alpha);
@@ -387,7 +391,7 @@ pub(super) fn live_window_elements(
                     visual.animated_rect,
                 )
             };
-            if rounded_available {
+            if masked {
                 let radii = if server_titlebar {
                     crate::render::window_decoration::CornerRadii::bottom(content_radius)
                 } else {
