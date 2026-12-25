@@ -200,6 +200,27 @@ pub(super) fn seen_rect<D: SessionDriver>(
     output: &Output,
     now: Duration,
 ) -> Option<LocalRect> {
+    with_frame(session, record, output, now, |visual| visual.animated_rect)
+}
+
+/// The same without what is only a picture: decay, and tiles making way for a
+/// window that covers them.
+pub(super) fn place_on_screen<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+    output: &Output,
+    now: Duration,
+) -> Option<LocalRect> {
+    with_frame(session, record, output, now, |visual| visual.resting_rect)
+}
+
+fn with_frame<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+    output: &Output,
+    now: Duration,
+    contents: impl Fn(&crate::presentation::window::WindowVisualState) -> LocalRect,
+) -> Option<LocalRect> {
     let visual = crate::presentation::window::window_visual_state(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
@@ -213,13 +234,13 @@ pub(super) fn seen_rect<D: SessionDriver>(
         &record.window,
     )?;
     if session.fullscreen.suppresses_window_chrome(&record.window) {
-        return Some(visual.animated_rect);
+        return Some(contents(&visual));
     }
     let client = Rectangle::from_size(record.window.geometry().size);
     Some(crate::animation::map_rect(
         body(session, record, client).to_physical(1),
         client.to_physical(1),
-        visual.animated_rect,
+        contents(&visual),
     ))
 }
 

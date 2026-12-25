@@ -31,7 +31,8 @@ one connector.
 `list` groups windows by output and marks the focused window with `*`, the
 latest with `+`, and others with `-`. Each entry includes its application ID,
 role, protocol family, modal and parent relationships, child-popup count,
-focused, latest and pinned flags, Field position, and size. `info` prints the
+focused, latest and pinned flags, Field position (its middle), size, and where it
+is on screen if it is. `info` prints the
 same fields for one window. `--json` is available for both and is the stable
 form for scripts.
 

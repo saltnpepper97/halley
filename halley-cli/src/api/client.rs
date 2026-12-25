@@ -478,6 +478,7 @@ fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
         EventTopic::WindowGeometry => halley_ipc::EventTopic::WindowGeometry,
         EventTopic::Config => halley_ipc::EventTopic::Config,
         EventTopic::Workspaces => halley_ipc::EventTopic::Workspaces,
+        EventTopic::Screen => halley_ipc::EventTopic::Screen,
     }
 }
 

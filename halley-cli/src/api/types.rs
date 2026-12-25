@@ -163,10 +163,53 @@ pub struct WindowInfo {
     pub child_popup_count: usize,
     /// Whether it is a tile.
     pub tiled: bool,
+    /// Its middle in the Field, and its size there without a titlebar.
     pub x: f32,
     pub y: f32,
     pub width: f32,
     pub height: f32,
+    /// Where all of it is on its monitor, or `None` while no part of it is there.
+    pub screen: Option<ScreenRect>,
+}
+
+/// Where something is on its monitor, from the top-left corner in logical
+/// pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// What a monitor shows: a part of the Field, and windows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ScreenInfo {
+    pub output: String,
+    pub workspace: u8,
+    pub view: ViewInfo,
+    /// The windows on screen, from the bottom one to the top one.
+    pub windows: Vec<ScreenWindow>,
+}
+
+/// The part of the Field a monitor shows. A place in the Field is on screen at
+/// its distance from the top-left corner here, times the zoom.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewInfo {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub zoom: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenWindow {
+    pub id: WindowId,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -203,6 +246,7 @@ pub struct Snapshot {
     pub windows: Vec<WindowInfo>,
     pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<PathBuf>,
+    pub screens: Vec<ScreenInfo>,
 }
 
 /// A workspace of an output, by its number from 1 or by its name.
@@ -324,6 +368,39 @@ impl From<halley_ipc::WindowInfo> for WindowInfo {
             y: v.pos_y,
             width: v.width,
             height: v.height,
+            screen: v.screen.map(|rect| ScreenRect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            }),
+        }
+    }
+}
+
+impl From<halley_ipc::ScreenInfo> for ScreenInfo {
+    fn from(v: halley_ipc::ScreenInfo) -> Self {
+        Self {
+            output: v.output,
+            workspace: v.workspace,
+            view: ViewInfo {
+                x: v.view.x,
+                y: v.view.y,
+                width: v.view.width,
+                height: v.view.height,
+                zoom: v.view.zoom,
+            },
+            windows: v
+                .windows
+                .into_iter()
+                .map(|window| ScreenWindow {
+                    id: WindowId(window.id),
+                    x: window.rect.x,
+                    y: window.rect.y,
+                    width: window.rect.width,
+                    height: window.rect.height,
+                })
+                .collect(),
         }
     }
 }
@@ -336,6 +413,7 @@ impl From<halley_ipc::StateSnapshot> for Snapshot {
             windows: v.windows.into_iter().map(Into::into).collect(),
             workspaces: v.workspaces.into_iter().map(Into::into).collect(),
             config_path: v.config_path.map(PathBuf::from),
+            screens: v.screens.into_iter().map(Into::into).collect(),
         }
     }
 }

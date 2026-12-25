@@ -7,6 +7,7 @@ const TOPICS: &[(&str, EventTopic)] = &[
     ("outputs", EventTopic::Outputs),
     ("config", EventTopic::Config),
     ("geometry", EventTopic::WindowGeometry),
+    ("screen", EventTopic::Screen),
 ];
 
 pub(super) fn parse(args: &[String]) -> Result<Action, String> {
@@ -25,10 +26,10 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
         }
     }
     if topics.is_empty() {
-        // Geometry changes with every frame of a move, so it is only sent when
+        // These change with every frame of a move, so they are only sent when
         // asked for.
         topics.extend(TOPICS.iter().map(|(_, topic)| *topic));
-        topics.retain(|topic| *topic != EventTopic::WindowGeometry);
+        topics.retain(|topic| !matches!(topic, EventTopic::WindowGeometry | EventTopic::Screen));
     }
     Ok(Action::Events(topics))
 }
@@ -42,7 +43,7 @@ mod tests {
     }
 
     #[test]
-    fn topics_are_chosen_by_name_and_geometry_only_when_asked_for() {
+    fn topics_are_chosen_by_name_and_every_frame_only_when_asked_for() {
         assert_eq!(
             parse(&["workspaces", "workspaces"]),
             Ok(Action::Events(vec![EventTopic::Workspaces]))
@@ -52,6 +53,7 @@ mod tests {
         };
         assert_eq!(all.len(), 4);
         assert!(!all.contains(&EventTopic::WindowGeometry));
+        assert!(!all.contains(&EventTopic::Screen));
         assert!(parse(&["clusters"]).is_err());
         assert_eq!(parse(&["--help"]), Ok(Action::EventsHelp));
     }

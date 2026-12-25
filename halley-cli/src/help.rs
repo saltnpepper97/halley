@@ -178,10 +178,10 @@ Prints one JSON object a line until Halley stops or the reader goes away. The
 first is a `snapshot` of everything, and each one after it is a change.
 
 Topics:
-  workspaces, windows, outputs, config, geometry
+  workspaces, windows, outputs, config, geometry, screen
 
-Without a topic, all of them but geometry, which changes with every frame while
-windows move.
+Without a topic, all of them but geometry and screen, which change with every
+frame while something moves.
 ";
 
 pub const WORKSPACE_HELP: &str = "\

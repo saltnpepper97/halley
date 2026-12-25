@@ -38,8 +38,8 @@ halleyctl events workspaces windows
 ```
 
 This prints one JSON object a line until Halley stops. `event` says what each one
-is. The first is a `snapshot` with `outputs`, `windows`, `workspaces` and
-`config_path`, whatever topics you chose, so there is nothing to ask for first.
+is. The first is a `snapshot` with `outputs`, `windows`, `workspaces`, `screens`
+and `config_path`, whatever topics you chose, so there is nothing to ask for first.
 
 | Topic | Events |
 |---|---|
@@ -48,8 +48,9 @@ is. The first is a `snapshot` with `outputs`, `windows`, `workspaces` and
 | `outputs` | `output-added`, `output-changed`, `output-removed` with its `name` |
 | `config` | `config-reloaded`, with whether it was `accepted` |
 | `geometry` | `window-geometry-changed`, with every step of a move |
+| `screen` | `screen-changed`, with what one monitor shows, at every step |
 
-Without a topic you get all of them except `geometry`. `sequence` goes up by one
+Without a topic you get all of them except `geometry` and `screen`. `sequence` goes up by one
 with every event.
 
 For example, the workspace a monitor shows:
@@ -61,6 +62,31 @@ halleyctl events workspaces | jq --unbuffered -r \
 
 Read the lines as they come. Halley drops a reader that falls too far behind, and
 the command then ends with an error. Start it again for a new snapshot.
+
+### What is on screen
+
+`halleyctl events screen` follows what each monitor shows, for bars and shells
+that make room for windows or draw next to them. Each event is about one monitor
+and has everything on it, so a pan is one event a frame, however many windows
+move:
+
+```json
+{"event":"screen-changed","sequence":1,"screen":{
+  "output":"DP-1","workspace":1,
+  "view":{"x":-640.0,"y":-360.0,"width":2560.0,"height":1440.0,"zoom":0.5},
+  "windows":[{"id":7,"x":320,"y":180,"width":640,"height":360}]}}
+```
+
+- `windows` are those with any part on the monitor, from the bottom one to the top
+  one. `x` and `y` are the top left corner from that of the monitor, in logical
+  pixels, and titlebars and borders are included. Pinned, maximized and
+  fullscreen windows are where you see them, whatever the view is.
+- `view` is the part of the Field the monitor shows, and `zoom` is 1 when it is
+  not zoomed out. A place in the Field is on screen at `(place - view) * zoom`.
+
+Windows on other workspaces, carried ones, and those behind the tiles are left
+out. [Decay](decay.md) does not show here, since it changes no window's place.
+`halleyctl window list --json` has the same rectangle as `screen`, or `null`.
 
 ## Screenshots
 

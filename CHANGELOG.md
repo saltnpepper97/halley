@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Add `halleyctl events screen`, which says what each monitor shows: the part of
+  the Field, the zoom, and where every window is on screen. `halleyctl window
+  list` has that place too. Until now they only had places in the Field. See
+  `docs/scripting.md`.
+
 ### Changed
 - Turn tiling off when the last window of a workspace closes or goes somewhere
   else. An empty workspace gave no sign that it was still tiled.
