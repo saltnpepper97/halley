@@ -527,6 +527,15 @@ rules:
   #   tile false  # Never a tile; `true` lets a window of a fixed size be one.
   #   open-on-workspace 3  # Or a name in quotes.
   # end
+  # An overlay with the same names as its app's main window.
+  # window-rule:
+  #   match:
+  #     app-id "Chatgpt"
+  #     is-fixed-size true
+  #   end
+  #   border false
+  #   shadow false
+  # end
   #
   # layer-rule:
   #   namespace ["waybar", r"^fuzzel$"]

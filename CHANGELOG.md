@@ -9,6 +9,9 @@ All notable changes to this project will be documented in this file.
   the Field, the zoom, and where every window is on screen. `halleyctl window
   list` has that place too. Until now they only had places in the Field. See
   `docs/scripting.md`.
+- Add `is-fixed-size` to the `match:` and `exclude:` groups of window rules. It
+  tells apart windows with the same app ID and title, such as an app's floating
+  overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
 - Turn tiling off when the last window of a workspace closes or goes somewhere

@@ -87,7 +87,7 @@ pub use parse::{ParseError, parse_keybinds};
 pub use problem::{Place, Problem};
 pub use rules::{
     LayerRule, LayerShellLayer, RulePattern, Rules, WindowRule, WindowRuleParseError,
-    WindowRulePattern, WindowSpawnPlacement, parse_rules, parse_window_rules,
+    WindowRulePattern, WindowSpawnPlacement, WindowTraits, parse_rules, parse_window_rules,
 };
 pub use runtime::{
     CheckedConfig, RuntimeConfig, RuntimeConfigError, check_config_at, load_runtime_config_at,
