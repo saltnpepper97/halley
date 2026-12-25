@@ -8,6 +8,14 @@ All notable changes to this project will be documented in this file.
 - Plug monitors in and out while Halley runs. Windows of one that goes move to a
   remaining one and return with it, and with the last one gone everything waits.
   A GPU without monitors is used as soon as it gets one.
+- Add `halleyctl tiling`, `browse` and `carry`, so scripts can tile the windows
+  you see, bring a window here from wherever it is, and pick windows up and put
+  them down.
+- Add `halleyctl window fullscreen`, `maximize`, `pin`, `resize` and
+  `focus left|right|up|down`, `halleyctl pins` and `halleyctl zoom`.
+- Approve programs for the clipboard, screen capture and the other sensitive
+  protocols in the config: the `HALLEY_ALLOW_` variables now also work in `env:`,
+  for programs started after a reload.
 
 ### Changed
 - `tiling.min-width` is now 440 instead of 480, so that six tiles fit on a

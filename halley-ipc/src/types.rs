@@ -6,11 +6,13 @@ use serde::{Deserialize, Serialize};
 /// the end of `Request`/`Response` silently breaks wire-compatibility with
 /// a differently-versioned build - worth remembering as this grows, not
 /// solved here (this first pass has nothing to negotiate against yet).
+/// Variants added at the end leave it alone; `ServerInfo::capabilities` tells a
+/// newer client whether the compositor knows them.
 pub const HALLEY_IPC_VERSION: u32 = 29;
 pub const HALLEY_API_VERSION: u32 = 2;
 
 /// A request from `halleyctl`, the portal backend, or another local client.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Request {
     Outputs,
     Version,
@@ -55,6 +57,9 @@ pub enum Request {
         target: CaptureRequest,
         silent: bool,
     },
+    Tiling(TilingRequest),
+    Browse(BrowseRequest),
+    Carry(CarryRequest),
 }
 
 /// The compositor's reply to a `Request`.
@@ -279,6 +284,27 @@ pub enum WindowRequest {
         selector: Option<WindowSelector>,
         output: Option<String>,
     },
+    /// Put a window in a state or take it out, or whichever it is not.
+    SetState {
+        state: WindowState,
+        on: Option<bool>,
+        selector: Option<WindowSelector>,
+        output: Option<String>,
+    },
+    /// Make a window a step wider, narrower, taller or shorter, or move the gap
+    /// beside a tile.
+    Resize {
+        direction: ControlDirection,
+        selector: Option<WindowSelector>,
+        output: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WindowState {
+    Fullscreen,
+    Maximized,
+    Pinned,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -413,6 +439,26 @@ pub enum ControlRequest {
     /// allowed, independent of whether the first-run card was already
     /// dismissed.
     ShowBasics,
+    /// Focus the nearest window on a side of the focused one.
+    WindowFocus(ControlDirection),
+    Zoom {
+        change: ZoomChange,
+        output: Option<String>,
+    },
+    /// Show or hide the pinned windows of an output, or whichever they are not.
+    Pins {
+        shown: Option<bool>,
+        output: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ZoomChange {
+    In,
+    Out,
+    Reset,
+    /// Show every window of the workspace, or go back.
+    Fit,
 }
 
 /// A workspace of an output, by its number from 1 or by its name.
@@ -445,6 +491,73 @@ pub enum WorkspaceRequest {
         selector: Option<WindowSelector>,
         output: Option<String>,
     },
+}
+
+/// What happens to the tiles of the workspace an output shows. Without an output,
+/// a request means the selected one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TilingRequest {
+    /// Turn tiling on or off, or to the other one.
+    Set {
+        on: Option<bool>,
+        output: Option<String>,
+    },
+    /// Give a window a tile, or let it float.
+    Tile {
+        tiled: bool,
+        selector: Option<WindowSelector>,
+        output: Option<String>,
+    },
+    /// Trade places with the tile on a side, or take that whole side.
+    Move {
+        direction: ControlDirection,
+        selector: Option<WindowSelector>,
+        output: Option<String>,
+    },
+    DropBehind {
+        output: Option<String>,
+    },
+    FetchBehind {
+        output: Option<String>,
+    },
+    Rotate {
+        output: Option<String>,
+    },
+    Even {
+        output: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BrowseRequest {
+    /// Open or close the mosaic, or whichever it is not.
+    Show {
+        open: Option<bool>,
+        output: Option<String>,
+    },
+    /// Bring a window to an output, or to the selected one.
+    Bring {
+        selector: WindowSelector,
+        output: Option<String>,
+    },
+    /// Send a brought window back. Without a selector, the focused one or
+    /// otherwise the last one brought.
+    SendBack { selector: Option<WindowSelector> },
+}
+
+/// There is one drawer, on the output in use, so none of these name one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CarryRequest {
+    PickUp {
+        selector: Option<WindowSelector>,
+    },
+    /// Without a selector, the window picked up last.
+    PutDown {
+        selector: Option<WindowSelector>,
+    },
+    PutDownAll,
+    /// Open the drawer and select in it, or hide it.
+    Drawer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

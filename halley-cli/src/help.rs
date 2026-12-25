@@ -7,8 +7,13 @@ Commands:
   basics         Show Halley's one-time basics card again
   capture        Capture a screen, window, or region
   dpms           Control tty output power state
-  window         List, inspect, focus, move, or close windows
+  window         List, inspect, focus, move, resize, pin or close windows
   workspace      List or switch workspaces, or move a window to one
+  tiling         Tile the windows you see, and change the tiles
+  browse         Browse windows out of sight, bring one here or send it back
+  carry          Pick up windows and put them down somewhere else
+  pins           Show or hide the pinned windows
+  zoom           Zoom the selected Field: in|out|reset|fit
   pan            Pan the selected Field: left|right|up|down
   monitor        Focus a monitor or transfer the selected Field window
   events         Print changes as they happen, one JSON object a line
@@ -76,6 +81,9 @@ Usage:
   halleyctl window move left|right|up|down [SELECTOR] [-o OUTPUT] [--distance UNITS]
   halleyctl window move to X Y [SELECTOR] [-o OUTPUT]
   halleyctl window close [SELECTOR] [-o OUTPUT]
+  halleyctl window focus left|right|up|down
+  halleyctl window resize left|right|up|down [SELECTOR] [-o OUTPUT]
+  halleyctl window fullscreen|maximize|pin [on|off|toggle] [SELECTOR] [-o OUTPUT]
 
 Selectors:
   focused, latest, ID, id:ID, title:TEXT, app:APP_ID
@@ -95,6 +103,71 @@ Markers:
   * focused window
   + latest window
   - other window
+";
+
+pub const TILING_HELP: &str = "\
+Usage:
+  halleyctl tiling on|off|toggle [-o OUTPUT]
+  halleyctl tiling tile|float [SELECTOR] [-o OUTPUT]
+  halleyctl tiling move left|right|up|down [SELECTOR] [-o OUTPUT]
+  halleyctl tiling rotate|even [-o OUTPUT]
+  halleyctl tiling drop-behind|fetch-behind [-o OUTPUT]
+
+on       Tile the windows you see on the workspace that is showing.
+tile     Give a window a tile, if there is room for another.
+float    Let a tile float again.
+move     Trade places with the tile on that side, or take that whole side.
+rotate   Turn the split around the focused tile by a quarter.
+even     Give all tiles equal shares.
+drop-behind   Drop the focused window behind the tiles.
+fetch-behind  Get the last one back.
+
+Selectors:
+  focused, latest, ID, id:ID, title:TEXT, app:APP_ID
+";
+
+pub const BROWSE_HELP: &str = "\
+Usage:
+  halleyctl browse open|close|toggle [-o OUTPUT]
+  halleyctl browse bring SELECTOR [-o OUTPUT]
+  halleyctl browse send-back [SELECTOR]
+
+bring gets a window from wherever it is to the selected monitor, or to OUTPUT.
+Your view stays where it is. send-back puts a brought window back where it was:
+the focused one, or otherwise the last one brought.
+
+Selectors:
+  focused, latest, ID, id:ID, title:TEXT, app:APP_ID
+";
+
+pub const CARRY_HELP: &str = "\
+Usage:
+  halleyctl carry pick-up [SELECTOR]
+  halleyctl carry put-down [SELECTOR|all]
+  halleyctl carry drawer
+
+pick-up takes the focused window unless SELECTOR names another. put-down puts
+one down on the selected monitor: the one picked up last, unless SELECTOR names
+another. A hidden drawer opens first, so that takes a moment. drawer opens it and
+selects in it with the keyboard, or hides it.
+
+Selectors:
+  focused, latest, ID, id:ID, title:TEXT, app:APP_ID
+";
+
+pub const PINS_HELP: &str = "\
+Usage:
+  halleyctl pins show|hide|toggle [-o OUTPUT]
+
+Pin a window with: halleyctl window pin
+";
+
+pub const ZOOM_HELP: &str = "\
+Usage:
+  halleyctl zoom in|out|reset [-o OUTPUT]
+  halleyctl zoom fit
+
+fit zooms every monitor out to show all its windows, or goes back.
 ";
 
 pub const EVENTS_HELP: &str = "\

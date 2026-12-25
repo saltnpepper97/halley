@@ -420,6 +420,18 @@ pub(super) fn toggle_hidden<D: SessionDriver>(session: &mut Session<D>, output: 
     }
 }
 
+/// Show or hide the pinned windows of a monitor, or whichever they are not.
+pub(super) fn set_shown<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    shown: Option<bool>,
+) {
+    let hidden = session.shell.pins.hidden(output);
+    if shown != Some(!hidden) {
+        toggle_hidden(session, output);
+    }
+}
+
 /// Show the pinned windows of a monitor if they are hidden.
 fn show<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     if session.shell.pins.hidden(output) {

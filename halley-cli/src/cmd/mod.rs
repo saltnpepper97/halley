@@ -1,3 +1,4 @@
+mod act;
 mod capture;
 mod control;
 mod events;
@@ -35,6 +36,11 @@ pub enum Action {
     WindowHelp,
     Workspace(WorkspaceCommand),
     WorkspaceHelp,
+    Act {
+        capability: &'static str,
+        request: Box<halley_ipc::Request>,
+    },
+    ActHelp(Topic),
     MonitorFocus(MonitorTarget),
     WindowTransfer(crate::api::Direction),
     PanField(crate::api::Direction),
@@ -55,6 +61,15 @@ pub enum Action {
     Quit,
     Version,
     Help,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topic {
+    Zoom,
+    Pins,
+    Tiling,
+    Browse,
+    Carry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +95,11 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         // `node` is what this command was called up to 0.9.
         Some("window" | "node") => return window::parse(&args[1..]),
         Some("workspace") => return workspace::parse(&args[1..]),
+        Some("zoom") => return act::zoom(&args[1..]),
+        Some("pins") => return act::pins(&args[1..]),
+        Some("tiling") => return act::tiling(&args[1..]),
+        Some("browse") => return act::browse(&args[1..]),
+        Some("carry") => return act::carry(&args[1..]),
         Some("pan") => return control::parse_pan(&args[1..]),
         Some("monitor") => return control::parse_monitor(&args[1..]),
         Some("events") => return events::parse(&args[1..]),

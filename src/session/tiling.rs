@@ -672,6 +672,24 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     travel::settle(session);
 }
 
+/// Turn tiling on or off for the workspace a monitor shows, or to the other one.
+pub(super) fn set<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    on: Option<bool>,
+) -> Result<(), &'static str> {
+    let place = showing(session, output);
+    let was = session.tilings.get(&place).is_some();
+    if on == Some(was) {
+        return Ok(());
+    }
+    toggle(session, output);
+    if session.tilings.get(&place).is_some() == was {
+        return Err("a fullscreen window covers the monitor");
+    }
+    Ok(())
+}
+
 /// Let the focused tile float, or give the focused window a tile.
 pub(super) fn toggle_tile<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     if !travel::allowed(session) {
@@ -680,23 +698,51 @@ pub(super) fn toggle_tile<D: SessionDriver>(session: &mut Session<D>, output: &s
     let Some(record) = super::focused_window_record(session, Some(output)) else {
         return;
     };
-    if let Some(place) = tile_place(session, record.id) {
-        let_float(session, &place, record.id);
+    let tiled = tile_place(session, record.id).is_none();
+    if let Err(why) = set_tile(session, record.id, tiled) {
+        session.show_message(why);
+    }
+}
+
+/// Give a window a tile, or let it float.
+pub(super) fn set_tile<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    tiled: bool,
+) -> Result<(), &'static str> {
+    let Some(record) = session.windows.record(id).cloned() else {
+        return Err("This window is gone");
+    };
+    if !record.shown() {
+        return Err("This window is not on show");
+    }
+    // One hidden behind the tiles comes out first.
+    let was_behind = bring_out(session, id).is_some();
+    let tile = tile_place(session, id);
+    if tile.is_some() == tiled {
+        if was_behind {
+            super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
+        }
+        return Ok(());
+    }
+    if let Some(place) = tile {
+        let_float(session, &place, id);
         super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
-        return;
+        return Ok(());
     }
     let Some(place) =
         place_of(session, &record).filter(|place| session.tilings.get(place).is_some())
     else {
-        session.show_message("Tiling is off on this workspace");
-        return;
+        return Err("Tiling is off on this workspace");
     };
     if !may_tile(session, &record) {
-        session.show_message("This window can only float");
+        Err("This window can only float")
     } else if !in_sight(session, &place) {
-        session.show_message("The tiles are out of view");
-    } else if !take_tile(session, record.id) {
-        session.show_message("There is no room for another tile");
+        Err("The tiles are out of view")
+    } else if !take_tile(session, id) {
+        Err("There is no room for another tile")
+    } else {
+        Ok(())
     }
 }
 
@@ -805,10 +851,10 @@ pub(super) fn before_focus<D: SessionDriver>(
 }
 
 /// Put the focused window behind the tiles. The space of a tile goes to the
-/// others.
-pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+/// others. Returns whether there was one that could.
+pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
     if !travel::allowed(session) {
-        return;
+        return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
     let place = showing(session, output);
@@ -816,7 +862,7 @@ pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &s
     let focused = super::focused_window_record(session, Some(output))
         .filter(|record| record.shown() && record.behind.is_none());
     let Some(record) = focused else {
-        return;
+        return false;
     };
     if tiled {
         // Dialogs go with their window.
@@ -824,10 +870,10 @@ pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &s
             .and_then(|(root, _)| session.windows.record(root))
             .cloned()
         else {
-            return;
+            return false;
         };
         if super::pins::is_pinned(&root) || !at_ease(session, &root) {
-            return;
+            return false;
         }
         let tile = is_tile(session, root.id);
         if tile {
@@ -839,12 +885,13 @@ pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &s
         send_to_back(session, &record);
     }
     travel::settle(session);
+    true
 }
 
-/// Get the window back that went behind the tiles last.
-pub(super) fn fetch_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+/// Get the window back that went behind the tiles last, if there is one.
+pub(super) fn fetch_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
     if !travel::allowed(session) {
-        return;
+        return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
     let place = showing(session, output);
@@ -858,10 +905,12 @@ pub(super) fn fetch_behind<D: SessionDriver>(session: &mut Session<D>, output: &
         })
         .max_by_key(|(behind, _)| (behind.by_hand, behind.order))
         .map(|(_, record)| record.window.clone());
-    if let Some(window) = last {
-        super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
-        travel::settle(session);
-    }
+    let Some(window) = last else {
+        return false;
+    };
+    super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
+    travel::settle(session);
+    true
 }
 
 fn focus_last_tile<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
@@ -938,16 +987,22 @@ fn rearrange<D: SessionDriver>(
     true
 }
 
-pub(super) fn rotate<D: SessionDriver>(session: &mut Session<D>, output: &str) {
-    if let Some((place, id)) = focused_tile(session, output) {
-        rearrange(session, &place, |layout, _| Some(layout.turned(id)));
-    }
+/// Turn the split around the focused tile. Returns whether there is one.
+pub(super) fn rotate<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
+    let Some((place, id)) = focused_tile(session, output) else {
+        return false;
+    };
+    rearrange(session, &place, |layout, _| Some(layout.turned(id)));
+    true
 }
 
-pub(super) fn even_out<D: SessionDriver>(session: &mut Session<D>, output: &str) {
-    if let Some((place, _)) = focused_tile(session, output) {
-        rearrange(session, &place, |layout, _| Some(layout.equalized()));
-    }
+/// Give all tiles equal shares. Returns whether one is focused.
+pub(super) fn even_out<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
+    let Some((place, _)) = focused_tile(session, output) else {
+        return false;
+    };
+    rearrange(session, &place, |layout, _| Some(layout.equalized()));
+    true
 }
 
 pub(super) fn side(direction: halley_config::Direction) -> Side {

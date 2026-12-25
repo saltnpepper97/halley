@@ -91,6 +91,9 @@ a tile. Their keys can do something else the rest of the time: `Mod+Shift+Arrow`
 moves a tile, and otherwise the floating window. Use `with scope "tile"` to bind any other action only
 for tiles.
 
+`halleyctl tiling` does the same from a script; see
+[Window control](window-control.md#tiling-browse-and-carry).
+
 ## With other features
 
 - **Apps that change size** fade from what they showed before into their new

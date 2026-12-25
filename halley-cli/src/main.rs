@@ -7,7 +7,7 @@ mod print;
 use std::process::ExitCode;
 
 use crate::api::{CaptureOptions, CaptureOutcome, Client};
-use cmd::{Action, WindowCommand, WorkspaceCommand};
+use cmd::{Action, Topic, WindowCommand, WorkspaceCommand};
 
 fn main() -> ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -100,6 +100,20 @@ fn main() -> ExitCode {
             }
         }),
         Ok(Action::WorkspaceHelp) => show(help::WORKSPACE_HELP),
+        Ok(Action::Act {
+            capability,
+            request,
+        }) => with_client(|client| {
+            client.act(capability, *request)?;
+            Ok(ExitCode::SUCCESS)
+        }),
+        Ok(Action::ActHelp(topic)) => show(match topic {
+            Topic::Zoom => help::ZOOM_HELP,
+            Topic::Pins => help::PINS_HELP,
+            Topic::Tiling => help::TILING_HELP,
+            Topic::Browse => help::BROWSE_HELP,
+            Topic::Carry => help::CARRY_HELP,
+        }),
         Ok(Action::WindowTransfer(direction)) => with_client(|client| {
             client.transfer_window(direction)?;
             Ok(ExitCode::SUCCESS)

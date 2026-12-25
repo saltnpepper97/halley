@@ -770,6 +770,13 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                         "silent-capture-v1".into(),
                         "window-move-distance-v1".into(),
                         "window-move-to-v1".into(),
+                        "window-state-v1".into(),
+                        "zoom-v1".into(),
+                        "pins-v1".into(),
+                        "window-focus-v1".into(),
+                        "tiling-v1".into(),
+                        "browse-v1".into(),
+                        "carry-v1".into(),
                     ],
                 })
             }
@@ -804,6 +811,9 @@ pub fn handle_request<D: crate::session::SessionDriver>(
         halley_ipc::Request::Workspace(request) => {
             crate::session::workspaces_ipc::handle_request(app, request)
         }
+        halley_ipc::Request::Tiling(request) => crate::session::commands::tiling(app, request),
+        halley_ipc::Request::Browse(request) => crate::session::commands::browse(app, request),
+        halley_ipc::Request::Carry(request) => crate::session::commands::carry(app, request),
     };
     let _ = reply.send(response, Vec::new());
 }
@@ -812,12 +822,7 @@ fn handle_control_request<D: crate::session::SessionDriver>(
     session: &mut crate::session::Session<D>,
     request: halley_ipc::ControlRequest,
 ) -> halley_ipc::Response {
-    let direction = |direction| match direction {
-        halley_ipc::ControlDirection::Left => halley_config::Direction::Left,
-        halley_ipc::ControlDirection::Right => halley_config::Direction::Right,
-        halley_ipc::ControlDirection::Up => halley_config::Direction::Up,
-        halley_ipc::ControlDirection::Down => halley_config::Direction::Down,
-    };
+    use crate::session::commands::direction;
     let action = match request {
         halley_ipc::ControlRequest::WindowTransfer(value) => {
             return match crate::session::placement::transfer_window(session, direction(value)) {
@@ -852,6 +857,15 @@ fn handle_control_request<D: crate::session::SessionDriver>(
                 }
             };
             halley_config::Action::MonitorFocus(target)
+        }
+        halley_ipc::ControlRequest::WindowFocus(value) => {
+            return crate::session::commands::focus(session, direction(value));
+        }
+        halley_ipc::ControlRequest::Pins { shown, output } => {
+            return crate::session::commands::pins(session, shown, output);
+        }
+        halley_ipc::ControlRequest::Zoom { change, output } => {
+            return crate::session::commands::zoom(session, change, output);
         }
         halley_ipc::ControlRequest::ShowBasics => {
             // Manual reopening is deliberate: it neither depends on nor changes

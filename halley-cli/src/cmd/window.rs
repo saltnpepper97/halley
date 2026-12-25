@@ -43,6 +43,9 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
     {
         return Ok(Action::WindowHelp);
     }
+    if let Some(action) = super::act::window(command, &args[1..]) {
+        return action;
+    }
     match command {
         "list" => {
             let (selector, output, json) = parse_flags(&args[1..], false)?;

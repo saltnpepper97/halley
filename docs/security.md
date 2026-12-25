@@ -52,9 +52,16 @@ close another connection's session.
 
 ## Sensitive Wayland protocols
 
-All ordinary connections start without desktop-wide capabilities. Before
-launching Halley, set a colon-separated list of **absolute executable paths**
-for each capability you intend to grant:
+All ordinary connections start without desktop-wide capabilities. Set a
+colon-separated list of **absolute executable paths** for each capability you
+intend to grant, in `env:` in Halley's config or in the environment Halley starts
+from. `env:` wins if both have one:
+
+```rune
+env:
+  HALLEY_ALLOW_CLIPBOARD_CONTROL "/usr/bin/wl-paste:/usr/bin/wl-copy"
+end
+```
 
 | Environment variable | Capability | Example trusted tool |
 | --- | --- | --- |
@@ -87,11 +94,21 @@ This grants visibility of `zwlr_output_power_manager_v1`; the nested backend
 never creates this global. See [output power management](output-power.md).
 There are no implicit grants, basename matches, or wildcards. The compositor
 compares the connecting peer's executable device/inode against the approved
-files. Grants are fixed for that connection. Restart Halley and reconnect the
-tool after changing the policy. A copied executable does not inherit a grant.
+files. Grants are fixed for that connection. After changing `env:`, restart the
+tool; after changing the environment, restart Halley. A copied executable does not inherit a grant.
 Never approve a shell, interpreter, generic application launcher, or sandbox
 broker: its children or delegated sockets may carry its authority. Approved
 programs themselves must be trusted, including their plugins and environment.
+
+### Clipboard history
+
+A clipboard manager needs the clipboard grant, or its history stays empty and
+what you copied is gone once you close the window it came from. Grant the program
+that watches the clipboard, which is not always the one you start: `cliphist` and
+shells that use it, such as Noctalia, watch through `wl-paste`, as in the example
+above. Others watch by themselves and need their own path.
+
+Every script that runs an approved `wl-paste` can then read what you copy.
 
 Normal focused clipboard copy/paste and text-input clients remain available.
 Waybar's ordinary panel/tray operation needs none of these grants. Portal

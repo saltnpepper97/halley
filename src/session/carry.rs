@@ -297,6 +297,14 @@ pub(super) fn pick_up_focused<D: SessionDriver>(session: &mut Session<D>, output
     }
 }
 
+pub(super) fn is_empty<D: SessionDriver>(session: &Session<D>) -> bool {
+    units(session).is_empty()
+}
+
+pub(super) fn is_full<D: SessionDriver>(session: &Session<D>) -> bool {
+    units(session).len() >= session.settings.carry.max_windows as usize
+}
+
 /// Pick up a window, with its dialogs. A full drawer refuses.
 pub(super) fn pick_up<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
     if !allowed(session) {
@@ -309,7 +317,7 @@ pub(super) fn pick_up<D: SessionDriver>(session: &mut Session<D>, id: WindowId) 
     let Some(unit) = travel::unit_at_origin(session, id) else {
         return false;
     };
-    if units(session).len() >= session.settings.carry.max_windows as usize {
+    if is_full(session) {
         let now = crate::frame_clock::monotonic_now();
         session.shell.carry.shake(now);
         session.request_redraw();
@@ -508,7 +516,7 @@ pub(super) fn call<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> 
 /// Bring windows out of the drawer on a monitor. A hidden one opens for a moment
 /// first, so that it shows where they come from. Asking again hurries it along.
 fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called) {
-    if !allowed(session) || units(session).is_empty() {
+    if !allowed(session) || is_empty(session) {
         return;
     }
     // The drawer stays hidden there, so there is nothing to wait for.

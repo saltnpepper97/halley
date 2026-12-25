@@ -18,6 +18,19 @@ halleyctl workspace list --json
 [Window control](window-control.md) has the commands for windows and
 [Workspaces](workspaces.md) those for workspaces.
 
+## Doing something
+
+Whatever a key does, `halleyctl` does too, so a script can set up a desk:
+
+```sh
+halleyctl workspace switch 2
+halleyctl browse bring app:firefox
+halleyctl tiling on
+```
+
+A command that asks for what is already so succeeds. One that could do nothing
+says why and ends with an error.
+
 ## Following changes
 
 ```sh

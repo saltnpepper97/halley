@@ -95,6 +95,9 @@ These are the default keys. `carry-scatter` has none:
 | `carry-drawer` | Open the drawer and select in it; press again to hide it |
 | `carry-scatter` | Put everything down, spread out |
 
+`halleyctl carry pick-up` and `put-down` do the same from a script; see
+[Window control](window-control.md#tiling-browse-and-carry).
+
 ## Configuration
 
 ```rune

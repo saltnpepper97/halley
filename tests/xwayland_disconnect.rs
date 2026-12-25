@@ -46,6 +46,8 @@ mod attention;
 mod browse;
 #[path = "support/carry.rs"]
 mod carry;
+#[path = "support/commands.rs"]
+mod commands;
 #[path = "support/decay.rs"]
 mod decay;
 #[path = "support/fifo_nested.rs"]
