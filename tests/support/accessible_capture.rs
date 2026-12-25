@@ -108,8 +108,8 @@ fn keyboard_window_sharing_skips_protected_windows() {
         "halley.privacy.public",
         [0, u32::MAX, 0, u32::MAX],
     );
-    fixture.node("A secret");
-    let public_id = fixture.node("B public").id;
+    fixture.window("A secret");
+    let public_id = fixture.window("B public").id;
     let input = Input::new(&fixture);
     let path = fixture.path.join("halley/halley.sock");
     let request = thread::spawn(move || {

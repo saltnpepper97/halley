@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use calloop::channel::{Event, Sender, channel};
 use calloop::generic::Generic;
 use calloop::{Interest, LoopHandle, Mode as CalloopMode, PostAction};
-use smithay::output::{Mode as OutputMode, Output};
+use smithay::output::Mode as OutputMode;
 
 const MAX_REQUEST_FDS: usize = 32;
 const MAX_CLIENTS: usize = 64;
@@ -188,7 +188,7 @@ fn client_worker(stream: UnixStream, lifetime: ClientLifetime) {
                 break;
             }
             Err(err) => {
-                eventline::warn!("ipc: failed to read request: {err}");
+                tracing::warn!("ipc: failed to read request: {err}");
                 break;
             }
         };
@@ -230,7 +230,7 @@ fn client_worker(stream: UnixStream, lifetime: ClientLifetime) {
         let mut reply = reply;
         let event_stream = reply.stream.take();
         if let Err(err) = write_response(&stream, reply) {
-            eventline::warn!("ipc: failed to write response: {err}");
+            tracing::warn!("ipc: failed to write response: {err}");
             break;
         }
         if let Some(event_stream) = event_stream {
@@ -340,16 +340,16 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
         ApiEvent::OutputAdded { output, .. } => ApiEvent::OutputAdded { sequence, output },
         ApiEvent::OutputChanged { output, .. } => ApiEvent::OutputChanged { sequence, output },
         ApiEvent::OutputRemoved { name, .. } => ApiEvent::OutputRemoved { sequence, name },
-        ApiEvent::NodeAdded { node, .. } => ApiEvent::NodeAdded { sequence, node },
-        ApiEvent::NodeChanged { node, .. } => ApiEvent::NodeChanged { sequence, node },
-        ApiEvent::NodeGeometryChanged {
+        ApiEvent::WindowAdded { window, .. } => ApiEvent::WindowAdded { sequence, window },
+        ApiEvent::WindowChanged { window, .. } => ApiEvent::WindowChanged { sequence, window },
+        ApiEvent::WindowGeometryChanged {
             id,
             pos_x,
             pos_y,
             width,
             height,
             ..
-        } => ApiEvent::NodeGeometryChanged {
+        } => ApiEvent::WindowGeometryChanged {
             sequence,
             id,
             pos_x,
@@ -357,20 +357,13 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
             width,
             height,
         },
-        ApiEvent::NodeRemoved { id, .. } => ApiEvent::NodeRemoved { sequence, id },
-        ApiEvent::ClusterAdded { cluster, .. } => ApiEvent::ClusterAdded { sequence, cluster },
-        ApiEvent::ClusterChanged { cluster, .. } => ApiEvent::ClusterChanged { sequence, cluster },
-        ApiEvent::ClusterRemoved { id, .. } => ApiEvent::ClusterRemoved { sequence, id },
+        ApiEvent::WindowRemoved { id, .. } => ApiEvent::WindowRemoved { sequence, id },
         ApiEvent::ConfigReloaded { accepted, .. } => {
             ApiEvent::ConfigReloaded { sequence, accepted }
         }
-        ApiEvent::ClusterDraftChanged {
-            id, state, message, ..
-        } => ApiEvent::ClusterDraftChanged {
+        ApiEvent::WorkspacesChanged { workspaces, .. } => ApiEvent::WorkspacesChanged {
             sequence,
-            id,
-            state,
-            message,
+            workspaces,
         },
     }
 }
@@ -397,76 +390,69 @@ fn api_changes(
         T::Outputs,
         &mut changes,
     );
-    diff_by_key(
-        &before.clusters,
-        &after.clusters,
-        |v| v.id,
-        |cluster| E::ClusterAdded {
-            sequence: 0,
-            cluster,
-        },
-        |cluster| E::ClusterChanged {
-            sequence: 0,
-            cluster,
-        },
-        |id| E::ClusterRemoved { sequence: 0, id },
-        T::Clusters,
-        &mut changes,
-    );
 
-    let before_nodes = before
-        .nodes
+    let before_windows = before
+        .windows
         .iter()
         .map(|v| (v.id, v))
         .collect::<std::collections::HashMap<_, _>>();
-    let after_nodes = after
-        .nodes
+    let after_windows = after
+        .windows
         .iter()
         .map(|v| (v.id, v))
         .collect::<std::collections::HashMap<_, _>>();
-    for (&id, node) in &after_nodes {
-        match before_nodes.get(&id) {
+    for (&id, window) in &after_windows {
+        match before_windows.get(&id) {
             None => changes.push((
-                T::Nodes,
-                E::NodeAdded {
+                T::Windows,
+                E::WindowAdded {
                     sequence: 0,
-                    node: (*node).clone(),
+                    window: (*window).clone(),
                 },
             )),
             Some(old) => {
-                if node_semantics_changed(old, node) {
+                if window_semantics_changed(old, window) {
                     changes.push((
-                        T::Nodes,
-                        E::NodeChanged {
+                        T::Windows,
+                        E::WindowChanged {
                             sequence: 0,
-                            node: (*node).clone(),
+                            window: (*window).clone(),
                         },
                     ));
                 }
-                if old.pos_x != node.pos_x
-                    || old.pos_y != node.pos_y
-                    || old.width != node.width
-                    || old.height != node.height
+                if old.pos_x != window.pos_x
+                    || old.pos_y != window.pos_y
+                    || old.width != window.width
+                    || old.height != window.height
                 {
                     changes.push((
-                        T::NodeGeometry,
-                        E::NodeGeometryChanged {
+                        T::WindowGeometry,
+                        E::WindowGeometryChanged {
                             sequence: 0,
                             id,
-                            pos_x: node.pos_x,
-                            pos_y: node.pos_y,
-                            width: node.width,
-                            height: node.height,
+                            pos_x: window.pos_x,
+                            pos_y: window.pos_y,
+                            width: window.width,
+                            height: window.height,
                         },
                     ));
                 }
             }
         }
     }
-    for &id in before_nodes.keys() {
-        if !after_nodes.contains_key(&id) {
-            changes.push((T::Nodes, E::NodeRemoved { sequence: 0, id }));
+    for &id in before_windows.keys() {
+        if !after_windows.contains_key(&id) {
+            changes.push((T::Windows, E::WindowRemoved { sequence: 0, id }));
         }
+    }
+    if before.workspaces != after.workspaces {
+        changes.push((
+            T::Workspaces,
+            E::WorkspacesChanged {
+                sequence: 0,
+                workspaces: after.workspaces.clone(),
+            },
+        ));
     }
     changes
 }
@@ -507,7 +493,7 @@ fn diff_by_key<T, K>(
     }
 }
 
-fn node_semantics_changed(a: &halley_ipc::NodeInfo, b: &halley_ipc::NodeInfo) -> bool {
+fn window_semantics_changed(a: &halley_ipc::WindowInfo, b: &halley_ipc::WindowInfo) -> bool {
     let mut a = a.clone();
     let mut b = b.clone();
     (a.pos_x, a.pos_y, a.width, a.height) = (0.0, 0.0, 0.0, 0.0);
@@ -574,12 +560,12 @@ pub fn init_ipc_listener<App: 'static>(
                             .name("halley-ipc-client".to_string())
                             .spawn(move || client_worker(stream, lifetime))
                         {
-                            eventline::error!("ipc: failed to start client worker: {err}");
+                            tracing::error!("ipc: failed to start client worker: {err}");
                         }
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(err) => {
-                        eventline::error!("ipc: accept failed: {err}");
+                        tracing::error!("ipc: accept failed: {err}");
                         break;
                     }
                 }
@@ -663,7 +649,8 @@ pub fn handle_request<D: crate::session::SessionDriver>(
             }
         }
         halley_ipc::Request::BeginWindowCast { window_id } => {
-            match crate::capture::resolve_source_window(&app.wayland.space, &app.nodes, window_id) {
+            match crate::capture::resolve_source_window(&app.wayland.space, &app.windows, window_id)
+            {
                 Ok(window) => {
                     if let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) {
                         if app.window_rules.applied(&surface).block_screencast {
@@ -724,33 +711,9 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                 Err(message) => halley_ipc::Response::Error(message),
             }
         }
-        halley_ipc::Request::Node(request) => {
-            typed_api_response(crate::nodes::handle_request(app, request))
+        halley_ipc::Request::Window(request) => {
+            typed_api_response(crate::session::windows_ipc::handle_request(app, request))
         }
-        halley_ipc::Request::Bearings(request) => match request {
-            halley_ipc::BearingsRequest::Show => {
-                if app.shell.bearings.set_visible(true) {
-                    app.request_redraw();
-                }
-                halley_ipc::Response::Ack
-            }
-            halley_ipc::BearingsRequest::Hide => {
-                if app.shell.bearings.set_visible(false) {
-                    app.request_redraw();
-                }
-                halley_ipc::Response::Ack
-            }
-            halley_ipc::BearingsRequest::Toggle => {
-                app.shell.bearings.toggle();
-                app.request_redraw();
-                halley_ipc::Response::Ack
-            }
-            halley_ipc::BearingsRequest::Status => {
-                halley_ipc::Response::BearingsStatus(halley_ipc::BearingsStatusResponse {
-                    visible: app.shell.bearings.visible(),
-                })
-            }
-        },
         halley_ipc::Request::Quit => {
             app.show_exit_confirmation();
             halley_ipc::Response::Ack
@@ -772,9 +735,6 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                 let _ = reply.send(response, Vec::new());
             });
             return;
-        }
-        halley_ipc::Request::Cluster(request) => {
-            typed_api_response(crate::clusters::handle_request(app, request))
         }
         halley_ipc::Request::CaptureCapabilities => {
             let capabilities = app.driver.dmabuf_capabilities();
@@ -804,14 +764,12 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                     capabilities: vec![
                         "commands-v1".into(),
                         "subscriptions-v1".into(),
-                        "cluster-drafts-v1".into(),
-                        "trail-v1".into(),
                         "control-v1".into(),
                         "local-capture-v1".into(),
                         "direct-capture-v1".into(),
                         "silent-capture-v1".into(),
-                        "node-move-distance-v1".into(),
-                        "node-move-to-v1".into(),
+                        "window-move-distance-v1".into(),
+                        "window-move-to-v1".into(),
                     ],
                 })
             }
@@ -824,8 +782,11 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                 "no configuration file is being watched",
             )),
         },
-        halley_ipc::Request::Trail(request) => {
-            typed_api_response(crate::trail::handle_request(app, request))
+        halley_ipc::Request::Unused => {
+            halley_ipc::Response::ApiError(halley_ipc::ServerError::new(
+                halley_ipc::ServerErrorKind::Unsupported,
+                "this request is no longer supported",
+            ))
         }
         halley_ipc::Request::LocalCapture(request) => {
             crate::capture::request_local_capture(app, request, reply);
@@ -840,6 +801,9 @@ pub fn handle_request<D: crate::session::SessionDriver>(
             return;
         }
         halley_ipc::Request::Control(request) => handle_control_request(app, request),
+        halley_ipc::Request::Workspace(request) => {
+            crate::session::workspaces_ipc::handle_request(app, request)
+        }
     };
     let _ = reply.send(response, Vec::new());
 }
@@ -854,15 +818,15 @@ fn handle_control_request<D: crate::session::SessionDriver>(
         halley_ipc::ControlDirection::Up => halley_config::Direction::Up,
         halley_ipc::ControlDirection::Down => halley_config::Direction::Down,
     };
-    let (action, output) = match request {
+    let action = match request {
         halley_ipc::ControlRequest::WindowTransfer(value) => {
-            return match crate::nodes::transfer_window(session, direction(value)) {
+            return match crate::session::placement::transfer_window(session, direction(value)) {
                 Ok(()) => halley_ipc::Response::Ack,
                 Err(message) => api_error(halley_ipc::ServerErrorKind::InvalidRequest, message),
             };
         }
         halley_ipc::ControlRequest::PanField(value) => {
-            return match crate::nodes::pan_field(session, direction(value)) {
+            return match crate::session::reveal::pan_field(session, direction(value)) {
                 Ok(()) => halley_ipc::Response::Ack,
                 Err(message) => api_error(halley_ipc::ServerErrorKind::InvalidRequest, message),
             };
@@ -887,68 +851,7 @@ fn handle_control_request<D: crate::session::SessionDriver>(
                     halley_config::MonitorTarget::Output(name)
                 }
             };
-            (halley_config::Action::MonitorFocus(target), None)
-        }
-        halley_ipc::ControlRequest::StackCycle {
-            direction: cycle,
-            output,
-        } => {
-            let output = match control_output(session, output.as_deref()) {
-                Ok(output) => output,
-                Err(response) => return response,
-            };
-            let is_stacking = session
-                .clusters
-                .active_on(&output)
-                .and_then(|id| session.clusters.metadata(id))
-                .is_some_and(|metadata| {
-                    metadata.layout
-                        == halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking
-                });
-            if !is_stacking {
-                return api_error(
-                    halley_ipc::ServerErrorKind::NotFound,
-                    format!("no active stacking cluster on output {output:?}"),
-                );
-            }
-            let cycle = match cycle {
-                halley_ipc::StackCycleDirection::Forward => {
-                    halley_config::FocusCycleDirection::Forward
-                }
-                halley_ipc::StackCycleDirection::Backward => {
-                    halley_config::FocusCycleDirection::Backward
-                }
-            };
-            // Alt+Tab no longer doubles as stack cycling, so cycle the stack
-            // directly. A one-member stack has nothing to cycle and is a no-op.
-            crate::session::input::actions::cycle_cluster_stack(session, &output, cycle);
-            return halley_ipc::Response::Ack;
-        }
-        halley_ipc::ControlRequest::TileFocus {
-            direction: value,
-            output,
-        } => {
-            let output = match control_output(session, output.as_deref()) {
-                Ok(output) => output,
-                Err(response) => return response,
-            };
-            (
-                halley_config::Action::ClusterTileFocus(direction(value)),
-                Some(output),
-            )
-        }
-        halley_ipc::ControlRequest::TileSwap {
-            direction: value,
-            output,
-        } => {
-            let output = match control_output(session, output.as_deref()) {
-                Ok(output) => output,
-                Err(response) => return response,
-            };
-            (
-                halley_config::Action::ClusterTileSwap(direction(value)),
-                Some(output),
-            )
+            halley_config::Action::MonitorFocus(target)
         }
         halley_ipc::ControlRequest::ShowBasics => {
             // Manual reopening is deliberate: it neither depends on nor changes
@@ -967,38 +870,10 @@ fn handle_control_request<D: crate::session::SessionDriver>(
         session,
         action,
         &socket_name,
-        output.as_deref(),
         None,
         crate::session::input::actions::DispatchOrigin::Other,
     );
     halley_ipc::Response::Ack
-}
-
-// Returning the protocol response directly keeps request dispatch explicit and
-// avoids a second error translation at each caller.
-#[allow(clippy::result_large_err)]
-fn control_output<D: crate::session::SessionDriver>(
-    session: &crate::session::Session<D>,
-    requested: Option<&str>,
-) -> Result<String, halley_ipc::Response> {
-    if let Some(name) = requested {
-        if session
-            .wayland
-            .space
-            .outputs()
-            .any(|output| output.name() == name)
-        {
-            return Ok(name.to_string());
-        }
-        return Err(api_error(
-            halley_ipc::ServerErrorKind::NotFound,
-            format!("unknown output {name:?}"),
-        ));
-    }
-    crate::wayland::focus::selected_output(&session.wayland)
-        .map(Output::name)
-        .or_else(|| Some(session.driver.primary_output().name()))
-        .ok_or_else(|| api_error(halley_ipc::ServerErrorKind::NotFound, "no active output"))
 }
 
 fn api_error(
@@ -1015,6 +890,10 @@ fn typed_api_response(response: halley_ipc::Response) -> halley_ipc::Response {
     let halley_ipc::Response::Error(message) = response else {
         return response;
     };
+    halley_ipc::Response::ApiError(categorize(message))
+}
+
+pub(crate) fn categorize(message: String) -> halley_ipc::ServerError {
     let normalized = message.to_ascii_lowercase();
     let kind = if normalized.contains("matched multiple") || normalized.contains("ambiguous") {
         halley_ipc::ServerErrorKind::Ambiguous
@@ -1024,9 +903,7 @@ fn typed_api_response(response: halley_ipc::Response) -> halley_ipc::Response {
     {
         halley_ipc::ServerErrorKind::InvalidRequest
     } else if normalized.contains("not found")
-        || normalized.contains("no node")
-        || normalized.contains("no active cluster")
-        || normalized.contains("no cluster exists")
+        || normalized.contains("no window")
         || normalized.contains("unknown output")
         || normalized.contains("disappeared")
     {
@@ -1034,37 +911,28 @@ fn typed_api_response(response: halley_ipc::Response) -> halley_ipc::Response {
     } else {
         halley_ipc::ServerErrorKind::Internal
     };
-    api_error(kind, message)
+    halley_ipc::ServerError::new(kind, message)
 }
 
 fn api_snapshot<D: crate::session::SessionDriver>(
     app: &mut crate::session::Session<D>,
 ) -> halley_ipc::StateSnapshot {
-    let nodes =
-        match crate::nodes::handle_request(app, halley_ipc::NodeRequest::List { output: None }) {
-            halley_ipc::Response::NodeList(list) => list
-                .outputs
-                .into_iter()
-                .flat_map(|group| group.nodes)
-                .collect(),
-            _ => Vec::new(),
-        };
-    let clusters = match crate::clusters::handle_request(
+    let windows = match crate::session::windows_ipc::handle_request(
         app,
-        halley_ipc::ClusterRequest::List { output: None },
+        halley_ipc::WindowRequest::List { output: None },
     ) {
-        halley_ipc::Response::ClusterList(list) => list
+        halley_ipc::Response::WindowList(list) => list
             .outputs
             .into_iter()
-            .flat_map(|group| group.clusters)
+            .flat_map(|group| group.windows)
             .collect(),
         _ => Vec::new(),
     };
     halley_ipc::StateSnapshot {
         sequence: 0,
         outputs: app.driver.output_info(),
-        nodes,
-        clusters,
+        windows,
+        workspaces: crate::session::workspaces_ipc::list(app, None),
         config_path: app
             .config_source
             .path()
@@ -1093,23 +961,6 @@ pub fn publish_config_reload<D: crate::session::SessionDriver>(
     );
 }
 
-pub fn publish_cluster_draft<D: crate::session::SessionDriver>(
-    app: &mut crate::session::Session<D>,
-    id: u64,
-    state: halley_ipc::ClusterDraftState,
-    message: Option<String>,
-) {
-    app.api_subscriptions.publish_event(
-        halley_ipc::EventTopic::Clusters,
-        halley_ipc::ApiEvent::ClusterDraftChanged {
-            sequence: 0,
-            id,
-            state,
-            message,
-        },
-    );
-}
-
 #[cfg(test)]
 mod typed_error_tests {
     use super::*;
@@ -1124,15 +975,15 @@ mod typed_error_tests {
     #[test]
     fn classifies_public_control_errors() {
         assert_eq!(
-            kind("selector app:term matched multiple nodes"),
+            kind("selector app:term matched multiple windows"),
             halley_ipc::ServerErrorKind::Ambiguous
         );
         assert_eq!(
-            kind("cluster 7 was not found"),
+            kind("window 7 was not found"),
             halley_ipc::ServerErrorKind::NotFound
         );
         assert_eq!(
-            kind("cluster slot must be between 1 and 10, got 0"),
+            kind("distance must be between 1 and 10, got 0"),
             halley_ipc::ServerErrorKind::InvalidRequest
         );
     }

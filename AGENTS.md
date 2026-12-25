@@ -1,18 +1,42 @@
 # Halley: notes for agents
 
-Keep `CLAUDE.md` and `AGENTS.md` identical. When you change one, copy it over
-the other in the same commit.
+These are the notes for every agent. `CLAUDE.md` only points here, so make
+changes in this file.
 
 This file holds settled design and how we work, not progress notes.
 
 ## Settled design
 
 Do not change any of these on your own. If a task seems to need one changed,
-stop and tell the user. Once they agree, update this file and `AGENTS.md`.
+stop and tell the user. Once they agree, update this file.
 
-Halley's design is being reworked (from November 2026): decay first, then
-clusters, Arrange and docks. As each change lands, update this section in the
-same branch so it always describes Halley as it is.
+Halley's design is being reworked (from November 2026). Clusters, Arrange,
+nodes, physics, Bearings and the old decay are gone; workspaces, the new Decay,
+Carry, Browse and Tiling are in; docks are still to come. As each change lands,
+update this section in the same branch so it always describes Halley as it is.
+
+### Workspaces
+- **Fixed set per monitor:** Every monitor has its own workspaces, numbered
+  from 1 to at most 10. They always exist; nothing creates, renames or deletes
+  one while Halley runs. Switching on one monitor leaves the others alone.
+- **A name is a label:** The config can name workspaces, and give a monitor its
+  own count and names. The number stays what orders them and what the number keys
+  mean. Bars get the name, the order and an id (`DP-1:3`) that never changes,
+  so names can change without a bar losing track.
+- **One Field each:** A workspace has its own windows, camera position and
+  zoom, and comes back exactly as it was left, including fullscreen and
+  maximized windows. Switching away pauses a fullscreen game without exiting
+  fullscreen.
+- **No surprises:** Sending a window to a workspace does not take the user
+  along unless `follow-moved-window` is set. An app asking for attention on a
+  hidden workspace is marked urgent and never switches to it; only the user
+  choosing that window does.
+- **Visible only:** Alt+Tab, zoom to fit and directional focus cover only
+  the workspaces that are showing, and Alt+Tab only the monitor in use unless
+  `alt-tab.all-monitors` is set.
+- **Monitor removal:** Windows of a removed monitor go to the same-numbered
+  workspaces of a remaining one, or its last if it has fewer, and back when it returns unless they were
+  moved since.
 
 ### Window behavior
 - **Fullscreen and window switching:** When switching away from a fullscreen
@@ -22,22 +46,106 @@ same branch so it always describes Halley as it is.
   regular window made fullscreen with Mod+F, such as a browser playing
   fullscreen YouTube, should instead leave fullscreen when switching away to
   another window on the same monitor.
-- **Decay:** Automatic decay is off by default. When enabled, it applies only
-  to windows entirely off screen; a window with any part visible, at any zoom
-  level, never decays. There is no decay zone: the screen edge is the only
-  boundary.
-- **Pinned nodes:** Pinning exempts a window from automatic decay. It must
-  still be possible to manually convert it to a node and restore it from a
-  node.
-- **Empty clusters:** An empty cluster must show its close hint regardless of
-  cursor position or monitor focus. The hint should explain that Super+Q,
-  followed by Super+Q again, deletes the cluster. Preserve the existing cluster
-  design and behavior unless the user requests a change.
-- **Closing collapsed windows:** A window collapsed into a node must remain
-  closable with Mod+Q when its node is focused, including when hover focus
-  selects it.
+- **No minimized state:** A window is on its workspace's Field, carried, or
+  closed. Halley does not collapse or minimize windows; apps and taskbars that
+  ask are refused in a way they understand. Only the user carries.
+- **No collisions:** Windows overlap freely, except tiles. Nothing on the Field
+  pushes or blocks a window.
+- **Pinned windows:** A pinned window belongs to its monitor, not to the Field or
+  a workspace. It keeps its place on the screen while panning, zooming and
+  switching workspaces, above tiled, floating and maximized windows, and can be
+  moved and resized.
+  Going to another workspace leaves it; it changes monitor only when sent there.
+- **Hiding pins:** The user can hide all pinned windows of a monitor at once, and
+  only then does a sign in a corner count them. Clicking it, or focusing one,
+  shows them all.
+- **Pins and fullscreen:** A fullscreen window hides the pins of its monitor, with
+  no sign. The key shows them above it and hides them again. Leaving fullscreen
+  gives back what was shown or hidden before.
 - **XWayland:** Preserve proper EWMH compliance when implementing or changing
   XWayland behavior.
+
+### Carry
+- **Travelling, not storage:** The user picks windows up into a drawer at one
+  side of the monitor and puts them down somewhere else. There is one
+  drawer, on the monitor in use. It goes along to another monitor, as open or
+  hidden as it was, and stays through workspace switches, panning and zooming.
+  A drag does not take it along.
+- **Only a picture:** Thumbnails are scaled by Halley. Carried apps are never
+  resized or told. A carried window never has keyboard focus.
+- **A hard limit:** A full drawer refuses with a shake and never puts anything
+  out to make room.
+- **Opens by choice:** The drawer opens by a click, a pull or a key, never by
+  hovering. An empty one shows nothing at all. It hides itself for maximized
+  and fullscreen windows.
+- **Fullscreen and maximized stay:** A window put down lands on top of one that
+  covers the monitor, which stays as it is.
+- **Units:** A window and its dialogs are carried as one.
+- **Launching:** A carried window comes out by itself only with proof that the
+  user launched it (an activation token tied to input). Otherwise it only asks
+  for attention.
+
+### Browse
+- **Bring or go to:** Browse shows windows; bringing them here and going to one
+  are what the user does in it. Bringing never changes the view, workspace or
+  monitor. Only choosing to go to a window does.
+- **Only what is out of sight:** The mosaic shows windows the user cannot see
+  from here: out of view or covered, on other workspaces and monitors, and
+  carried. Carried ones are chosen in the drawer, which shows while Browse is
+  open and is then as it was. It opens by a key, never by a corner or an edge, and only chooses:
+  nothing is closed or rearranged in it.
+- **An ordinary window:** A brought window stays for as long as the user likes.
+  Nothing times out, pulls it back or asks whether to keep it.
+- **Fullscreen and maximized stay:** A brought window lands on top of one that
+  covers the monitor, game or not, which neither pauses nor steps back.
+- **The way back:** It can be sent back exactly where it was until the user makes
+  it at home: moved well away from where it landed, sent to another workspace or
+  monitor, or carried. Resizing, focusing and a nudge do not count.
+- **Units and pins:** Windows move with their dialogs, by the same rules as Carry
+  (`session::travel`). Pinned windows cannot be brought, only gone to.
+
+### Tiling
+- **A mode of one workspace:** The user turns it on and off. On, it takes the
+  windows they can see; off, every window goes back to its floating size and
+  place. Nothing else turns it on.
+- **For work, so there is a limit:** New windows take a tile only while every
+  tile stays a useful size and the most tiles is not reached. After that they
+  float on top. An arriving window never makes a tile float.
+- **One rule:** The tile in use is split across its longer side. If that is too
+  small, the biggest is. There are no layouts to choose from.
+- **Floating stays normal:** Floating windows stay above the tiles and keep all
+  their controls. Dragging one only moves it. Dialogs, pop-ups, pinned and
+  fixed-size windows always float.
+- **Dropping behind is explicit:** Clicking a tile never hides a floating
+  window; only the key does, and it drops tiles too. Another key gets the last
+  one back. Windows behind the tiles are hidden, not minimized, and focusing one
+  brings it out. However it comes back, one that floated floats again, and a
+  tile gets a tile if there is room.
+- **The outline is the truth:** A dragged tile lands exactly where it shows.
+- **Together:** Tiles that change size show it in the same frame.
+- **At once:** Tiles set off the moment the user lets go or presses a key, and
+  never wait for apps first.
+- **Making way:** Behind a maximized or fullscreen window the other tiles shrink
+  and fade away on the spot, in step with it, and come back the same way. It is
+  only a picture: apps are not told.
+- **The view stays on the tiles:** A tiled workspace does not pan or zoom, unless
+  `lock-view` is off. A window out of view comes to the user when chosen.
+
+### Decay
+- **Only a picture:** Decay never changes a window's size, place, order or
+  state, and clients are never told about it. Geometry sent to a client uses
+  the resting rectangle, never the decayed one.
+- **While working, not while away:** The wait starts with the first key that
+  reaches a window after the mouse was last used, and needs a few keys. Mouse
+  use starts it again.
+- **Focused and previous stay:** Everything else visible on the focused monitor
+  decays. Pinned windows never do, and nothing does on a tiled workspace. A
+  window and its dialogs count as one group.
+- **Back at once:** Using the mouse, or changing focus, workspace, monitor or
+  view, restores every window from whatever is on screen at that moment. No
+  animation may jump.
+- **Off by default:** Only the user turns it on. A config from 0.9 that only has
+  the old delays does not count.
 
 ### Upstream dependencies
 Smithay and smithay-drm-extras must use the same explicitly pinned revision of
@@ -71,15 +179,19 @@ it; Halley currently needs a revision newer than Smithay 0.7 for blur support.
   maintainability. Each module owns one concern, imports point one way, and a
   rule lives in exactly one place. `halley-core` is the model and never
   depends on Wayland or Smithay.
+- Section parsers read settings only through `Reader`
+  (`halley-config/src/reader.rs`), never `RuneConfig` getters that swallow
+  errors. A value Halley cannot use is an error; an unknown name, a likely typo
+  or a number outside its limits is a warning. The shipped configs give neither.
 - When a setting is renamed or retired, existing configs keep loading: an old
   spelling keeps working, or a retired setting is accepted and ignored, and
   `docs/older-spellings.md` says which. Halley never rewrites a user's config.
 - Compatibility to remove eventually, once the user agrees configs have moved
-  on: `decay.outside-delay-seconds` as an older spelling of
-  `decay.delay-seconds`, and accepting and ignoring the retired
-  `decay.inside-delay-seconds`, `view.output` → `decay-zone:`/`focus-ring:`,
-  and `debug.show-decay-zone`/`show-focus-ring`. Keep them until then so
-  existing configs don't break.
+  on: accepting and ignoring retired sections and settings (`apogee:`, `trail:`,
+  `clusters:`, `node:`, `physics:`, the two old `decay:` delays and the rest listed in
+  `docs/older-spellings.md`), and the older names `halleyctl node` and
+  `node-move`. Keep them until then so existing configs don't
+  break.
 
 ### Temporary workarounds
 These work around bugs elsewhere. They are not fixes: the real fix belongs
@@ -101,20 +213,16 @@ Run the local CI checks before merging: the Smithay source guard,
 `cargo fmt --check`, clippy with `-D warnings` for all three feature sets,
 workspace tests, and the docs build.
 
-Do not run the nested compositor suite
-(`HALLEY_TEST_WINIT_SERVER=… cargo test --test xwayland_disconnect -- --ignored`,
-about four minutes) for every change. Run it only when a change affects
-behaviour that needs a live compositor to observe: window, fullscreen,
-maximize, focus, pointer or keyboard handling, XWayland, rendering, or
-capture. Config, docs, CLI and pure-refactor changes rely on CI's headless
-XWayland job instead. When a change does need a live compositor, run only the
-nested tests that cover it
-(`cargo test --test xwayland_disconnect <name> -- --ignored`); keep the full
-suite for broad changes to window management, fullscreen, focus policy or
-XWayland. A small overlay or notification change with its own targeted test
-does not need the full suite. The nested windows open on the user's real
-desktop, but test builds ignore host keyboard and pointer input, so tests are
-driven only through their control socket and their own clients.
+Run the nested compositor tests
+(`HALLEY_TEST_WINIT_SERVER=… cargo test --test xwayland_disconnect <name> -- --ignored`)
+only when absolutely necessary: when a change can't be trusted without a live
+compositor and no other check covers it. They open window after window on the
+user's real desktop and get in the way of their work. Rely on the local checks
+above and CI's headless XWayland job instead. When one is necessary, run only
+the test that covers the change, not the whole suite, and never as a routine
+step before a commit or merge. If nested tests were not run, say so. Test
+builds ignore host keyboard and pointer input, so tests are driven only through
+their control socket and their own clients.
 
 ### Installing
 - Build with `cargo build --release --workspace`; without `--workspace` only

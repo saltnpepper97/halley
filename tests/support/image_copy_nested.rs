@@ -68,8 +68,7 @@ impl Drop for Application {
 #[test]
 #[ignore = "requires a Wayland desktop, XWayland and Kitty; starts an isolated nested compositor"]
 fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
-    let mut fixture =
-        Fixture::with_capture_config("stacking", "animations:\n  enabled false\nend\n", true);
+    let mut fixture = Fixture::with_capture_config("animations:\n  enabled false\nend\n", true);
     let _application = Application(
         Command::new("kitty")
             .args([
@@ -90,7 +89,7 @@ fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
             .stderr(Stdio::from(File::create(fixture.path.join("kitty.log")).unwrap()))
             .spawn().unwrap(),
     );
-    fixture.node("Image-copy real terminal");
+    fixture.window("Image-copy real terminal");
     let mut client = client(&fixture);
     let manager = client.manager();
     let source = client.source();
@@ -197,7 +196,7 @@ fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn image_copy_nested_unapproved_executable_has_no_capture_globals() {
-    let fixture = Fixture::new("stacking");
+    let fixture = Fixture::new();
     let client = client(&fixture);
     for name in [
         "ext_image_copy_capture_manager_v1",
@@ -212,7 +211,7 @@ fn image_copy_nested_unapproved_executable_has_no_capture_globals() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn image_copy_nested_lock_stops_existing_and_new_capture_without_touching_buffers() {
     use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1;
-    let fixture = Fixture::with_capture_config("stacking", "", true);
+    let fixture = Fixture::with_capture_config("", true);
     let mut client = client(&fixture);
     let manager = client.manager();
     let source = client.source();
@@ -254,7 +253,7 @@ fn image_copy_nested_lock_stops_existing_and_new_capture_without_touching_buffer
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn image_copy_nested_cursor_only_session_is_explicitly_stopped() {
-    let fixture = Fixture::with_capture_config("stacking", "", true);
+    let fixture = Fixture::with_capture_config("", true);
     let mut client = client(&fixture);
     let manager = client.manager();
     let source = client.source();
@@ -277,8 +276,7 @@ fn image_copy_nested_cursor_only_session_is_explicitly_stopped() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn image_copy_nested_embedded_client_cursor_changes_only_requested_capture() {
-    let mut fixture =
-        Fixture::with_capture_config("stacking", "animations:\n  enabled false\nend\n", true);
+    let mut fixture = Fixture::with_capture_config("animations:\n  enabled false\nend\n", true);
     let (mut queue, mut state) = native_window(&fixture);
     let seat: wl_seat::WlSeat =
         state
@@ -288,9 +286,9 @@ fn image_copy_nested_embedded_client_cursor_changes_only_requested_capture() {
             .bind(state.globals["wl_seat"], 8, &queue.handle(), ());
     let pointer = seat.get_pointer(&queue.handle(), ());
     queue.roundtrip(&mut state).unwrap();
-    let id = fixture.node("surviving native window").id;
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(id)),
+    let id = fixture.window("surviving native window").id;
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(id)),
         output: None,
     }));
     fixture.ack(Request::Control(halley_ipc::ControlRequest::MonitorFocus(

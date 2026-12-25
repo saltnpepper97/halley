@@ -1,4 +1,4 @@
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 /// Global typography used by compositor-owned UI.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,24 +16,27 @@ impl Default for Font {
     }
 }
 
-pub fn parse_font(config: &RuneConfig) -> Font {
+pub(crate) fn parse_font(config: &Reader) -> Font {
     let defaults = Font::default();
     let family = config
-        .get_optional::<String>("font.family")
-        .ok()
-        .flatten()
+        .optional::<String>("font.family")
         .map(|family| family.trim().to_string())
         .filter(|family| !family.is_empty())
         .unwrap_or(defaults.family);
-    let size = config
-        .get_or::<u64>("font.size", u64::from(defaults.size))
-        .clamp(6, 96) as u16;
-    Font { family, size }
+    Font {
+        family,
+        size: config.ranged("font.size", u32::from(defaults.size), 6..=96) as u16,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn parses_family_with_weight_suffix_and_size() {
@@ -48,7 +51,7 @@ end
         .unwrap();
 
         assert_eq!(
-            parse_font(&config),
+            parse_font(&reader(&config)),
             Font {
                 family: "CommitMono Nerd Font Bold".to_string(),
                 size: 12,

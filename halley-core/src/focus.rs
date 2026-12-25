@@ -1,107 +1,40 @@
 use std::collections::HashMap;
 
-use crate::cluster::tiling::Rect;
-use crate::field::{Field, NodeId, NodeState, Vec2};
-use crate::world::PortalDir;
+use crate::field::{Field, Vec2, WindowId};
 
-/// Current interaction target (separate from history).
-/// Focus only applies to nodes that are present and experience-visible.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Focus {
-    focused: Option<NodeId>,
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
-impl Focus {
-    pub fn new() -> Self {
-        Self { focused: None }
-    }
-
-    pub fn current(&self) -> Option<NodeId> {
-        self.focused
-    }
-
-    pub fn is_focused(&self, id: NodeId) -> bool {
-        self.focused == Some(id)
-    }
-
-    /// Set focus to `id` if it exists and is experience-visible.
-    pub fn set(&mut self, field: &Field, id: NodeId) -> bool {
-        if !field.is_visible(id) {
-            return false;
-        }
-        self.focused = Some(id);
-        true
-    }
-
-    pub fn clear(&mut self) {
-        self.focused = None;
-    }
-
-    /// If the focused node is removed, clear focus.
-    pub fn on_removed(&mut self, removed: NodeId) {
-        if self.focused == Some(removed) {
-            self.focused = None;
-        }
-    }
-
-    /// If the focused node becomes hidden (collapse/hide/detach), clear focus.
-    pub fn on_hidden(&mut self, field: &Field, id: NodeId) {
-        if self.focused == Some(id) && !field.is_visible(id) {
-            self.focused = None;
-        }
-    }
-}
-
-impl Default for Focus {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// True if `id` is eligible to receive focus via cycling (alt-tab-style):
-/// visible and in a representation state that's actually a real window
-/// (`Active` or the decayed `Node` dot) rather than a collapsed-cluster
-/// core handle. Ported from `cycle::is_focus_cycle_candidate` - the old
-/// version also checked `kind == NodeKind::Surface`, which is now
-/// redundant: with `NodeKind` gone, `matches!(state, Active | Node)`
-/// already excludes `Core` on its own.
-pub fn is_focus_cycle_candidate(field: &Field, id: NodeId) -> bool {
-    field.node(id).is_some_and(|node| {
-        field.is_visible(id) && matches!(node.state, NodeState::Active | NodeState::Node)
-    })
+/// True if `id` is eligible to receive focus via cycling (alt-tab-style).
+pub fn is_focus_cycle_candidate(field: &Field, id: WindowId) -> bool {
+    field.is_visible(id)
 }
 
 /// Build an ordered list of focus-cycle candidates: most-recently-focused
 /// first (ties broken by id, descending, for determinism), with `origin`
 /// (if given and still a candidate) moved to the front so cycling always
 /// starts from where the user currently is.
-///
-/// Ported from `cycle::build_candidates`. `last_focus_ms` is passed in
-/// explicitly rather than read off `Field` because it isn't a `Field`/
-/// `Node` concept - it's `wl`'s own `FocusState::last_surface_focus_ms`
-/// timestamp map (distinct from `Node::last_touch_ms`, which tracks decay
-/// aging, not focus history - don't conflate the two).
 pub fn focus_cycle_candidates(
     field: &Field,
-    last_focus_ms: &HashMap<NodeId, u64>,
-    origin: Option<NodeId>,
-) -> Vec<NodeId> {
-    focus_cycle_candidates_where(field, last_focus_ms, origin, |id| {
-        is_focus_cycle_candidate(field, id)
-    })
-}
-
-/// [`focus_cycle_candidates`] with a caller-supplied eligibility rule, for
-/// callers that know about state the `Field` does not (such as which cluster
-/// workspaces are open). Ordering is identical.
-pub fn focus_cycle_candidates_where(
-    field: &Field,
-    last_focus_ms: &HashMap<NodeId, u64>,
-    origin: Option<NodeId>,
-    include: impl Fn(NodeId) -> bool,
-) -> Vec<NodeId> {
-    let mut candidates: Vec<NodeId> = field
-        .node_ids_all()
+    last_focus_ms: &HashMap<WindowId, u64>,
+    origin: Option<WindowId>,
+    include: impl Fn(WindowId) -> bool,
+) -> Vec<WindowId> {
+    let mut candidates: Vec<WindowId> = field
+        .window_ids_all()
         .into_iter()
         .filter(|&id| include(id))
         .collect();
@@ -123,19 +56,17 @@ pub fn focus_cycle_candidates_where(
 }
 
 /// World-space (field) rectangle for a visible directional-focus target.
-/// Uses the node's current representation footprint so expanded windows,
-/// collapsed nodes, and cluster cores all participate with their visible size.
-pub fn node_field_rect(field: &Field, id: NodeId) -> Option<Rect> {
-    let node = field.node(id)?;
+pub fn window_field_rect(field: &Field, id: WindowId) -> Option<Rect> {
+    let window = field.window(id)?;
     if !field.is_visible(id) {
         return None;
     }
-    let size = node.footprint;
+    let size = window.intrinsic_size;
     let w = size.x.max(1.0);
     let h = size.y.max(1.0);
     Some(Rect {
-        x: node.pos.x - w * 0.5,
-        y: node.pos.y - h * 0.5,
+        x: window.pos.x - w * 0.5,
+        y: window.pos.y - h * 0.5,
         w,
         h,
     })
@@ -163,20 +94,16 @@ fn range_gap(a0: f32, a1: f32, b0: f32, b1: f32) -> f32 {
 /// Returns `None` if `candidate` isn't actually positioned in `direction`
 /// from `current` (`main_delta <= 0.5`).
 ///
-/// Ported from `clusters::system::directional_candidate_score` (shared
-/// there by both free-field and tiled-cluster directional focus), swapping
-/// `halley_config::DirectionalAction` - a `wl`/config-crate type this crate
-/// can't depend on - for `world::PortalDir`, which already models the same
-/// four directions (`N`=up, `S`=down, `E`=right, `W`=left).
+/// Directions are portal directions: `N`=up, `S`=down, `E`=right, `W`=left.
 pub fn directional_candidate_score(
     current: Rect,
     candidate: Rect,
-    direction: PortalDir,
+    direction: Direction,
 ) -> Option<(f32, f32, f32, f32)> {
     let current_center = rect_center(current);
     let candidate_center = rect_center(candidate);
     let (main_delta, orth_gap, tie_axis) = match direction {
-        PortalDir::W => (
+        Direction::Left => (
             current_center.x - candidate_center.x,
             range_gap(
                 current.y,
@@ -186,7 +113,7 @@ pub fn directional_candidate_score(
             ),
             candidate_center.y,
         ),
-        PortalDir::E => (
+        Direction::Right => (
             candidate_center.x - current_center.x,
             range_gap(
                 current.y,
@@ -196,7 +123,7 @@ pub fn directional_candidate_score(
             ),
             candidate_center.y,
         ),
-        PortalDir::N => (
+        Direction::Up => (
             current_center.y - candidate_center.y,
             range_gap(
                 current.x,
@@ -206,7 +133,7 @@ pub fn directional_candidate_score(
             ),
             candidate_center.x,
         ),
-        PortalDir::S => (
+        Direction::Down => (
             candidate_center.y - current_center.y,
             range_gap(
                 current.x,
@@ -231,53 +158,15 @@ mod tests {
     use crate::field::Vec2;
 
     #[test]
-    fn focus_accepts_only_visible_existing_nodes() {
-        let mut field = Field::new();
-        let id = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let mut focus = Focus::new();
-        assert_eq!(focus.current(), None);
-        assert!(!focus.set(&field, NodeId::new(999)));
-        assert_eq!(focus.current(), None);
-        assert!(field.set_hidden(id, true));
-        assert!(!focus.set(&field, id));
-        assert_eq!(focus.current(), None);
-        assert!(field.set_hidden(id, false));
-        assert!(focus.set(&field, id));
-        assert_eq!(focus.current(), Some(id));
-        assert!(focus.is_focused(id));
-    }
-
-    #[test]
-    fn focus_clears_when_node_is_removed_or_hidden() {
-        for hidden in [false, true] {
-            let mut field = Field::new();
-            let id = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-            let mut focus = Focus::new();
-            assert!(focus.set(&field, id));
-            if hidden {
-                assert!(field.set_hidden(id, true));
-                focus.on_hidden(&field, id);
-            } else {
-                field.remove(id);
-                focus.on_removed(id);
-            }
-            assert_eq!(focus.current(), None, "hidden={hidden}");
-        }
-    }
-
-    #[test]
-    fn cycle_candidate_excludes_hidden_and_core_state() {
+    fn cycle_candidate_excludes_hidden_windows() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
         let hidden = field.spawn_surface("B", Vec2 { x: 10.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
-        let core = field.spawn_surface("C", Vec2 { x: 20.0, y: 0.0 }, Vec2 { x: 10.0, y: 10.0 });
 
         field.set_hidden(hidden, true);
-        field.set_state(core, NodeState::Core);
 
         assert!(is_focus_cycle_candidate(&field, active));
         assert!(!is_focus_cycle_candidate(&field, hidden));
-        assert!(!is_focus_cycle_candidate(&field, core));
     }
 
     #[test]
@@ -293,12 +182,12 @@ mod tests {
         last_focus_ms.insert(c, 200);
 
         // No origin: strictly most-recent-first.
-        let candidates = focus_cycle_candidates(&field, &last_focus_ms, None);
+        let candidates = focus_cycle_candidates(&field, &last_focus_ms, None, |_| true);
         assert_eq!(candidates, vec![b, c, a]);
 
         // With an origin, it moves to the front even though it isn't
         // the most recent.
-        let candidates = focus_cycle_candidates(&field, &last_focus_ms, Some(a));
+        let candidates = focus_cycle_candidates(&field, &last_focus_ms, Some(a), |_| true);
         assert_eq!(candidates, vec![a, b, c]);
     }
 
@@ -311,39 +200,31 @@ mod tests {
         let mut last_focus_ms = HashMap::new();
         last_focus_ms.insert(known, 50);
 
-        let candidates = focus_cycle_candidates(&field, &last_focus_ms, None);
+        let candidates = focus_cycle_candidates(&field, &last_focus_ms, None, |_| true);
         // known has a real timestamp and sorts before unknown (defaults to 0).
         assert_eq!(candidates, vec![known, unknown]);
     }
 
     #[test]
-    fn node_field_rect_uses_visible_window_node_and_core_footprints() {
+    fn window_field_rect_covers_visible_windows_only() {
         let mut field = Field::new();
         let active = field.spawn_surface("A", Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-        let dot = field.spawn_surface("B", Vec2 { x: 100.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-        field.set_state(dot, NodeState::Node);
-        let core = field.spawn_surface("C", Vec2 { x: 200.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
-        field.set_state(core, NodeState::Core);
         let hidden =
             field.spawn_surface("D", Vec2 { x: 300.0, y: 0.0 }, Vec2 { x: 100.0, y: 50.0 });
         field.set_hidden(hidden, true);
 
-        let rect = node_field_rect(&field, active).unwrap();
+        let rect = window_field_rect(&field, active).unwrap();
         assert_eq!(rect.x, -50.0);
         assert_eq!(rect.y, -25.0);
         assert_eq!(rect.w, 100.0);
         assert_eq!(rect.h, 50.0);
 
-        let dot_rect = node_field_rect(&field, dot).unwrap();
-        assert!(dot_rect.w < rect.w);
-        assert!(dot_rect.h < rect.h);
-        assert_eq!(node_field_rect(&field, core).unwrap().w, 48.0);
-        assert!(node_field_rect(&field, hidden).is_none());
+        assert!(window_field_rect(&field, hidden).is_none());
     }
 
     fn active_rect(field: &mut Field, x: f32, y: f32) -> Rect {
         let id = field.spawn_surface("N", Vec2 { x, y }, Vec2 { x: 100.0, y: 100.0 });
-        node_field_rect(field, id).unwrap()
+        window_field_rect(field, id).unwrap()
     }
 
     #[test]
@@ -355,7 +236,7 @@ mod tests {
         let up = active_rect(&mut field, 400.0, 60.0);
         let overlap = active_rect(&mut field, 460.0, 300.0);
 
-        let best = |current: Rect, candidates: &[Rect], dir: PortalDir| -> Option<Rect> {
+        let best = |current: Rect, candidates: &[Rect], dir: Direction| -> Option<Rect> {
             candidates
                 .iter()
                 .copied()
@@ -364,17 +245,17 @@ mod tests {
                 .map(|(_, c)| c)
         };
 
-        assert_eq!(best(center, &[right, up, overlap], PortalDir::N), Some(up));
+        assert_eq!(best(center, &[right, up, overlap], Direction::Up), Some(up));
         // The closely-stacked peer should win over the far-right window.
         assert_eq!(
-            best(center, &[right, up, overlap], PortalDir::E),
+            best(center, &[right, up, overlap], Direction::Right),
             Some(overlap)
         );
         assert_eq!(
-            best(overlap, &[right, up, center], PortalDir::E),
+            best(overlap, &[right, up, center], Direction::Right),
             Some(right)
         );
         // Nothing to the west of center -> no candidate scores at all.
-        assert_eq!(best(center, &[right, up, overlap], PortalDir::W), None);
+        assert_eq!(best(center, &[right, up, overlap], Direction::Left), None);
     }
 }

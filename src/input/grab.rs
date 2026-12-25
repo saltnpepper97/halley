@@ -8,26 +8,6 @@ use smithay::utils::{Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::seat::WaylandFocus;
 use std::time::Duration;
 
-#[derive(Clone, Debug)]
-pub enum ClusterWindowDragKind {
-    Layout(halley_core::cluster::layout::ClusterWorkspaceLayoutKind),
-    Floating,
-}
-
-#[derive(Clone, Debug)]
-pub struct ClusterWindowDrag {
-    pub cluster_id: halley_core::cluster::ClusterId,
-    pub output: String,
-    pub kind: ClusterWindowDragKind,
-    /// Membership remains provisional for the whole grab. This tracks whether
-    /// the pointer is currently over the source output: returning there keeps
-    /// the cluster intact, while release elsewhere commits the detach.
-    pub on_origin_output: bool,
-}
-
-pub const WINDOW_EDGE_PAN_DWELL: Duration = Duration::from_millis(450);
-pub const WINDOW_EDGE_PAN_SPEED_PXPS: f32 = 240.0;
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowEdgePan {
     pub output: String,
@@ -55,9 +35,9 @@ impl WindowEdgePan {
         }
     }
 
-    pub fn ready(&self, now: Duration) -> bool {
+    pub fn ready(&self, now: Duration, delay: Duration) -> bool {
         self.contact_since
-            .is_some_and(|started| now.saturating_sub(started) >= WINDOW_EDGE_PAN_DWELL)
+            .is_some_and(|started| now.saturating_sub(started) >= delay)
     }
 }
 
@@ -145,16 +125,11 @@ pub struct PendingWindowMove {
     pub client_owned: bool,
 }
 
-/// Coordinate space used to keep a dragged window attached to the pointer.
-///
-/// Field windows scale with the destination camera, so their grip must remain
-/// in source/`Space` coordinates. Cluster workspace cards are deliberately
-/// screen-sized while held, so they retain a screen-pixel offset instead.
+/// The window's offset from the pointer, in source (`Space`) coordinates, so
+/// the grip stays on the same part of the window when the destination camera
+/// scales it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum WindowGrabAnchor {
-    Source(Vec2),
-    Screen(Vec2),
-}
+pub struct WindowGrabAnchor(pub Vec2);
 
 impl WindowGrabAnchor {
     pub fn world_location(
@@ -164,27 +139,10 @@ impl WindowGrabAnchor {
         output_geometry: Rectangle<i32, Logical>,
     ) -> Point<i32, Logical> {
         let world = screen_to_world_on_output(pointer, camera, output_geometry);
-        let offset = match self {
-            Self::Source(offset) => offset,
-            Self::Screen(offset) => screen_offset_to_world(offset, camera),
-        };
         Point::from((
-            (world.x + offset.x).round() as i32,
-            (world.y + offset.y).round() as i32,
+            (world.x + self.0.x).round() as i32,
+            (world.y + self.0.y).round() as i32,
         ))
-    }
-
-    pub fn screen_offset(self, camera: &Camera) -> Vec2 {
-        match self {
-            Self::Source(offset) => {
-                let scale = crate::input::zoom::scale(camera);
-                Vec2 {
-                    x: offset.x * scale,
-                    y: offset.y * scale,
-                }
-            }
-            Self::Screen(offset) => offset,
-        }
     }
 }
 
@@ -205,15 +163,10 @@ pub enum Grab {
         button: u32,
         offset: Point<f64, Logical>,
     },
-    /// Cursor-to-window anchor in the coordinate space of the window's live
-    /// presentation. Field windows use source coordinates; screen-sized
-    /// cluster cards use output pixels.
+    /// A window being moved by the pointer.
     MoveWindow {
-        id: Option<halley_core::field::NodeId>,
+        id: Option<halley_core::field::WindowId>,
         window: Window,
-        /// Origin and membership state for a window pulled from an active
-        /// cluster. Ordinary Field moves leave this unset.
-        cluster_drag: Option<ClusterWindowDrag>,
         /// Stable windowed size used while the client is acknowledging the
         /// restore configure from a maximized title-bar drag.
         drag_size: Option<Size<i32, Logical>>,
@@ -231,35 +184,6 @@ pub enum Grab {
         last_update: Duration,
         velocity: Vec2,
     },
-    /// A node press that is still eligible to become a single-click restore.
-    PendingNode {
-        id: halley_core::field::NodeId,
-        surface: WlSurface,
-        press_screen: Point<f64, Logical>,
-        screen_offset: Vec2,
-    },
-    /// A collapsed marker being carried without restoring its client window.
-    MoveNode {
-        id: halley_core::field::NodeId,
-        surface: WlSurface,
-        screen_offset: Vec2,
-        last_world: Vec2,
-        last_update: Duration,
-        velocity: Vec2,
-    },
-    /// A cluster-core press that remains a click until it crosses the shared
-    /// landmark drag threshold.
-    PendingClusterCore {
-        id: halley_core::cluster::ClusterId,
-        output: String,
-        press_screen: Point<f64, Logical>,
-        screen_offset: Vec2,
-    },
-    /// A collapsed cluster core carried as one cluster-owned landmark.
-    MoveClusterCore {
-        id: halley_core::cluster::ClusterId,
-        screen_offset: Vec2,
-    },
     /// Camera pan drag (`pan-field`, `pan-field-always`, or `move-window`
     /// falling back on empty background). The output is captured at press
     /// time so crossing a boundary mid-drag never pans both monitors, and the
@@ -270,25 +194,6 @@ pub enum Grab {
     },
     /// Mod+right-click-drag on a window.
     ResizeWindow(ResizeState),
-}
-
-pub(crate) fn screen_grip_offset(
-    pointer: (f64, f64),
-    visual_location: Point<i32, Logical>,
-) -> Vec2 {
-    Vec2 {
-        x: visual_location.x as f32 - pointer.0 as f32,
-        y: visual_location.y as f32 - pointer.1 as f32,
-    }
-}
-
-pub(crate) fn world_location_from_screen_grip(
-    pointer: (f64, f64),
-    screen_offset: Vec2,
-    camera: &Camera,
-    output_geometry: Rectangle<i32, Logical>,
-) -> Point<i32, Logical> {
-    WindowGrabAnchor::Screen(screen_offset).world_location(pointer, camera, output_geometry)
 }
 
 impl Grab {
@@ -302,18 +207,6 @@ impl Grab {
         *self = Self::Pan { output, button };
         true
     }
-
-    /// Whether a collapsed landmark is being pressed or moved. Both nodes and
-    /// cluster cores suppress hover presentation while the pointer owns them.
-    pub fn landmark_active(&self) -> bool {
-        matches!(
-            self,
-            Self::PendingNode { .. }
-                | Self::MoveNode { .. }
-                | Self::PendingClusterCore { .. }
-                | Self::MoveClusterCore { .. }
-        )
-    }
 }
 
 pub fn belongs_to_surface(grab: &Grab, surface: &WlSurface) -> bool {
@@ -322,27 +215,13 @@ pub fn belongs_to_surface(grab: &Grab, surface: &WlSurface) -> bool {
         Grab::PendingWindowMove(pending) => Some(&pending.window),
         Grab::MoveWindow { window, .. } | Grab::MovePopup { window, .. } => Some(window),
         Grab::ResizeWindow(resize) => Some(&resize.window),
-        Grab::None
-        | Grab::Pan { .. }
-        | Grab::PendingNode { .. }
-        | Grab::MoveNode { .. }
-        | Grab::PendingClusterCore { .. }
-        | Grab::MoveClusterCore { .. } => None,
+        Grab::None | Grab::Pan { .. } => None,
     };
     window.is_some_and(|window| {
         window.wl_surface().is_some_and(|candidate| {
             crate::wayland::compositor::root_surface(candidate.as_ref()) == root
         })
-    }) || matches!(
-        grab,
-        Grab::PendingNode {
-            surface: candidate,
-            ..
-        } | Grab::MoveNode {
-            surface: candidate,
-            ..
-        } if crate::wayland::compositor::root_surface(candidate) == root
-    )
+    })
 }
 
 /// Which edges a resize drag moves. The opposite edges stay anchored, so
@@ -445,6 +324,18 @@ pub struct ResizeState {
     pub target_size: Size<i32, Logical>,
     pub preview_size: Vec2,
     pub last_smooth_tick: Duration,
+    /// Set when the window is a tile: the gaps around it move instead.
+    pub tile: Option<TileResize>,
+}
+
+/// A resize of a tile, from how the tiles were when it began.
+#[derive(Clone)]
+pub struct TileResize {
+    pub id: halley_core::field::WindowId,
+    pub place: crate::window::tilings::Place,
+    pub layout: halley_core::tiling::Layout,
+    /// The sides whose gaps move.
+    pub sides: Vec<halley_core::tiling::Side>,
 }
 
 fn smooth_resize_value(
@@ -630,13 +521,6 @@ fn anchor_is_retired(phase: &ResizePhase, committed: Option<Serial>) -> bool {
     }
 }
 
-/// Floor on interactive resize, matching old halley's own `.max(96.0)` /
-/// `.max(72.0)` clamps. A client is free to commit something larger (a
-/// terminal quantizing to whole cells, say) - nothing here fights it, since
-/// this only bounds what gets *requested*.
-pub const MIN_RESIZE_W: i32 = 96;
-pub const MIN_RESIZE_H: i32 = 72;
-
 /// Picks which edge or corner a press grabs, by which cell of a 3x3 grid
 /// over the window it landed in: corners grab that corner, edge strips grab
 /// that edge, and a press in the dead center falls back to the single
@@ -685,12 +569,15 @@ pub fn handle_from_press_position(rect: Rectangle<i32, Logical>, point: Vec2) ->
 
 /// The size to request, given where the cursor has been dragged to. Measured
 /// against the grab-start rect rather than accumulated per event, so the
-/// window can't drift away from the cursor over a long drag.
+/// window can't drift away from the cursor over a long drag. A client is free
+/// to commit something larger than `min` (a terminal quantizing to whole
+/// cells, say); it only bounds what gets requested.
 pub fn resize_target_size(
     handle: ResizeHandle,
     start_rect: Rectangle<i32, Logical>,
     start_cursor: Vec2,
     world_cursor: Vec2,
+    min: Size<i32, Logical>,
 ) -> Size<i32, Logical> {
     let dx = (world_cursor.x - start_cursor.x).round() as i32;
     let dy = (world_cursor.y - start_cursor.y).round() as i32;
@@ -710,7 +597,7 @@ pub fn resize_target_size(
         height += dy;
     }
 
-    Size::from((width.max(MIN_RESIZE_W), height.max(MIN_RESIZE_H)))
+    Size::from((width.max(min.w), height.max(min.h)))
 }
 
 /// Repositions a window after its client commits a resize, preserving the
@@ -845,14 +732,6 @@ pub fn screen_delta_to_world(dx: f64, dy: f64, camera: &Camera) -> Vec2 {
     }
 }
 
-pub fn screen_offset_to_world(offset: Vec2, camera: &Camera) -> Vec2 {
-    let scale = crate::input::zoom::scale(camera);
-    Vec2 {
-        x: offset.x / scale,
-        y: offset.y / scale,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -869,18 +748,6 @@ mod tests {
         grab = Grab::None;
         assert!(grab.try_begin_pan("DP-2".into(), BTN_LEFT));
         assert!(matches!(grab, Grab::Pan { ref output, button: BTN_LEFT } if output == "DP-2"));
-    }
-
-    #[test]
-    fn pan_chord_does_not_replace_a_compositor_landmark_drag() {
-        let mut grab = Grab::MoveClusterCore {
-            id: halley_core::cluster::ClusterId::new(7),
-            screen_offset: Vec2 { x: 12.0, y: 34.0 },
-        };
-        assert!(!grab.try_begin_pan("DP-2".into(), BTN_MIDDLE));
-        assert!(matches!(grab, Grab::MoveClusterCore { id, screen_offset }
-            if id == halley_core::cluster::ClusterId::new(7)
-                && screen_offset == Vec2 { x: 12.0, y: 34.0 }));
     }
 
     #[cfg(feature = "xwayland")]
@@ -920,13 +787,12 @@ mod tests {
                 client_owned: true,
             }),
             Grab::MoveWindow {
-                id: Some(halley_core::field::NodeId::new(5)),
+                id: Some(halley_core::field::WindowId::new(5)),
                 window: window.clone(),
-                cluster_drag: None,
                 drag_size: None,
                 button,
                 client_owned: true,
-                anchor: WindowGrabAnchor::Source(offset),
+                anchor: WindowGrabAnchor(offset),
                 edge_pan: None,
                 last_world: offset,
                 last_update: now,
@@ -943,6 +809,7 @@ mod tests {
                 target_size: (700, 500).into(),
                 preview_size: offset,
                 last_smooth_tick: now,
+                tile: None,
             }),
         ];
         for grab in &mut grabs {
@@ -966,7 +833,7 @@ mod tests {
                     assert_eq!(*owner, window);
                     assert_eq!(*owner_button, button);
                     assert!(*client_owned);
-                    assert_eq!(*anchor, WindowGrabAnchor::Source(offset));
+                    assert_eq!(*anchor, WindowGrabAnchor(offset));
                     assert_eq!(*last_update, now);
                 }
                 Grab::ResizeWindow(resize) => {
@@ -1024,20 +891,21 @@ mod tests {
 
     #[test]
     fn window_edge_pan_waits_for_dwell_and_resets_on_direction_change() {
+        const DELAY: Duration = Duration::from_millis(450);
         let start = Duration::from_secs(5);
         let mut pan = WindowEdgePan::new("DP-1".into(), start);
         pan.update_contact(Vec2 { x: 1.0, y: 0.0 }, start);
-        assert!(!pan.ready(start + WINDOW_EDGE_PAN_DWELL - Duration::from_millis(1)));
-        assert!(pan.ready(start + WINDOW_EDGE_PAN_DWELL));
+        assert!(!pan.ready(start + DELAY - Duration::from_millis(1), DELAY));
+        assert!(pan.ready(start + DELAY, DELAY));
 
         let changed = start + Duration::from_secs(1);
         pan.update_contact(Vec2 { x: -1.0, y: 0.0 }, changed);
-        assert!(!pan.ready(changed));
-        assert!(pan.ready(changed + WINDOW_EDGE_PAN_DWELL));
+        assert!(!pan.ready(changed, DELAY));
+        assert!(pan.ready(changed + DELAY, DELAY));
 
         pan.update_contact(Vec2 { x: 0.0, y: 0.0 }, changed + Duration::from_secs(1));
         assert_eq!(pan.contact_since, None);
-        assert!(!pan.ready(changed + Duration::from_secs(2)));
+        assert!(!pan.ready(changed + Duration::from_secs(2), DELAY));
     }
 
     #[test]
@@ -1045,7 +913,7 @@ mod tests {
         let output = Rectangle::<i32, Logical>::new((0, 0).into(), (1280, 800).into());
         let placement = window_edge_pan_placement(
             (1279.0, 400.0),
-            WindowGrabAnchor::Source(Vec2 {
+            WindowGrabAnchor(Vec2 {
                 x: -100.0,
                 y: -50.0,
             }),
@@ -1072,7 +940,7 @@ mod tests {
         let output = Rectangle::<i32, Logical>::new((0, 0).into(), (1280, 800).into());
         let placement = window_edge_pan_placement(
             (640.0, 0.0),
-            WindowGrabAnchor::Source(Vec2 {
+            WindowGrabAnchor(Vec2 {
                 x: -100.0,
                 y: -50.0,
             }),
@@ -1095,7 +963,7 @@ mod tests {
         assert!(
             window_edge_pan_placement(
                 (640.0, 400.0),
-                WindowGrabAnchor::Source(Vec2 { x: 0.0, y: 0.0 }),
+                WindowGrabAnchor(Vec2 { x: 0.0, y: 0.0 }),
                 Size::from((1276, 100)),
                 (3, 3, 32, 3),
                 &camera_at_rest(),
@@ -1199,6 +1067,10 @@ mod tests {
         );
     }
 
+    fn min_size() -> Size<i32, Logical> {
+        Size::from((96, 72))
+    }
+
     fn resize_rect() -> Rectangle<i32, Logical> {
         Rectangle::new((100, 100).into(), (300, 300).into())
     }
@@ -1287,6 +1159,7 @@ mod tests {
             rect,
             start,
             Vec2 { x: 450.0, y: 430.0 },
+            min_size(),
         );
         assert_eq!(size, Size::from((350, 330)));
         // Right/bottom drags anchor the top-left, so the window stays put.
@@ -1327,7 +1200,8 @@ mod tests {
                     x: 2_100.0,
                     y: 1_050.0
                 },
-                cursor
+                cursor,
+                min_size()
             ),
             Size::from((1_800, 900))
         );
@@ -1345,6 +1219,7 @@ mod tests {
             rect,
             start,
             Vec2 { x: 50.0, y: 50.0 },
+            min_size(),
         );
         assert_eq!(size, Size::from((350, 350)));
         let loc = resize_location_after_commit(ResizeHandle::TopLeft, rect.loc, rect.size, size);
@@ -1366,8 +1241,9 @@ mod tests {
                 x: 9000.0,
                 y: 9000.0,
             },
+            min_size(),
         );
-        assert_eq!(size, Size::from((MIN_RESIZE_W, MIN_RESIZE_H)));
+        assert_eq!(size, min_size());
         let loc = resize_location_after_commit(ResizeHandle::TopLeft, rect.loc, rect.size, size);
         assert_eq!((loc.x + size.w, loc.y + size.h), (400, 400));
     }
@@ -1474,70 +1350,12 @@ mod tests {
     }
 
     #[test]
-    fn screen_grab_offset_stays_visually_fixed_across_zoom_levels() {
-        let mut camera = camera_at_rest();
-        let offset = Vec2 {
-            x: -200.0,
-            y: -80.0,
-        };
-        assert_eq!(
-            screen_offset_to_world(offset, &camera),
-            Vec2 {
-                x: -200.0,
-                y: -80.0
-            }
-        );
-
-        camera.view_size = Vec2 {
-            x: 2560.0,
-            y: 1600.0,
-        };
-        assert_eq!(
-            screen_offset_to_world(offset, &camera),
-            Vec2 {
-                x: -400.0,
-                y: -160.0
-            }
-        );
-    }
-
-    #[test]
-    fn screen_grip_keeps_its_visual_point_through_field_camera_conversion() {
-        let pointer = (460.0, 280.0);
-        let visual_location = Point::from((320, 180));
-        let offset = screen_grip_offset(pointer, visual_location);
-        let output = Rectangle::new((0, 0).into(), (1280, 800).into());
-        let mut camera = camera_at_rest();
-
-        assert_eq!(
-            offset,
-            Vec2 {
-                x: -140.0,
-                y: -100.0
-            }
-        );
-        assert_eq!(
-            world_location_from_screen_grip(pointer, offset, &camera, output),
-            visual_location
-        );
-
-        camera.view_size = Vec2 {
-            x: 2560.0,
-            y: 1600.0,
-        };
-        assert_eq!(
-            world_location_from_screen_grip(pointer, offset, &camera, output),
-            Point::from((0, -40))
-        );
-    }
-
-    #[test]
     fn source_grip_stays_inside_a_window_when_destination_zoom_shrinks_it() {
         let source_offset = Vec2 {
             x: -900.0,
             y: -400.0,
         };
-        let anchor = WindowGrabAnchor::Source(source_offset);
+        let anchor = WindowGrabAnchor(source_offset);
         let output = Rectangle::new((1280, 0).into(), (1280, 800).into());
         let mut camera = camera_at_rest();
         camera.center = Vec2 { x: 740.0, y: 450.0 };
@@ -1548,7 +1366,6 @@ mod tests {
         let pointer = (2200.0, 500.0);
 
         let location = anchor.world_location(pointer, &camera, output);
-        let visual_offset = anchor.screen_offset(&camera);
         let world = screen_to_world_on_output(pointer, &camera, output);
 
         assert_eq!(
@@ -1557,42 +1374,6 @@ mod tests {
                 (world.x + source_offset.x).round() as i32,
                 (world.y + source_offset.y).round() as i32,
             ))
-        );
-        assert_eq!(
-            visual_offset,
-            Vec2 {
-                x: -450.0,
-                y: -200.0,
-            }
-        );
-        // The same logical point remains under the cursor: a grip 900 units
-        // into a 1000-unit-wide window becomes 450 px into its 500 px visual.
-        assert!(-visual_offset.x < 1000.0 * crate::input::zoom::scale(&camera));
-        assert!(-visual_offset.y < 500.0 * crate::input::zoom::scale(&camera));
-    }
-
-    #[test]
-    fn source_and_screen_anchors_scale_differently_across_outputs() {
-        let mut camera = camera_at_rest();
-        camera.view_size = Vec2 {
-            x: 2560.0,
-            y: 1600.0,
-        };
-        let offset = Vec2 {
-            x: -300.0,
-            y: -120.0,
-        };
-
-        assert_eq!(
-            WindowGrabAnchor::Source(offset).screen_offset(&camera),
-            Vec2 {
-                x: -150.0,
-                y: -60.0,
-            }
-        );
-        assert_eq!(
-            WindowGrabAnchor::Screen(offset).screen_offset(&camera),
-            offset
         );
     }
 }

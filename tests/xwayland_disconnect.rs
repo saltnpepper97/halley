@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use halley_ipc::{ClusterRequest, ClusterTarget, NodeRequest, NodeSelector, Request, Response};
+use halley_ipc::{Request, Response, WindowRequest, WindowSelector};
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
     wl_subcompositor, wl_subsurface, wl_surface,
@@ -38,20 +38,16 @@ use x11rb::wrapper::ConnectionExt as _;
 
 #[path = "support/accessible_capture.rs"]
 mod accessible_capture;
-#[path = "support/alt_tab_clusters.rs"]
-mod alt_tab_clusters;
 #[path = "support/alt_tab_visibility.rs"]
 mod alt_tab_visibility;
-#[path = "support/bearings_restore.rs"]
-mod bearings_restore;
-#[path = "support/cluster_creation_field.rs"]
-mod cluster_creation_field;
-#[path = "support/collapsed_node_close.rs"]
-mod collapsed_node_close;
-#[path = "support/decay_notice_restore.rs"]
-mod decay_notice_restore;
-#[path = "support/empty_cluster.rs"]
-mod empty_cluster;
+#[path = "support/attention.rs"]
+mod attention;
+#[path = "support/browse.rs"]
+mod browse;
+#[path = "support/carry.rs"]
+mod carry;
+#[path = "support/decay.rs"]
+mod decay;
 #[path = "support/fifo_nested.rs"]
 mod fifo_nested;
 #[path = "support/fullscreen_multi_output.rs"]
@@ -64,8 +60,8 @@ mod image_copy_client;
 mod image_copy_nested;
 #[path = "support/keyboard_leds.rs"]
 mod keyboard_leds;
-#[path = "support/landmark_presentation.rs"]
-mod landmark_presentation;
+#[path = "support/mouse_binds.rs"]
+mod mouse_binds;
 #[path = "support/multi_keyboard.rs"]
 mod multi_keyboard;
 #[path = "support/offscreen_pointer.rs"]
@@ -74,18 +70,24 @@ mod offscreen_pointer;
 mod output_management;
 #[path = "support/output_origin.rs"]
 mod output_origin;
+#[path = "support/pins.rs"]
+mod pins;
 #[path = "support/pointer_warp.rs"]
 mod pointer_warp;
 #[path = "support/resize_drag.rs"]
 mod resize_drag;
 #[path = "support/steam_close.rs"]
 mod steam_close;
-#[path = "support/surface_dismissal.rs"]
-mod surface_dismissal;
+#[path = "support/tiling.rs"]
+mod tiling;
 #[path = "support/commit_timing_nested.rs"]
 mod timing_nested;
+#[path = "support/window_animations.rs"]
+mod window_animations;
 #[path = "support/window_movement.rs"]
 mod window_movement;
+#[path = "support/workspaces.rs"]
+mod workspaces;
 #[path = "support/x11_fullscreen_negotiation.rs"]
 mod x11_fullscreen_negotiation;
 
@@ -109,29 +111,28 @@ fn wait_for<T>(description: &str, mut probe: impl FnMut() -> Option<T>) -> T {
 }
 
 impl Fixture {
-    fn new(layout: &str) -> Self {
-        Self::with_config(layout, "")
+    fn new() -> Self {
+        Self::with_config("")
     }
 
-    fn with_config(layout: &str, extra: &str) -> Self {
-        Self::with_capture_config(layout, extra, false)
+    fn with_config(extra: &str) -> Self {
+        Self::with_capture_config(extra, false)
     }
 
-    fn with_capture_config(layout: &str, extra: &str, capture: bool) -> Self {
-        Self::with_backend(layout, extra, capture, false)
+    fn with_capture_config(extra: &str, capture: bool) -> Self {
+        Self::with_backend(extra, capture, false)
     }
 
     fn with_two_outputs(extra: &str) -> Self {
-        Self::with_backend("stacking", extra, true, true)
+        Self::with_backend(extra, true, true)
     }
 
-    fn with_backend(layout: &str, extra: &str, capture: bool, two_outputs: bool) -> Self {
-        Self::with_layout_backend(layout, extra, capture, two_outputs, None)
+    fn with_backend(extra: &str, capture: bool, two_outputs: bool) -> Self {
+        Self::with_layout_backend(extra, capture, two_outputs, None)
     }
 
     fn with_output_layout(positions: &str) -> Self {
         Self::with_layout_backend(
-            "stacking",
             "animations:\n enabled false\nend\n",
             true,
             true,
@@ -140,7 +141,6 @@ impl Fixture {
     }
 
     fn with_layout_backend(
-        layout: &str,
         extra: &str,
         capture: bool,
         two_outputs: bool,
@@ -165,20 +165,23 @@ impl Fixture {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let config = path.join("halley.rune");
         let bindings = if two_outputs {
-            "  \"alt+tab\" \"cycle-focus\"\n  \"F6\" \"cluster-mode\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n"
+            "  \"alt+tab\" \"cycle-focus\"\n  \"alt+q\" \"close-focused\"\n  \"F7\" \"close-focused\"\n  \"F8\" \"resize-window-right\"\n  \"F9\" \"resize-window-down\"\n  \"F10\" \"toggle-fullscreen\"\n  \"F1\" \"carry\"\n  \"F2\" \"carry-drop\"\n  \"F3\" \"carry-drawer\"\n  \"F4\" \"maximize-focused\"\n  \"F6\" \"carry-scatter\"\n  \"F11\" \"browse\"\n  \"Insert\" \"bring-back\"\n  \"Home\" \"zoom-out\"\n  \"End\" \"zoom-in\"\n  \"Pause\" \"tiling\"\n  \"Prior\" \"tile-toggle\"\n  \"Next\" \"tile-rotate\"\n  \"Delete\" \"tile-even\"\n  \"alt+x\" \"drop-behind\"\n  \"alt+shift+x\" \"fetch-behind\"\n  \"alt+right\" \"tile-move right\"\n  \"alt+left\" \"tile-move left\"\n  \"F5\" \"toggle-focused-pin\"\n  \"alt+h\" \"toggle-pins-hidden\"\n  \"$var.mod+click-left\" \"move-window\"\n  \"$var.mod+click-right\" \"resize-window\"\n"
         } else {
             ""
         };
         let bindings = if output_layout.is_some() {
-            format!(
-                "{bindings}  \"F11\" \"arrange-visible\"\n  \"F12\" \"zoom-fit\"\n  \"F5\" \"toggle-focused-pin\"\n  \"F4\" \"maximize-focused\"\n"
-            )
+            format!("{bindings}  \"F12\" \"zoom-fit\"\n")
         } else {
             bindings.to_string()
         };
-        fs::write(&config, format!(
-            "autostart:\n  cluster:\n    name \"Disconnect regression\"\n    layout \"{layout}\"\n    members []\n  end\nend\nkeybinds:\n{bindings}end\n{extra}\nscreenshot:\n  directory \"{}\"\nend\n", path.join("screenshots").display()
-        )).unwrap();
+        fs::write(
+            &config,
+            format!(
+                "keybinds:\n{bindings}end\n{extra}\nscreenshot:\n  directory \"{}\"\nend\n",
+                path.join("screenshots").display()
+            ),
+        )
+        .unwrap();
         let log = File::create(path.join("console.log")).unwrap();
         let binary = if two_outputs {
             std::env::var_os("HALLEY_TEST_WINIT_SERVER").expect(
@@ -268,25 +271,35 @@ impl Fixture {
             .response
     }
 
-    fn nodes(&mut self) -> Vec<halley_ipc::NodeInfo> {
-        match self.request(Request::Node(NodeRequest::List { output: None })) {
-            Response::NodeList(list) => list
+    fn windows(&mut self) -> Vec<halley_ipc::WindowInfo> {
+        match self.request(Request::Window(WindowRequest::List { output: None })) {
+            Response::WindowList(list) => list
                 .outputs
                 .into_iter()
-                .flat_map(|output| output.nodes)
+                .flat_map(|output| output.windows)
                 .collect(),
-            response => panic!("unexpected nodes response: {response:?}"),
+            response => panic!("unexpected windows response: {response:?}"),
         }
     }
 
-    fn node(&mut self, title: &str) -> halley_ipc::NodeInfo {
+    fn window(&mut self, title: &str) -> halley_ipc::WindowInfo {
         wait_for(title, || {
-            self.nodes().into_iter().find(|node| node.title == title)
+            self.windows().into_iter().find(|info| info.title == title)
         })
     }
 
     fn ack(&mut self, request: Request) {
         assert!(matches!(self.request(request), Response::Ack));
+    }
+
+    /// Put a window, and any dialogs it has, on a workspace of its monitor.
+    /// Workspace 1 is the one showing at first.
+    fn send_to_workspace(&mut self, id: u64, number: u8) {
+        self.ack(Request::Workspace(halley_ipc::WorkspaceRequest::Move {
+            target: number.into(),
+            selector: Some(WindowSelector::Id(id)),
+            output: None,
+        }));
     }
 }
 
@@ -360,7 +373,6 @@ use wayland_protocols::xdg::foreign::zv2::client::{
 
 #[derive(Default)]
 struct NativeState {
-    outside_presses: usize,
     hold_layer_buffer: bool,
     pointer_buttons: Vec<(
         u32,
@@ -674,6 +686,15 @@ fn native_window_named(
     native_window_named_with_startup_maximize(fixture, title, app_id, rgba, false)
 }
 
+/// A window that takes every size it is given, also the first.
+fn native_window_that_resizes(
+    fixture: &Fixture,
+    title: &str,
+    rgba: [u32; 4],
+) -> (EventQueue<NativeState>, NativeState) {
+    native_window_with(fixture, title, &format!("test.{title}"), rgba, false, true)
+}
+
 fn native_window_named_with_startup_maximize(
     fixture: &Fixture,
     title: &str,
@@ -681,8 +702,26 @@ fn native_window_named_with_startup_maximize(
     rgba: [u32; 4],
     startup_maximize: bool,
 ) -> (EventQueue<NativeState>, NativeState) {
+    native_window_with(
+        fixture,
+        title,
+        app_id,
+        rgba,
+        startup_maximize,
+        startup_maximize,
+    )
+}
+
+fn native_window_with(
+    fixture: &Fixture,
+    title: &str,
+    app_id: &str,
+    rgba: [u32; 4],
+    startup_maximize: bool,
+    resizes: bool,
+) -> (EventQueue<NativeState>, NativeState) {
     let (mut queue, mut state) = native_connection(fixture);
-    state.resize_for_configures = startup_maximize;
+    state.resize_for_configures = resizes;
     let handle = queue.handle();
     let registry = state.registry.as_ref().unwrap().clone();
     let compositor: wl_compositor::WlCompositor =
@@ -762,14 +801,14 @@ fn observe_keyboard(
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
         "focus parent",
         "firefox",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let parent_id = fixture.node("focus parent").id;
+    let parent_id = fixture.window("focus parent").id;
     let _keyboard = observe_keyboard(&mut parent_queue, &mut parent);
     let exporter: zxdg_exporter_v2::ZxdgExporterV2 = parent.registry.as_ref().unwrap().bind(
         parent.globals["zxdg_exporter_v2"],
@@ -787,14 +826,14 @@ fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
         "unrelated",
         [0, 0, u32::MAX, u32::MAX],
     );
-    fixture.node("focus unrelated");
+    fixture.window("focus unrelated");
     let (mut dialog_queue, mut dialog) = native_window_named(
         &fixture,
         "focus portal dialog",
         "xdg-desktop-portal-gtk",
         [0, u32::MAX, 0, u32::MAX],
     );
-    let dialog_id = fixture.node("focus portal dialog").id;
+    let dialog_id = fixture.window("focus portal dialog").id;
     let importer: zxdg_importer_v2::ZxdgImporterV2 = dialog.registry.as_ref().unwrap().bind(
         dialog.globals["zxdg_importer_v2"],
         1,
@@ -808,8 +847,8 @@ fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
     );
     _imported.set_parent_of(dialog.surface.as_ref().unwrap());
     dialog_queue.roundtrip(&mut dialog).unwrap();
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(dialog_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(dialog_id)),
         output: None,
     }));
     parent_queue.roundtrip(&mut parent).unwrap();
@@ -825,9 +864,9 @@ fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
             parent_queue.roundtrip(&mut parent).unwrap();
             (parent.keyboard_focused
                 && fixture
-                    .nodes()
+                    .windows()
                     .iter()
-                    .any(|node| node.id == parent_id && node.focused))
+                    .any(|info| info.id == parent_id && info.focused))
             .then_some(())
         },
     );
@@ -837,15 +876,15 @@ fn closing_portal_dialog_returns_keyboard_focus_to_parent_before_mru_window() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
     use x11rb::protocol::xproto::PropMode;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
     let parent = x11_window(&x11, "X focus parent");
-    let parent_id = fixture.node("X focus parent").id;
+    let parent_id = fixture.window("X focus parent").id;
     thread::sleep(Duration::from_millis(5));
     let _other = x11_window(&x11, "X focus unrelated");
-    let other_id = fixture.node("X focus unrelated").id;
+    let other_id = fixture.window("X focus unrelated").id;
     let dialog = x11_window(&x11, "X focus dialog");
-    let dialog_id = fixture.node("X focus dialog").id;
+    let dialog_id = fixture.window("X focus dialog").id;
     x11.change_property32(
         PropMode::REPLACE,
         dialog,
@@ -857,8 +896,8 @@ fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
     .check()
     .unwrap();
     x11.flush().unwrap();
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(parent_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(parent_id)),
         output: None,
     }));
     let root = x11.setup().roots[0].root;
@@ -871,13 +910,13 @@ fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
         .then_some(())
     });
     thread::sleep(Duration::from_millis(5));
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(other_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(other_id)),
         output: None,
     }));
     thread::sleep(Duration::from_millis(5));
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(dialog_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(dialog_id)),
         output: None,
     }));
     x11.unmap_window(dialog).unwrap().check().unwrap();
@@ -886,9 +925,9 @@ fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
         let actual = x11.get_input_focus().ok()?.reply().ok()?.focus;
         (actual == parent
             && fixture
-                .nodes()
+                .windows()
                 .iter()
-                .any(|node| node.id == parent_id && node.focused))
+                .any(|info| info.id == parent_id && info.focused))
         .then_some(())
     });
 }
@@ -897,22 +936,22 @@ fn closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn dialog_close_respects_focus_policy_and_parent_availability() {
     use x11rb::protocol::xproto::PropMode;
-    for case in ["background", "disabled", "collapsed", "destroyed", "nested"] {
+    for case in ["background", "disabled", "hidden", "destroyed", "nested"] {
         let extra = if case == "disabled" {
             "field:\n  close-restore-focus false\nend\n"
         } else {
             ""
         };
-        let mut fixture = Fixture::with_config("tiling", extra);
+        let mut fixture = Fixture::with_config(extra);
         let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
         let ancestor = x11_window(&x11, "guard ancestor");
-        let ancestor_id = fixture.node("guard ancestor").id;
+        let ancestor_id = fixture.window("guard ancestor").id;
         let parent = x11_window(&x11, "guard parent");
-        let parent_id = fixture.node("guard parent").id;
+        let parent_id = fixture.window("guard parent").id;
         let other = x11_window(&x11, "guard unrelated");
-        let other_id = fixture.node("guard unrelated").id;
+        let other_id = fixture.window("guard unrelated").id;
         let dialog = x11_window(&x11, "guard dialog");
-        let dialog_id = fixture.node("guard dialog").id;
+        let dialog_id = fixture.window("guard dialog").id;
         for (child, owner) in [(parent, ancestor), (dialog, parent)] {
             x11.change_property32(
                 PropMode::REPLACE,
@@ -928,8 +967,8 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
         // Round trips on both connections ensure the late parent notification
         // is handled before testing close succession.
         x11.flush().unwrap();
-        fixture.ack(Request::Node(NodeRequest::Focus {
-            selector: Some(NodeSelector::Id(parent_id)),
+        fixture.ack(Request::Window(WindowRequest::Focus {
+            selector: Some(WindowSelector::Id(parent_id)),
             output: None,
         }));
         let root = x11.setup().roots[0].root;
@@ -941,51 +980,51 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
                 < frames.iter().position(|frame| *frame == dialog_frame)?)
             .then_some(())
         });
-        if case == "collapsed" || case == "nested" {
-            fixture.ack(Request::Node(NodeRequest::Collapse {
-                selector: Some(NodeSelector::Id(parent_id)),
-                output: None,
-            }));
-        }
-        if case == "collapsed" {
-            fixture.ack(Request::Node(NodeRequest::Collapse {
-                selector: Some(NodeSelector::Id(ancestor_id)),
-                output: None,
-            }));
+        // A dialog follows its parent, so it is brought back afterwards.
+        if case == "hidden" || case == "nested" {
+            fixture.send_to_workspace(
+                if case == "hidden" {
+                    ancestor_id
+                } else {
+                    parent_id
+                },
+                2,
+            );
+            fixture.send_to_workspace(dialog_id, 1);
         }
         if case == "destroyed" {
             x11.destroy_window(parent).unwrap().check().unwrap();
             x11.destroy_window(ancestor).unwrap().check().unwrap();
             wait_for("parents removed", || {
                 (!fixture
-                    .nodes()
+                    .windows()
                     .iter()
-                    .any(|node| node.id == parent_id || node.id == ancestor_id))
+                    .any(|info| info.id == parent_id || info.id == ancestor_id))
                 .then_some(())
             });
         }
         thread::sleep(Duration::from_millis(5));
-        fixture.ack(Request::Node(NodeRequest::Focus {
-            selector: Some(NodeSelector::Id(other_id)),
+        fixture.ack(Request::Window(WindowRequest::Focus {
+            selector: Some(WindowSelector::Id(other_id)),
             output: None,
         }));
         if case != "background" {
             thread::sleep(Duration::from_millis(5));
-            fixture.ack(Request::Node(NodeRequest::Focus {
-                selector: Some(NodeSelector::Id(dialog_id)),
+            fixture.ack(Request::Window(WindowRequest::Focus {
+                selector: Some(WindowSelector::Id(dialog_id)),
                 output: None,
             }));
         }
         x11.unmap_window(dialog).unwrap().check().unwrap();
         x11.flush().unwrap();
         wait_for(case, || {
-            let nodes = fixture.nodes();
-            if nodes.iter().any(|node| node.id == dialog_id) {
+            let windows = fixture.windows();
+            if windows.iter().any(|info| info.id == dialog_id) {
                 return None;
             }
             let actual = x11.get_input_focus().ok()?.reply().ok()?.focus;
             if case == "disabled" {
-                (!nodes.iter().any(|node| node.focused)
+                (!windows.iter().any(|info| info.focused)
                     && actual != parent
                     && actual != ancestor
                     && actual != other)
@@ -997,18 +1036,15 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
                     (other, other_id)
                 };
                 (actual == expected
-                    && nodes
+                    && windows
                         .iter()
-                        .any(|node| node.id == expected_id && node.focused)
-                    && nodes
+                        .any(|info| info.id == expected_id && info.focused)
+                    && windows
                         .iter()
-                        .filter(|node| {
-                            node.id == parent_id || (case == "collapsed" && node.id == ancestor_id)
+                        .filter(|info| {
+                            info.id == parent_id || (case == "hidden" && info.id == ancestor_id)
                         })
-                        .all(|node| {
-                            case != "collapsed" && case != "nested"
-                                || node.state == halley_ipc::NodeState::Node
-                        }))
+                        .all(|info| case != "hidden" && case != "nested" || !info.visible))
                 .then_some(())
             }
         });
@@ -1017,94 +1053,46 @@ fn dialog_close_respects_focus_policy_and_parent_availability() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_windows() {
-    for layout in ["stacking", "tiling"] {
-        let mut fixture = Fixture::new(layout);
-        let _native = native_window(&fixture);
-        let native_id = fixture.node("surviving native window").id;
-        let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
-        x11_window(&x11, "collapsed X11 window");
-        let collapsed = fixture.node("collapsed X11 window").id;
-        fixture.ack(Request::Node(NodeRequest::Collapse {
-            selector: Some(NodeSelector::Id(collapsed)),
-            output: None,
-        }));
-        let cluster = wait_for("startup cluster", || {
-            match fixture.request(Request::Cluster(ClusterRequest::List { output: None })) {
-                Response::ClusterList(list) => list
-                    .outputs
-                    .into_iter()
-                    .flat_map(|output| output.clusters)
-                    .next(),
-                _ => None,
-            }
-        });
-        fixture.ack(Request::Cluster(ClusterRequest::Open {
-            target: ClusterTarget::Id(cluster.id),
-            output: None,
-        }));
-        x11_window(&x11, "cluster X11 one");
-        fixture.node("cluster X11 one");
-        x11_window(&x11, "cluster X11 two");
-        fixture.node("cluster X11 two");
-        wait_for("two cluster members", || {
-            match fixture.request(Request::Cluster(ClusterRequest::Inspect {
-                target: ClusterTarget::Id(cluster.id),
-                output: None,
-            })) {
-                Response::ClusterInfo(info) if info.members.len() == 2 => Some(()),
-                _ => None,
-            }
-        });
-        assert!(fixture.nodes().iter().any(|node| node.id == collapsed));
-        assert_eq!(
-            unsafe { libc::kill(fixture.xwayland as i32, libc::SIGKILL) },
-            0
-        );
-        wait_for("all X11 node records removed", || {
-            let nodes = fixture.nodes();
-            (!nodes.iter().any(|node| node.title.contains("X11"))).then_some(())
-        });
-        let native = fixture
-            .nodes()
+fn disconnect_removes_live_and_hidden_x11_windows_preserving_native_windows() {
+    let mut fixture = Fixture::new();
+    let _native = native_window(&fixture);
+    let native_id = fixture.window("surviving native window").id;
+    let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
+    x11_window(&x11, "hidden X11 window");
+    let hidden = fixture.window("hidden X11 window").id;
+    fixture.send_to_workspace(hidden, 2);
+    x11_window(&x11, "live X11 one");
+    fixture.window("live X11 one");
+    x11_window(&x11, "live X11 two");
+    fixture.window("live X11 two");
+    assert!(fixture.windows().iter().any(|info| info.id == hidden));
+    assert_eq!(
+        unsafe { libc::kill(fixture.xwayland as i32, libc::SIGKILL) },
+        0
+    );
+    wait_for("all X11 window records removed", || {
+        let windows = fixture.windows();
+        (!windows.iter().any(|info| info.title.contains("X11"))).then_some(())
+    });
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(native_id)),
+        output: None,
+    }));
+    wait_for("native client focus after disconnect", || {
+        fixture
+            .windows()
             .into_iter()
-            .find(|node| node.id == native_id)
-            .unwrap();
-        assert!(
-            !native.focused,
-            "hidden Field window must not take cluster focus"
-        );
-        match fixture.request(Request::Cluster(ClusterRequest::Inspect {
-            target: ClusterTarget::Id(cluster.id),
-            output: None,
-        })) {
-            Response::ClusterInfo(info) => {
-                assert!(info.members.is_empty());
-                assert!(info.summary.active);
-            }
-            response => panic!("cluster lost: {response:?}"),
-        }
-        fixture.ack(Request::Node(NodeRequest::Focus {
-            selector: Some(NodeSelector::Id(native_id)),
-            output: None,
-        }));
-        wait_for("native client focus after disconnect", || {
-            fixture
-                .nodes()
-                .into_iter()
-                .find(|node| node.id == native_id && node.focused)
-        });
-        assert!(fixture.process.try_wait().unwrap().is_none());
-        let log = fs::read_to_string(fixture.path.join("console.log")).unwrap();
-        assert!(log.contains("window manager disconnected"));
-        assert!(!log.contains("panicked"), "{log}");
-        let after_disconnect = log.split_once("window manager disconnected").unwrap().1;
-        assert!(
-            !after_disconnect.contains("failed to configure window geometry"),
-            "dead X11 windows must not keep generating configure requests: {log}"
-        );
-        eprintln!("{layout}: collapsed and cluster X11 cleanup, native survival and focus passed");
-    }
+            .find(|info| info.id == native_id && info.focused)
+    });
+    assert!(fixture.process.try_wait().unwrap().is_none());
+    let log = fs::read_to_string(fixture.path.join("console.log")).unwrap();
+    assert!(log.contains("window manager disconnected"));
+    assert!(!log.contains("panicked"), "{log}");
+    let after_disconnect = log.split_once("window manager disconnected").unwrap().1;
+    assert!(
+        !after_disconnect.contains("failed to configure window geometry"),
+        "dead X11 windows must not keep generating configure requests: {log}"
+    );
 }
 
 #[test]
@@ -1112,9 +1100,9 @@ fn disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_window
 fn display_scale_reload_updates_live_clients_and_native_resolution_capture() {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::FileExt;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
-    fixture.node("surviving native window");
+    fixture.window("surviving native window");
     for scale in [1.5, 2.0, 1.0] {
         fs::write(fixture.path.join("halley.rune"), format!("keybinds:\nend\nview:\n  output:\n    name \"winit\"\n    scale {scale}\n  end\nend\n")).unwrap();
         fixture.ack(Request::ConfigReload);
@@ -1195,16 +1183,16 @@ fn display_scale_reload_updates_live_clients_and_native_resolution_capture() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn parent_dialog_stacking_survives_focus_and_late_x11_parent_changes() {
     use x11rb::protocol::xproto::PropMode;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (x11, _) = RustConnection::connect(Some(&fixture.display)).unwrap();
     let parent = x11_window(&x11, "stacking parent");
-    let parent_id = fixture.node("stacking parent").id;
+    let parent_id = fixture.window("stacking parent").id;
     let child = x11_window(&x11, "stacking child");
-    fixture.node("stacking child");
+    fixture.window("stacking child");
     let grandchild = x11_window(&x11, "stacking grandchild");
-    fixture.node("stacking grandchild");
+    fixture.window("stacking grandchild");
     let unrelated = x11_window(&x11, "stacking unrelated");
-    let unrelated_id = fixture.node("stacking unrelated").id;
+    let unrelated_id = fixture.window("stacking unrelated").id;
     for (window, owner) in [(child, parent), (grandchild, child)] {
         x11.change_property32(
             PropMode::REPLACE,
@@ -1251,20 +1239,20 @@ fn parent_dialog_stacking_survives_focus_and_late_x11_parent_changes() {
     // Repeat: deduplicated X stack publishing must still repair each actual
     // XWM raise, even though the compositor's final order is unchanged.
     for _ in 0..3 {
-        fixture.ack(Request::Node(NodeRequest::Focus {
-            selector: Some(NodeSelector::Id(parent_id)),
+        fixture.ack(Request::Window(WindowRequest::Focus {
+            selector: Some(WindowSelector::Id(parent_id)),
             output: None,
         }));
         assert_stack(&[unrelated, parent, child, grandchild]);
         assert!(
             fixture
-                .nodes()
+                .windows()
                 .iter()
-                .any(|node| node.id == parent_id && node.focused)
+                .any(|info| info.id == parent_id && info.focused)
         );
     }
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(unrelated_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(unrelated_id)),
         output: None,
     }));
     assert_stack(&[parent, child, grandchild, unrelated]);
@@ -1289,13 +1277,13 @@ fn parent_dialog_stacking_survives_focus_and_late_x11_parent_changes() {
     x11.flush().unwrap();
     wait_for("destroyed dialog parent removed", || {
         (!fixture
-            .nodes()
+            .windows()
             .iter()
-            .any(|node| node.title == "stacking grandchild"))
+            .any(|info| info.title == "stacking grandchild"))
         .then_some(())
     });
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(parent_id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(parent_id)),
         output: None,
     }));
     assert!(fixture.process.try_wait().unwrap().is_none());
@@ -1306,14 +1294,14 @@ fn parent_dialog_stacking_survives_focus_and_late_x11_parent_changes() {
 fn imported_portal_dialog_stays_visible_above_a_raised_browser() {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::FileExt;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut browser_queue, mut browser) = native_window_named(
         &fixture,
         "portal browser",
         "firefox",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let parent_id = fixture.node("portal browser").id;
+    let parent_id = fixture.window("portal browser").id;
     let exporter: zxdg_exporter_v2::ZxdgExporterV2 = browser.registry.as_ref().unwrap().bind(
         browser.globals["zxdg_exporter_v2"],
         1,
@@ -1332,7 +1320,7 @@ fn imported_portal_dialog_stays_visible_above_a_raised_browser() {
         "xdg-desktop-portal-gtk",
         [0, u32::MAX, 0, u32::MAX],
     );
-    let dialog_id = fixture.node("portal save dialog").id;
+    let dialog_id = fixture.window("portal save dialog").id;
     let importer: zxdg_importer_v2::ZxdgImporterV2 = portal.registry.as_ref().unwrap().bind(
         portal.globals["zxdg_importer_v2"],
         1,
@@ -1347,17 +1335,17 @@ fn imported_portal_dialog_stays_visible_above_a_raised_browser() {
     imported.set_parent_of(portal.surface.as_ref().unwrap());
     portal_queue.roundtrip(&mut portal).unwrap();
     wait_for("cross-client parent visible in IPC", || {
-        fixture.nodes().into_iter().find(|node| {
-            node.id == dialog_id
-                && node
+        fixture.windows().into_iter().find(|info| {
+            info.id == dialog_id
+                && info
                     .parent
                     .as_ref()
-                    .is_some_and(|parent| parent.node_id == Some(parent_id))
+                    .is_some_and(|parent| parent.window_id == Some(parent_id))
         })
     });
     for _ in 0..3 {
-        fixture.ack(Request::Node(NodeRequest::Focus {
-            selector: Some(NodeSelector::Id(parent_id)),
+        fixture.ack(Request::Window(WindowRequest::Focus {
+            selector: Some(WindowSelector::Id(parent_id)),
             output: None,
         }));
         browser_queue.roundtrip(&mut browser).unwrap();
@@ -1419,9 +1407,9 @@ fn imported_portal_dialog_stays_visible_above_a_raised_browser() {
     portal_queue.roundtrip(&mut portal).unwrap();
     wait_for("import teardown removes parent", || {
         fixture
-            .nodes()
+            .windows()
             .into_iter()
-            .find(|node| node.id == dialog_id && node.parent.is_none())
+            .find(|info| info.id == dialog_id && info.parent.is_none())
     });
     assert!(fixture.process.try_wait().unwrap().is_none());
 }
@@ -1482,16 +1470,16 @@ fn assert_native_focus(
         queue.roundtrip(state).unwrap();
         (state.keyboard_focused
             && fixture
-                .nodes()
+                .windows()
                 .iter()
-                .any(|node| node.id == id && node.focused))
+                .any(|info| info.id == id && info.focused))
         .then_some(())
     });
 }
 
 fn request_native_focus(fixture: &mut Fixture, id: u64) {
-    fixture.ack(Request::Node(NodeRequest::Focus {
-        selector: Some(NodeSelector::Id(id)),
+    fixture.ack(Request::Window(WindowRequest::Focus {
+        selector: Some(WindowSelector::Id(id)),
         output: None,
     }));
 }
@@ -1499,14 +1487,14 @@ fn request_native_focus(fixture: &mut Fixture, id: u64) {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
         "modal parent",
         "firefox",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let parent_id = fixture.node("modal parent").id;
+    let parent_id = fixture.window("modal parent").id;
     let _parent_keyboard = observe_keyboard(&mut parent_queue, &mut parent);
     let (mut other_queue, mut other) = native_window_named(
         &fixture,
@@ -1514,7 +1502,7 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
         "unrelated",
         [0, 0, u32::MAX, u32::MAX],
     );
-    let other_id = fixture.node("modal unrelated").id;
+    let other_id = fixture.window("modal unrelated").id;
     let _other_keyboard = observe_keyboard(&mut other_queue, &mut other);
     let (mut child_queue, mut child) = native_window_named(
         &fixture,
@@ -1522,7 +1510,7 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
         "xdg-desktop-portal-gtk",
         [0, u32::MAX, 0, u32::MAX],
     );
-    let child_id = fixture.node("modal portal dialog").id;
+    let child_id = fixture.window("modal portal dialog").id;
     let _child_keyboard = observe_keyboard(&mut child_queue, &mut child);
     let imported =
         import_native_parent(&mut parent_queue, &mut parent, &mut child_queue, &mut child);
@@ -1533,7 +1521,7 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
     dialog.set_modal();
     child_queue.roundtrip(&mut child).unwrap();
     assert_native_focus(&mut fixture, child_id, &mut child_queue, &mut child);
-    assert!(fixture.node("modal portal dialog").modal);
+    assert!(fixture.window("modal portal dialog").modal);
     parent_queue.roundtrip(&mut parent).unwrap();
     assert!(!parent.keyboard_focused);
     request_native_focus(&mut fixture, other_id);
@@ -1542,7 +1530,7 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
     assert_native_focus(&mut fixture, child_id, &mut child_queue, &mut child);
     dialog.unset_modal();
     child_queue.roundtrip(&mut child).unwrap();
-    assert!(!fixture.node("modal portal dialog").modal);
+    assert!(!fixture.window("modal portal dialog").modal);
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, parent_id, &mut parent_queue, &mut parent);
     request_native_focus(&mut fixture, other_id);
@@ -1584,15 +1572,15 @@ fn xdg_dialog_modal_focus_tracks_hints_and_cross_client_parent_lifetime() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
-    let mut fixture = Fixture::new("stacking");
+fn xdg_dialog_nested_and_hidden_children_do_not_strand_keyboard_focus() {
+    let mut fixture = Fixture::new();
     let (mut parent_queue, mut parent) = native_window_named(
         &fixture,
         "nested modal parent",
         "firefox",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let parent_id = fixture.node("nested modal parent").id;
+    let parent_id = fixture.window("nested modal parent").id;
     let _parent_keyboard = observe_keyboard(&mut parent_queue, &mut parent);
     let (mut child_queue, mut child) = native_window_named(
         &fixture,
@@ -1600,7 +1588,7 @@ fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
         "portal",
         [0, u32::MAX, 0, u32::MAX],
     );
-    let child_id = fixture.node("nested modal child").id;
+    let child_id = fixture.window("nested modal child").id;
     let _child_keyboard = observe_keyboard(&mut child_queue, &mut child);
     let _parent_import =
         import_native_parent(&mut parent_queue, &mut parent, &mut child_queue, &mut child);
@@ -1613,7 +1601,7 @@ fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
         "portal",
         [0, 0, u32::MAX, u32::MAX],
     );
-    let nested_id = fixture.node("nested modal grandchild").id;
+    let nested_id = fixture.window("nested modal grandchild").id;
     let _nested_keyboard = observe_keyboard(&mut nested_queue, &mut nested);
     let _nested_import =
         import_native_parent(&mut child_queue, &mut child, &mut nested_queue, &mut nested);
@@ -1622,16 +1610,10 @@ fn xdg_dialog_nested_and_collapsed_children_do_not_strand_keyboard_focus() {
     nested_queue.roundtrip(&mut nested).unwrap();
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, nested_id, &mut nested_queue, &mut nested);
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(nested_id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(nested_id, 2);
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, child_id, &mut child_queue, &mut child);
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(child_id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(child_id, 2);
     request_native_focus(&mut fixture, parent_id);
     assert_native_focus(&mut fixture, parent_id, &mut parent_queue, &mut parent);
 }
@@ -1648,7 +1630,6 @@ fn backdrop_blur_methods_reload_over_real_translucent_kitty() {
     }
 
     let mut fixture = Fixture::with_config(
-        "tiling",
         r#"
 rules:
   window-rule:
@@ -1710,7 +1691,7 @@ end
         .env_remove("DISPLAY").env_remove("WAYLAND_SOCKET")
         .stdout(Stdio::from(log.try_clone().unwrap())).stderr(Stdio::from(log))
         .spawn().unwrap());
-    fixture.node("Halley blur methods");
+    fixture.window("Halley blur methods");
     thread::sleep(Duration::from_millis(1500));
     let mut captures: HashMap<&str, Vec<u8>> = HashMap::new();
     let mut last_sample = None::<Vec<u8>>;
@@ -1920,7 +1901,6 @@ fn x11_pointer_confinement_finishes_fullscreen_and_preserves_live_frames() {
         ChangeWindowAttributesAux, ClientMessageEvent, EventMask, GrabMode, GrabStatus,
     };
     let mut fixture = Fixture::with_config(
-        "stacking",
         r#"
 animations:
   window-open:
@@ -1936,7 +1916,7 @@ end
     );
     let (x11, _) = x11rb::connect(Some(&fixture.display)).unwrap();
     let window = x11_window(&x11, "confined fullscreen regression");
-    fixture.node("confined fullscreen regression");
+    fixture.window("confined fullscreen regression");
     x11.change_window_attributes(
         window,
         &ChangeWindowAttributesAux::new().background_pixel(0xff0000),
@@ -2041,7 +2021,7 @@ fn startup_maximize_uses_a_windowed_fallback_and_preserves_initial_size_rules() 
         let extra = rule.map_or_else(String::new, |(width, height)| {
             format!("rules:\n  window-rule:\n    app-id \"halley.startup-size\"\n    width {width}\n    height {height}\n  end\nend\n")
         });
-        let mut fixture = Fixture::with_config("stacking", &extra);
+        let mut fixture = Fixture::with_config(&extra);
         let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
             panic!("missing outputs");
         };
@@ -2058,21 +2038,21 @@ fn startup_maximize_uses_a_windowed_fallback_and_preserves_initial_size_rules() 
         assert_eq!(state.first_configured_size, Some(expected));
         assert!(!state.configured_fullscreen);
         assert!(!state.configured_maximized);
-        fixture.node("startup maximized window");
+        fixture.window("startup maximized window");
     }
 }
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; checks native fullscreen decoration hints"]
 fn compositor_fullscreen_preserves_square_client_corners_across_nested_fullscreen() {
-    let mut fixture = Fixture::with_config("stacking", "animations:\n  enabled false\nend\n");
+    let mut fixture = Fixture::with_config("animations:\n  enabled false\nend\n");
     let (mut queue, mut state) = native_window_named(
         &fixture,
         "fullscreen client corners",
         "halley.fullscreen.client-corners",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    fixture.node("fullscreen client corners");
+    fixture.window("fullscreen client corners");
     state.resize_for_configures = true;
     let _manager: foreign_manager::ZwlrForeignToplevelManagerV1 =
         state.registry.as_ref().unwrap().bind(
@@ -2132,7 +2112,6 @@ fn compositor_fullscreen_preserves_square_client_corners_across_nested_fullscree
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn compositor_fullscreen_exit_releases_an_idle_client_that_keeps_its_buffer_size() {
     let mut fixture = Fixture::with_config(
-        "stacking",
         r#"
 animations:
   window-open:
@@ -2152,7 +2131,7 @@ end
         "halley.fixed-endpoint.regression",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    fixture.node("fixed fullscreen endpoint");
+    fixture.window("fixed fullscreen endpoint");
     state.resize_for_configures = true;
     let _manager: foreign_manager::ZwlrForeignToplevelManagerV1 =
         state.registry.as_ref().unwrap().bind(
@@ -2222,7 +2201,6 @@ fn shared_bounds_visual_preview() {
         }
     }
     let mut fixture = Fixture::with_config(
-        "stacking",
         r#"
 animations:
   window-open:
@@ -2319,7 +2297,6 @@ end
 #[ignore = "requires a Wayland desktop and XWayland; captures live fullscreen surface-tree changes"]
 fn fullscreen_capture_reuse_preserves_root_child_and_removal_updates() {
     let mut fixture = Fixture::with_config(
-        "tiling",
         r#"
 decorations:
   border:
@@ -2347,7 +2324,7 @@ end
         "halley.fullscreen.live-tree",
         [0, 0, 0, u32::MAX],
     );
-    fixture.node("fullscreen live tree");
+    fixture.window("fullscreen live tree");
     state.resize_for_configures = true;
     state.toplevel.as_ref().unwrap().set_fullscreen(None);
     wait_for("fullscreen configure for live-tree test", || {
@@ -2447,7 +2424,6 @@ fn fullscreen_blends_an_accepted_argb_buffer_without_opaque_regions() {
     use std::io::Write;
     use std::os::fd::AsFd;
     let mut fixture = Fixture::with_config(
-        "tiling",
         r#"
 animations:
   window-open:
@@ -2467,7 +2443,7 @@ end
         "halley.fullscreen.opaque-hint",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    fixture.node("fullscreen opaque hint");
+    fixture.window("fullscreen opaque hint");
     queue.roundtrip(&mut state).unwrap();
     // The outgoing single-pixel buffer is known opaque. The incoming ARGB
     // buffer has fully painted, opaque blue pixels but advertises no opaque
@@ -2526,7 +2502,6 @@ fn fullscreen_exit_chrome_regression(pan_during_exit: bool) {
     // Keep in sync with `duration-ms` below; slow enough to sample mid-exit.
     let duration_ms = 4000;
     let mut fixture = Fixture::with_config(
-        "tiling",
         r##"
 decorations:
   border:
@@ -2564,7 +2539,7 @@ end
         "halley.chrome.regression",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    fixture.node("fullscreen chrome pixels");
+    fixture.window("fullscreen chrome pixels");
     state.resize_for_configures = true;
     let manager: zxdg_decoration_manager_v1::ZxdgDecorationManagerV1 =
         state.registry.as_ref().unwrap().bind(
@@ -2700,12 +2675,10 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
     use halley_ipc::{
         CaptureRect, CaptureRequest, LocalCaptureMode, LocalCaptureRequest, ServerErrorKind,
     };
-    let mut fixture = Fixture::with_config(
-        "tiling",
-        "view:\n  output:\n    name \"winit\"\n    scale 1.5\n  end\nend\n",
-    );
+    let mut fixture =
+        Fixture::with_config("view:\n  output:\n    name \"winit\"\n    scale 1.5\n  end\nend\n");
     let (mut red_queue, mut red_state) = native_window(&fixture);
-    let red_id = fixture.node("surviving native window").id;
+    let red_id = fixture.window("surviving native window").id;
     let (mut blue_queue, mut blue_state) = native_window_named(
         &fixture,
         "surviving native window",
@@ -2733,11 +2706,11 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
         image::open(path).unwrap().to_rgba8()
     };
     let window = wait_for(
-        "red window pixels by node ID despite duplicate titles",
+        "red window pixels by window ID despite duplicate titles",
         || {
-            let image = read_capture(
-                fixture.request(Request::Capture(CaptureRequest::Window { node_id: red_id })),
-            );
+            let image = read_capture(fixture.request(Request::Capture(CaptureRequest::Window {
+                window_id: red_id,
+            })));
             let red = image
                 .pixels()
                 .filter(|pixel| pixel[0] > 245 && pixel[1] < 5 && pixel[2] < 5)
@@ -2769,14 +2742,16 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
     })));
     assert_eq!(region.dimensions(), (150, 120));
     let focused_before = fixture
-        .nodes()
+        .windows()
         .into_iter()
-        .find(|node| node.focused)
+        .find(|info| info.focused)
         .unwrap()
         .id;
     for (request, expected) in [
         (
-            CaptureRequest::Window { node_id: u64::MAX },
+            CaptureRequest::Window {
+                window_id: u64::MAX,
+            },
             ServerErrorKind::NotFound,
         ),
         (
@@ -2815,9 +2790,9 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
     );
     assert_eq!(
         fixture
-            .nodes()
+            .windows()
             .into_iter()
-            .find(|node| node.focused)
+            .find(|info| info.focused)
             .unwrap()
             .id,
         focused_before
@@ -2843,7 +2818,7 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
         CaptureRequest::Screen {
             output: Some(output.name.clone()),
         },
-        CaptureRequest::Window { node_id: red_id },
+        CaptureRequest::Window { window_id: red_id },
         CaptureRequest::Region {
             output: Some(output.name.clone()),
             rect: Some(rect),
@@ -2882,7 +2857,7 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
         if matches!(error.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock))
     );
     assert!(
-        matches!(fixture.request(Request::Capture(CaptureRequest::Window { node_id: red_id })),
+        matches!(fixture.request(Request::Capture(CaptureRequest::Window { window_id: red_id })),
         Response::ApiError(error) if error.kind == ServerErrorKind::Busy)
     );
     assert!(fixture.process.try_wait().unwrap().is_none());
@@ -2891,14 +2866,14 @@ fn explicit_capture_targets_save_without_confirmation_and_preserve_native_focus(
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn portal_monitor_capture_redacts_protected_window() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window_named(
         &fixture,
         "privacy test",
         "halley.privacy.secret",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    fixture.node("privacy test");
+    fixture.window("privacy test");
     queue.roundtrip(&mut state).unwrap();
     queue.roundtrip(&mut state).unwrap();
     let red_count = |pixels: &[u8]| {
@@ -2911,7 +2886,7 @@ fn portal_monitor_capture_redacts_protected_window() {
         let (pixels, _) = capture_frame_pixels(&mut fixture);
         (red_count(&pixels) > 1000).then_some(())
     });
-    let window_id = fixture.node("privacy test").id;
+    let window_id = fixture.window("privacy test").id;
     let mut cast =
         halley_ipc::Connection::connect_to(&fixture.path.join("halley/halley.sock")).unwrap();
     assert!(matches!(
@@ -2940,9 +2915,9 @@ fn portal_monitor_capture_redacts_protected_window() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn shared_window_indicator_follows_connection_lifetimes() {
     use halley_ipc::CaptureRequest;
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
-    fixture.node("surviving native window");
+    fixture.window("surviving native window");
     queue.roundtrip(&mut state).unwrap();
     let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
         panic!("missing output")
@@ -2967,7 +2942,7 @@ fn shared_window_indicator_follows_connection_lifetimes() {
             .count()
     };
     assert_eq!(indicator_count(&mut fixture), 0);
-    let window_id = fixture.node("surviving native window").id;
+    let window_id = fixture.window("surviving native window").id;
     let path = fixture.path.join("halley/halley.sock");
     let mut first = halley_ipc::Connection::connect_to(&path).unwrap();
     let mut second = halley_ipc::Connection::connect_to(&path).unwrap();
@@ -2997,7 +2972,7 @@ fn shared_window_indicator_follows_connection_lifetimes() {
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn portal_monitor_capture_redacts_layer_surface() {
-    let mut fixture = Fixture::new("tiling");
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_connection(&fixture);
     let handle = queue.handle();
     let registry = state.registry.as_ref().unwrap().clone();
@@ -3057,16 +3032,16 @@ fn active_window_stream_turns_black_when_rule_is_enabled() {
     use std::os::unix::fs::FileExt;
     let decorations =
         "decorations:\n  border:\n    size 0\n  end\n  titlebars:\n    enabled false\n  end\nend\n";
-    let mut fixture = Fixture::with_config("tiling", decorations);
+    let mut fixture = Fixture::with_config(decorations);
     let (mut queue, mut state) = native_window_named(
         &fixture,
         "privacy window",
         "halley.privacy.secret",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    fixture.node("privacy window");
+    fixture.window("privacy window");
     queue.roundtrip(&mut state).unwrap();
-    let window_id = fixture.node("privacy window").id;
+    let window_id = fixture.window("privacy window").id;
     let size = 240 * 160 * 4;
     let file = File::options()
         .read(true)

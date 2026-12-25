@@ -8,8 +8,8 @@ mod devices;
 mod gestures;
 
 pub use devices::{
-    AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, MouseSettings,
-    ScrollMethod, TapButtonMap,
+    AccelProfile, ClickMethod, DeviceKind, DeviceOverride, DeviceSettings, ScrollMethod,
+    TapButtonMap,
 };
 pub use gestures::{
     GestureAction, GestureBinding, GestureHoldBinding, GestureModifier, GestureScope,
@@ -50,7 +50,18 @@ pub struct Input {
     pub repeat_rate: i32,
     pub repeat_delay: i32,
     pub focus_mode: FocusMode,
+    /// Whether moving the mouse to another monitor focuses the window last used
+    /// there.
+    pub focus_monitor_on_enter: bool,
+    /// How long the mouse has to stay there first.
+    pub focus_monitor_delay_ms: u32,
     pub raise_on_click: bool,
+    /// The longest gap between two clicks that still make a double-click on a
+    /// titlebar.
+    pub double_click_ms: u32,
+    /// How far the pointer has to travel, in screen pixels, before a press on
+    /// a window starts moving it.
+    pub drag_threshold: f64,
     pub keyboard: KeyboardConfig,
     pub gestures: GestureSettings,
     pub touchpad: DeviceSettings,
@@ -67,7 +78,11 @@ impl Default for Input {
             repeat_rate: DEFAULT_REPEAT_RATE,
             repeat_delay: DEFAULT_REPEAT_DELAY,
             focus_mode: FocusMode::Click,
+            focus_monitor_on_enter: false,
+            focus_monitor_delay_ms: 150,
             raise_on_click: true,
+            double_click_ms: 500,
+            drag_threshold: 8.0,
             keyboard: KeyboardConfig::default(),
             gestures: GestureSettings::default(),
             touchpad: DeviceSettings::default(),
@@ -107,6 +122,12 @@ impl fmt::Display for InputParseError {
 
 impl std::error::Error for InputParseError {}
 
+impl From<InputParseError> for crate::problem::Problem {
+    fn from(error: InputParseError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
+
 pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
     let Value::Object(root) = config
         .get_value("")
@@ -127,7 +148,11 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
             "repeat-rate",
             "repeat-delay",
             "focus-mode",
+            "focus-monitor-on-enter",
+            "focus-monitor-delay-ms",
             "raise-on-click",
+            "double-click-ms",
+            "drag-threshold",
             "keyboard",
             "gestures",
             "touchpad",
@@ -165,7 +190,35 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
             )));
         }
     };
-    let raise_on_click = optional_bool(input_fields, "raise-on-click", "input")?.unwrap_or(true);
+    let focus_monitor_on_enter = optional_bool(input_fields, "focus-monitor-on-enter", "input")?
+        .unwrap_or(defaults.focus_monitor_on_enter);
+    let focus_monitor_delay_ms = optional_u32(input_fields, "focus-monitor-delay-ms", "input")?
+        .unwrap_or(defaults.focus_monitor_delay_ms);
+    if focus_monitor_delay_ms > 5000 {
+        return Err(InputParseError(
+            "input.focus-monitor-delay-ms must be between 0 and 5000".to_string(),
+        ));
+    }
+    let raise_on_click =
+        optional_bool(input_fields, "raise-on-click", "input")?.unwrap_or(defaults.raise_on_click);
+    let double_click_ms = optional_integer(input_fields, "double-click-ms", "input")?.map_or(
+        Ok(defaults.double_click_ms),
+        |value| {
+            u32::try_from(value)
+                .ok()
+                .filter(|value| *value <= 5000)
+                .ok_or_else(|| {
+                    InputParseError("input.double-click-ms must be between 0 and 5000".to_string())
+                })
+        },
+    )?;
+    let drag_threshold = optional_number(input_fields, "drag-threshold", "input")?
+        .unwrap_or(defaults.drag_threshold);
+    if !(0.0..=100.0).contains(&drag_threshold) {
+        return Err(InputParseError(
+            "input.drag-threshold must be between 0 and 100".to_string(),
+        ));
+    }
 
     let keyboard = match field(input_fields, "keyboard") {
         Some(value) => parse_keyboard(object(value, "input.keyboard")?)?,
@@ -196,7 +249,11 @@ pub fn parse_input(config: &RuneConfig) -> Result<Input, InputParseError> {
         repeat_rate,
         repeat_delay,
         focus_mode,
+        focus_monitor_on_enter,
+        focus_monitor_delay_ms,
         raise_on_click,
+        double_click_ms,
+        drag_threshold,
         keyboard,
         gestures,
         touchpad,
@@ -284,16 +341,9 @@ fn parse_gestures(fields: &[ObjectItem]) -> Result<GestureSettings, InputParseEr
         pan_decay_rate: pan_decay_rate as f32,
         flick_min_px_per_s: flick_min_px_per_s as f32,
         swipe_threshold_px: swipe_threshold_px as f32,
-        swipe_bindings: if swipe_bindings.is_empty() {
-            defaults.swipe_bindings
-        } else {
-            swipe_bindings
-        },
-        zoom_fit_swipe_bindings: if zoom_fit_swipe_bindings.is_empty() {
-            defaults.zoom_fit_swipe_bindings
-        } else {
-            zoom_fit_swipe_bindings
-        },
+        swipe_bindings: swipe_bindings.unwrap_or(defaults.swipe_bindings),
+        zoom_fit_swipe_bindings: zoom_fit_swipe_bindings
+            .unwrap_or(defaults.zoom_fit_swipe_bindings),
         hold_bindings,
     })
 }
@@ -376,33 +426,43 @@ fn validate_gesture_fields(fields: &[ObjectItem], path: &str) -> Result<(), Inpu
     Ok(())
 }
 
-fn parse_gesture_action(value: &Value, path: &str) -> Result<GestureAction, InputParseError> {
+/// `None` is an action Halley no longer has; the gesture is left unbound.
+fn parse_gesture_action(
+    value: &Value,
+    path: &str,
+) -> Result<Option<GestureAction>, InputParseError> {
     let Value::String(value) = value else {
         return Err(InputParseError(format!("{path} must be a string")));
     };
     match value.as_str() {
         // `apogee-*` and `overview-*` are older spellings.
-        "zoom-fit-open" | "apogee-open" | "overview-open" => Ok(GestureAction::ZoomFitOpen),
-        "zoom-fit-close" | "apogee-close" | "overview-close" => Ok(GestureAction::ZoomFitClose),
+        "zoom-fit-open" | "apogee-open" | "overview-open" => Ok(Some(GestureAction::ZoomFitOpen)),
+        "zoom-fit-close" | "apogee-close" | "overview-close" => {
+            Ok(Some(GestureAction::ZoomFitClose))
+        }
         _ => match crate::parse::parse_action_checked(value)
             .map_err(|error| InputParseError(format!("{path}: {error}")))?
         {
-            crate::Action::Spawn(_)
-            | crate::Action::PointerMoveWindow
-            | crate::Action::PointerResizeWindow
-            | crate::Action::PointerPanField
-            | crate::Action::PointerPanFieldAlways
-            | crate::Action::PointerDragPan => Err(InputParseError(format!(
+            None => Ok(None),
+            Some(
+                crate::Action::Spawn(_)
+                | crate::Action::PointerMoveWindow
+                | crate::Action::PointerResizeWindow
+                | crate::Action::PointerPanField
+                | crate::Action::PointerPanFieldAlways
+                | crate::Action::PointerDragPan,
+            ) => Err(InputParseError(format!(
                 "{path}: unsupported gesture action {value:?}"
             ))),
-            action => Ok(GestureAction::Compositor(action)),
+            Some(action) => Ok(Some(GestureAction::Compositor(action))),
         },
     }
 }
 
+/// Swipes are `None` when the config binds none, so the defaults apply.
 type ParsedGestureBindings = (
-    Vec<GestureBinding>,
-    Vec<GestureBinding>,
+    Option<Vec<GestureBinding>>,
+    Option<Vec<GestureBinding>>,
     Vec<GestureHoldBinding>,
 );
 
@@ -410,8 +470,8 @@ fn parse_gesture_bindings(
     fields: &[ObjectItem],
     path: &str,
 ) -> Result<ParsedGestureBindings, InputParseError> {
-    let mut swipe = Vec::new();
-    let mut zoom_fit_swipe = Vec::new();
+    let mut swipe = None;
+    let mut zoom_fit_swipe = None;
     let mut hold = Vec::new();
     for item in fields {
         let ObjectItem::Assign(key, value) = item else {
@@ -427,19 +487,21 @@ fn parse_gesture_bindings(
                 direction,
                 fingers,
             } => {
-                let binding = GestureBinding {
-                    direction,
-                    fingers,
-                    action,
-                };
-                if zoom_fit {
-                    zoom_fit_swipe.push(binding);
+                let bindings = if zoom_fit {
+                    &mut zoom_fit_swipe
                 } else {
-                    swipe.push(binding);
-                }
+                    &mut swipe
+                };
+                bindings
+                    .get_or_insert_with(Vec::new)
+                    .extend(action.map(|action| GestureBinding {
+                        direction,
+                        fingers,
+                        action,
+                    }));
             }
             GestureBindingKey::Hold { fingers } => {
-                hold.push(GestureHoldBinding { fingers, action });
+                hold.extend(action.map(|action| GestureHoldBinding { fingers, action }));
             }
         }
     }
@@ -862,7 +924,11 @@ input:
   repeat-rate 45
   repeat-delay 350
   focus-mode "hover"
+  focus-monitor-on-enter true
+  focus-monitor-delay-ms 80
   raise-on-click false
+  double-click-ms 300
+  drag-threshold 4.5
   keyboard:
     layout "ca"
     variant "multix"
@@ -887,6 +953,8 @@ end
         assert_eq!(input.repeat_rate, 45);
         assert_eq!(input.repeat_delay, 350);
         assert_eq!(input.focus_mode, FocusMode::Hover);
+        assert!(input.focus_monitor_on_enter);
+        assert_eq!(input.focus_monitor_delay_ms, 80);
         assert!(!input.raise_on_click);
         assert_eq!(input.keyboard.layout, "ca");
         assert_eq!(input.keyboard.variant, "multix");
@@ -966,9 +1034,9 @@ end
             r#"
 input:
   gestures:
-    swipe-left-5 "trail-prev"
+    swipe-left-5 "cycle-focus-backward"
     swipe-right-5 "monitor focus DP-1"
-    zoom-fit-swipe-up-3 "toggle-state"
+    zoom-fit-swipe-up-3 "toggle-focused-pin"
     apogee-swipe-down-3 "zoom-fit-close"
     hold-2 "zoom-reset"
   end
@@ -982,8 +1050,8 @@ end
             binding.direction == GestureSwipeDirection::Left
                 && binding.fingers == 5
                 && binding.action
-                    == GestureAction::Compositor(crate::Action::Trail(
-                        crate::TrailDirection::Previous,
+                    == GestureAction::Compositor(crate::Action::FocusCycle(
+                        crate::FocusCycleDirection::Backward,
                     ))
         }));
         assert!(input.gestures.swipe_bindings.iter().any(|binding| {

@@ -25,17 +25,13 @@ fn screen_position<D: SessionDriver>(
     match &route.target {
         PointerTarget::Window(window) => {
             let root = window.wl_surface()?;
-            let (offset, _) = super::grabbed_surface_offset(&root, surface, window.geometry().loc)?;
+            let offset = super::grabbed_surface_offset(&root, surface, window.geometry().loc)?;
             let presentation = WindowPresentation::for_window(
                 &session.wayland.space,
                 &session.cameras,
-                Some(&session.clusters),
-                Some(&session.nodes),
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,
-                &session.settings.decorations,
-                &session.settings.font,
                 window,
                 &route.output,
                 now,
@@ -49,8 +45,7 @@ fn screen_position<D: SessionDriver>(
         PointerTarget::Layer(layer) => {
             let geometry = session.wayland.space.output_geometry(&route.output)?;
             let map = layer_map_for_output(&route.output);
-            let (offset, _) =
-                super::grabbed_surface_offset(layer.wl_surface(), surface, (0, 0).into())?;
+            let offset = super::grabbed_surface_offset(layer.wl_surface(), surface, (0, 0).into())?;
             Some((geometry.loc + map.layer_geometry(layer)?.loc + offset).to_f64() + local)
         }
         PointerTarget::Decoration { .. } | PointerTarget::Background => None,
@@ -78,8 +73,7 @@ impl<D: SessionDriver> PointerWarpHandler for Session<D> {
             || self.interactions.has_grab()
             || (pointer.is_grabbed() && !super::client_click_grab_active(self))
             || self.capture.is_active()
-            || self.shell.focus_cycle.is_open()
-            || self.shell.cluster_composer.is_active()
+            || self.shell.choosing_window()
             || self.shell.overlays.confirmation_modal_active()
             || self.shell.overlays.basics_card_accepts_input()
         {
@@ -137,7 +131,7 @@ impl<D: SessionDriver> PointerWarpHandler for Session<D> {
             return;
         }
         // Validate the destination before moving either cursor state. This
-        // rejects off-output, occluded, collapsed and hidden-workspace targets.
+        // rejects off-output, occluded and hidden-workspace targets.
         let Some(destination) = super::route_client_at(self, (screen.x, screen.y), now) else {
             return;
         };

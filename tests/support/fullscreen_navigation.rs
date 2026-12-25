@@ -75,8 +75,8 @@ pub(super) fn terminal_bounds(pixels: &[u8], width: usize) -> [i32; 4] {
 #[ignore = "requires a Wayland desktop, XWayland and Kitty; measures real rendered fullscreen return motion"]
 fn nearby_navigation_returns_real_terminal_without_a_cleanup_jump() {
     for direction in [
-        halley_ipc::NodeMoveDirection::Right,
-        halley_ipc::NodeMoveDirection::Left,
+        halley_ipc::WindowMoveDirection::Right,
+        halley_ipc::WindowMoveDirection::Left,
     ] {
         nearby_navigation_motion("wayland", direction, 1.0);
     }
@@ -85,20 +85,22 @@ fn nearby_navigation_returns_real_terminal_without_a_cleanup_jump() {
 #[test]
 #[ignore = "requires a Wayland desktop, XWayland and Kitty; measures X11 fullscreen return motion"]
 fn nearby_navigation_returns_real_x11_terminal_without_a_cleanup_jump() {
-    nearby_navigation_motion("x11", halley_ipc::NodeMoveDirection::Right, 1.0);
+    nearby_navigation_motion("x11", halley_ipc::WindowMoveDirection::Right, 1.0);
 }
 
 #[test]
 #[ignore = "requires a Wayland desktop, XWayland and Kitty; measures fractionally scaled fullscreen return motion"]
 fn nearby_navigation_at_fractional_scale_has_no_cleanup_jump() {
-    nearby_navigation_motion("wayland", halley_ipc::NodeMoveDirection::Right, 1.25);
+    nearby_navigation_motion("wayland", halley_ipc::WindowMoveDirection::Right, 1.25);
 }
 
-fn nearby_navigation_motion(protocol: &str, direction: halley_ipc::NodeMoveDirection, scale: f32) {
-    let mut fixture = Fixture::with_config(
-        "stacking",
-        &format!(
-            r#"
+fn nearby_navigation_motion(
+    protocol: &str,
+    direction: halley_ipc::WindowMoveDirection,
+    scale: f32,
+) {
+    let mut fixture = Fixture::with_config(&format!(
+        r#"
 view:
   output:
     name "winit"
@@ -116,24 +118,23 @@ animations:
   end
 end
 "#
-        ),
-    );
+    ));
     let _source = terminal(&fixture, "Fullscreen motion source", "#9c3769", protocol);
-    let source = fixture.node("Fullscreen motion source");
+    let source = fixture.window("Fullscreen motion source");
     let _destination = terminal(
         &fixture,
         "Fullscreen motion destination",
         "#203040",
         "wayland",
     );
-    let destination = fixture.node("Fullscreen motion destination");
-    fixture.ack(Request::Node(NodeRequest::MoveBy {
+    let destination = fixture.window("Fullscreen motion destination");
+    fixture.ack(Request::Window(WindowRequest::MoveBy {
         direction,
         distance: 220,
-        selector: Some(NodeSelector::Id(destination.id)),
+        selector: Some(WindowSelector::Id(destination.id)),
         output: None,
     }));
-    let destination = fixture.node("Fullscreen motion destination");
+    let destination = fixture.window("Fullscreen motion destination");
     request_native_focus(&mut fixture, source.id);
     let (mut queue, mut state) = native_connection(&fixture);
     let _manager: foreign_manager::ZwlrForeignToplevelManagerV1 =
@@ -193,7 +194,7 @@ end
             // once X11 fullscreen stacking retires. Track its exposed outer
             // edge and vertical extent, rather than mistaking that legitimate
             // occlusion for a geometry jump.
-            let horizontal = if direction == halley_ipc::NodeMoveDirection::Right {
+            let horizontal = if direction == halley_ipc::WindowMoveDirection::Right {
                 0
             } else {
                 2
@@ -214,7 +215,7 @@ end
     let last = samples.last().unwrap().1;
     let expected_left =
         width as f32 / 2.0 + (source.pos_x - destination.pos_x - source.width / 2.0) * scale;
-    let (edge, expected) = if direction == halley_ipc::NodeMoveDirection::Right {
+    let (edge, expected) = if direction == halley_ipc::WindowMoveDirection::Right {
         (last[0], expected_left)
     } else {
         (last[2], expected_left + source.width * scale)
@@ -249,7 +250,7 @@ fn native_fullscreen_navigation_restores_apps_and_preserves_games() {
         let extra = format!(
             "animations:\n  enabled false\nend\nrules:\n  window-rule:\n    app-id \"{app_id}\"\n    {rule}\n  end\nend\n"
         );
-        let mut fixture = Fixture::with_config("stacking", &extra);
+        let mut fixture = Fixture::with_config(&extra);
         let (mut queue, mut state) = native_window_named(
             &fixture,
             "navigation source",
@@ -257,14 +258,14 @@ fn native_fullscreen_navigation_restores_apps_and_preserves_games() {
             [0, u32::MAX, 0, u32::MAX],
         );
         state.resize_for_configures = true;
-        let source = fixture.node("navigation source");
+        let source = fixture.window("navigation source");
         let (mut other_queue, mut other) = native_window_named(
             &fixture,
             "navigation destination",
             "halley.navigation.destination",
             [0, 0, u32::MAX, u32::MAX],
         );
-        let destination = fixture.node("navigation destination");
+        let destination = fixture.window("navigation destination");
         request_native_focus(&mut fixture, source.id);
         queue.roundtrip(&mut state).unwrap();
         let content_type = hint.then(|| {
@@ -363,7 +364,7 @@ fn x11_fullscreen_navigation_distinguishes_ordinary_apps_from_games() {
         let extra = format!(
             "animations:\n  enabled false\nend\nrules:\n  window-rule:\n    app-id \"{class}\"\n    {rule}\n  end\nend\n"
         );
-        let mut fixture = Fixture::with_config("stacking", &extra);
+        let mut fixture = Fixture::with_config(&extra);
         let (x11, _) = x11rb::connect(Some(&fixture.display)).unwrap();
         let window = x11_window(&x11, "X11 navigation source");
         x11.change_property8(
@@ -375,14 +376,14 @@ fn x11_fullscreen_navigation_distinguishes_ordinary_apps_from_games() {
         )
         .unwrap();
         x11.flush().unwrap();
-        let source = fixture.node("X11 navigation source");
+        let source = fixture.window("X11 navigation source");
         let (mut queue, mut state) = native_window_named(
             &fixture,
             "X11 navigation destination",
             "halley.navigation.destination",
             [0, 0, u32::MAX, u32::MAX],
         );
-        let destination = fixture.node("X11 navigation destination");
+        let destination = fixture.window("X11 navigation destination");
         request_native_focus(&mut fixture, source.id);
         let atom = |name: &[u8]| x11.intern_atom(false, name).unwrap().reply().unwrap().atom;
         let net_state = atom(b"_NET_WM_STATE");

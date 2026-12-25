@@ -1,5 +1,6 @@
 use std::fmt;
 
+use halley_core::workspace::{Layouts, MAX_WORKSPACES, WorkspaceNumber, WorkspaceTarget};
 use regex::Regex;
 use rune_cfg::RuneConfig;
 use rune_cfg::ast::{ObjectItem, Value};
@@ -52,18 +53,12 @@ pub enum WindowSpawnPlacement {
     App,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum WindowClusterParticipation {
-    #[default]
-    Layout,
-    Float,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowRule {
     pub compose: bool,
     pub match_all: bool,
     pub open_on_output: Option<String>,
+    pub open_on_workspace: Option<WorkspaceTarget>,
     pub open_focused: Option<bool>,
     pub open_position: Option<(i32, i32)>,
     pub open_fullscreen: Option<bool>,
@@ -81,8 +76,9 @@ pub struct WindowRule {
     pub block_screencast: Option<bool>,
     pub block_screenshot: Option<bool>,
     pub game: Option<bool>,
+    /// Whether it may take a tile. Unset leaves it to what kind of window it is.
+    pub tile: Option<bool>,
     pub spawn_placement: Option<WindowSpawnPlacement>,
-    pub cluster_participation: Option<WindowClusterParticipation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -224,6 +220,12 @@ impl fmt::Display for WindowRuleParseError {
 
 impl std::error::Error for WindowRuleParseError {}
 
+impl From<WindowRuleParseError> for crate::problem::Problem {
+    fn from(error: WindowRuleParseError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
+
 pub fn parse_rules(config: &RuneConfig) -> Result<Rules, WindowRuleParseError> {
     let Value::Object(root) = config
         .get_value("")
@@ -310,6 +312,7 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
                 | "exclude"
                 | "match-all"
                 | "open-on-output"
+                | "open-on-workspace"
                 | "open-focused"
                 | "open-position"
                 | "open-fullscreen"
@@ -324,10 +327,12 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
                 | "block-screencast"
                 | "block-screenshot"
                 | "game"
+                | "tile"
                 | "overlap-policy"
                 | "overlap_policy"
                 | "spawn-placement"
                 | "spawn_placement"
+                // Retired with clusters: accepted and ignored.
                 | "cluster-participation"
                 | "cluster_participation"
         ) {
@@ -391,14 +396,13 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             "width",
             "height",
             "open-on-output",
+            "open-on-workspace",
             "open-focused",
             "open-position",
             "open-fullscreen",
             "open-maximized",
             "spawn-placement",
             "spawn_placement",
-            "cluster-participation",
-            "cluster_participation",
         ]
         .iter()
         .any(|name| field(fields, &[name]).is_some())
@@ -456,20 +460,6 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             }
         }),
     };
-    let cluster_participation =
-        match field(fields, &["cluster-participation", "cluster_participation"]) {
-            None => None,
-            Some(value) => Some(match string(value, "cluster-participation")?.as_str() {
-                "layout" => WindowClusterParticipation::Layout,
-                "float" => WindowClusterParticipation::Float,
-                other => {
-                    return Err(WindowRuleParseError(format!(
-                        "unknown cluster-participation {other:?}"
-                    )));
-                }
-            }),
-        };
-
     Ok(WindowRule {
         compose: false,
         match_all,
@@ -489,6 +479,9 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             .map(|v| string(v, "open-on-output"))
             .transpose()?
             .map(|v| v.to_string()),
+        open_on_workspace: field(fields, &["open-on-workspace"])
+            .map(parse_workspace)
+            .transpose()?,
         matches_any,
         excludes,
         app_ids,
@@ -510,9 +503,48 @@ fn parse_rule(fields: &[ObjectItem]) -> Result<WindowRule, WindowRuleParseError>
             .map(|v| boolean(v, "block-screenshot"))
             .transpose()?,
         game,
+        tile: field(fields, &["tile"])
+            .map(|v| boolean(v, "tile"))
+            .transpose()?,
         spawn_placement,
-        cluster_participation,
     })
+}
+
+fn parse_workspace(value: &Value) -> Result<WorkspaceTarget, WindowRuleParseError> {
+    match value {
+        Value::Number(v) if v.fract() == 0.0 && (1.0..=f64::from(MAX_WORKSPACES)).contains(v) => {
+            WorkspaceNumber::new(*v as u8).map(WorkspaceTarget::Number)
+        }
+        Value::String(name) => Some(name.trim())
+            .filter(|name| !name.is_empty() && name.parse::<f64>().is_err())
+            .map(|name| WorkspaceTarget::Name(name.to_string())),
+        _ => None,
+    }
+    .ok_or_else(|| {
+        WindowRuleParseError(format!(
+            "open-on-workspace must be a whole number from 1 through {MAX_WORKSPACES}, or a workspace's name in quotes"
+        ))
+    })
+}
+
+/// A rule can only name a workspace that some monitor has.
+pub(crate) fn check_workspaces(
+    rules: &[WindowRule],
+    layouts: &Layouts,
+) -> Result<(), WindowRuleParseError> {
+    let missing = rules
+        .iter()
+        .filter_map(|rule| rule.open_on_workspace.as_ref())
+        .find(|target| {
+            matches!(target, WorkspaceTarget::Name(_))
+                && !layouts.all().any(|layout| layout.find(target).is_some())
+        });
+    match missing {
+        Some(name) => Err(WindowRuleParseError(format!(
+            "open-on-workspace: no workspace is called {name}"
+        ))),
+        None => Ok(()),
+    }
 }
 
 fn parse_corner_radius(value: &Value) -> Result<i32, WindowRuleParseError> {
@@ -797,10 +829,6 @@ end
         assert!(!rules[0].matches(Some("Firefox"), Some("Picture-in-Picture")));
         assert_eq!(rules[0].initial_size, (Some(720), Some(520)));
         assert_eq!(rules[0].opacity, Some(0.86));
-        assert_eq!(
-            rules[0].cluster_participation,
-            Some(WindowClusterParticipation::Float)
-        );
     }
 
     #[test]
@@ -860,5 +888,22 @@ end
             "rules:\n  layer-rule:\n    namespace \"notifications\"\n    block-screencast \"true\"\n  end\nend\n"
         ).unwrap();
         assert!(parse_rules(&config).is_err());
+    }
+
+    #[test]
+    fn open_on_workspace_takes_a_number_from_one_to_ten() {
+        let parse = |value: &str| {
+            let source = format!(
+                "rules:\n  window-rule:\n    app-id \"app\"\n    open-on-workspace {value}\n  end\nend\n"
+            );
+            parse_window_rules(&RuneConfig::from_str(&source).unwrap())
+        };
+        assert_eq!(
+            parse("10").unwrap()[0].open_on_workspace,
+            WorkspaceNumber::new(10).map(WorkspaceTarget::Number)
+        );
+        for invalid in ["0", "11", "1.5", "\"3\""] {
+            assert!(parse(invalid).is_err(), "{invalid}");
+        }
     }
 }

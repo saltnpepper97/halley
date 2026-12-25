@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
+use halley_config::{WindowCloseAnimationType, WindowOpenAnimationType};
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, UnderlyingStorage};
 use smithay::backend::renderer::gles::{
@@ -74,17 +75,34 @@ enum ShaderKind {
     Close,
 }
 
+const FOLD: &str = include_str!("window_fold.frag");
+
+/// Where a shader comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ShaderSource {
+    /// A path from the config.
+    Custom(String),
+    Fold,
+}
+
+impl ShaderSource {
+    fn new(custom: &Option<String>, folds: bool) -> Option<Self> {
+        let custom = custom.clone().map(Self::Custom);
+        custom.or_else(|| folds.then_some(Self::Fold))
+    }
+}
+
 struct CompiledProgram {
     key: String,
     context: ContextId<GlesTexture>,
     program: GlesTexProgram,
 }
 
-/// Compiled user programs for window open and close animations.
+/// Compiled programs for window open and close animations.
 #[derive(Default)]
 pub struct WindowAnimationShaders {
-    open_path: Option<String>,
-    close_path: Option<String>,
+    open_source: Option<ShaderSource>,
+    close_source: Option<ShaderSource>,
     open: Option<CompiledProgram>,
     close: Option<CompiledProgram>,
     failed_open: Option<String>,
@@ -115,17 +133,23 @@ pub struct WindowShaderRenderElement {
 
 impl WindowAnimationShaders {
     pub fn reload(&mut self, animations: &halley_config::Animations) {
-        let open = animations.window_open.custom_shader.clone();
-        let close = animations.window_close.custom_shader.clone();
-        if self.open_path != open {
+        let open = ShaderSource::new(
+            &animations.window_open.custom_shader,
+            animations.window_open.animation_type == WindowOpenAnimationType::Unfold,
+        );
+        let close = ShaderSource::new(
+            &animations.window_close.custom_shader,
+            animations.window_close.animation_type == WindowCloseAnimationType::Fold,
+        );
+        if self.open_source != open {
             self.open = None;
             self.failed_open = None;
-            self.open_path = open;
+            self.open_source = open;
         }
-        if self.close_path != close {
+        if self.close_source != close {
             self.close = None;
             self.failed_close = None;
-            self.close_path = close;
+            self.close_source = close;
         }
     }
 
@@ -135,7 +159,7 @@ impl WindowAnimationShaders {
         self.open = compile_requested(
             renderer,
             ShaderKind::Open,
-            self.open_path.as_deref(),
+            self.open_source.as_ref(),
             config_dir,
             self.open.take(),
             &mut self.failed_open,
@@ -143,7 +167,7 @@ impl WindowAnimationShaders {
         self.close = compile_requested(
             renderer,
             ShaderKind::Close,
-            self.close_path.as_deref(),
+            self.close_source.as_ref(),
             config_dir,
             self.close.take(),
             &mut self.failed_close,
@@ -287,17 +311,20 @@ pub(crate) fn expanded_area(geo: Rectangle<i32, Physical>) -> Rectangle<i32, Phy
 fn compile_requested(
     renderer: &mut GlesRenderer,
     kind: ShaderKind,
-    raw: Option<&str>,
+    source: Option<&ShaderSource>,
     config_dir: Option<&Path>,
     current: Option<CompiledProgram>,
     failed: &mut Option<String>,
 ) -> Option<CompiledProgram> {
-    let raw = raw?.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let path = resolve_path(raw, config_dir);
-    let key = program_key(kind, &path);
+    let path = match source? {
+        ShaderSource::Custom(raw) if raw.trim().is_empty() => return None,
+        ShaderSource::Custom(raw) => Some(resolve_path(raw.trim(), config_dir)),
+        ShaderSource::Fold => None,
+    };
+    let (key, name) = match &path {
+        Some(path) => (program_key(kind, path), path.display().to_string()),
+        None => (format!("{kind:?}:fold"), "fold".to_string()),
+    };
     if current
         .as_ref()
         .is_some_and(|program| program.key == key && program.context == renderer.context_id())
@@ -307,12 +334,11 @@ fn compile_requested(
     if failed.as_deref() == Some(key.as_str()) {
         return None;
     }
-    let source = match fs::read_to_string(&path) {
+    let source = match path.map_or_else(|| Ok(FOLD.to_string()), fs::read_to_string) {
         Ok(source) => source,
         Err(error) => {
-            eventline::warn!(
-                "window shader: {} could not be read ({error}); using the configured type",
-                path.display()
+            tracing::warn!(
+                "window shader: {name} could not be read ({error}); using the configured type"
             );
             *failed = Some(key);
             return None;
@@ -328,9 +354,8 @@ fn compile_requested(
             })
         }
         Err(error) => {
-            eventline::warn!(
-                "window shader: {} failed to compile ({error:?}); using the configured type",
-                path.display()
+            tracing::warn!(
+                "window shader: {name} failed to compile ({error:?}); using the configured type"
             );
             *failed = Some(key);
             None

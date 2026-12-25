@@ -1,13 +1,55 @@
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
 use std::time::Duration;
 
-use halley_core::field::NodeId;
-use smithay::utils::{Logical, Point, Rectangle};
+use halley_config::AnimationMotion;
 
-const TRANSITION_DURATION: Duration = Duration::from_millis(180);
+use crate::animation::MotionTimeline;
+
+/// How long cards take to appear and go away. Each card keeps the length it
+/// started with, so a reload never makes one jump.
+#[derive(Clone, Copy, Debug)]
+struct Fades {
+    motion: AnimationMotion,
+    transition: MotionTimeline,
+    /// Whether the zoom indicator, which has its own length, fades at all.
+    enabled: bool,
+}
+
+impl Fades {
+    fn new(animations: &halley_config::Animations) -> Self {
+        let enabled = animations.enabled && animations.overlay.enabled;
+        let motion = if enabled {
+            animations.overlay.motion
+        } else {
+            AnimationMotion::IMMEDIATE
+        };
+        Self {
+            motion,
+            transition: MotionTimeline::new(motion, Duration::ZERO),
+            enabled,
+        }
+    }
+}
+
+impl Fades {
+    /// The same fade in another time.
+    fn lasting(self, duration_ms: u64) -> MotionTimeline {
+        let motion = if self.enabled {
+            self.motion
+                .lasting(u32::try_from(duration_ms).unwrap_or(u32::MAX))
+        } else {
+            AnimationMotion::IMMEDIATE
+        };
+        MotionTimeline::new(motion, Duration::ZERO)
+    }
+}
+
+impl Default for Fades {
+    fn default() -> Self {
+        Self::new(&halley_config::Animations::default())
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NotificationKind {
@@ -15,28 +57,13 @@ pub enum NotificationKind {
     Error,
 }
 
-/// Where the renderer last drew a text notification, in output-local logical
-/// coordinates. Measuring the card needs the text renderer, so input reads the
-/// rectangle the renderer recorded instead of recomputing it.
-#[derive(Clone, Debug, Default)]
-pub struct NotificationCard(Rc<Cell<Option<Rectangle<i32, Logical>>>>);
-
-impl NotificationCard {
-    pub fn record(&self, rect: Rectangle<i32, Logical>) {
-        self.0.set(Some(rect));
-    }
-
-    fn contains(&self, point: Point<f64, Logical>) -> bool {
-        self.0
-            .get()
-            .is_some_and(|rect| rect.to_f64().contains(point))
-    }
-}
-
 #[derive(Clone, Debug)]
 struct Notification {
     output: String,
     message: String,
+    detail: Option<String>,
+    /// In the middle of the monitor instead of the configured place.
+    centered: bool,
     kind: NotificationKind,
     shown_at: Duration,
     enter_from: f32,
@@ -47,26 +74,26 @@ struct Notification {
     hovered: bool,
     hovered_action: Option<super::screenshot::ScreenshotAction>,
     hold_duration: Duration,
-    /// The node a click on this notice restores, such as the window the
-    /// first-decay notice describes.
-    target: Option<NodeId>,
-    card: NotificationCard,
+    transition: MotionTimeline,
 }
 
 impl Notification {
     fn mix(&self, now: Duration) -> f32 {
         if let Some((dismissed_at, from)) = self.dismissed {
-            return from * (1.0 - transition_progress(now.saturating_sub(dismissed_at)));
+            return from
+                * (1.0 - transition_progress(now.saturating_sub(dismissed_at), self.transition));
         }
         if !self.hovered && now >= self.expires_at {
-            return 1.0 - transition_progress(now.saturating_sub(self.expires_at));
+            return 1.0 - transition_progress(now.saturating_sub(self.expires_at), self.transition);
         }
         self.enter_from
-            + (1.0 - self.enter_from) * transition_progress(now.saturating_sub(self.shown_at))
+            + (1.0 - self.enter_from)
+                * transition_progress(now.saturating_sub(self.shown_at), self.transition)
     }
 
     fn finished(&self, now: Duration) -> bool {
-        let end = self.dismissed.map(|(at, _)| at).unwrap_or(self.expires_at) + TRANSITION_DURATION;
+        let end = self.dismissed.map(|(at, _)| at).unwrap_or(self.expires_at)
+            + self.transition.duration();
         (!self.hovered || self.dismissed.is_some()) && now >= end
     }
 
@@ -74,7 +101,7 @@ impl Notification {
         if self.finished(now) {
             return false;
         }
-        now < self.shown_at + TRANSITION_DURATION
+        now < self.shown_at + self.transition.duration()
             || self.dismissed.is_some()
             || (!self.hovered && now >= self.expires_at)
     }
@@ -86,54 +113,28 @@ struct ZoomIndicator {
     shown_at: Duration,
     enter_from: f32,
     expires_at: Duration,
-    fade_duration: Duration,
+    fade: MotionTimeline,
     expiry_notified: bool,
 }
 
 impl ZoomIndicator {
     fn mix(&self, now: Duration) -> f32 {
         if now >= self.expires_at {
-            return 1.0
-                - transition_progress_for(now.saturating_sub(self.expires_at), self.fade_duration);
+            return 1.0 - transition_progress(now.saturating_sub(self.expires_at), self.fade);
         }
         self.enter_from
             + (1.0 - self.enter_from)
-                * transition_progress_for(now.saturating_sub(self.shown_at), self.fade_duration)
+                * transition_progress(now.saturating_sub(self.shown_at), self.fade)
     }
 
     fn finished(&self, now: Duration) -> bool {
-        now >= self.expires_at + self.fade_duration
+        now >= self.expires_at + self.fade.duration()
     }
 
     fn animating(&self, now: Duration) -> bool {
         !self.finished(now)
-            && (self.enter_from < 0.999 && now < self.shown_at + self.fade_duration
+            && (self.enter_from < 0.999 && now < self.shown_at + self.fade.duration()
                 || now >= self.expires_at)
-    }
-}
-
-#[derive(Clone, Debug)]
-struct ClusterIndicator {
-    label: String,
-    shown_at: Duration,
-    expires_at: Duration,
-    expiry_notified: bool,
-}
-
-impl ClusterIndicator {
-    fn mix(&self, now: Duration) -> f32 {
-        if now >= self.expires_at {
-            return 1.0 - transition_progress(now.saturating_sub(self.expires_at));
-        }
-        transition_progress(now.saturating_sub(self.shown_at))
-    }
-
-    fn finished(&self, now: Duration) -> bool {
-        now >= self.expires_at + TRANSITION_DURATION
-    }
-
-    fn animating(&self, now: Duration) -> bool {
-        !self.finished(now) && (now < self.shown_at + TRANSITION_DURATION || now >= self.expires_at)
     }
 }
 
@@ -143,67 +144,49 @@ struct BasicsCard {
     rows: Vec<crate::render::overlays::basics::BasicsRow>,
     shown_at: Duration,
     dismissed: Option<(Duration, f32)>,
+    transition: MotionTimeline,
 }
 
 impl BasicsCard {
     fn mix(&self, now: Duration) -> f32 {
         if let Some((dismissed_at, from)) = self.dismissed {
-            return from * (1.0 - transition_progress(now.saturating_sub(dismissed_at)));
+            return from
+                * (1.0 - transition_progress(now.saturating_sub(dismissed_at), self.transition));
         }
-        transition_progress(now.saturating_sub(self.shown_at))
+        transition_progress(now.saturating_sub(self.shown_at), self.transition)
     }
 
     fn finished(&self, now: Duration) -> bool {
         self.dismissed
-            .is_some_and(|(at, _)| now >= at + TRANSITION_DURATION)
+            .is_some_and(|(at, _)| now >= at + self.transition.duration())
     }
-}
-
-#[derive(Clone, Debug)]
-struct ClusterDeleteConfirmation {
-    cluster_id: halley_core::cluster::ClusterId,
-    output: String,
-    name: String,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct OverlayManager {
-    pub(crate) empty_cluster: super::empty_cluster::Prompt,
+    fades: Fades,
     exit: bool,
-    cluster_delete: Option<ClusterDeleteConfirmation>,
     basics: Option<BasicsCard>,
     notification: Option<Notification>,
     zoom_indicators: HashMap<String, ZoomIndicator>,
-    cluster_indicators: HashMap<String, ClusterIndicator>,
 }
 
 #[derive(Clone, Debug)]
 pub struct NotificationSnapshot {
     pub message: String,
+    /// A second line that explains the first.
+    pub detail: Option<String>,
+    pub centered: bool,
     pub screenshot: Option<std::sync::Arc<crate::capture::preview::ScreenshotPreview>>,
     pub hovered_action: Option<super::screenshot::ScreenshotAction>,
     pub kind: NotificationKind,
     pub mix: f32,
-    pub card: NotificationCard,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct ZoomIndicatorSnapshot {
     pub scale: f32,
     pub mix: f32,
-}
-
-#[derive(Clone, Debug)]
-pub struct ClusterIndicatorSnapshot {
-    pub label: String,
-    pub mix: f32,
-}
-
-#[derive(Clone, Debug)]
-pub struct ConfirmationSnapshot {
-    pub title: String,
-    pub message: String,
-    pub confirm_label: &'static str,
 }
 
 #[derive(Clone, Debug)]
@@ -217,40 +200,33 @@ pub struct BasicsCardSnapshot {
 #[derive(Clone, Debug, Default)]
 pub struct OverlaySnapshot {
     pub exit_mix: Option<f32>,
-    pub confirmation: Option<ConfirmationSnapshot>,
     pub basics: Option<BasicsCardSnapshot>,
     pub notification: Option<NotificationSnapshot>,
     pub zoom_indicator: Option<ZoomIndicatorSnapshot>,
-    pub cluster_indicator: Option<ClusterIndicatorSnapshot>,
-    pub empty_cluster: Option<super::empty_cluster::Snapshot>,
 }
 
 impl OverlayManager {
+    pub fn set_animations(&mut self, animations: &halley_config::Animations) {
+        self.fades = Fades::new(animations);
+    }
+
     pub fn confirmation_modal_active(&self) -> bool {
-        self.exit || self.cluster_delete.is_some()
+        self.exit
     }
 
     pub fn exit_modal_active(&self) -> bool {
         self.exit
     }
 
-    pub fn cluster_delete_modal_active(&self) -> bool {
-        self.cluster_delete.is_some()
-    }
-
     #[cfg(feature = "dbus")]
-    pub fn cluster_delete_name(&self) -> Option<&str> {
-        self.cluster_delete
-            .as_ref()
-            .map(|confirmation| confirmation.name.as_str())
-    }
-
-    #[cfg(feature = "dbus")]
-    pub fn accessibility_notification(&self, now: Duration) -> Option<&str> {
+    pub fn accessibility_notification(&self, now: Duration) -> Option<String> {
         self.notification
             .as_ref()
             .filter(|n| !n.finished(now) && n.dismissed.is_none())
-            .map(|n| n.message.as_str())
+            .map(|n| match &n.detail {
+                Some(detail) => format!("{}. {detail}", n.message),
+                None => n.message.clone(),
+            })
     }
 
     pub fn show_exit(&mut self, _now: Duration) -> bool {
@@ -263,33 +239,6 @@ impl OverlayManager {
 
     pub fn cancel_exit(&mut self, _now: Duration) -> bool {
         std::mem::take(&mut self.exit)
-    }
-
-    pub fn show_cluster_delete(
-        &mut self,
-        cluster_id: halley_core::cluster::ClusterId,
-        output: String,
-        name: String,
-    ) -> bool {
-        if self.confirmation_modal_active() {
-            return false;
-        }
-        self.cluster_delete = Some(ClusterDeleteConfirmation {
-            cluster_id,
-            output,
-            name,
-        });
-        true
-    }
-
-    pub fn cancel_cluster_delete(&mut self) -> bool {
-        self.cluster_delete.take().is_some()
-    }
-
-    pub fn take_cluster_delete(&mut self) -> Option<(halley_core::cluster::ClusterId, String)> {
-        self.cluster_delete
-            .take()
-            .map(|confirmation| (confirmation.cluster_id, confirmation.output))
     }
 
     /// Shows the one-time basics card on `output`. Returns whether it was newly
@@ -308,6 +257,7 @@ impl OverlayManager {
             rows,
             shown_at: now,
             dismissed: None,
+            transition: self.fades.transition,
         });
         true
     }
@@ -345,11 +295,25 @@ impl OverlayManager {
         true
     }
 
-    pub fn show_config_error(&mut self, output: String, duration_ms: u64, now: Duration) {
+    /// Say where the config is wrong and why, or how to find out.
+    pub fn show_config_error(
+        &mut self,
+        output: String,
+        problem: Option<&halley_config::ConfigDiagnostic>,
+        duration_ms: u64,
+        now: Duration,
+    ) {
+        let message = match problem.and_then(|problem| problem.line) {
+            Some(line) => format!("Config not loaded: line {line}"),
+            None => "Config not loaded".to_string(),
+        };
+        let reason = problem
+            .and_then(|problem| problem.message.lines().find(|line| !line.trim().is_empty()))
+            .map_or("Run `halleyctl config verify` to see why.", str::trim);
         self.show_notification(
             output,
-            "Current configuration was unable to load properly. Run `halleyctl config verify` to see why."
-                .to_string(),
+            message,
+            Some(reason.to_string()),
             NotificationKind::Error,
             duration_ms,
             now,
@@ -366,6 +330,7 @@ impl OverlayManager {
         self.show_notification(
             output,
             format!("Screenshot saved to {}", directory.display()),
+            None,
             NotificationKind::Success,
             duration_ms,
             now,
@@ -438,79 +403,6 @@ impl OverlayManager {
         }
     }
 
-    /// Shows the one-time explanation for the first automatic decay collapse.
-    ///
-    /// It uses the ordinary non-modal notification surface: it appears on the
-    /// output it names, fades out on its own, never captures keyboard or
-    /// pointer input, and never changes the focused window or output.
-    /// The first-decay notice. Clicking it restores `target`; see
-    /// [`Self::notice_target_at`].
-    pub fn show_decay_notice(
-        &mut self,
-        output: String,
-        message: String,
-        target: NodeId,
-        duration_ms: u64,
-        now: Duration,
-    ) {
-        self.show_notice(output, message, duration_ms, now);
-        if let Some(notification) = self.notification.as_mut() {
-            notification.target = Some(target);
-        }
-    }
-
-    /// The node restored by clicking the notice at `point`, in coordinates
-    /// local to `output`. Only a visible, undismissed notice with a target
-    /// answers, and only inside the card the renderer last drew.
-    pub fn notice_target_at(
-        &self,
-        output: &str,
-        point: Point<f64, Logical>,
-        now: Duration,
-    ) -> Option<NodeId> {
-        let notification = self.notification.as_ref()?;
-        (notification.output == output
-            && notification.dismissed.is_none()
-            && now < notification.expires_at
-            && notification.card.contains(point))
-        .then_some(notification.target)
-        .flatten()
-    }
-
-    /// The clickable notice on `output` and where it was last drawn, for the
-    /// nested test control socket.
-    #[cfg(test)]
-    pub fn notice_card(&self, output: &str) -> Option<(NodeId, Rectangle<i32, Logical>)> {
-        let notification = self.notification.as_ref()?;
-        (notification.output == output && notification.dismissed.is_none())
-            .then(|| Some((notification.target?, notification.card.0.get()?)))
-            .flatten()
-    }
-
-    /// Fades out the current notice after its click was handled.
-    pub fn dismiss_notice(&mut self, now: Duration) -> bool {
-        let Some(notification) = self.notification.as_mut() else {
-            return false;
-        };
-        if notification.dismissed.is_some() {
-            return false;
-        }
-        notification.dismissed = Some((now, notification.mix(now)));
-        true
-    }
-
-    /// A short informational notice on the ordinary non-modal notification
-    /// surface, such as the hint for an empty cluster slot.
-    pub fn show_notice(
-        &mut self,
-        output: String,
-        message: String,
-        duration_ms: u64,
-        now: Duration,
-    ) {
-        self.show_notification(output, message, NotificationKind::Success, duration_ms, now);
-    }
-
     pub fn show_error(
         &mut self,
         output: String,
@@ -521,10 +413,49 @@ impl OverlayManager {
         self.show_notification(
             output,
             message.into(),
+            None,
             NotificationKind::Error,
             duration_ms,
             now,
         );
+    }
+
+    /// A short answer in the middle of the monitor, such as why something the
+    /// user asked for cannot be done.
+    pub fn show_message(&mut self, output: String, text: &str, duration_ms: u64, now: Duration) {
+        self.show_notification(
+            output,
+            text.to_string(),
+            None,
+            NotificationKind::Success,
+            duration_ms,
+            now,
+        );
+        if let Some(notification) = &mut self.notification {
+            notification.centered = true;
+        }
+    }
+
+    /// Point something out where notices appear, unless one is already there.
+    pub fn show_hint(
+        &mut self,
+        output: String,
+        text: String,
+        duration_ms: u64,
+        now: Duration,
+    ) -> bool {
+        if self.basics.is_some() || self.notification.as_ref().is_some_and(|n| !n.finished(now)) {
+            return false;
+        }
+        self.show_notification(
+            output,
+            text,
+            None,
+            NotificationKind::Success,
+            duration_ms,
+            now,
+        );
+        true
     }
 
     pub fn clear_config_error(&mut self, now: Duration) -> bool {
@@ -542,6 +473,7 @@ impl OverlayManager {
         &mut self,
         output: String,
         message: String,
+        detail: Option<String>,
         kind: NotificationKind,
         duration_ms: u64,
         now: Duration,
@@ -555,6 +487,8 @@ impl OverlayManager {
         self.notification = Some(Notification {
             output,
             message,
+            detail,
+            centered: false,
             kind,
             shown_at: now,
             enter_from,
@@ -565,8 +499,7 @@ impl OverlayManager {
             hovered: false,
             hovered_action: None,
             hold_duration: Duration::from_millis(duration_ms.max(1)),
-            target: None,
-            card: NotificationCard::default(),
+            transition: self.fades.transition,
         });
     }
 
@@ -600,33 +533,11 @@ impl OverlayManager {
                 shown_at,
                 enter_from,
                 expires_at: now + Duration::from_millis(config.hold_duration_ms),
-                fade_duration: Duration::from_millis(config.fade_duration_ms),
+                fade: self.fades.lasting(config.fade_duration_ms),
                 expiry_notified: false,
             },
         );
         true
-    }
-
-    pub fn show_cluster_indicator(
-        &mut self,
-        output: &str,
-        name: &str,
-        layout: halley_core::cluster::layout::ClusterWorkspaceLayoutKind,
-        now: Duration,
-    ) {
-        let layout = match layout {
-            halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling => "Tiling",
-            halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking => "Stacking",
-        };
-        self.cluster_indicators.insert(
-            output.to_string(),
-            ClusterIndicator {
-                label: format!("{}  ·  {layout}", name.trim()),
-                shown_at: now,
-                expires_at: now + Duration::from_millis(900),
-                expiry_notified: false,
-            },
-        );
     }
 
     pub fn reload_zoom_indicator(&mut self, config: &halley_config::ZoomIndicator) -> bool {
@@ -646,21 +557,11 @@ impl OverlayManager {
             self.basics = None;
         }
         self.zoom_indicators.remove(output);
-        self.cluster_indicators.remove(output);
     }
 
     pub fn snapshot(&self, output: &str, now: Duration) -> OverlaySnapshot {
         OverlaySnapshot {
-            empty_cluster: self.empty_cluster.snapshot(output),
             exit_mix: self.exit.then_some(1.0),
-            confirmation: self.cluster_delete.as_ref().and_then(|confirmation| {
-                (confirmation.output == output).then(|| ConfirmationSnapshot {
-                    title: format!("Delete {}?", confirmation.name.trim()),
-                    message: "Its windows will return to the Field. Applications will remain open."
-                        .to_string(),
-                    confirm_label: "delete",
-                })
-            }),
             basics: self.basics.as_ref().and_then(|card| {
                 (card.output == output && !card.finished(now)).then(|| BasicsCardSnapshot {
                     rows: card.rows.clone(),
@@ -671,11 +572,12 @@ impl OverlayManager {
                 (notification.output == output && !notification.finished(now)).then(|| {
                     NotificationSnapshot {
                         message: notification.message.clone(),
+                        detail: notification.detail.clone(),
+                        centered: notification.centered,
                         screenshot: notification.screenshot.clone(),
                         hovered_action: notification.hovered_action,
                         kind: notification.kind,
                         mix: notification.mix(now),
-                        card: notification.card.clone(),
                     }
                 })
             }),
@@ -685,16 +587,6 @@ impl OverlayManager {
                     mix: indicator.mix(now),
                 })
             }),
-            cluster_indicator: self
-                .cluster_indicators
-                .get(output)
-                .filter(|_| !self.empty_cluster.owns_output(output))
-                .and_then(|indicator| {
-                    (!indicator.finished(now)).then(|| ClusterIndicatorSnapshot {
-                        label: indicator.label.clone(),
-                        mix: indicator.mix(now),
-                    })
-                }),
         }
     }
 
@@ -709,10 +601,6 @@ impl OverlayManager {
             })
             || self
                 .zoom_indicators
-                .get(output)
-                .is_some_and(|indicator| indicator.animating(now))
-            || self
-                .cluster_indicators
                 .get(output)
                 .is_some_and(|indicator| indicator.animating(now))
     }
@@ -752,31 +640,12 @@ impl OverlayManager {
         self.zoom_indicators
             .retain(|_, indicator| !indicator.finished(now));
         redraw |= self.zoom_indicators.len() != before;
-        for indicator in self.cluster_indicators.values_mut() {
-            if now >= indicator.expires_at && !indicator.expiry_notified {
-                indicator.expiry_notified = true;
-                redraw = true;
-            }
-        }
-        let before = self.cluster_indicators.len();
-        self.cluster_indicators
-            .retain(|_, indicator| !indicator.finished(now));
-        redraw |= self.cluster_indicators.len() != before;
         redraw
     }
 }
 
-fn transition_progress(elapsed: Duration) -> f32 {
-    transition_progress_for(elapsed, TRANSITION_DURATION)
-}
-
-fn transition_progress_for(elapsed: Duration, duration: Duration) -> f32 {
-    let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
-    if t < 0.5 {
-        4.0 * t * t * t
-    } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
-    }
+fn transition_progress(elapsed: Duration, transition: MotionTimeline) -> f32 {
+    transition.value_at(elapsed).clamp(0.0, 1.0) as f32
 }
 
 #[cfg(test)]
@@ -784,15 +653,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cards_appear_and_go_at_once_without_animations() {
+        let mut overlays = OverlayManager::default();
+        overlays.set_animations(&halley_config::Animations {
+            enabled: false,
+            ..Default::default()
+        });
+        let shown = Duration::from_secs(1);
+        overlays.show_error("DP-1".into(), "message", 500, shown);
+        overlays.show_zoom_indicator("DP-1", 0.5, &halley_config::ZoomIndicator::default(), shown);
+        let snapshot = overlays.snapshot("DP-1", shown);
+        assert_eq!(snapshot.notification.unwrap().mix, 1.0);
+        assert_eq!(snapshot.zoom_indicator.unwrap().mix, 1.0);
+
+        let snapshot = overlays.snapshot("DP-1", shown + Duration::from_secs(1));
+        assert!(snapshot.notification.is_none() && snapshot.zoom_indicator.is_none());
+    }
+
+    #[test]
     fn every_local_overlay_animates_only_on_its_own_output() {
-        for kind in ["basics", "notification", "zoom", "cluster"] {
+        for kind in ["basics", "notification", "zoom"] {
             let mut overlays = OverlayManager::default();
             let mut now = Duration::from_millis(90);
             match kind {
                 "basics" => {
                     overlays.show_basics_card("DP-1".into(), Vec::new(), Duration::ZERO);
                 }
-                "notification" => overlays.show_config_error("DP-1".into(), 500, Duration::ZERO),
+                "notification" => {
+                    overlays.show_config_error("DP-1".into(), None, 500, Duration::ZERO)
+                }
                 "zoom" => {
                     overlays.show_zoom_indicator(
                         "DP-1",
@@ -802,12 +691,6 @@ mod tests {
                     );
                     now = Duration::from_millis(800);
                 }
-                "cluster" => overlays.show_cluster_indicator(
-                    "DP-1",
-                    "Work",
-                    halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling,
-                    Duration::ZERO,
-                ),
                 _ => unreachable!(),
             }
             assert!(overlays.animating_on_output("DP-1", now), "{kind}");
@@ -817,7 +700,6 @@ mod tests {
                 unrelated.basics.is_none()
                     && unrelated.notification.is_none()
                     && unrelated.zoom_indicator.is_none()
-                    && unrelated.cluster_indicator.is_none()
             );
             overlays.dismiss_basics_card(Duration::from_millis(200));
             overlays.wakeup(Duration::from_secs(2));
@@ -858,15 +740,41 @@ mod tests {
     #[test]
     fn repeated_error_replaces_message_lifetime_without_flashing_out() {
         let mut overlays = OverlayManager::default();
-        overlays.show_config_error("DP-1".into(), 9_000, Duration::ZERO);
+        overlays.show_config_error("DP-1".into(), None, 9_000, Duration::ZERO);
         let halfway = Duration::from_millis(100);
         let before = overlays.snapshot("DP-1", halfway).notification.unwrap().mix;
 
-        overlays.show_config_error("DP-1".into(), 9_000, halfway);
+        overlays.show_config_error("DP-1".into(), None, 9_000, halfway);
         let after = overlays.snapshot("DP-1", halfway).notification.unwrap().mix;
 
         assert_eq!(before, after);
         assert!(after > 0.0);
+    }
+
+    #[test]
+    fn a_config_error_says_where_and_why() {
+        let shown = |problem: Option<&halley_config::ConfigDiagnostic>| {
+            let mut overlays = OverlayManager::default();
+            overlays.show_config_error("DP-1".into(), problem, 9_000, Duration::ZERO);
+            let notification = overlays
+                .snapshot("DP-1", Duration::from_secs(1))
+                .notification
+                .unwrap();
+            (notification.message, notification.detail.unwrap())
+        };
+        let mut problem =
+            halley_config::ConfigDiagnostic::message(None, "browse.gap must be a number\nmore");
+        let reason = "browse.gap must be a number".to_string();
+        assert_eq!(
+            shown(Some(&problem)),
+            ("Config not loaded".into(), reason.clone())
+        );
+        problem.line = Some(212);
+        assert_eq!(
+            shown(Some(&problem)),
+            ("Config not loaded: line 212".into(), reason)
+        );
+        assert!(shown(None).1.contains("halleyctl config verify"));
     }
 
     #[test]
@@ -880,7 +788,7 @@ mod tests {
         );
         assert!(!overlays.clear_config_error(Duration::from_millis(10)));
 
-        overlays.show_config_error("DP-1".into(), 9_000, Duration::from_millis(20));
+        overlays.show_config_error("DP-1".into(), None, 9_000, Duration::from_millis(20));
         assert!(overlays.clear_config_error(Duration::from_millis(30)));
     }
 
@@ -961,113 +869,6 @@ mod tests {
         );
     }
 
-    /// Milestone 4: the one-time decay explanation is an ordinary success
-    /// notification, so it can never capture keyboard input or hold a modal
-    /// state.
-    #[test]
-    fn the_decay_notice_is_non_modal_and_never_captures_input() {
-        let mut overlays = OverlayManager::default();
-        overlays.show_decay_notice(
-            "DP-1".into(),
-            "Firefox was collapsed into a node. It's still running. Click here to bring it back, or press Super+O to zoom out and find it."
-                .to_string(),
-            NodeId::new(7),
-            9_000,
-            Duration::ZERO,
-        );
-
-        let snapshot = overlays.snapshot("DP-1", Duration::from_millis(180));
-        let notification = snapshot.notification.expect("the explanation is visible");
-        assert_eq!(
-            notification.message,
-            "Firefox was collapsed into a node. It's still running. Click here to bring it back, or press Super+O to zoom out and find it."
-        );
-        assert_eq!(notification.kind, NotificationKind::Success);
-        assert!(
-            snapshot.confirmation.is_none() && snapshot.basics.is_none(),
-            "the explanation must not open a modal or the basics card"
-        );
-        assert!(!overlays.confirmation_modal_active());
-        assert!(
-            !overlays.basics_card_accepts_input(),
-            "the explanation must not swallow any key press"
-        );
-        assert!(
-            overlays
-                .snapshot("DP-1", Duration::from_millis(9_400))
-                .notification
-                .is_none(),
-            "the explanation fades out on its own without any acknowledgement"
-        );
-    }
-
-    /// 3.2: clicking inside the drawn card names the collapsed node, and only
-    /// while the notice is up on that output.
-    #[test]
-    fn clicking_the_decay_notice_names_its_node_until_it_expires() {
-        let mut overlays = OverlayManager::default();
-        let target = NodeId::new(7);
-        overlays.show_decay_notice(
-            "DP-1".into(),
-            "B collapsed".into(),
-            target,
-            9_000,
-            Duration::ZERO,
-        );
-        let inside = Point::from((150.0, 40.0));
-        let now = Duration::from_millis(500);
-
-        assert_eq!(
-            overlays.notice_target_at("DP-1", inside, now),
-            None,
-            "nothing is clickable before the renderer has drawn the card"
-        );
-        overlays
-            .snapshot("DP-1", now)
-            .notification
-            .expect("visible")
-            .card
-            .record(Rectangle::new((100, 24).into(), (300, 40).into()));
-
-        assert_eq!(overlays.notice_target_at("DP-1", inside, now), Some(target));
-        assert_eq!(overlays.notice_target_at("DP-2", inside, now), None);
-        assert_eq!(
-            overlays.notice_target_at("DP-1", Point::from((50.0, 40.0)), now),
-            None,
-            "a click beside the card falls through"
-        );
-        assert_eq!(
-            overlays.notice_target_at("DP-1", inside, Duration::from_millis(9_000)),
-            None,
-            "an expired notice no longer answers clicks"
-        );
-
-        assert!(overlays.dismiss_notice(now));
-        assert_eq!(overlays.notice_target_at("DP-1", inside, now), None);
-    }
-
-    #[test]
-    fn ordinary_notices_have_no_click_target() {
-        let mut overlays = OverlayManager::default();
-        overlays.show_notice(
-            "DP-1".into(),
-            "Slot 3 is empty".into(),
-            4_000,
-            Duration::ZERO,
-        );
-        let now = Duration::from_millis(500);
-        overlays
-            .snapshot("DP-1", now)
-            .notification
-            .expect("visible")
-            .card
-            .record(Rectangle::new((0, 0).into(), (300, 40).into()));
-        assert_eq!(
-            overlays.notice_target_at("DP-1", Point::from((10.0, 10.0)), now),
-            None
-        );
-    }
-
     #[test]
     fn exit_confirmation_is_instant_and_idempotent() {
         let mut overlays = OverlayManager::default();
@@ -1089,65 +890,6 @@ mod tests {
         );
         assert!(!overlays.exit_modal_active());
         assert!(!overlays.cancel_exit(Duration::from_millis(21)));
-    }
-
-    #[test]
-    fn populated_cluster_delete_explains_that_windows_survive() {
-        let mut overlays = OverlayManager::default();
-        let cluster = halley_core::cluster::ClusterId::new(7);
-        assert!(overlays.show_cluster_delete(cluster, "DP-1".into(), "Work".into()));
-        assert!(overlays.confirmation_modal_active());
-        assert!(!overlays.show_exit(Duration::ZERO));
-        assert!(
-            overlays
-                .snapshot("DP-2", Duration::ZERO)
-                .confirmation
-                .is_none()
-        );
-
-        let confirmation = overlays
-            .snapshot("DP-1", Duration::ZERO)
-            .confirmation
-            .expect("confirmation");
-        assert_eq!(confirmation.title, "Delete Work?");
-        assert!(confirmation.message.contains("return to the Field"));
-        assert!(confirmation.message.contains("remain open"));
-        assert_eq!(
-            overlays.take_cluster_delete(),
-            Some((cluster, "DP-1".into()))
-        );
-        assert!(!overlays.confirmation_modal_active());
-    }
-
-    #[test]
-    fn cluster_indicator_names_the_workspace_and_layout_then_expires() {
-        let mut overlays = OverlayManager::default();
-        overlays.show_cluster_indicator(
-            "DP-1",
-            "Work",
-            halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling,
-            Duration::ZERO,
-        );
-
-        let visible = overlays
-            .snapshot("DP-1", Duration::from_millis(180))
-            .cluster_indicator
-            .unwrap();
-        assert_eq!(visible.label, "Work  ·  Tiling");
-        assert_eq!(visible.mix, 1.0);
-        assert!(
-            overlays
-                .snapshot("DP-2", Duration::from_millis(180))
-                .cluster_indicator
-                .is_none()
-        );
-        assert!(overlays.wakeup(Duration::from_millis(900)));
-        assert!(
-            overlays
-                .snapshot("DP-1", Duration::from_millis(1_080))
-                .cluster_indicator
-                .is_none()
-        );
     }
 
     #[test]
@@ -1282,7 +1024,7 @@ mod tests {
     #[test]
     fn basics_card_is_visible_only_on_its_output_and_fades_when_dismissed() {
         let mut overlays = OverlayManager::default();
-        let rows = vec![("Super+D".to_string(), "Launch or search with Lift")];
+        let rows = vec![("Super+D".to_string(), "Launch an app")];
         assert!(overlays.show_basics_card("DP-1".into(), rows.clone(), Duration::ZERO));
         assert!(overlays.basics_card_visible());
         assert!(overlays.basics_card_accepts_input());
@@ -1342,7 +1084,7 @@ mod tests {
         assert!(overlays.wakeup(Duration::from_millis(200)));
 
         // Reopening labels the card from the bindings current at that time.
-        let rows = vec![("Alt+C".to_string(), "Collapse or restore a window")];
+        let rows = vec![("Alt+C".to_string(), "Close a window")];
         assert!(overlays.show_basics_card("DP-1".into(), rows.clone(), Duration::from_millis(300)));
         assert!(overlays.basics_card_accepts_input());
         assert_eq!(

@@ -407,7 +407,7 @@ pub(super) fn describe_override_redirect_map(
         .and_then(|owner| owner.window.x11_surface())
         .map(|owner| owner.window_id());
     let owner_source = resolution.owner.as_ref().map(|owner| owner.source);
-    eventline::debug!(
+    tracing::debug!(
         "xwayland: mapped override-redirect xid={} owner={owner:?} owner_source={owner_source:?} output={output:?} geometry={geometry:?}",
         surface.window_id(),
     );
@@ -427,7 +427,7 @@ pub(super) fn describe_override_redirect_configure(
         .and_then(|owner| owner.window.x11_surface())
         .map(|owner| owner.window_id());
     let owner_source = resolution.owner.as_ref().map(|owner| owner.source);
-    eventline::debug!(
+    tracing::debug!(
         "xwayland: configured override-redirect xid={} owner={owner:?} owner_source={owner_source:?} output={output:?} geometry={geometry:?} above_sibling={above_sibling:?} stack={action:?}",
         surface.window_id(),
     );
@@ -440,7 +440,7 @@ pub(super) fn map_override_redirect<D: SessionDriver>(
     above: Option<u32>,
     mirror_configure_stack: bool,
 ) {
-    if window_for_surface(&session.wayland, &session.nodes, &surface).is_some() {
+    if window_for_surface(&session.wayland, &session.windows, &surface).is_some() {
         return;
     }
     let resolution = override_redirect_resolution(session, &surface, geometry);
@@ -486,7 +486,7 @@ pub(super) fn defer_override_redirect_remap<D: SessionDriver>(
     let loop_handle = session.xwayland.loop_handle.clone();
     let timer = loop_handle.insert_source(Timer::from_duration(REMAP_GRACE), move |_, _, session| {
         if let Some(pending) = session.xwayland.pending_override_redirects.remove(&xid) {
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: override-redirect xid={xid} remapped without a new configure; using retained geometry"
             );
             map_override_redirect(session, pending.surface, pending.geometry, None, false);
@@ -503,12 +503,12 @@ pub(super) fn defer_override_redirect_remap<D: SessionDriver>(
                     timer,
                 },
             );
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: deferring reused override-redirect xid={xid} for authoritative placement"
             );
         }
         Err(err) => {
-            eventline::warn!("xwayland: failed to defer override-redirect xid={xid} remap: {err}");
+            tracing::warn!("xwayland: failed to defer override-redirect xid={xid} remap: {err}");
             map_override_redirect(session, surface, geometry, None, false);
         }
     }
@@ -548,7 +548,7 @@ pub(super) fn refresh_override_redirect_owners<D: SessionDriver>(session: &mut S
             || previous_output != output
             || previous_location != Some(source_location)
         {
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: refreshed override-redirect xid={} owner={previous_owner:?}->{owner:?} output={previous_output:?}->{output:?} source={previous_location:?}->{source_location:?}",
                 surface.window_id()
             );

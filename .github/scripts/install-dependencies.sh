@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ubuntu 26.04 provides libdisplay-info 0.3, required by the pinned Smithay.
 if (( EUID != 0 )); then
     exec sudo bash "$0" "$@"
 fi
@@ -13,7 +12,6 @@ apt-get install --no-install-recommends -y \
     clang \
     dbus \
     libclang-dev \
-    libdisplay-info-dev \
     libegl1-mesa-dev \
     libgbm-dev \
     libinput-dev \

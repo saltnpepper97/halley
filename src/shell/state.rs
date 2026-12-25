@@ -5,18 +5,29 @@
 /// global fields.
 pub struct ShellState {
     pub(crate) overlays: super::overlay::OverlayManager,
-    pub(crate) bearings: super::bearings::BearingsState,
+    pub(crate) browse: super::browse::BrowseState,
+    pub(crate) carry: super::carry::CarryState,
     pub(crate) focus_cycle: super::focus_cycle::FocusCycleState,
-    pub(crate) cluster_composer: super::cluster_composer::ClusterComposerState,
+    pub(crate) pins: super::pins::PinState,
+    pub(crate) tiling: super::tiling::TilingState,
 }
 
 impl ShellState {
+    /// Whether the user is choosing a window and has the desktop's input for it.
+    pub(crate) fn choosing_window(&self) -> bool {
+        self.focus_cycle.is_open() || self.browse.is_open()
+    }
+
     pub fn new(config: &halley_config::RuntimeConfig) -> Self {
+        let mut overlays = super::overlay::OverlayManager::default();
+        overlays.set_animations(&config.animations);
         Self {
-            overlays: super::overlay::OverlayManager::default(),
-            bearings: super::bearings::BearingsState::new(config.bearings),
+            overlays,
+            browse: super::browse::BrowseState::default(),
+            carry: super::carry::CarryState::default(),
             focus_cycle: super::focus_cycle::FocusCycleState::default(),
-            cluster_composer: super::cluster_composer::ClusterComposerState::default(),
+            pins: super::pins::PinState::default(),
+            tiling: super::tiling::TilingState::default(),
         }
     }
 }

@@ -84,7 +84,7 @@ fn window_for_surface<'a>(wayland: &'a WaylandState, surface: &WlSurface) -> Opt
                 .is_some_and(|candidate| candidate.as_ref() == &root)
         })
         .or_else(|| wayland.unmapped.get(&root))
-        .or_else(|| wayland.collapsed.get(&root))
+        .or_else(|| wayland.offstage.get(&root))
 }
 
 fn layer_size(wayland: &WaylandState, surface: &WlSurface) -> Option<Size<i32, Logical>> {
@@ -185,7 +185,7 @@ impl<D: SessionDriver> InputMethodHandler for Session<D> {
             .popup_manager
             .track_popup(PopupKind::InputMethod(surface))
         {
-            eventline::warn!("input-method: failed to track popup: {err}");
+            tracing::warn!("input-method: failed to track popup: {err}");
         }
         self.request_redraw();
     }

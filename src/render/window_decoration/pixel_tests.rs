@@ -235,3 +235,77 @@ fn rounded_argb_keeps_real_transparency_and_antialiased_corners() {
         );
     }
 }
+
+/// Fine vertical lines, drawn a little larger as Decay does.
+fn enlarged_lines(renderer: &mut GlesRenderer, texture: &GlesTexture, sharp: bool) -> Vec<u8> {
+    let (size, drawn) = ((132, 40).into(), Rectangle::from_size((132, 40).into()));
+    let mut decorations = WindowDecorationRenderer::default();
+    assert!(decorations.available(renderer));
+    let program = decorations.resources.as_ref().unwrap().surface.clone();
+    let mut target: GlesTexture = renderer
+        .create_buffer(Fourcc::Abgr8888, (132, 40).into())
+        .unwrap();
+    let mut fbo = renderer.bind(&mut target).unwrap();
+    {
+        let mut frame = renderer.render(&mut fbo, size, Transform::Normal).unwrap();
+        frame.clear(Color32F::BLACK, &[drawn]).unwrap();
+        let source = Rectangle::from_size(texture.size().to_f64());
+        draw_masked_texture(
+            &mut frame,
+            texture,
+            source,
+            drawn,
+            &[drawn],
+            Transform::Normal,
+            1.0,
+            &program,
+            MaskGeometry {
+                source,
+                destination: drawn,
+                clip: drawn,
+                radii: CornerRadii::default(),
+                sharp,
+            },
+            (1.0, 1.0, 1.0, 1.0),
+        )
+        .unwrap();
+        frame.finish().unwrap().wait().unwrap();
+    }
+    let mapping = renderer
+        .copy_framebuffer(
+            &fbo,
+            Rectangle::from_size((132, 40).into()),
+            Fourcc::Abgr8888,
+        )
+        .unwrap();
+    renderer.map_texture(&mapping).unwrap().to_vec()
+}
+
+#[test]
+#[ignore]
+fn enlarged_windows_keep_more_contrast_than_linear_filtering() {
+    let display = unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.unwrap();
+    let context = EGLContext::new(&display).unwrap();
+    let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+    // Two pixels dark, two light: about the finest strokes text has.
+    let pixels: Vec<u8> = (0..128 * 40)
+        .flat_map(|index| {
+            let light = if index % 128 % 4 < 2 { 30 } else { 225 };
+            [light, light, light, 255]
+        })
+        .collect();
+    let texture = renderer
+        .import_memory(&pixels, Fourcc::Abgr8888, (128, 40).into(), false)
+        .unwrap();
+    // How far neighbouring pixels are apart in the middle row, in all.
+    let mut detail = |sharp| {
+        let drawn = enlarged_lines(&mut renderer, &texture, sharp);
+        let row = &drawn[20 * 132 * 4..21 * 132 * 4];
+        let levels: Vec<i32> = row.chunks_exact(4).map(|pixel| pixel[0].into()).collect();
+        let squares = levels.windows(2).map(|pair| (pair[1] - pair[0]).pow(2));
+        squares.sum::<i32>()
+    };
+    let (linear, sharp) = (detail(false), detail(true));
+    println!("linear {linear} sharp {sharp}");
+    assert!(sharp > linear * 11 / 10, "linear={linear} sharp={sharp}");
+}

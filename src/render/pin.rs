@@ -8,7 +8,7 @@ use smithay::backend::renderer::{ContextId, ImportMem, Renderer};
 use smithay::utils::{Physical, Rectangle};
 
 use super::ids::OutputElementIds;
-use super::overlays::shell::{OverlayRgb, resolve_visuals};
+use super::overlays::shell::{resolve_fill, resolve_text, resolve_visuals};
 use super::window_texture::WindowTexture;
 
 const RASTER_SIZE: u32 = 64;
@@ -18,10 +18,10 @@ const PIN_SVG: &[u8] = include_bytes!("../../assets/pin.svg");
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PinSlot {
     Window(u64),
-    Node(u64),
-    Cluster(u64),
-    BearingNode(u64),
-    BearingCluster(u64),
+    /// A window's picture in Browse.
+    Picture(u64),
+    /// The sign that the pinned windows are hidden.
+    Hidden,
 }
 
 #[derive(Default)]
@@ -48,14 +48,13 @@ impl PinRenderer {
         alpha: f32,
         pins: &halley_config::Pins,
         overlays: &halley_config::Overlays,
-        decorations: &halley_config::Decorations,
     ) -> Option<TextureRenderElement<GlesTexture>> {
         if destination.size.w <= 0 || destination.size.h <= 0 || alpha <= 0.0 {
             return None;
         }
-        if let Err(err) = self.ensure(renderer, pins, overlays, decorations) {
+        if let Err(err) = self.ensure(renderer, pins, overlays) {
             if !self.failed {
-                eventline::warn!("pins: failed to prepare bundled pin badge: {err}");
+                tracing::warn!("pins: failed to prepare bundled pin badge: {err}");
                 self.failed = true;
             }
             return None;
@@ -71,10 +70,9 @@ impl PinRenderer {
         renderer: &mut GlesRenderer,
         pins: &halley_config::Pins,
         overlays: &halley_config::Overlays,
-        decorations: &halley_config::Decorations,
     ) -> Result<(), Box<dyn Error>> {
         let context = renderer.context_id();
-        let palette = pin_palette(pins, overlays, decorations);
+        let palette = pin_palette(pins, overlays);
         if self.context.as_ref() == Some(&context)
             && self.palette == Some(palette)
             && self.texture.is_some()
@@ -101,25 +99,6 @@ pub fn scaled_radius(pins: &halley_config::Pins, radius: i32) -> i32 {
     ((radius as f32) * pins.size.clamp(0.5, 3.0))
         .round()
         .max(1.0) as i32
-}
-
-pub fn landmark_badge_rect(
-    pins: &halley_config::Pins,
-    center: (i32, i32),
-    marker_side: i32,
-) -> Rectangle<i32, Physical> {
-    let marker_radius = marker_side as f32 / 2.0;
-    let radius = scaled_radius(pins, ((marker_radius / 3.0).round() as i32).clamp(7, 12));
-    let offset = (marker_radius * 0.78).round() as i32;
-    let cx = match pins.corner {
-        halley_config::PinBadgeCorner::TopLeft => center.0 - offset,
-        halley_config::PinBadgeCorner::TopRight => center.0 + offset,
-    };
-    let cy = center.1 - offset;
-    Rectangle::new(
-        (cx - radius, cy - radius).into(),
-        (radius * 2, radius * 2).into(),
-    )
 }
 
 pub fn window_badge_rect(
@@ -174,73 +153,22 @@ pub fn window_titlebar_badge_rect(
 fn pin_palette(
     pins: &halley_config::Pins,
     overlays: &halley_config::Overlays,
-    _decorations: &halley_config::Decorations,
 ) -> ([u8; 3], [u8; 3]) {
-    let overlay = resolve_visuals(overlays);
-    let fill = resolve_fill(pins.background_color, overlay.fill);
-    let glyph = match pins.color {
-        halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System => {
-            if matches!(
-                pins.background_color,
-                halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System
-            ) {
-                overlay.text
-            } else {
-                contrast_text(fill)
-            }
-        }
-        halley_config::OverlayColorMode::Light => OverlayRgb {
-            r: 0.08,
-            g: 0.10,
-            b: 0.12,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Dark => OverlayRgb {
-            r: 0.94,
-            g: 0.96,
-            b: 0.98,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
+    use halley_config::OverlayColorMode::{Auto, System};
+
+    let shared = resolve_visuals(overlays);
+    let own_fill = !matches!(pins.background_color, Auto | System);
+    let fill = if own_fill {
+        resolve_fill(&overlays.palette, pins.background_color)
+    } else {
+        shared.fill
+    };
+    let glyph = if !own_fill && matches!(pins.color, Auto | System) {
+        shared.text
+    } else {
+        resolve_text(&overlays.palette, pins.color, fill)
     };
     (glyph.bytes(), fill.bytes())
-}
-
-fn resolve_fill(mode: halley_config::OverlayColorMode, auto: OverlayRgb) -> OverlayRgb {
-    match mode {
-        halley_config::OverlayColorMode::Auto | halley_config::OverlayColorMode::System => auto,
-        halley_config::OverlayColorMode::Light => OverlayRgb {
-            r: 0.92,
-            g: 0.95,
-            b: 0.98,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Dark => OverlayRgb {
-            r: 0.15,
-            g: 0.18,
-            b: 0.22,
-            a: 1.0,
-        },
-        halley_config::OverlayColorMode::Fixed { r, g, b, a } => OverlayRgb { r, g, b, a },
-    }
-}
-
-fn contrast_text(fill: OverlayRgb) -> OverlayRgb {
-    if fill.r * 0.2126 + fill.g * 0.7152 + fill.b * 0.0722 < 0.45 {
-        OverlayRgb {
-            r: 0.94,
-            g: 0.96,
-            b: 0.98,
-            a: 1.0,
-        }
-    } else {
-        OverlayRgb {
-            r: 0.08,
-            g: 0.10,
-            b: 0.12,
-            a: 1.0,
-        }
-    }
 }
 
 fn raster_badge(glyph: [u8; 3], fill: [u8; 3]) -> Option<Vec<u8>> {
@@ -292,17 +220,6 @@ fn raster_badge(glyph: [u8; 3], fill: [u8; 3]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn badge_corner_and_size_follow_pin_configuration() {
-        let pins = halley_config::Pins {
-            corner: halley_config::PinBadgeCorner::TopLeft,
-            size: 1.5,
-            ..halley_config::Pins::default()
-        };
-        let rect = landmark_badge_rect(&pins, (100, 80), 60);
-        assert_eq!(rect, Rectangle::new((62, 42).into(), (30, 30).into()));
-    }
 
     #[test]
     fn titlebar_badge_uses_the_side_opposite_window_controls() {

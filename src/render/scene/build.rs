@@ -57,6 +57,53 @@ pub(crate) fn build_with_screenshot_privacy(
     )
 }
 
+/// The windows on an output, without the wallpaper, panels or
+/// overlays, at the output's pixel size.
+pub(crate) fn build_desktop_picture(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    primary_output: &Output,
+    output_geometry: Rectangle<i32, Logical>,
+    mut request: RenderRequest<'_>,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    let scale = begin_scaled_scene(output, &mut request);
+    begin_desktop_scene(renderer, output, &mut request);
+    let mut elements = Vec::new();
+    desktop::append_sliding(
+        renderer,
+        output,
+        primary_output,
+        output_geometry,
+        &mut request,
+        desktop::DesktopPlacement {
+            popup: 0,
+            privacy: CapturePrivacy::new(false, false, false, false),
+        },
+        &mut elements,
+    )?;
+    request
+        .resources
+        .backdrop_blur_renderer
+        .end_scene(&output.name());
+    Ok(elements
+        .into_iter()
+        // There is nothing behind the windows here to blur.
+        .filter(|element| !matches!(element, SceneElement::BackdropBlur(_)))
+        .map(|element| crate::render::display_scale::element(element, scale, false))
+        .collect())
+}
+
+fn begin_scaled_scene(output: &Output, request: &mut RenderRequest<'_>) -> f64 {
+    let scale = output.current_scale().fractional_scale();
+    request.resources.ui_text.set_display_scale(scale);
+    request.resources.backdrop_blur_renderer.set_display_scale(
+        &output.name(),
+        scale,
+        crate::render::output_physical_size(output),
+    );
+    scale
+}
+
 fn build_with_capture_privacy(
     renderer: &mut GlesRenderer,
     output: &Output,
@@ -66,14 +113,8 @@ fn build_with_capture_privacy(
     block_screencast: bool,
     screenshot: bool,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
-    let scale = output.current_scale().fractional_scale();
+    let scale = begin_scaled_scene(output, &mut request);
     let locked = request.desktop.session_lock.active();
-    request.resources.ui_text.set_display_scale(scale);
-    request.resources.backdrop_blur_renderer.set_display_scale(
-        &output.name(),
-        scale,
-        crate::render::output_physical_size(output),
-    );
     // Normal presentation is the common path; do not scan capture rules
     // unless a capture requests privacy filtering.
     let window_rules =

@@ -1,5 +1,5 @@
 use halley_config::{
-    Action, Direction, ModifierKey, MonitorTarget, OverlayColorMode, TrailDirection, parse_keybinds,
+    Action, Direction, ModifierKey, MonitorTarget, OverlayColorMode, parse_keybinds,
 };
 use rune_cfg::RuneConfig;
 
@@ -26,16 +26,7 @@ fn example_config_parses_end_to_end() {
     let keybinds = parse_keybinds(&config).expect("example keybinds section parses");
 
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 66);
-
-    let arrange = keybinds
-        .binds
-        .iter()
-        .find(|bind| bind.action == Action::ArrangeVisible)
-        .expect("arrange-visible bind present");
-    assert_eq!(arrange.key, "a");
-    assert!(arrange.modifiers.super_key);
-    assert!(!arrange.modifiers.shift);
+    assert_eq!(keybinds.binds.len(), 79);
 
     let drag_pan = keybinds
         .binds
@@ -49,17 +40,10 @@ fn example_config_parses_end_to_end() {
     let launcher = keybinds
         .binds
         .iter()
-        .find(|bind| bind.action == Action::Spawn("halley-lift".into()))
-        .expect("Halley Lift launcher bind present");
+        .find(|bind| bind.action == Action::Spawn("fuzzel".into()))
+        .expect("launcher bind present");
     assert_eq!(launcher.key, "d");
     assert!(launcher.modifiers.super_key);
-    assert!(
-        keybinds
-            .binds
-            .iter()
-            .all(|bind| bind.action != Action::Spawn("fuzzel".into())),
-        "the commented Fuzzel alternative must not become active"
-    );
 
     let quit = keybinds
         .binds
@@ -96,14 +80,6 @@ fn example_config_parses_end_to_end() {
     assert_eq!(maximize.key, "m");
     assert!(maximize.modifiers.super_key);
 
-    let toggle_state = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::ToggleState)
-        .expect("toggle-state bind present");
-    assert_eq!(toggle_state.key, "n");
-    assert!(toggle_state.modifiers.super_key);
-
     let toggle_pin = keybinds
         .binds
         .iter()
@@ -112,32 +88,6 @@ fn example_config_parses_end_to_end() {
     assert_eq!(toggle_pin.key, "p");
     assert!(toggle_pin.modifiers.super_key);
     assert!(!toggle_pin.repeat);
-
-    let cluster_float = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::ClusterToggleFloat)
-        .expect("cluster-toggle-float bind present");
-    assert_eq!(cluster_float.key, "v");
-    assert!(cluster_float.modifiers.super_key);
-
-    let bearings_show = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::BearingsShow)
-        .expect("bearings-show bind present");
-    assert_eq!(bearings_show.key, "z");
-    assert!(bearings_show.modifiers.super_key);
-    assert!(!bearings_show.modifiers.shift);
-
-    let bearings_toggle = keybinds
-        .binds
-        .iter()
-        .find(|b| b.action == Action::BearingsToggle)
-        .expect("bearings-toggle bind present");
-    assert_eq!(bearings_toggle.key, "z");
-    assert!(bearings_toggle.modifiers.super_key);
-    assert!(bearings_toggle.modifiers.shift);
 
     let field_left = keybinds
         .binds
@@ -155,15 +105,6 @@ fn example_config_parses_end_to_end() {
     assert_eq!(center.key, "h");
     assert!(center.modifiers.super_key);
 
-    let tile_swap_down = keybinds
-        .binds
-        .iter()
-        .find(|bind| bind.action == Action::ClusterTileSwap(Direction::Down))
-        .expect("cluster down-swap bind present");
-    assert_eq!(tile_swap_down.key, "down");
-    assert!(tile_swap_down.modifiers.super_key);
-    assert!(tile_swap_down.modifiers.ctrl);
-
     let monitor_right = keybinds
         .binds
         .iter()
@@ -173,7 +114,7 @@ fn example_config_parses_end_to_end() {
         .expect("right monitor-focus bind present");
     assert_eq!(monitor_right.key, "right");
     assert!(monitor_right.modifiers.super_key);
-    assert!(monitor_right.modifiers.shift);
+    assert!(monitor_right.modifiers.alt);
 
     let terminal = keybinds
         .binds
@@ -230,7 +171,8 @@ fn example_config_parses_end_to_end() {
         .expect("zoom-reset bind present");
     assert_eq!(zoom_reset.key, "0");
     assert!(zoom_reset.modifiers.super_key);
-    assert!(zoom_reset.modifiers.shift);
+    assert!(zoom_reset.modifiers.ctrl);
+    assert!(!zoom_reset.modifiers.shift);
 
     let screenshot = keybinds
         .binds
@@ -264,16 +206,8 @@ fn split_example_config_parses_end_to_end() {
             .find(|bind| bind.key == "d" && bind.modifiers.super_key)
             .expect("split example binds Mod+D")
             .action,
-        Action::Spawn("halley-lift".into()),
-        "shipped examples launch Halley Lift on Mod+D"
-    );
-    assert!(
-        runtime
-            .keybinds
-            .binds
-            .iter()
-            .all(|bind| bind.action != Action::Spawn("fuzzel".into())),
-        "the split example keeps Fuzzel as a commented alternative only"
+        Action::Spawn("fuzzel".into()),
+        "shipped examples launch Fuzzel on Mod+D"
     );
     assert_eq!(
         runtime.decorations.titlebars.button_position,
@@ -325,20 +259,13 @@ fn split_example_config_parses_end_to_end() {
             .keybinds
             .binds
             .iter()
-            .any(|binding| binding.action == Action::Trail(TrailDirection::Previous))
-    );
-    assert!(
-        runtime
-            .keybinds
-            .binds
-            .iter()
             .any(|binding| binding.action == Action::Reload)
     );
 }
 
 /// Milestone 1: a shipped example must teach the Field-first starting point.
-/// A fresh config declares no autostart commands and no startup clusters, so
-/// windows open directly onto the empty Field.
+/// A fresh config declares no autostart commands, so windows
+/// open directly onto the empty Field.
 fn assert_field_first_autostart(autostart: &halley_config::Autostart) {
     assert!(
         autostart.once.is_empty(),
@@ -348,15 +275,10 @@ fn assert_field_first_autostart(autostart: &halley_config::Autostart) {
         autostart.on_reload.is_empty(),
         "shipped examples must not run reload commands"
     );
-    assert!(
-        autostart.clusters.is_empty(),
-        "shipped examples must not pre-create cluster workspaces: {:?}",
-        autostart.clusters
-    );
 }
 
 #[test]
-fn example_config_starts_field_first_without_autostart_or_clusters() {
+fn example_config_starts_field_first_without_autostart() {
     let config = RuneConfig::from_file(REFERENCE_PATH).expect("example config parses");
     let runtime = halley_config::parse_runtime_config(&config).expect("runtime config parses");
 
@@ -397,17 +319,6 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
                 .unwrap(),
             0
         );
-        assert_eq!(
-            config
-                .get::<u64>("animations.node.collapse-duration-ms")
-                .unwrap(),
-            280
-        );
-        assert_eq!(runtime.animations.node.duration_ms, 280);
-        assert_eq!(
-            config.get::<u64>("animations.arrange.duration-ms").unwrap(),
-            360
-        );
         assert!(
             config
                 .get::<bool>("animations.window-move.enabled")
@@ -435,7 +346,6 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
             runtime.animations.window_move,
             halley_config::WindowMoveAnimation::default()
         );
-        assert_eq!(runtime.decay, halley_config::Decay::default());
         assert!(runtime.animations.window_open.custom_shader.is_none());
         assert!(runtime.animations.window_close.custom_shader.is_none());
         assert!(
@@ -443,7 +353,7 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
                 .keybinds
                 .binds
                 .iter()
-                .any(|bind| bind.action == Action::MoveNode(Direction::Left))
+                .any(|bind| bind.action == Action::MoveWindow(Direction::Left))
         );
         assert!(
             runtime
@@ -462,8 +372,15 @@ fn shipped_configs_expose_recent_options_and_keep_optional_shaders_inert() {
     ] {
         let template = std::fs::read_to_string(path).unwrap();
         let enabled = template.replace("# custom-shader", "custom-shader");
+        let enabled = if enabled.contains("\nkeybinds:") {
+            enabled
+        } else {
+            format!("{enabled}\nkeybinds:\n  mod \"super\"\nend\n")
+        };
         let config = RuneConfig::from_str(&enabled).unwrap();
-        let animations = halley_config::parse_animations(&config);
+        let animations = halley_config::parse_runtime_config(&config)
+            .unwrap()
+            .animations;
         assert_eq!(
             animations.window_open.custom_shader.as_deref(),
             Some("shaders/open-wave.frag")
@@ -507,25 +424,33 @@ fn omitted_recent_options_use_defaults_without_backfilling_the_file() {
             }),
         }
     );
-    assert_eq!(runtime.decay, halley_config::Decay::default());
-    assert!(!runtime.decay.enabled);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), existing);
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The starter keeps every built-in binding except the advanced node-move and
-/// window-transfer chords, and always keeps the pointer grabs: without
-/// `click-left` the empty Field could not be dragged.
+/// The starter keeps every built-in binding except the advanced
+/// window-transfer chords, and always keeps the pointer grabs: without `click-left` the empty Field could not be dragged.
 #[test]
 fn starter_binds_the_essentials_and_every_pointer_grab() {
     let config = RuneConfig::from_file(STARTER_PATH).expect("starter config parses");
     let keybinds = parse_keybinds(&config).expect("starter keybinds parse");
     assert_eq!(keybinds.modifier, ModifierKey::Super);
-    assert_eq!(keybinds.binds.len(), 58);
+    assert_eq!(keybinds.binds.len(), 75);
+    let moves = keybinds
+        .binds
+        .iter()
+        .filter(|bind| matches!(bind.action, Action::MoveWindow(_)))
+        .collect::<Vec<_>>();
+    assert_eq!(moves.len(), 4);
+    assert!(
+        moves
+            .iter()
+            .all(|bind| bind.modifiers.shift && bind.modifiers.super_key && !bind.modifiers.ctrl)
+    );
     assert!(!keybinds.binds.iter().any(|bind| matches!(
         bind.action,
-        Action::MoveNode(_) | Action::MoveNodeBy { .. } | Action::TransferWindow(_)
+        Action::MoveWindowBy { .. } | Action::TransferWindow(_)
     )));
     for action in [
         Action::PointerMoveWindow,
@@ -561,7 +486,6 @@ fn starter_is_short_and_links_the_full_documentation() {
         "cursor",
         "decorations",
         "font",
-        "decay",
         "screenshot",
         "animations",
         "keybinds",
@@ -579,4 +503,17 @@ fn starter_is_short_and_links_the_full_documentation() {
         .expect("starter config is valid");
     assert_field_first_autostart(&runtime.autostart);
     assert!(runtime.outputs.is_empty());
+}
+
+#[test]
+fn shipped_configs_have_nothing_to_report() {
+    for path in [STARTER_PATH, REFERENCE_PATH, SPLIT_EXAMPLE_PATH] {
+        let checked = halley_config::check_config_at(std::path::Path::new(path));
+        assert!(checked.config.is_ok(), "{path}: {:?}", checked.config);
+        assert!(
+            checked.warnings.is_empty(),
+            "{path}: {:?}",
+            checked.warnings
+        );
+    }
 }

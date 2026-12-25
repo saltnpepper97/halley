@@ -69,7 +69,7 @@ impl<D: SessionDriver> Session<D> {
             ) {
                 Ok(pixels) => frame.complete(&pixels, crate::frame_clock::monotonic_now()),
                 Err(error) => {
-                    eventline::debug!("image copy capture failed: {error}");
+                    tracing::debug!("image copy capture failed: {error}");
                     frame.fail();
                 }
             }

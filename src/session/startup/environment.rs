@@ -88,9 +88,9 @@ const SESSION_VARIABLES: [&str; 6] = [
 
 /// Effective environment overrides for every process launched by Halley.
 ///
-/// Reloads intentionally merge rather than replace: old Halley applied
-/// variables to its process environment, so removing a key from a live
-/// config did not unset it until the compositor restarted.
+/// They sit on top of the environment Halley itself was started with, so a
+/// variable removed from the config goes back to that value for programs
+/// launched from then on.
 #[derive(Clone, Debug, Default)]
 pub(super) struct LaunchEnvironment {
     values: BTreeMap<String, String>,
@@ -104,11 +104,7 @@ impl LaunchEnvironment {
     }
 
     pub fn reload(&mut self, values: &BTreeMap<String, String>) {
-        self.values.extend(
-            values
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone())),
-        );
+        self.values.clone_from(values);
     }
 
     /// The cursor section is authoritative over inherited and env-block values.
@@ -291,7 +287,7 @@ fn publish_dinit_assignments(_assignments: &[OsString]) {}
 pub fn notify_ready() {
     #[cfg(feature = "systemd")]
     if let Err(err) = sd_notify::notify(&[sd_notify::NotifyState::Ready]) {
-        eventline::warn!("systemd readiness notification failed: {err}");
+        tracing::warn!("systemd readiness notification failed: {err}");
     }
     if systemd_is_enabled() && init_integration_enabled() && !launcher_owns_session() {
         // Enqueue rather than wait: services may connect to Wayland before
@@ -313,7 +309,7 @@ pub fn notify_ready() {
 
     #[cfg(feature = "dinit")]
     if let Err(err) = notify_dinit_ready() {
-        eventline::warn!("dinit readiness notification failed: {err}");
+        tracing::warn!("dinit readiness notification failed: {err}");
     }
 }
 
@@ -384,11 +380,11 @@ fn helper_output(command: &mut Command) -> std::io::Result<std::process::Output>
 fn run(label: &str, command: &mut Command) -> bool {
     match helper_output(command) {
         Ok(output) if output.status.success() => {
-            eventline::debug!("{label}: complete");
+            tracing::debug!("{label}: complete");
             true
         }
         Ok(output) => {
-            eventline::warn!(
+            tracing::warn!(
                 "{label}: exited with {}{}",
                 output.status,
                 helper_error_detail(&output.stderr)
@@ -396,11 +392,11 @@ fn run(label: &str, command: &mut Command) -> bool {
             false
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            eventline::debug!("{label}: helper unavailable");
+            tracing::debug!("{label}: helper unavailable");
             false
         }
         Err(err) => {
-            eventline::warn!("{label}: {err}");
+            tracing::warn!("{label}: {err}");
             false
         }
     }
@@ -410,16 +406,16 @@ fn run(label: &str, command: &mut Command) -> bool {
 /// desktop component is an expected state, not a compositor warning.
 fn run_optional(label: &str, command: &mut Command) {
     match helper_output(command) {
-        Ok(output) if output.status.success() => eventline::debug!("{label}: complete"),
-        Ok(output) => eventline::debug!(
+        Ok(output) if output.status.success() => tracing::debug!("{label}: complete"),
+        Ok(output) => tracing::debug!(
             "{label}: optional helper exited with {}{}",
             output.status,
             helper_error_detail(&output.stderr)
         ),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            eventline::debug!("{label}: helper unavailable")
+            tracing::debug!("{label}: helper unavailable")
         }
-        Err(err) => eventline::warn!("{label}: {err}"),
+        Err(err) => tracing::warn!("{label}: {err}"),
     }
 }
 

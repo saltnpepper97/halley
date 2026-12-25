@@ -12,15 +12,13 @@ use smithay::utils::Transform;
 use super::*;
 use crate::render::effects::backdrop_blur::BackdropBlurRenderer;
 use crate::render::effects::shadow::ShadowRenderer;
-use crate::render::node::NodeRenderer;
 use crate::render::text::UiTextRenderer;
+use crate::render::ui::UiRenderer;
 use crate::session::tty::FrameDemand;
 use crate::shell::overlay::{OverlayManager, OverlaySnapshot};
 
 const SIZE: (i32, i32) = (641, 481);
 
-/// Explicit before/after extraction check on the same renderer/font installation.
-/// Record before changing a renderer, then compare using the same baseline file.
 #[test]
 #[ignore = "requires surfaceless GLES; run with LIBGL_ALWAYS_SOFTWARE=1 and --ignored"]
 fn omitted_blurred_window_reveals_background_and_keeps_foreground() {
@@ -45,7 +43,6 @@ fn omitted_blurred_window_reveals_background_and_keeps_foreground() {
             }],
             halley_config::Blur::default(),
             0,
-            Transform::Normal,
         )
         .unwrap()
         .unwrap();
@@ -104,122 +101,6 @@ fn omitted_blurred_window_reveals_background_and_keeps_foreground() {
     );
 }
 
-#[test]
-#[ignore = "requires surfaceless GLES and HALLEY_UI_PARITY_BASELINE plus HALLEY_UI_PARITY_MODE=record|compare"]
-fn ui_library_migration_matches_recorded_frames() {
-    use halley_config::NotificationPosition::*;
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let baseline = std::env::var("HALLEY_UI_PARITY_BASELINE").expect("baseline path");
-    let mode = std::env::var("HALLEY_UI_PARITY_MODE").expect("record or compare");
-    assert!(matches!(mode.as_str(), "record" | "compare"));
-    let display = unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.unwrap();
-    let context = EGLContext::new(&display).unwrap();
-    let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
-    let output = output("ui-extraction");
-    let mut target = renderer
-        .create_buffer(Fourcc::Abgr8888, SIZE.into())
-        .unwrap();
-    let mut fingerprints = String::new();
-    for font_size in [11, 18] {
-        for position in [
-            TopLeft,
-            TopCenter,
-            TopRight,
-            BottomLeft,
-            BottomCenter,
-            BottomRight,
-        ] {
-            for kind in ["notification", "screenshot", "zoom"] {
-                let config = halley_config::Overlays {
-                    notifications: halley_config::Notifications {
-                        position,
-                        offset_x: -12,
-                        offset_y: 16,
-                        ..Default::default()
-                    },
-                    zoom_indicator: halley_config::ZoomIndicator {
-                        position,
-                        hold_duration_ms: 500,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                let mut overlays = OverlayManager::default();
-                let mut resources = SceneResources::new();
-                resources.text.reload_font(&halley_config::Font {
-                    family: "monospace".into(),
-                    size: font_size,
-                });
-                match kind {
-                    "notification" => {
-                        overlays.show_config_error(output.name(), 500, Duration::ZERO)
-                    }
-                    "screenshot" => {
-                        let pixels = [30, 160, 210, 255].repeat(160 * 90);
-                        let buffer = smithay::backend::renderer::element::memory::MemoryRenderBuffer::from_slice(
-                            &pixels, Fourcc::Abgr8888, (160, 90), 1, Transform::Normal, None);
-                        overlays.show_screenshot_saved(
-                            output.name(),
-                            std::path::Path::new("/screenshots"),
-                            500,
-                            Duration::ZERO,
-                        );
-                        overlays.attach_screenshot_preview(Some(std::sync::Arc::new(
-                            crate::capture::preview::ScreenshotPreview {
-                                path: "/screenshots/test.png".into(),
-                                buffer,
-                                size: (160, 90),
-                                png: pixels.into(),
-                            },
-                        )));
-                    }
-                    _ => {
-                        overlays.show_zoom_indicator(
-                            &output.name(),
-                            0.75,
-                            &config.zoom_indicator,
-                            Duration::ZERO,
-                        );
-                    }
-                }
-                for millis in [0, 45, 90, 180, 500, 590, 700] {
-                    let snapshot = overlays.snapshot(&output.name(), Duration::from_millis(millis));
-                    let scene = resources.scene(&mut renderer, &output, snapshot, &config, None);
-                    let (pixels, _) = read_pixels(
-                        &mut renderer,
-                        &mut target,
-                        &mut OutputDamageTracker::new(SIZE, 1.0, Transform::Normal),
-                        &scene,
-                        0,
-                    );
-                    let mut hash = DefaultHasher::new();
-                    pixels.hash(&mut hash);
-                    fingerprints.push_str(&format!(
-                        "{font_size} {position:?} {kind} {millis} {:016x}\n",
-                        hash.finish()
-                    ));
-                }
-            }
-        }
-    }
-    if mode == "record" {
-        use std::io::Write;
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(baseline)
-            .expect("record requires a new baseline file; existing evidence is preserved")
-            .write_all(fingerprints.as_bytes())
-            .unwrap();
-    } else {
-        assert_eq!(
-            fingerprints,
-            std::fs::read_to_string(baseline).unwrap(),
-            "UI extraction changed rendered pixels"
-        );
-    }
-}
-
 fn output(name: &str) -> Output {
     let output = Output::new(
         name.into(),
@@ -244,7 +125,7 @@ fn output(name: &str) -> Output {
 }
 
 struct SceneResources {
-    nodes: NodeRenderer,
+    ui: UiRenderer,
     text: UiTextRenderer,
     blur: BackdropBlurRenderer,
     shadow: ShadowRenderer,
@@ -254,7 +135,7 @@ struct SceneResources {
 impl SceneResources {
     fn new() -> Self {
         Self {
-            nodes: NodeRenderer::default(),
+            ui: UiRenderer::default(),
             text: UiTextRenderer::new(&halley_config::Font::default()),
             blur: BackdropBlurRenderer::default(),
             shadow: ShadowRenderer::default(),
@@ -268,7 +149,6 @@ impl SceneResources {
         output: &Output,
         snapshot: OverlaySnapshot,
         config: &halley_config::Overlays,
-        label_mix: Option<f32>,
     ) -> Vec<SceneElement> {
         let scale = output.current_scale().fractional_scale();
         self.text.set_display_scale(scale);
@@ -277,13 +157,13 @@ impl SceneResources {
             scale,
             crate::render::output_physical_size(output),
         );
-        self.nodes.begin_scene(&output.name());
+        self.ui.begin_scene(&output.name());
         self.text.begin_scene();
         self.blur.begin_scene(&output.name());
         let mut elements = crate::render::overlays::shell::elements(
             &mut crate::render::draw::DrawContext {
                 renderer,
-                node: &mut self.nodes,
+                ui: &mut self.ui,
                 text: &mut self.text,
             },
             Rectangle::from_size(SIZE.into()),
@@ -291,28 +171,6 @@ impl SceneResources {
             config,
         )
         .unwrap();
-        if let Some(hover_mix) = label_mix {
-            elements.extend(
-                nodes::landmark_label_elements_avoiding(
-                    renderer,
-                    &mut self.nodes,
-                    &mut self.text,
-                    nodes::LandmarkLabel {
-                        center: (220, 220),
-                        marker_side: 64,
-                        output_size: SIZE,
-                        text: "Work cluster",
-                        shape: halley_config::NodeShape::Squircle,
-                        fill: (0.15, 0.18, 0.22),
-                        ring: (0.6, 0.3, 0.1),
-                        hover_mix,
-                        alpha: 0.9,
-                    },
-                    &[],
-                )
-                .unwrap(),
-            );
-        }
         append_compositor_overlay_blur(
             renderer,
             output,
@@ -392,7 +250,7 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
     let reference_output = output("reference");
     let mut comparisons = 0;
     for buffers in 1..=3 {
-        for case in ["notification", "zoom", "cluster-label"] {
+        for case in ["notification", "zoom"] {
             let config = halley_config::Overlays {
                 zoom_indicator: halley_config::ZoomIndicator {
                     hold_duration_ms: 120,
@@ -403,7 +261,7 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
             };
             let mut overlays = OverlayManager::default();
             if case == "notification" {
-                overlays.show_config_error("actual".into(), 300, Duration::ZERO);
+                overlays.show_config_error("actual".into(), None, 300, Duration::ZERO);
             } else if case == "zoom" {
                 overlays.show_zoom_indicator(
                     "actual",
@@ -412,10 +270,6 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                     Duration::ZERO,
                 );
             }
-            let clusters = crate::clusters::ClusterSystem::new(
-                halley_config::Clusters::default(),
-                halley_config::ClusterAnimation::default(),
-            );
             let mut actual_resources = SceneResources::new();
             let mut reference_resources = SceneResources::new();
             let mut targets: Vec<GlesTexture> = (0..buffers)
@@ -434,17 +288,10 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
             let mut saw_settled = false;
             let mut saw_visible = false;
             // Include enough settled frames to drain damage history for all buffer ages.
-            let ticks = if case == "cluster-label" { 160 } else { 42 };
-            for tick in 0..ticks {
+            for tick in 0..42 {
                 let now = Duration::from_millis(tick as u64 * 15);
                 overlays.wakeup(now);
-                let label_mix = (case == "cluster-label").then(|| {
-                    clusters.label_hover_mix(halley_core::cluster::ClusterId::new(1), tick < 90)
-                });
-                let label_animating =
-                    label_mix.is_some_and(|mix| mix != if tick < 90 { 1.0 } else { 0.0 });
-                let local_animating =
-                    overlays.animating_on_output("actual", now) || label_animating;
+                let local_animating = overlays.animating_on_output("actual", now);
                 let demand = FrameDemand::new(false, local_animating, false);
                 assert_eq!(demand.keep_redrawing, local_animating);
                 assert_eq!(demand.force_full_repaint, local_animating);
@@ -454,7 +301,6 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                     &actual_output,
                     snapshot.clone(),
                     &config,
-                    label_mix,
                 );
                 saw_visible |= scene
                     .iter()
@@ -477,13 +323,8 @@ fn conservative_animation_pixels_match_full_repaint_with_blur_shadows_and_reused
                 );
                 // Independent effect caches keep the always-full reference from
                 // refreshing or repairing the scene under test.
-                let reference_scene = reference_resources.scene(
-                    &mut renderer,
-                    &reference_output,
-                    snapshot,
-                    &config,
-                    label_mix,
-                );
+                let reference_scene =
+                    reference_resources.scene(&mut renderer, &reference_output, snapshot, &config);
                 let (reference_prepared, _) =
                     crate::render::conservative::prepare(&reference_scene);
                 let (expected, _) = read_pixels(
@@ -598,7 +439,6 @@ fn screenshot_preview_pixels_and_fade_match_full_repaint() {
                     &actual_output,
                     snapshot.clone(),
                     &config,
-                    None,
                 );
                 let (prepared, blur) = crate::render::conservative::prepare(&scene);
                 let age = if tick < buffers || demand.force_full_repaint || blur {
@@ -642,13 +482,8 @@ fn screenshot_preview_pixels_and_fade_match_full_repaint() {
                         .unwrap();
                     }
                 }
-                let reference_scene = reference_resources.scene(
-                    &mut renderer,
-                    &reference_output,
-                    snapshot,
-                    &config,
-                    None,
-                );
+                let reference_scene =
+                    reference_resources.scene(&mut renderer, &reference_output, snapshot, &config);
                 let (reference_prepared, _) =
                     crate::render::conservative::prepare(&reference_scene);
                 let (expected, _) = read_pixels(
@@ -719,25 +554,15 @@ fn display_scaling_matches_full_repaint_with_text_blur_shadows_and_buffer_reuse(
         let mut tracker = OutputDamageTracker::new(size, 1.0, Transform::Normal);
         let config = halley_config::Overlays::default();
         let mut overlays = OverlayManager::default();
-        overlays.show_config_error("scaled-actual".into(), 300, Duration::ZERO);
+        overlays.show_config_error("scaled-actual".into(), None, 300, Duration::ZERO);
         for tick in 0..45 {
             let now = Duration::from_millis(tick * 20);
             overlays.wakeup(now);
             let snapshot = overlays.snapshot("scaled-actual", now);
-            let scene = actual_resources.scene(
-                &mut renderer,
-                &actual_output,
-                snapshot.clone(),
-                &config,
-                None,
-            );
-            let reference_scene = reference_resources.scene(
-                &mut renderer,
-                &reference_output,
-                snapshot,
-                &config,
-                None,
-            );
+            let scene =
+                actual_resources.scene(&mut renderer, &actual_output, snapshot.clone(), &config);
+            let reference_scene =
+                reference_resources.scene(&mut renderer, &reference_output, snapshot, &config);
             let (prepared, blur) = crate::render::conservative::prepare(&scene);
             let (reference_prepared, _) = crate::render::conservative::prepare(&reference_scene);
             let age = usize::from(

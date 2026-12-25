@@ -87,7 +87,7 @@ pub(super) fn spawn_autostart(
     let path = match crate::autostart_log::prepare(command_line) {
         Ok(path) => path,
         Err(err) => {
-            eventline::warn!("autostart: output logging unavailable for {command_line:?}: {err}");
+            tracing::warn!("autostart: output logging unavailable for {command_line:?}: {err}");
             let mut process = Command::new("sh");
             process
                 .arg("-c")
@@ -108,7 +108,7 @@ pub(super) fn spawn_autostart(
                 .spawn()
                 .map(|child| AutostartChild::new(command_line, child, None))
                 .map_err(|error| {
-                    eventline::error!("autostart: failed to launch {command_line:?}: {error}");
+                    tracing::error!("autostart: failed to launch {command_line:?}: {error}");
                 })
                 .ok();
         }
@@ -124,11 +124,11 @@ pub(super) fn spawn_autostart(
         cursor_size,
         environment,
     );
-    eventline::info!("autostart: {command_line:?} output log: {}", path.display());
+    tracing::info!("autostart: {command_line:?} output log: {}", path.display());
     match process.spawn() {
         Ok(child) => Some(AutostartChild::new(command_line, child, Some(path))),
         Err(err) => {
-            eventline::error!("autostart: failed to launch {command_line:?}: {err}");
+            tracing::error!("autostart: failed to launch {command_line:?}: {err}");
             None
         }
     }
@@ -207,15 +207,15 @@ fn launch(
             // The immediate child exits after its own fork. The command's
             // shell is already reparented and will be reaped independently.
             match child.wait() {
-                Ok(_) => eventline::debug!(
+                Ok(_) => tracing::debug!(
                     "spawn: launched {command_line:?} (WAYLAND_DISPLAY={wayland_display:?}, DISPLAY={x11_display:?})"
                 ),
                 Err(err) => {
-                    eventline::warn!("spawn: failed to reap intermediate process: {err}")
+                    tracing::warn!("spawn: failed to reap intermediate process: {err}")
                 }
             }
         }
-        Err(err) => eventline::error!("spawn: failed to launch {command_line:?}: {err}"),
+        Err(err) => tracing::error!("spawn: failed to launch {command_line:?}: {err}"),
     }
 }
 

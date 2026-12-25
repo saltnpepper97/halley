@@ -36,7 +36,6 @@ fn window_scene(
     shadows: &mut ShadowRenderer,
     size: Size<i32, Physical>,
     tick: usize,
-    transform: Transform,
     noise: f32,
 ) -> Vec<SceneElement> {
     effects.begin_scene("opening-test");
@@ -139,7 +138,6 @@ fn window_scene(
                     ..Default::default()
                 },
                 tick as u64,
-                transform,
             )
             .unwrap()
             .unwrap();
@@ -312,7 +310,6 @@ fn titlebar_and_content_join_has_no_backdrop_seam() {
                             ..Default::default()
                         },
                         0,
-                        Transform::Normal,
                     )
                     .unwrap()
                     .unwrap(),
@@ -373,30 +370,16 @@ fn opening_endpoint_matches_live_blur_shadow_chrome_and_opacity() {
             effects.set_display_scale("opening-test", scale, transform.transform_size(mode));
             for noise in [0.0_f32, 0.012] {
                 for tick in 0..5 {
-                    let mut native = window_scene(
-                        &mut renderer,
-                        &mut effects,
-                        &mut shadows,
-                        size,
-                        tick,
-                        transform,
-                        noise,
-                    );
+                    let mut native =
+                        window_scene(&mut renderer, &mut effects, &mut shadows, size, tick, noise);
                     native.extend(background(size, tick));
                     let native = native
                         .into_iter()
                         .map(|element| crate::render::display_scale::element(element, scale, false))
                         .collect::<Vec<_>>();
                     let reference = pixels(&mut renderer, &mut target, mode, transform, &native);
-                    let mut opening = window_scene(
-                        &mut renderer,
-                        &mut effects,
-                        &mut shadows,
-                        size,
-                        tick,
-                        transform,
-                        noise,
-                    );
+                    let mut opening =
+                        window_scene(&mut renderer, &mut effects, &mut shadows, size, tick, noise);
                     let shader = shaders
                         .open_scene_element(&renderer, id.clone(), &mut opening, 1.0, 1.0, 0.37)
                         .unwrap();
@@ -439,15 +422,7 @@ fn opening_zero_progress_hides_blur_and_shadow_together_with_client() {
     .unwrap();
     let mut effects = BackdropBlurRenderer::default();
     let mut shadows = ShadowRenderer::default();
-    let mut native = window_scene(
-        &mut renderer,
-        &mut effects,
-        &mut shadows,
-        size,
-        0,
-        Transform::Normal,
-        0.012,
-    );
+    let mut native = window_scene(&mut renderer, &mut effects, &mut shadows, size, 0, 0.012);
     let program = compile_program(&mut renderer, ShaderKind::Open, IDENTITY_OPEN).unwrap();
     let mut shaders = WindowAnimationShaders {
         open: Some(CompiledProgram {

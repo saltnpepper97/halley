@@ -15,6 +15,12 @@ pub struct RuntimeSettings {
     pub effects: halley_config::Effects,
     pub background: halley_config::Background,
     pub field: halley_config::Field,
+    pub workspaces: halley_config::Workspaces,
+    pub decay: halley_config::Decay,
+    pub alt_tab: halley_config::AltTab,
+    pub browse: halley_config::Browse,
+    pub carry: halley_config::Carry,
+    pub tiling: halley_config::Tiling,
     pub zoom: halley_config::Zoom,
     pub screenshot: halley_config::Screenshot,
     pub debug: halley_config::Debug,
@@ -46,6 +52,12 @@ impl RuntimeSettings {
             effects: config.effects,
             background: config.background.clone(),
             field: config.field,
+            workspaces: config.workspaces.clone(),
+            decay: config.decay,
+            alt_tab: config.alt_tab,
+            browse: config.browse.clone(),
+            carry: config.carry.clone(),
+            tiling: config.tiling.clone(),
             zoom: config.field.zoom,
             screenshot: config.screenshot.clone(),
             debug: config.debug,
@@ -61,6 +73,10 @@ impl RuntimeSettings {
             || self.background != config.background
             || self.zoom != config.field.zoom
             || self.field.pins != config.field.pins
+            || self.decay != config.decay
+            || self.browse != config.browse
+            || self.carry != config.carry
+            || self.tiling != config.tiling
             || self.configured_overlays != config.overlays
             || self.debug.overlay_fps != config.debug.overlay_fps
             || self.layer_rules != config.layer_rules
@@ -76,6 +92,12 @@ impl RuntimeSettings {
         self.effects = config.effects;
         self.background = config.background.clone();
         self.field = config.field;
+        self.workspaces = config.workspaces.clone();
+        self.decay = config.decay;
+        self.alt_tab = config.alt_tab;
+        self.browse = config.browse.clone();
+        self.carry = config.carry.clone();
+        self.tiling = config.tiling.clone();
         self.configured_overlays = config.overlays;
         self.overlays = config
             .overlays

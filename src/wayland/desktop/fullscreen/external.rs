@@ -51,9 +51,9 @@ impl FullscreenManager {
                 native: None,
                 native_pending: None,
                 restore_kind: FullscreenRestoreKind::Windowed,
-                preserve_stack: false,
                 presentation_paused: false,
                 navigation_released: false,
+                offstage: false,
             });
         crate::wayland::set_window_output(&window, &target);
         // X11 fullscreen changes presentation geometry, not stacking. Using
@@ -195,9 +195,9 @@ impl FullscreenManager {
                 native: None,
                 native_pending: None,
                 restore_kind: FullscreenRestoreKind::Windowed,
-                preserve_stack: false,
                 presentation_paused: false,
                 navigation_released: false,
+                offstage: false,
             });
         entry.origin = origin;
         entry.target_output = target_name;

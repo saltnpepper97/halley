@@ -8,12 +8,21 @@ use smithay::output::Output;
 
 use super::{Session, SessionDriver};
 use crate::input::keybinds::ResolvedBind;
+use crate::session::browse;
+
+/// What a held key does again and again.
+#[derive(Clone)]
+pub(crate) enum Held {
+    Bind(ResolvedBind),
+    /// Typing and moving about in Browse, with Shift and Ctrl as they were.
+    Browse(browse::Key, (bool, bool)),
+}
 
 #[derive(Clone)]
 struct ActiveRepeat {
     generation: u64,
     keycode: Keycode,
-    bind: ResolvedBind,
+    held: Held,
     interval: Duration,
 }
 
@@ -27,12 +36,16 @@ impl Tracker {
     fn start(
         &mut self,
         keycode: Keycode,
-        bind: ResolvedBind,
+        held: Held,
         delay_ms: i32,
         rate: i32,
     ) -> Option<(u64, Duration)> {
         self.cancel();
-        if !bind.repeat || rate <= 0 {
+        let repeats = match &held {
+            Held::Bind(bind) => bind.repeat,
+            Held::Browse(key, _) => key.repeats(),
+        };
+        if !repeats || rate <= 0 {
             return None;
         }
         self.generation = self.generation.wrapping_add(1);
@@ -40,7 +53,7 @@ impl Tracker {
         self.active = Some(ActiveRepeat {
             generation,
             keycode,
-            bind,
+            held,
             interval: repeat_interval(rate),
         });
         Some((generation, Duration::from_millis(delay_ms.max(0) as u64)))
@@ -70,24 +83,29 @@ impl Tracker {
         modifiers: &ModifiersState,
         sides: crate::input::SideModifiers,
         context: crate::input::BindingContext,
-    ) -> Option<(halley_config::Action, Duration)> {
+    ) -> Option<(Held, Duration)> {
         let active = self
             .active
             .as_ref()
             .filter(|active| active.generation == generation)?;
-        if !context.allows(active.bind.scope)
-            || !crate::input::keyboard_modifiers_match(
-                modifiers,
-                sides,
-                active.bind.modifiers,
-                active.bind.trigger,
-                active.keycode,
-            )
-        {
+        let still_held = match &active.held {
+            Held::Bind(bind) => {
+                context.allows(bind.scope)
+                    && crate::input::keyboard_modifiers_match(
+                        modifiers,
+                        sides,
+                        bind.modifiers,
+                        bind.trigger,
+                        active.keycode,
+                    )
+            }
+            Held::Browse(_, with) => *with == (modifiers.shift, modifiers.ctrl),
+        };
+        if !still_held {
             self.cancel();
             return None;
         }
-        Some((active.bind.action.clone(), active.interval))
+        Some((active.held.clone(), active.interval))
     }
 }
 
@@ -111,9 +129,9 @@ impl<D: SessionDriver> Policy<D> {
         }
     }
 
-    pub fn start(&mut self, keycode: Keycode, bind: ResolvedBind, delay_ms: i32, rate: i32) {
+    pub fn start(&mut self, keycode: Keycode, held: Held, delay_ms: i32, rate: i32) {
         self.cancel_timer();
-        let Some((generation, delay)) = self.tracker.start(keycode, bind, delay_ms, rate) else {
+        let Some((generation, delay)) = self.tracker.start(keycode, held, delay_ms, rate) else {
             return;
         };
         match self.loop_handle.insert_source(
@@ -123,7 +141,7 @@ impl<D: SessionDriver> Policy<D> {
             Ok(token) => self.timer = Some(token),
             Err(error) => {
                 self.tracker.cancel();
-                eventline::warn!("keybinds: failed to arm repeat timer: {error}");
+                tracing::warn!("keybinds: failed to arm repeat timer: {error}");
             }
         }
     }
@@ -150,7 +168,7 @@ fn repeat_tick<D: SessionDriver>(session: &mut Session<D>, generation: u64) -> T
     let modifiers = session.keyboard_handle().modifier_state();
     let sides = session.keyboard.side_modifiers;
     let context = super::keyboard_binding_context(session);
-    let Some((action, interval)) = session
+    let Some((held, interval)) = session
         .key_repeat
         .tracker
         .tick(generation, &modifiers, sides, context)
@@ -158,11 +176,22 @@ fn repeat_tick<D: SessionDriver>(session: &mut Session<D>, generation: u64) -> T
         session.key_repeat.timer = None;
         return TimeoutAction::Drop;
     };
-    if !repeat_allowed(session, &action) {
+    let allowed = match &held {
+        Held::Bind(bind) => repeat_allowed(session, &bind.action),
+        Held::Browse(..) => session.shell.browse.is_open() && !session.session_lock.active(),
+    };
+    if !allowed {
         session.key_repeat.tracker.cancel();
         session.key_repeat.timer = None;
         return TimeoutAction::Drop;
     }
+    let action = match held {
+        Held::Bind(bind) => bind.action,
+        Held::Browse(key, _) => {
+            browse::key(session, key);
+            return TimeoutAction::ToDuration(interval);
+        }
+    };
     let Some(socket_name) = session.wayland_display.clone() else {
         session.key_repeat.tracker.cancel();
         session.key_repeat.timer = None;
@@ -179,7 +208,6 @@ fn repeat_tick<D: SessionDriver>(session: &mut Session<D>, generation: u64) -> T
         action,
         &socket_name,
         pointer_output.as_deref(),
-        None,
         super::actions::DispatchOrigin::Keyboard,
     );
     TimeoutAction::ToDuration(interval)
@@ -190,18 +218,9 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     // repeat onto the successor while the first client is still closing.
     if *action == halley_config::Action::CloseFocusedWindow
         && session
-            .nodes
+            .windows
             .records()
             .any(|record| crate::window::closing::pending(&record.window))
-    {
-        return false;
-    }
-    // Once the final window is gone, holding its close shortcut must never
-    // turn the repeat timer into a cluster deletion confirmation.
-    if *action == halley_config::Action::CloseFocusedWindow
-        && crate::wayland::focus::selected_output(&session.wayland)
-            .and_then(|output| session.clusters.active_on(&output.name()))
-            .is_some_and(|id| session.clusters.member_ids(id).is_empty())
     {
         return false;
     }
@@ -213,7 +232,7 @@ fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config
     }
     !session.shell.overlays.confirmation_modal_active()
         && !session.capture.is_active()
-        && !session.clusters.accepts_modal_input()
+        && !session.shell.browse.is_open()
 }
 
 #[cfg(test)]
@@ -223,17 +242,17 @@ mod tests {
     use halley_config::{Action, Modifiers};
     use smithay::input::keyboard::Keysym;
 
-    fn bind(repeat: bool) -> ResolvedBind {
-        ResolvedBind {
+    fn bind(repeat: bool) -> Held {
+        Held::Bind(ResolvedBind {
             scope: halley_config::BindingScope::Field,
             modifiers: Modifiers {
                 super_key: true,
                 ..Modifiers::default()
             },
             trigger: ResolvedTrigger::Keysym(Keysym::Left),
-            action: Action::MoveNode(halley_config::Direction::Left),
+            action: Action::MoveWindow(halley_config::Direction::Left),
             repeat,
-        }
+        })
     }
 
     #[test]

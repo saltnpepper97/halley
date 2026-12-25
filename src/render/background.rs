@@ -153,7 +153,7 @@ impl BackgroundRenderer {
                     ) {
                         Ok(texture) => texture,
                         Err(error) => {
-                            eventline::warn!(
+                            tracing::warn!(
                                 "background: image {} could not be uploaded: {error}",
                                 path.display()
                             );
@@ -172,7 +172,7 @@ impl BackgroundRenderer {
                     resources.failed_image_key = None;
                 }
                 Err(error) => {
-                    eventline::warn!(
+                    tracing::warn!(
                         "background: image {} could not be loaded: {error}",
                         path.display()
                     );
@@ -290,7 +290,7 @@ impl BackgroundRenderer {
                 true
             }
             Err(error) => {
-                eventline::warn!("background: shader texture could not be created: {error}");
+                tracing::warn!("background: shader texture could not be created: {error}");
                 resources.unit_texture_failed = true;
                 false
             }
@@ -314,7 +314,7 @@ impl BackgroundRenderer {
             ShaderSource::File(path) => match fs::read_to_string(path) {
                 Ok(source) => (source, true),
                 Err(error) => {
-                    eventline::warn!(
+                    tracing::warn!(
                         "background: shader {} could not be read ({error}); using built-in space",
                         path.display()
                     );
@@ -327,13 +327,13 @@ impl BackgroundRenderer {
         let program = match compiled {
             Ok(program) => program,
             Err(error) if custom => {
-                eventline::warn!(
+                tracing::warn!(
                     "background: custom shader failed to compile ({error}); using built-in space"
                 );
                 match renderer.compile_custom_texture_shader(SPACE_SHADER, &uniforms) {
                     Ok(program) => program,
                     Err(error) => {
-                        eventline::warn!(
+                        tracing::warn!(
                             "background: built-in space shader failed to compile: {error}"
                         );
                         let resources = self.resources.as_mut().expect("context ensured");
@@ -344,7 +344,7 @@ impl BackgroundRenderer {
                 }
             }
             Err(error) => {
-                eventline::warn!("background: built-in space shader failed to compile: {error}");
+                tracing::warn!("background: built-in space shader failed to compile: {error}");
                 let resources = self.resources.as_mut().expect("context ensured");
                 resources.shader = None;
                 resources.failed_shader_key = Some(request.key.clone());

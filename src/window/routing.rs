@@ -39,7 +39,9 @@ pub(crate) fn initial_window_placement(
     let parent = request
         .window
         .and_then(|window| super::stacking::parent_window(&request.wayland.space, window));
-    let focused = focused_window(request.wayland);
+    // A pinned window is not in the Field, so nothing opens beside it there.
+    let focused =
+        focused_window(request.wayland).filter(|window| !crate::wayland::window_pinned(window));
     let adjacent_anchor = parent.as_ref().or(focused.as_ref());
     let preferred_anchor = parent.as_ref();
 

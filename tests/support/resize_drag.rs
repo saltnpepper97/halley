@@ -138,7 +138,7 @@ fn zathura_keyboard_and_corner_resize_survive_titlebar_drag() {
     let mut fixture = Fixture::with_two_outputs("animations:\n enabled false\nend\n");
     let input = Input::new(&fixture);
     let (_document, title) = document(&fixture);
-    let id = fixture.node(&title).id;
+    let id = fixture.window(&title).id;
     let initial = rect(&input, id);
     input.key(66, true); // F8: resize-window-right through production key handling.
     input.key(66, false);

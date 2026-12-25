@@ -1,7 +1,7 @@
 //! The one-time Halley basics card.
 //!
-//! A single compositor-owned overlay card: the Field/cluster mental model plus
-//! the five essential chords. It deliberately keeps the same card styling,
+//! A single compositor-owned overlay card: the Field mental model plus
+//! the essential chords. It deliberately keeps the same card styling,
 //! typography, and input conventions as the rest of `shell::overlay` instead of
 //! introducing a separate UI system, and it dims nothing - it is meant to be
 //! read once and dismissed, not to take the desktop away.
@@ -26,31 +26,30 @@ const CHIP_TEXT_GAP: i32 = 12;
 
 pub(crate) const TITLE: &str = "Halley basics";
 pub(crate) const MODEL: &str = "Windows live on the Field.";
-pub(crate) const MODEL_SUBTEXT: &str = "Clusters are optional named contexts you can create later.";
+pub(crate) const MODEL_SUBTEXT: &str = "Zoom out to see everything, zoom in to work.";
 pub(crate) const FOOTER: &str =
-    "Enter, Esc, or click to dismiss. Reopen it anytime from Lift: Show Halley basics.";
+    "Enter, Esc, or click to dismiss. Reopen it anytime with: halleyctl basics";
 
 /// Shown in place of a chord when the user has no binding for that row.
 pub(crate) const NO_SHORTCUT: &str = "No shortcut";
-const LIFT: &str = "Launch or search with Lift";
+const LAUNCHER: &str = "Launch an app";
 const TERMINAL: &str = "Open a terminal";
 
 /// One card row: the chord the session actually listens for, and what it does.
 pub(crate) type BasicsRow = (String, &'static str);
 
-/// The five essentials, in the order the card teaches them, each labelled with
+/// The essentials, in the order the card teaches them, each labelled with
 /// the chord the user really has bound in the Field. A rebinding renames the
 /// row; a missing binding says so instead of naming a key that does nothing.
 pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
     let context = crate::input::BindingContext::field();
     let key =
         |action: halley_config::Action| shortcut_label(binds, context, |bound| *bound == action);
-    let lift = shortcut_label(binds, context, is_lift);
-    let launcher = match lift {
-        Some(chord) => (chord, LIFT),
+    let launcher = match shortcut_label(binds, context, is_launcher) {
+        Some(chord) => (chord, LAUNCHER),
         None => match key(halley_config::Action::OpenTerminal) {
             Some(chord) => (chord, TERMINAL),
-            None => (NO_SHORTCUT.into(), LIFT),
+            None => (NO_SHORTCUT.into(), LAUNCHER),
         },
     };
     let or_none = |chord: Option<String>| chord.unwrap_or_else(|| NO_SHORTCUT.into());
@@ -63,25 +62,51 @@ pub(crate) fn rows(binds: &[ResolvedBind]) -> Vec<BasicsRow> {
             "Move a window",
         ),
         (
-            or_none(key(halley_config::Action::ArrangeVisible)),
-            "Arrange visible windows, or put them back",
-        ),
-        (
-            or_none(key(halley_config::Action::ToggleState)),
-            "Collapse or restore a window",
+            or_none(key(halley_config::Action::CloseFocusedWindow)),
+            "Close a window",
         ),
         (
             or_none(key(halley_config::Action::ZoomFit)),
             "Zoom out to see everything",
         ),
+        (
+            or_none(key(halley_config::Action::Browse)),
+            "Browse windows out of sight",
+        ),
+        (
+            or_none(key(halley_config::Action::Tiling)),
+            "Tile the windows you see",
+        ),
+        (
+            or_none(key(halley_config::Action::CarryPickUp)),
+            "Carry a window with you",
+        ),
     ]
 }
 
-/// A binding that launches Halley Lift: a command whose program is
-/// `halley-lift`, with or without arguments.
-fn is_lift(action: &halley_config::Action) -> bool {
-    matches!(action, halley_config::Action::Spawn(command)
-        if command.split_whitespace().next() == Some("halley-lift"))
+/// Common launchers, to tell which binding opens one.
+const LAUNCHERS: [&str; 11] = [
+    "fuzzel",
+    "rofi",
+    "wofi",
+    "tofi",
+    "tofi-drun",
+    "tofi-run",
+    "walker",
+    "anyrun",
+    "bemenu",
+    "bemenu-run",
+    "wmenu-run",
+];
+
+/// A binding that opens a launcher, with or without arguments or a path.
+fn is_launcher(action: &halley_config::Action) -> bool {
+    let halley_config::Action::Spawn(command) = action else {
+        return false;
+    };
+    let program = command.split_whitespace().next().unwrap_or_default();
+    let name = program.rsplit('/').next().unwrap_or(program);
+    LAUNCHERS.contains(&name)
 }
 
 struct Row {
@@ -183,12 +208,9 @@ pub fn elements(
             visuals.text.bytes(),
             mix,
         )?;
-        elements.push(SceneElement::NodeLabel(ctx.card(
+        elements.push(SceneElement::UiCard(ctx.card(
             chip,
-            OverlayVisuals {
-                border_px: 0.0,
-                ..visuals
-            },
+            visuals.label_chrome(),
             visuals.key_fill,
             0.96 * mix,
         )?));
@@ -215,7 +237,7 @@ pub fn elements(
         mix,
     )?;
 
-    elements.push(SceneElement::NodeLabel(ctx.card(
+    elements.push(SceneElement::UiCard(ctx.card(
         card,
         visuals,
         visuals.fill,
@@ -256,14 +278,24 @@ mod tests {
             [
                 "Super+D",
                 "Super+Left-drag",
-                "Super+A",
-                "Super+N",
-                "Super+O"
+                "Super+Q",
+                "Super+O",
+                "Super+B",
+                "Super+G",
+                "Super+C"
             ]
         );
         assert_eq!(
             chords(BackendKind::Winit),
-            ["Alt+D", "Alt+Left-drag", "Alt+A", "Alt+N", "Alt+O"]
+            [
+                "Alt+D",
+                "Alt+Left-drag",
+                "Alt+Q",
+                "Alt+O",
+                "Alt+B",
+                "Alt+G",
+                "Alt+C"
+            ]
         );
     }
 
@@ -271,12 +303,12 @@ mod tests {
     fn a_rebound_action_renames_its_row() {
         let mut keybinds = Keybinds::default();
         for bind in &mut keybinds.binds {
-            if bind.action == Action::ToggleState {
+            if bind.action == Action::CloseFocusedWindow {
                 bind.key = "c".into();
             }
         }
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[3], ("Super+C".into(), "Collapse or restore a window"));
+        assert_eq!(rows[2], ("Super+C".into(), "Close a window"));
     }
 
     #[test]
@@ -284,26 +316,29 @@ mod tests {
         let mut keybinds = Keybinds::default();
         keybinds.binds.retain(|bind| bind.action != Action::ZoomFit);
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[4], (NO_SHORTCUT.into(), "Zoom out to see everything"));
+        assert_eq!(rows[3], (NO_SHORTCUT.into(), "Zoom out to see everything"));
     }
 
     #[test]
-    fn without_lift_the_launcher_row_names_the_terminal() {
+    fn without_a_launcher_the_first_row_names_the_terminal() {
         let mut keybinds = Keybinds::default();
-        keybinds.binds.retain(|bind| !is_lift(&bind.action));
+        keybinds.binds.retain(|bind| !is_launcher(&bind.action));
         let rows = rows_for(&keybinds, BackendKind::Tty);
         assert_eq!(rows[0], ("Super+T".into(), TERMINAL));
         keybinds
             .binds
             .retain(|bind| bind.action != Action::OpenTerminal);
         let rows = rows_for(&keybinds, BackendKind::Tty);
-        assert_eq!(rows[0], (NO_SHORTCUT.into(), LIFT));
+        assert_eq!(rows[0], (NO_SHORTCUT.into(), LAUNCHER));
     }
 
     #[test]
-    fn lift_with_arguments_still_counts_as_lift() {
-        assert!(is_lift(&Action::Spawn("halley-lift --toggle".into())));
-        assert!(!is_lift(&Action::Spawn("halley-lifter".into())));
-        assert!(!is_lift(&Action::OpenTerminal));
+    fn launchers_are_known_by_their_program() {
+        let spawn = |command: &str| is_launcher(&Action::Spawn(command.into()));
+        assert!(spawn("fuzzel"));
+        assert!(spawn("/usr/bin/rofi -show drun"));
+        assert!(!spawn("fuzzel-wrapper"));
+        assert!(!spawn("firefox"));
+        assert!(!is_launcher(&Action::OpenTerminal));
     }
 }

@@ -15,32 +15,37 @@ pub(super) enum SessionControl {
     Screenshot,
     ToggleFullscreen,
     ToggleFieldMaximize,
-    ToggleState,
     ToggleFocusedPin,
+    TogglePinsHidden,
     ZoomFit,
     FocusCycle(halley_config::FocusCycleDirection),
-    Trail(halley_config::TrailDirection),
     FocusDirection(halley_config::Direction),
-    MoveNode(halley_config::Direction),
-    MoveNodeBy {
+    MoveWindow(halley_config::Direction),
+    MoveWindowBy {
         direction: halley_config::Direction,
         distance: u32,
     },
     TransferWindow(halley_config::Direction),
     PanField(halley_config::Direction),
     ResizeWindow(halley_config::Direction),
-    ArrangeVisible,
-    UndoArrange,
     CenterLastFocused,
-    BearingsShow,
-    BearingsToggle,
-    ClusterMode,
-    ClusterLayoutCycle,
-    ClusterToggleFloat,
-    ClusterSlot(u8),
-    ClusterTileFocus(halley_config::Direction),
-    ClusterTileSwap(halley_config::Direction),
+    DecayBounceToggle,
+    Browse,
+    BringBack,
+    Tiling,
+    TileToggle,
+    DropBehind,
+    FetchBehind,
+    TileRotate,
+    TileEven,
+    TileMove(halley_config::Direction),
+    CarryPickUp,
+    CarryDrop,
+    CarryScatter,
+    CarryDrawer,
     MonitorFocus(halley_config::MonitorTarget),
+    Workspace(halley_config::WorkspaceTarget),
+    MoveToWorkspace(halley_config::WorkspaceTarget),
     Reload,
 }
 
@@ -67,45 +72,50 @@ pub(super) fn dispatch_action(
         Action::CloseFocusedWindow => return SessionControl::CloseFocusedWindow,
         Action::ToggleFullscreen => return SessionControl::ToggleFullscreen,
         Action::ToggleFieldMaximize => return SessionControl::ToggleFieldMaximize,
-        Action::ToggleState => return SessionControl::ToggleState,
         Action::ToggleFocusedPin => return SessionControl::ToggleFocusedPin,
+        Action::TogglePinsHidden => return SessionControl::TogglePinsHidden,
         Action::ZoomFit => return SessionControl::ZoomFit,
         Action::FocusCycle(direction) => return SessionControl::FocusCycle(direction),
-        Action::Trail(direction) => return SessionControl::Trail(direction),
         Action::FocusDirection(direction) => return SessionControl::FocusDirection(direction),
         Action::TransferWindow(direction) => return SessionControl::TransferWindow(direction),
         Action::PanField(direction) => return SessionControl::PanField(direction),
-        Action::MoveNode(direction) => return SessionControl::MoveNode(direction),
-        Action::MoveNodeBy {
+        Action::MoveWindow(direction) => return SessionControl::MoveWindow(direction),
+        Action::MoveWindowBy {
             direction,
             distance,
         } => {
-            return SessionControl::MoveNodeBy {
+            return SessionControl::MoveWindowBy {
                 direction,
                 distance,
             };
         }
         Action::ResizeWindow(direction) => return SessionControl::ResizeWindow(direction),
-        Action::ArrangeVisible => return SessionControl::ArrangeVisible,
-        Action::UndoArrange => return SessionControl::UndoArrange,
         Action::PointerMoveWindow
         | Action::PointerResizeWindow
         | Action::PointerPanField
         | Action::PointerPanFieldAlways
         | Action::PointerDragPan => {
-            eventline::warn!("keybinds: pointer grab action used outside a pointer-button binding")
+            tracing::warn!("keybinds: pointer grab action used outside a pointer-button binding")
         }
         Action::CenterLastFocused => return SessionControl::CenterLastFocused,
-        Action::ClusterMode => return SessionControl::ClusterMode,
-        Action::ClusterLayoutCycle => return SessionControl::ClusterLayoutCycle,
-        Action::ClusterToggleFloat => return SessionControl::ClusterToggleFloat,
-        Action::ClusterSlot(slot) => return SessionControl::ClusterSlot(slot),
-        Action::ClusterTileFocus(direction) => return SessionControl::ClusterTileFocus(direction),
-        Action::ClusterTileSwap(direction) => return SessionControl::ClusterTileSwap(direction),
         Action::MonitorFocus(direction) => return SessionControl::MonitorFocus(direction),
+        Action::Workspace(target) => return SessionControl::Workspace(target),
+        Action::MoveToWorkspace(target) => return SessionControl::MoveToWorkspace(target),
         Action::Reload => return SessionControl::Reload,
-        Action::BearingsShow => return SessionControl::BearingsShow,
-        Action::BearingsToggle => return SessionControl::BearingsToggle,
+        Action::DecayBounceToggle => return SessionControl::DecayBounceToggle,
+        Action::Browse => return SessionControl::Browse,
+        Action::BringBack => return SessionControl::BringBack,
+        Action::Tiling => return SessionControl::Tiling,
+        Action::TileToggle => return SessionControl::TileToggle,
+        Action::DropBehind => return SessionControl::DropBehind,
+        Action::FetchBehind => return SessionControl::FetchBehind,
+        Action::TileRotate => return SessionControl::TileRotate,
+        Action::TileEven => return SessionControl::TileEven,
+        Action::TileMove(direction) => return SessionControl::TileMove(direction),
+        Action::CarryPickUp => return SessionControl::CarryPickUp,
+        Action::CarryDrop => return SessionControl::CarryDrop,
+        Action::CarryScatter => return SessionControl::CarryScatter,
+        Action::CarryDrawer => return SessionControl::CarryDrawer,
         Action::OpenTerminal => match terminal_command {
             Some(command) => spawn::spawn_detached(
                 command,
@@ -114,7 +124,7 @@ pub(super) fn dispatch_action(
                 spawn_context.cursor_size,
                 spawn_context.environment,
             ),
-            None => eventline::warn!("keybinds: no terminal configured or found on PATH"),
+            None => tracing::warn!("keybinds: no terminal configured or found on PATH"),
         },
         Action::ZoomOut => {
             if let Some(camera) = camera {

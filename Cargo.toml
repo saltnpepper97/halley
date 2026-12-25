@@ -1,6 +1,6 @@
 [package]
 name = "halley"
-version = "0.9.2"
+version = "0.10.0"
 edition = "2024"
 description = "Spatial Wayland compositor built around infinite workspace navigation"
 authors.workspace = true
@@ -13,7 +13,7 @@ publish = false
 
 [workspace]
 resolver = "2"
-members = ["halley-api", "halley-cli", "halley-config", "halley-core", "halley-ipc", "halley-portal"]
+members = ["halley-cli", "halley-config", "halley-core", "halley-ipc", "halley-portal"]
 
 [workspace.package]
 authors = ["Dustin Pilgrim <dustin.pilgrim1997@gmail.com>"]
@@ -28,7 +28,7 @@ categories = ["os::linux-apis", "gui"]
 rune-cfg = "0.7.1"
 
 [dependencies]
-smithay = { git = "https://github.com/Smithay/smithay.git", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca", default-features = false, features = [
+smithay = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0c15bf2823d20964082911909d1c", default-features = false, features = [
   "backend_egl",
   "renderer_gl",
   "backend_session",
@@ -42,23 +42,24 @@ smithay = { git = "https://github.com/Smithay/smithay.git", rev = "65aa86fa5236e
   "use_system_lib",
   "desktop",
 ] }
-smithay-drm-extras = { git = "https://github.com/Smithay/smithay.git", rev = "65aa86fa5236e41775c313408102a5d5c2d1e2ca" }
+# Only its scanner for monitors: reading their EDID needs libdisplay-info.
+smithay-drm-extras = { git = "https://github.com/Smithay/smithay.git", rev = "82b88fd40dfe0c15bf2823d20964082911909d1c", default-features = false }
 calloop = "0.14.4"
-cgmath = "0.18"
-halley-ui = "=0.1.2"
-halley-api = { version = "0.6.0", path = "halley-api", features = ["wayland-server"] }
-eventline = "0.9.0"
+# The version Smithay uses, so that its matrices can be used as they are.
+glam = { version = "0.34", default-features = false, features = ["std"] }
+cosmic-text = { version = "0.19", features = ["swash"] }
 accesskit = { version = "0.25.1", optional = true }
 accesskit_unix = { version = "0.24.0", optional = true }
 futures-util = { version = "0.3", optional = true }
 drm-ffi = "0.9.1"
-halley-config = { version = "0.9.0", path = "halley-config" }
-halley-core = { version = "0.8.0", path = "halley-core" }
-halley-ipc = { version = "0.8.0", path = "halley-ipc" }
+halley-config = { version = "0.10.0", path = "halley-config" }
+halley-core = { version = "0.9.0", path = "halley-core" }
+halley-ipc = { version = "0.9.0", path = "halley-ipc" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libc = "0.2"
-png = "0.17"
-resvg = { version = "0.47", default-features = false }
+png = "0.18"
+signal-hook = "0.4.6"
+resvg = { version = "0.48", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = [
     "registry",
@@ -83,7 +84,6 @@ xwayland = ["dep:x11rb", "smithay/xwayland"]
 winit = ["smithay/backend_winit"]
 
 [dev-dependencies]
-halley-api = { version = "0.6.0", path = "halley-api", features = ["wayland-client", "test-support"] }
 rune-cfg.workspace = true
 wayland-client = "0.31.14"
 wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }

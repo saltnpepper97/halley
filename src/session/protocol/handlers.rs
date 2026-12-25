@@ -105,7 +105,7 @@ pub fn init_wayland_listener<D: SessionDriver>(
                     ..Default::default()
                 }),
             ) {
-                eventline::warn!("failed to insert new wayland client: {err}");
+                tracing::warn!("failed to insert new wayland client: {err}");
             }
         })
         .expect("failed to insert wayland listening socket source");
@@ -240,9 +240,9 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                     .is_some_and(|candidate| candidate.as_ref() == &root)
             })
             .or_else(|| self.wayland.unmapped.get(&root))
-            .or_else(|| self.wayland.collapsed.get(&root))
+            .or_else(|| self.wayland.offstage.get(&root))
             .cloned();
-        let rule = rule_window
+        let mut rule = rule_window
             .as_ref()
             .map(|window| self.window_rules.track_window(window))
             .unwrap_or_default();
@@ -284,7 +284,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             if initial_configure_sent {
                 toplevel.send_pending_configure();
             }
-            eventline::debug!(
+            tracing::debug!(
                 "window-size recovery: applied app_id={app_id:?} size={}x{} initial_configure_sent={initial_configure_sent}",
                 size.w,
                 size.h
@@ -294,6 +294,24 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             && !toplevel.is_initial_configure_sent()
         {
             toplevel.with_pending_state(|pending| pending.size = Some(size));
+        }
+        let destination = rule_window
+            .as_ref()
+            .map(|window| super::workspaces::destination(self, &root, window, &rule))
+            .unwrap_or(super::workspaces::Destination::Showing);
+        if let Some(window) = &rule_window
+            && let Some(toplevel) = window.toplevel()
+            && !toplevel.is_initial_configure_sent()
+            && let Some(size) = super::tiling::opening_size(self, window, &rule, &destination)
+        {
+            toplevel.with_pending_state(|pending| pending.size = Some(size));
+            super::resizing::set_tiled(toplevel, true);
+            self.tilings.offered.insert(root.clone());
+        }
+        let opening_focus = rule.open_focused;
+        if !destination.is_showing() {
+            // Whether it may take focus depends on where it lands.
+            rule.open_focused = Some(false);
         }
         let unmap = wayland::xdg_shell::will_unmap(&self.wayland, &root)
             .then(|| super::prepare_window_unmap(self, &root));
@@ -319,135 +337,34 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped)
                 if wayland::clipboard_helper::saved_focus(&mapped).is_some() =>
             {
-                // Clipboard serial helpers must never become cluster tiles,
-                // Field nodes, startup members, or animated opening windows.
+                // Clipboard serial helpers must never become Field windows
+                // or animated opening windows.
                 self.opening_origins.forget(&mapped);
             }
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped) => {
-                let startup_cluster = self.startup_cluster_for_wayland_surface(&mapped);
-                let startup_target = startup_cluster.and_then(|cluster| {
-                    let output_name = self.clusters.metadata(cluster)?.output.clone();
-                    let output = self
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == output_name)?
-                        .clone();
-                    let window = self
-                        .wayland
-                        .space
-                        .elements()
-                        .find(|window| {
-                            window
-                                .wl_surface()
-                                .is_some_and(|surface| surface.as_ref() == &mapped)
-                        })?
-                        .clone();
-                    let location = self.wayland.space.output_geometry(&output)?.loc;
-                    Some((output, window, location))
+                let first_map = self.windows.id_for_surface(&mapped).is_none();
+                self.windows.register_mapped(&self.wayland.space, &mapped);
+                let id = self.windows.id_for_surface(&mapped);
+                let hidden = id.is_some_and(|id| {
+                    super::workspaces::settle_new_window(self, id, &destination, first_map)
                 });
-                if let Some((output, window, location)) = startup_target {
-                    crate::wayland::set_window_output(&window, &output);
-                    self.wayland.space.relocate_element(&window, location);
-                }
-                let first_map = self.nodes.id_for_surface(&mapped).is_none();
-                self.nodes.register_mapped(
-                    &self.wayland.space,
-                    &mapped,
-                    self.start_time.elapsed().as_millis() as u64,
-                );
-                let admitted_to_draft = self
-                    .nodes
-                    .id_for_surface(&mapped)
-                    .is_some_and(|id| super::admit_cluster_draft_window(self, id));
-                let now = crate::frame_clock::monotonic_now();
-                let cluster_admission = self.nodes.id_for_surface(&mapped).and_then(|id| {
-                    let output = self.nodes.record(id)?.output.clone();
-                    let output_handle = self
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == output)
-                        .cloned()?;
-                    let work_area =
-                        smithay::desktop::layer_map_for_output(&output_handle).non_exclusive_zone();
-                    Some((id, output, work_area))
-                });
-                let admitted_to_startup = !admitted_to_draft
-                    && startup_cluster.is_some_and(|cluster| {
-                        cluster_admission
-                            .as_ref()
-                            .is_some_and(|(id, _, work_area)| {
-                                self.clusters.admit_attributed_window(
-                                    self.nodes.field_mut(),
-                                    cluster,
-                                    *id,
-                                    *work_area,
-                                    now,
-                                )
-                            })
-                    });
-                let admitted_to_active = !admitted_to_draft
-                    && !admitted_to_startup
-                    && cluster_admission
-                        .as_ref()
-                        .is_some_and(|(id, output, work_area)| {
-                            self.clusters.admit_mapped_window(
-                                self.nodes.field_mut(),
-                                output,
-                                *id,
-                                rule.cluster_participation,
-                                *work_area,
-                                now,
-                            )
-                        });
-                if admitted_to_startup || admitted_to_active {
-                    self.request_redraw();
-                }
-                if !admitted_to_draft
-                    && !admitted_to_startup
-                    && let Some(id) = self.nodes.id_for_surface(&mapped)
+                if let Some(id) = id.filter(|_| !hidden)
+                    && !destination.is_showing()
                 {
-                    crate::nodes::displace_landmarks_for_new_window(self, id);
+                    super::focus_opened_window(self, id, opening_focus, &rule);
                 }
-                if first_map && !admitted_to_draft && !admitted_to_startup {
+                if let Some(id) = id {
+                    super::tiling::opened(self, id);
+                }
+                if first_map {
                     super::apply_initial_window_presentation(self, &mapped, &rule);
                 }
-                let remains_collapsed = self
-                    .nodes
-                    .id_for_surface(&mapped)
-                    .and_then(|id| self.nodes.record(id))
-                    .is_some_and(|record| record.collapsed);
-                let remapped_window = remains_collapsed
-                    .then(|| {
-                        self.wayland
-                            .space
-                            .elements()
-                            .find(|window| {
-                                window
-                                    .wl_surface()
-                                    .is_some_and(|surface| surface.as_ref() == &mapped)
-                            })
-                            .cloned()
-                    })
-                    .flatten();
-                if admitted_to_draft {
-                    self.opening_origins.forget(&mapped);
-                    self.window_animations.remove(&mapped);
+                if hidden {
                     super::closing::mapped(self, &mapped);
-                } else if let Some(window) = remapped_window {
-                    self.wayland.space.unmap_elem(&window);
-                    self.wayland.collapsed.insert(mapped.clone(), window);
-                    self.wayland.focused_window = None;
-                    super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
+                    self.opening_origins.forget(&mapped);
                 } else {
                     super::closing::mapped(self, &mapped);
-                    let stack_managed = self
-                        .nodes
-                        .id_for_surface(&mapped)
-                        .and_then(|id| self.clusters.active_layout_for_member(id))
-                        == Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking);
-                    if self.fullscreen.is_fullscreen_or_pending(&mapped) || stack_managed {
+                    if self.fullscreen.is_fullscreen_or_pending(&mapped) {
                         self.opening_origins.forget(&mapped);
                     } else if let Some(output) = super::opening::output_for_surface(self, &mapped) {
                         super::opening::start(
@@ -466,8 +383,18 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 let preparation =
                     unmap.expect("mapped toplevel unmap must have been prepared before commit");
                 debug_assert_eq!(preparation.surface(), &unmapped);
+                if let Some(record) = self
+                    .windows
+                    .id_for_surface(&unmapped)
+                    .and_then(|id| self.windows.record(id))
+                    .filter(|record| record.parked.is_some())
+                {
+                    self.wayland
+                        .unmapped_locations
+                        .insert(unmapped.clone(), record.geometry.loc);
+                }
                 super::finish_window_unmap(self, preparation);
-                self.nodes.mark_detached(&unmapped);
+                self.windows.mark_detached(&unmapped);
                 self.window_rules.forget(&unmapped);
                 super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
             }
@@ -492,7 +419,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                     .is_some_and(|candidate| candidate.as_ref() == &root)
             })
             .or_else(|| self.wayland.unmapped.get(&root))
-            .or_else(|| self.wayland.collapsed.get(&root))
+            .or_else(|| self.wayland.offstage.get(&root))
             .cloned()
         {
             self.window_rules.track_window(&window);
@@ -501,29 +428,6 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
         crate::wayland::session_lock::surface_committed(self, surface);
         crate::xwayland::handle_commit(self, &root);
         let fullscreen_commit_now = crate::frame_clock::monotonic_now();
-        let arrange_target = self
-            .window_animations
-            .arrange_completion(&root, fullscreen_commit_now)
-            .zip(
-                self.wayland
-                    .space
-                    .elements()
-                    .find(|window| {
-                        window
-                            .wl_surface()
-                            .is_some_and(|candidate| candidate.as_ref() == &root)
-                    })
-                    .cloned(),
-            );
-        if let Some((completion, window)) = arrange_target {
-            let textures = &mut self.render.arrange_textures;
-            let capture = self
-                .driver
-                .with_renderer(|renderer| textures.capture_target(renderer, &window, completion));
-            if let Err(err) = capture {
-                eventline::warn!("field arrange: failed to capture target texture: {err}");
-            }
-        }
         let external_surface_size =
             smithay::backend::renderer::utils::with_renderer_surface_state(&root, |state| {
                 state.surface_size()
@@ -555,7 +459,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 Ok(true) => Some(repaint),
                 Ok(false) => None,
                 Err(err) => {
-                    eventline::warn!("window transition: failed to prepare target texture: {err}");
+                    tracing::warn!("window transition: failed to prepare target texture: {err}");
                     None
                 }
             }
@@ -620,26 +524,24 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 .driver
                 .with_renderer(|renderer| textures.capture_target(renderer, &window, owner));
             if let Err(err) = capture {
-                eventline::warn!("window transition: failed to capture target texture: {err}");
+                tracing::warn!("window transition: failed to capture target texture: {err}");
             }
         }
         crate::input::grab::finish_resize_commit(
             &mut self.interactions.resize_anchor,
             &mut self.wayland.space,
         );
-        super::sync_cluster_floating_geometry(self, &root);
-        crate::nodes::reconcile_landmarks(self, None);
         super::pointer::reconcile_state(self);
         super::pointer::refresh_desktop_client_focus(
             self,
             self.start_time.elapsed().as_millis() as u32,
         );
-        let preview_node = self.nodes.id_for_surface(&root);
-        if let Some(id) = preview_node {
+        let preview_window = self.windows.id_for_surface(&root);
+        if let Some(id) = preview_window {
             self.render.overlay_previews.mark_dirty(id);
         }
         let focus_cycle_preview_commit = self.shell.focus_cycle.accepts_live_previews()
-            && preview_node.is_some_and(|id| self.shell.focus_cycle.contains_preview(id));
+            && preview_window.is_some_and(|id| self.shell.focus_cycle.contains_preview(id));
         if dnd_icon_commit {
             self.request_redraw();
         } else if focus_cycle_preview_commit {
@@ -706,6 +608,41 @@ impl<D: SessionDriver> smithay::wayland::xdg_foreign::XdgForeignHandler for Sess
     }
 }
 
+/// xdg-shell wants an answer to every state request, so a window whose
+/// workspace is not showing gets its current state back for now.
+fn defer_client_fullscreen<D: SessionDriver>(
+    session: &mut Session<D>,
+    surface: &ToplevelSurface,
+    entering: bool,
+) -> bool {
+    let want = crate::window::records::FullscreenWant {
+        entering,
+        by_client: true,
+    };
+    let deferred = super::parking::defer_fullscreen(session, surface.wl_surface(), want);
+    if deferred && surface.is_initial_configure_sent() {
+        surface.send_configure();
+    }
+    deferred
+}
+
+/// Apply an app's own fullscreen request, as if it had just arrived.
+pub(super) fn client_fullscreen<D: SessionDriver>(
+    session: &mut Session<D>,
+    window: &smithay::desktop::Window,
+    entering: bool,
+) {
+    let Some(toplevel) = window.toplevel().cloned() else {
+        crate::xwayland::client_fullscreen(session, window, entering);
+        return;
+    };
+    if entering {
+        XdgShellHandler::fullscreen_request(session, toplevel, None);
+    } else {
+        XdgShellHandler::unfullscreen_request(session, toplevel);
+    }
+}
+
 impl<D: SessionDriver> XdgShellHandler for Session<D> {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.wayland.xdg_shell_state
@@ -718,6 +655,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         }
         wayland::xdg_shell::new_toplevel(&mut self.wayland, surface);
         add_pre_commit_hook::<Self, _>(&wl_surface, |session, _display, surface| {
+            super::resizing::before_commit(session, surface);
             let commit_serial = with_states(surface, |states| {
                 states
                     .data_map
@@ -755,7 +693,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!("fullscreen: failed to capture previous window texture: {err}");
+                tracing::warn!("fullscreen: failed to capture previous window texture: {err}");
             }
         });
     }
@@ -777,11 +715,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         let preparation = super::prepare_window_unmap(self, surface.wl_surface());
         wayland::xdg_shell::toplevel_destroyed(&mut self.wayland, &surface);
         super::finish_window_unmap(self, preparation);
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface()) {
-            super::forget_destroyed_cluster_member(self, id);
-        }
-        if let Some(record) = self.nodes.remove_surface(surface.wl_surface()) {
-            self.forget_trail_node(record.id);
+        if let Some(record) = self.windows.remove_surface(surface.wl_surface()) {
             self.render.overlay_previews.remove(record.id);
         }
         super::sync_keyboard_focus(self, SERIAL_COUNTER.next_serial());
@@ -793,10 +727,8 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
         surface: ToplevelSurface,
         output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
     ) {
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface())
-            && self.nodes.record(id).is_some_and(|record| record.collapsed)
-        {
-            crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
+        if defer_client_fullscreen(self, &surface, true) {
+            return;
         }
         super::cancel_grab_for_surface(self, surface.wl_surface());
         let now = crate::frame_clock::monotonic_now();
@@ -823,26 +755,20 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!(
+                tracing::warn!(
                     "fullscreen: failed to capture client-requested outgoing window texture: {err}"
                 );
             }
         }
-        let cluster_restore =
-            super::cluster_presentation_restore(self, surface.wl_surface(), now, true);
-        let field_output_rect = cluster_restore
-            .is_none()
-            .then(|| {
-                let window = window.as_ref()?;
-                let output_name = crate::wayland::window_output_name(window)?;
-                self.wayland
-                    .space
-                    .outputs()
-                    .find(|output| output.name() == output_name)
-                    .cloned()
-                    .and_then(|output| super::presented_window_rect(self, window, &output, now))
-            })
-            .flatten();
+        let field_output_rect = window.as_ref().and_then(|window| {
+            let output_name = crate::wayland::window_output_name(window)?;
+            self.wayland
+                .space
+                .outputs()
+                .find(|output| output.name() == output_name)
+                .cloned()
+                .and_then(|output| super::presented_window_rect(self, window, &output, now))
+        });
         let maximize_output = window.as_ref().and_then(crate::wayland::window_output_name);
         let fullscreen_output = output
             .as_ref()
@@ -865,14 +791,7 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
             self.fullscreen
                 .discard_snapshot_requests(surface.wl_surface());
         }
-        if let Some(restore) = cluster_restore {
-            self.fullscreen.override_restore_from_cluster(
-                surface.wl_surface(),
-                restore.geometry,
-                restore.output,
-                restore.presentation_output,
-            );
-        } else if let Some(rect) = field_output_rect {
+        if let Some(rect) = field_output_rect {
             self.fullscreen
                 .override_presentation_output(surface.wl_surface(), rect);
         }
@@ -884,6 +803,9 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        if defer_client_fullscreen(self, &surface, false) {
+            return;
+        }
         // A client fullscreen (such as browser video) entered from field
         // maximize returns to maximize when the client leaves it. Maximize
         // inherits the original normal placement from the fullscreen entry,
@@ -915,23 +837,10 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!(
+                tracing::warn!(
                     "fullscreen: failed to capture client-requested outgoing window texture: {err}"
                 );
             }
-        }
-        if let Some(restore) = super::cluster_presentation_restore(
-            self,
-            surface.wl_surface(),
-            crate::frame_clock::monotonic_now(),
-            false,
-        ) {
-            self.fullscreen.override_restore_from_cluster(
-                surface.wl_surface(),
-                restore.geometry,
-                restore.output,
-                restore.presentation_output,
-            );
         }
         self.fullscreen.unrequest_client(&self.wayland, &surface);
         super::pointer::reconcile_state(self);
@@ -1009,10 +918,9 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
             // it here skips that policy and can expose a tiny startup buffer.
             return;
         }
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface())
-            && self.nodes.record(id).is_some_and(|record| record.collapsed)
-        {
-            crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
+        if super::parking::defer_maximized(self, surface.wl_surface(), true) {
+            surface.send_configure();
+            return;
         }
         if self
             .fullscreen
@@ -1030,16 +938,17 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if super::parking::defer_maximized(self, surface.wl_surface(), false) {
+            surface.send_configure();
+            return;
+        }
         super::set_surface_field_maximized(self, surface.wl_surface(), false);
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
-        if let Some(id) = self.nodes.id_for_surface(surface.wl_surface()) {
-            let _ = crate::nodes::collapse(self, id, SERIAL_COUNTER.next_serial());
-        }
-        // xdg-shell has no minimized state to configure. Sending the current
-        // configure still acknowledges the client's state-changing request,
-        // including the intentional no-op when the window is already a node.
+        // Halley has no minimized state and does not advertise the capability.
+        // xdg-shell lets the compositor ignore the request, but a client that
+        // waits for an answer still gets the configure it expects.
         surface.send_configure();
     }
 
@@ -1137,25 +1046,21 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
         surface: WlSurface,
     ) {
         let root = wayland::compositor::root_surface(&surface);
-        let startup_attributed = token_data
-            .user_data
-            .get::<super::startup_clusters::ActivationAttribution>()
-            .and_then(|attribution| {
-                let client_id = root.client().map(|client| client.id());
-                self.launch.clusters.remember_activation(
-                    root.clone(),
-                    client_id,
-                    &attribution.launch_id,
-                    crate::frame_clock::monotonic_now(),
-                )
-            })
-            .is_some();
-        if !startup_attributed && activation_token_is_fresh(token_data.timestamp, Instant::now()) {
-            if let Some(id) = self.nodes.id_for_surface(&root)
-                && self.nodes.record(id).is_some_and(|record| record.collapsed)
-            {
-                crate::nodes::restore(self, id, SERIAL_COUNTER.next_serial());
-            }
+        // A token tied to the user's input shows that they launched the app,
+        // so a window they are carrying comes out. Anything less only asks.
+        let launched = activation_token_is_fresh(token_data.timestamp, Instant::now())
+            && token_data
+                .user_data
+                .get::<super::opening::OriginOnlyActivation>()
+                .is_none();
+        if self.windows.id_for_surface(&root).is_some_and(|id| {
+            launched && super::carry::call(self, id)
+                || super::workspaces::ask_for_attention(self, id)
+        }) {
+            self.wayland.xdg_activation_state.remove_token(&token);
+            return;
+        }
+        if activation_token_is_fresh(token_data.timestamp, Instant::now()) {
             let mapped = self
                 .wayland
                 .space
@@ -1242,6 +1147,11 @@ impl<D: SessionDriver> XdgDecorationHandler for Session<D> {
         wayland::decoration::unset_mode(toplevel);
         self.request_redraw();
     }
+
+    /// Smithay has already forgotten the mode, so the window decorates itself.
+    fn decoration_destroyed(&mut self, _toplevel: ToplevelSurface) {
+        self.request_redraw();
+    }
 }
 
 impl<D: SessionDriver> SeatHandler for Session<D> {
@@ -1318,7 +1228,7 @@ impl<D: SessionDriver> GlobalDispatch<ExtWorkspaceManagerV1, (), Session<D>> for
     ) {
         // The snapshot is materialised before the protocol state is borrowed
         // mutably, so advertising on bind never holds a borrow of the model.
-        let snapshot = super::workspace::snapshot(session);
+        let snapshot = super::ext_workspace::snapshot(session);
         ext_workspace::init_manager::<Session<D>>(
             &mut session.wayland.ext_workspace_state,
             display,
@@ -1349,20 +1259,16 @@ impl<D: SessionDriver> Dispatch<ExtWorkspaceManagerV1, (), Session<D>> for Sessi
         else {
             return;
         };
+        let workspaces = super::ext_workspace::Directory::new(session);
         let plan = ext_workspace::manager_request(
             &mut session.wayland.ext_workspace_state,
             binding,
             request,
-            |id| {
-                session
-                    .clusters
-                    .metadata(id)
-                    .map(|metadata| metadata.output.clone())
-            },
-            |output| session.clusters.active_on(output),
+            |id| workspaces.owner(id),
+            |output| workspaces.active(output),
         );
         if let Some(plan) = plan {
-            super::workspace::apply_transaction(session, plan);
+            super::ext_workspace::apply_transaction(session, &workspaces, plan);
         }
     }
 
@@ -1428,7 +1334,7 @@ impl<D: SessionDriver> Dispatch<ExtWorkspaceHandleV1, WorkspaceData, Session<D>>
             &mut session.wayland.ext_workspace_state,
             data.binding,
             handle,
-            data.cluster,
+            data.id,
             request,
         );
     }
@@ -1642,7 +1548,3 @@ impl<D: SessionDriver> crate::ime_policy::ImeHost for Session<D> {
     }
 }
 crate::ime_policy::delegate_ime_policy!(@<D: SessionDriver> Session<D>);
-
-smithay::reexports::wayland_server::delegate_global_dispatch!(@<D: SessionDriver> Session<D>: [halley_api::wayland::server::halley_surface_dismissal_manager_v1::HalleySurfaceDismissalManagerV1: ()] => crate::wayland::surface_dismissal::State);
-smithay::reexports::wayland_server::delegate_dispatch!(@<D: SessionDriver> Session<D>: [halley_api::wayland::server::halley_surface_dismissal_manager_v1::HalleySurfaceDismissalManagerV1: ()] => crate::wayland::surface_dismissal::State);
-smithay::reexports::wayland_server::delegate_dispatch!(@<D: SessionDriver> Session<D>: [halley_api::wayland::server::halley_surface_dismissal_v1::HalleySurfaceDismissalV1: crate::wayland::surface_dismissal::WatchData] => crate::wayland::surface_dismissal::State);

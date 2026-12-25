@@ -20,7 +20,7 @@ pub(super) fn append_compositor_overlay_blur(
         let patches = elements
             .iter()
             .filter_map(|element| match element {
-                SceneElement::NodeLabel(card) => {
+                SceneElement::UiCard(card) => {
                     Some(crate::render::effects::backdrop_blur::BlurPatch {
                         rect: card.geometry(Scale::from(1.0)),
                         radius: card.corner_radius(),
@@ -39,7 +39,6 @@ pub(super) fn append_compositor_overlay_blur(
             patches,
             style.blur,
             0,
-            output.current_transform(),
         )? {
             elements.push(SceneElement::BackdropBlur(blur));
         }
@@ -66,7 +65,7 @@ pub(super) fn append_overlay_shadows(
     let casters = elements
         .iter()
         .filter_map(|element| match element {
-            SceneElement::NodeLabel(card) => Some((
+            SceneElement::UiCard(card) => Some((
                 card.geometry(Scale::from(1.0)),
                 card.corner_radius(),
                 card.alpha(),
@@ -259,7 +258,6 @@ pub(super) fn append_surface_backdrop_blur(
         patches,
         blur_config,
         0,
-        output.current_transform(),
     )? {
         elements.push(SceneElement::BackdropBlur(blur));
     }

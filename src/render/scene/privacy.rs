@@ -52,10 +52,6 @@ impl CapturePrivacy {
             && (rule.is_some_and(|rule| rule.blocks_capture(self.screenshot))
                 || (self.window_rules && override_redirect))
     }
-
-    pub(super) fn redact_rule(self, rule: &ResolvedWindowRule) -> bool {
-        self.enabled && rule.blocks_capture(self.screenshot)
-    }
 }
 
 #[cfg(test)]
@@ -91,7 +87,6 @@ mod tests {
                                     policy.redact_window(None, override_redirect),
                                     enabled && window_rules && override_redirect
                                 );
-                                assert_eq!(policy.redact_rule(&rule), enabled && blocked);
                             }
                         }
                     }

@@ -13,7 +13,7 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::backend::renderer::{
-    Bind, ContextId, Frame, FrameContext, Offscreen, Renderer, Texture,
+    Bind, Color32F, ContextId, Frame, FrameContext, Offscreen, Renderer, Texture,
 };
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Logical, Physical, Rectangle, Scale, Size, Transform};
@@ -65,8 +65,40 @@ struct RawPassProgram {
 struct BlurTextures {
     size: Size<i32, Physical>,
     accum: GlesTexture,
+    /// The scene as a rotated output stores it, before it is turned upright.
+    rotated: Option<GlesTexture>,
     chain: Vec<GlesTexture>,
     filter: Option<FilterTextures>,
+}
+
+impl BlurTextures {
+    /// Redraw the copy of a rotated output's framebuffer upright.
+    fn turn_upright(
+        &mut self,
+        frame: &mut GlesFrame<'_, '_>,
+        transform: Transform,
+    ) -> Result<(), GlesError> {
+        let rotated = self.rotated.as_ref().expect("copied before turning");
+        let bounds = Rectangle::from_size(self.size);
+        let mut guard = FrameContext::renderer(frame);
+        let renderer = guard.as_mut();
+        let mut target = renderer.bind(&mut self.accum)?;
+        let mut upright = renderer.render(&mut target, self.size, Transform::Normal)?;
+        upright.clear(Color32F::TRANSPARENT, &[bounds])?;
+        upright.render_texture_from_to(
+            rotated,
+            Rectangle::from_size(rotated.size().to_f64()),
+            bounds,
+            &[bounds],
+            &[bounds],
+            transform.invert(),
+            1.0,
+            None,
+            &[],
+        )?;
+        let _ = upright.finish()?;
+        Ok(())
+    }
 }
 
 struct FilterTextures {
@@ -200,7 +232,6 @@ impl BackdropBlurRenderer {
         patches: Vec<BlurPatch>,
         config: halley_config::Blur,
         presentation_epoch: u64,
-        output_transform: Transform,
     ) -> Result<Option<BackdropBlurElement>, Box<dyn Error>> {
         if patches.is_empty() {
             return Ok(None);
@@ -237,7 +268,7 @@ impl BackdropBlurRenderer {
         }
         if !renderer.capabilities().contains(&Capability::Blit) {
             if self.unsupported_context.as_ref() != Some(&context) {
-                eventline::warn!(
+                tracing::warn!(
                     "backdrop-blur: framebuffer blit is unavailable on this GLES context; effect disabled"
                 );
                 self.unsupported_context = Some(context);
@@ -252,7 +283,7 @@ impl BackdropBlurRenderer {
             self.program_retry.begin_attempt();
             if let Err(error) = self.ensure_programs(renderer) {
                 let delay = self.program_retry.fail(now);
-                eventline::warn!(
+                tracing::warn!(
                     "backdrop-blur: shader setup failed; retrying in {} ms: {error}",
                     delay.as_millis()
                 );
@@ -300,7 +331,7 @@ impl BackdropBlurRenderer {
                 }
                 Err(error) => {
                     let delay = resources.retry.borrow_mut().fail(now);
-                    eventline::warn!(
+                    tracing::warn!(
                         "backdrop-blur: scratch allocation failed on {output}; retrying in {} ms: {error}",
                         delay.as_millis()
                     );
@@ -336,7 +367,7 @@ impl BackdropBlurRenderer {
                 }
                 Err(error) => {
                     let delay = resources.retry.borrow_mut().fail(now);
-                    eventline::warn!(
+                    tracing::warn!(
                         "backdrop-blur: result allocation failed on {output}; retrying in {} ms: {error}",
                         delay.as_millis()
                     );
@@ -349,7 +380,6 @@ impl BackdropBlurRenderer {
         // blur kernels have valid pixels beyond each displayed patch.
         let geometry = Rectangle::from_size(size.to_physical(1));
         let partial = false;
-        let _ = output_transform;
         Ok(Some(BackdropBlurElement {
             // Each stack position keeps a stable identity. Smithay can then
             // retain its per-effect capture cache without ever aliasing two
@@ -514,6 +544,7 @@ fn create_textures(
     Ok(BlurTextures {
         size,
         accum: create_texture(renderer, size)?,
+        rotated: None,
         chain,
         filter: if settings.is_some() {
             let working_size = if levels == 0 {
@@ -923,13 +954,11 @@ impl BackdropBlurElement {
         if !self.element.captured.get() || background.is_empty() {
             return Ok(());
         }
-        let transform = frame.transformation();
-        let mode_size = transform.invert().transform_size(self.size);
         let mut guard = FrameContext::renderer(frame);
         let renderer = guard.as_mut();
         let mut textures = self.textures.borrow_mut();
         let mut target = renderer.bind(&mut textures.accum)?;
-        let mut backdrop = renderer.render(&mut target, mode_size, transform)?;
+        let mut backdrop = renderer.render(&mut target, self.size, Transform::Normal)?;
         // Preserve the normal background-to-foreground order in the blur's
         // existing capture, while leaving the actual output untouched.
         smithay::backend::renderer::utils::draw_render_elements(
@@ -988,7 +1017,31 @@ impl RenderElement<GlesRenderer> for BackdropBlurElement {
         // Wrappers that use Element's conservative default still get a safe
         // closed dependency plan covering every displayed patch.
         let plan = plan.get_or_insert_with(|| self.capture_plan(!self.partial));
-        let textures = self.textures.borrow();
+        // Blur works upright, but a rotated output's framebuffer is stored the
+        // way its panel scans. Copy all of it, then turn the copy upright.
+        let transform = frame.transformation();
+        let mut textures = self.textures.borrow_mut();
+        let stored_size = transform.invert().transform_size(self.size);
+        if transform != Transform::Normal
+            && textures.rotated.as_ref().map(Texture::size)
+                != Some((stored_size.w, stored_size.h).into())
+        {
+            let mut guard = FrameContext::renderer(frame);
+            match create_texture(guard.as_mut(), stored_size) {
+                Ok(texture) => textures.rotated = Some(texture),
+                Err(error) => {
+                    suspend_blur(&self.retry, "rotated capture allocation", &error);
+                    return Ok(());
+                }
+            }
+        }
+        let whole = [Rectangle::from_size(stored_size)];
+        let (copy, regions) = if transform == Transform::Normal {
+            (&textures.accum, plan.capture.as_slice())
+        } else {
+            let rotated = textures.rotated.as_ref().expect("allocated above");
+            (rotated, whole.as_slice())
+        };
         let capture = frame.with_context(|gl| unsafe {
             let mut current_draw_fbo = 0_i32;
             let mut current_read_fbo = 0_i32;
@@ -1017,13 +1070,13 @@ impl RenderElement<GlesRenderer> for BackdropBlurElement {
                     ffi::DRAW_FRAMEBUFFER,
                     ffi::COLOR_ATTACHMENT0,
                     ffi::TEXTURE_2D,
-                    textures.accum.tex_id(),
+                    copy.tex_id(),
                     0,
                 );
                 if gl.CheckFramebufferStatus(ffi::DRAW_FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
                     return Err(GlesError::FramebufferBindingError);
                 }
-                for rect in &plan.capture {
+                for rect in regions {
                     gl.BlitFramebuffer(
                         rect.loc.x,
                         rect.loc.y,
@@ -1055,6 +1108,12 @@ impl RenderElement<GlesRenderer> for BackdropBlurElement {
         })?;
         if let Err(error) = capture {
             suspend_blur(&self.retry, "framebuffer capture", &error);
+            return Ok(());
+        }
+        if transform != Transform::Normal
+            && let Err(error) = textures.turn_upright(frame, transform)
+        {
+            suspend_blur(&self.retry, "rotated capture", &error);
             return Ok(());
         }
         self.element.captured.set(true);
@@ -1129,7 +1188,7 @@ impl RenderElement<GlesRenderer> for BackdropBlurElement {
 
 fn suspend_blur(retry: &Rc<RefCell<RetryState>>, stage: &str, error: &GlesError) {
     let delay = retry.borrow_mut().fail(Instant::now());
-    eventline::warn!(
+    tracing::warn!(
         "backdrop-blur: {stage} failed; retrying in {} ms: {error}",
         delay.as_millis()
     );

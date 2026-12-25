@@ -20,7 +20,7 @@ pub fn start_configured_orca<D: SessionDriver>(
         })
         .or_else(|| std::env::var_os("HALLEY_ORCA_PATH"))?;
     if !std::path::Path::new(&path).is_absolute() {
-        eventline::warn!("accessibility: HALLEY_ORCA_PATH must be an absolute executable path");
+        tracing::warn!("accessibility: HALLEY_ORCA_PATH must be an absolute executable path");
         return None;
     }
     let service = session.keyboard_monitor.as_ref()?;
@@ -45,7 +45,7 @@ pub fn start_configured_orca<D: SessionDriver>(
     match service.supervise_orca(command) {
         Ok(supervisor) => Some(supervisor),
         Err(error) => {
-            eventline::warn!("accessibility: could not supervise Orca: {error}");
+            tracing::warn!("accessibility: could not supervise Orca: {error}");
             None
         }
     }

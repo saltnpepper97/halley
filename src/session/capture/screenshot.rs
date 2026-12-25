@@ -20,7 +20,6 @@ pub fn hit<D: SessionDriver>(session: &Session<D>, position: Point<f64, Logical>
     if session.session_lock.active()
         || session.capture.is_active()
         || session.shell.overlays.confirmation_modal_active()
-        || session.shell.cluster_composer.is_active()
         || session.interactions.has_grab()
         || session.seat.get_pointer().is_some_and(|p| p.is_grabbed())
         || super::pointer::has_active_constraint(session)
@@ -105,7 +104,7 @@ pub fn activate<D: SessionDriver>(session: &mut Session<D>, hit: Hit) {
                     .overlays
                     .screenshot_feedback("Opening screenshot", now),
                 Err(err) => {
-                    eventline::warn!("screenshot open: {err}");
+                    tracing::warn!("screenshot open: {err}");
                     session
                         .shell
                         .overlays

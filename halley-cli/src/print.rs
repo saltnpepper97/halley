@@ -2,72 +2,67 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::process::ExitCode;
 
-use halley_api::{
-    ClusterInfo, ClusterLayout, ClusterSummary, ModeInfo, NodeInfo, NodeProtocolFamily, NodeRole,
-    NodeState, OutputInfo, TrailInfo,
+use crate::api::{
+    ModeInfo, OutputInfo, Snapshot, Subscription, WindowInfo, WindowProtocolFamily, WindowRole,
+    WorkspaceInfo,
 };
 use serde::Serialize;
 
-use crate::cmd::{ClusterOutput, NodeOutput, TrailOutput};
+use crate::cmd::WindowOutput;
 
-pub fn node_list(nodes: Vec<NodeInfo>, output: NodeOutput) -> ExitCode {
-    let NodeOutput::List { json } = output else {
-        return invalid_output("node list");
+pub fn window_list(windows: Vec<WindowInfo>, output: WindowOutput) -> ExitCode {
+    let WindowOutput::List { json } = output else {
+        return invalid_output("window list");
     };
     if json {
-        return print_json(&group_nodes(&nodes), "node list");
+        return print_json(&group_windows(&windows), "window list");
     }
-    print!("{}", format_node_list(&nodes));
+    print!("{}", format_window_list(&windows));
     ExitCode::SUCCESS
 }
 
-pub fn node_info(node: NodeInfo, output: NodeOutput) -> ExitCode {
-    let NodeOutput::Info { json } = output else {
-        return invalid_output("node info");
+pub fn window_info(window: WindowInfo, output: WindowOutput) -> ExitCode {
+    let WindowOutput::Info { json } = output else {
+        return invalid_output("window info");
     };
     if json {
-        return print_json(&node, "node info");
+        return print_json(&window, "window info");
     }
-    print!("{}", format_node_info(&node));
+    print!("{}", format_window_info(&window));
     ExitCode::SUCCESS
 }
 
-pub fn cluster_list(clusters: Vec<ClusterSummary>, output: ClusterOutput) -> ExitCode {
-    let ClusterOutput::List { json } = output else {
-        return invalid_output("cluster list");
-    };
+pub fn workspaces(workspaces: Vec<WorkspaceInfo>, json: bool) -> ExitCode {
     if json {
-        return print_json(&group_clusters(&clusters), "cluster list");
+        return print_json(&workspaces, "workspace list");
     }
-    print!("{}", format_cluster_list(&clusters));
+    print!("{}", format_workspaces(&workspaces));
     ExitCode::SUCCESS
 }
 
-pub fn cluster_info(info: ClusterInfo, output: ClusterOutput) -> ExitCode {
-    let ClusterOutput::Info { json } = output else {
-        return invalid_output("cluster info");
-    };
-    if json {
-        return print_json(&info, "cluster info");
+/// The state now and then every change, one JSON object a line.
+pub fn events(mut subscription: Subscription) -> crate::api::Result<ExitCode> {
+    #[derive(Serialize)]
+    #[serde(tag = "event", rename_all = "kebab-case")]
+    enum First {
+        Snapshot(Snapshot),
     }
-    print!("{}", format_cluster_info(&info));
-    ExitCode::SUCCESS
+    let mut out = std::io::stdout().lock();
+    if !print_line(&mut out, &First::Snapshot(subscription.initial)) {
+        return Ok(ExitCode::SUCCESS);
+    }
+    loop {
+        let event = subscription.events.next_event()?;
+        if !print_line(&mut out, &event) {
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
 }
 
-pub fn bearings(visible: bool) -> ExitCode {
-    println!("{}", if visible { "visible" } else { "hidden" });
-    ExitCode::SUCCESS
-}
-
-pub fn trail(info: TrailInfo, output: TrailOutput) -> ExitCode {
-    let TrailOutput::List { json } = output else {
-        return invalid_output("trail list");
-    };
-    if json {
-        return print_json(&info, "trail list");
-    }
-    print!("{}", format_trail(&info));
-    ExitCode::SUCCESS
+/// Returns whether anyone still reads.
+fn print_line(out: &mut impl std::io::Write, value: &impl Serialize) -> bool {
+    serde_json::to_string(value).is_ok_and(|json| writeln!(out, "{json}").is_ok())
+        && out.flush().is_ok()
 }
 
 pub fn outputs(outputs: Vec<OutputInfo>) -> ExitCode {
@@ -98,39 +93,22 @@ pub fn version() -> ExitCode {
 }
 
 #[derive(Serialize)]
-struct NodeGroup<'a> {
+struct WindowGroup<'a> {
     output: &'a str,
-    nodes: Vec<&'a NodeInfo>,
+    windows: Vec<&'a WindowInfo>,
 }
 
-fn group_nodes(nodes: &[NodeInfo]) -> Vec<NodeGroup<'_>> {
-    let mut groups: BTreeMap<&str, Vec<&NodeInfo>> = BTreeMap::new();
-    for node in nodes {
+fn group_windows(windows: &[WindowInfo]) -> Vec<WindowGroup<'_>> {
+    let mut groups: BTreeMap<&str, Vec<&WindowInfo>> = BTreeMap::new();
+    for window in windows {
         groups
-            .entry(node.output.as_deref().unwrap_or("(unknown)"))
+            .entry(window.output.as_deref().unwrap_or("(unknown)"))
             .or_default()
-            .push(node);
+            .push(window);
     }
     groups
         .into_iter()
-        .map(|(output, nodes)| NodeGroup { output, nodes })
-        .collect()
-}
-
-#[derive(Serialize)]
-struct ClusterGroup<'a> {
-    output: &'a str,
-    clusters: Vec<&'a ClusterSummary>,
-}
-
-fn group_clusters(clusters: &[ClusterSummary]) -> Vec<ClusterGroup<'_>> {
-    let mut groups: BTreeMap<&str, Vec<&ClusterSummary>> = BTreeMap::new();
-    for cluster in clusters {
-        groups.entry(&cluster.output).or_default().push(cluster);
-    }
-    groups
-        .into_iter()
-        .map(|(output, clusters)| ClusterGroup { output, clusters })
+        .map(|(output, windows)| WindowGroup { output, windows })
         .collect()
 }
 
@@ -152,153 +130,103 @@ fn invalid_output(label: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn format_node_list(nodes: &[NodeInfo]) -> String {
-    if nodes.is_empty() {
-        return "No nodes.\n".to_string();
+fn format_window_list(windows: &[WindowInfo]) -> String {
+    if windows.is_empty() {
+        return "No windows.\n".to_string();
     }
     let mut formatted = String::new();
-    for group in group_nodes(nodes) {
+    for group in group_windows(windows) {
         writeln!(formatted, "{}", group.output).unwrap();
-        writeln!(formatted, "  nodes: {}", group.nodes.len()).unwrap();
+        writeln!(formatted, "  windows: {}", group.windows.len()).unwrap();
         writeln!(formatted, "  entries:").unwrap();
-        for node in group.nodes {
-            let marker = if node.focused {
+        for window in group.windows {
+            let marker = if window.focused {
                 "*"
-            } else if node.latest {
+            } else if window.latest {
                 "+"
             } else {
                 "-"
             };
-            writeln!(formatted, "    {marker} {}  {}", node.id, node.title).unwrap();
-            format_node_fields(&mut formatted, node, 6);
+            writeln!(formatted, "    {marker} {}  {}", window.id, window.title).unwrap();
+            format_window_fields(&mut formatted, window, 6);
         }
     }
     formatted
 }
 
-fn format_trail(info: &TrailInfo) -> String {
-    if info.entries.is_empty() {
-        return format!("{}\n  No trail entries.\n", info.output);
-    }
+fn format_workspaces(workspaces: &[WorkspaceInfo]) -> String {
     let mut formatted = String::new();
-    writeln!(formatted, "{}", info.output).unwrap();
-    for entry in &info.entries {
-        let marker = if entry.cursor { "*" } else { "-" };
+    let mut output = None;
+    for workspace in workspaces {
+        if output != Some(&workspace.output) {
+            output = Some(&workspace.output);
+            writeln!(formatted, "{}", workspace.output).unwrap();
+        }
+        let marker = if workspace.showing {
+            "*"
+        } else if workspace.urgent {
+            "!"
+        } else {
+            "-"
+        };
+        let windows = match workspace.windows {
+            1 => "1 window".to_string(),
+            count => format!("{count} windows"),
+        };
+        let name = workspace
+            .name
+            .as_ref()
+            .map(|name| format!(" {name}"))
+            .unwrap_or_default();
         writeln!(
             formatted,
-            "  {marker} {}: {}  {}",
-            entry.index, entry.node.id, entry.node.title
+            "  {marker} {}{name}  {windows}",
+            workspace.number
         )
         .unwrap();
     }
     formatted
 }
 
-fn format_node_info(node: &NodeInfo) -> String {
+fn format_window_info(window: &WindowInfo) -> String {
     let mut formatted = String::new();
-    writeln!(formatted, "{}  {}", node.id, node.title).unwrap();
-    format_node_fields(&mut formatted, node, 2);
+    writeln!(formatted, "{}  {}", window.id, window.title).unwrap();
+    format_window_fields(&mut formatted, window, 2);
     formatted
 }
 
-fn format_cluster_list(clusters: &[ClusterSummary]) -> String {
-    if clusters.is_empty() {
-        return "No clusters.\n".to_string();
-    }
-    let mut formatted = String::new();
-    for group in group_clusters(clusters) {
-        writeln!(formatted, "{}", group.output).unwrap();
-        for cluster in group.clusters {
-            let marker = if cluster.active {
-                "*"
-            } else if cluster.focused {
-                "+"
-            } else {
-                "-"
-            };
-            let slot = cluster
-                .slot
-                .map(|slot| slot.to_string())
-                .unwrap_or_else(|| "?".into());
-            writeln!(
-                formatted,
-                "  {marker} slot {slot}: {}  {} [{}; {} window{}]",
-                cluster.id,
-                cluster.name,
-                cluster_layout(cluster.layout),
-                cluster.member_count,
-                if cluster.member_count == 1 { "" } else { "s" },
-            )
-            .unwrap();
-        }
-    }
-    formatted
-}
-
-fn format_cluster_info(info: &ClusterInfo) -> String {
-    let mut formatted = String::new();
-    writeln!(formatted, "{}  {}", info.summary.id, info.summary.name).unwrap();
-    writeln!(formatted, "  output: {}", info.summary.output).unwrap();
-    writeln!(
-        formatted,
-        "  slot: {}",
-        info.summary
-            .slot
-            .map(|slot| slot.to_string())
-            .unwrap_or_else(|| "(none)".into())
-    )
-    .unwrap();
-    writeln!(
-        formatted,
-        "  layout: {}",
-        cluster_layout(info.summary.layout)
-    )
-    .unwrap();
-    writeln!(formatted, "  active: {}", info.summary.active).unwrap();
-    writeln!(formatted, "  focused: {}", info.summary.focused).unwrap();
-    writeln!(formatted, "  members: {}", info.members.len()).unwrap();
-    for member in &info.members {
-        writeln!(formatted, "    - {}  {}", member.id, member.title).unwrap();
-    }
-    formatted
-}
-
-fn cluster_layout(layout: ClusterLayout) -> &'static str {
-    match layout {
-        ClusterLayout::Tiling => "tiling",
-        ClusterLayout::Stacking => "stacking",
-    }
-}
-
-fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
+fn format_window_fields(formatted: &mut String, window: &WindowInfo, indent: usize) {
     let pad = " ".repeat(indent);
-    if let Some(output) = &node.output {
+    if let Some(output) = &window.output {
         writeln!(formatted, "{pad}output: {output}").unwrap();
     }
-    writeln!(formatted, "{pad}state: {}", node_state(node.state)).unwrap();
-    if let Some(app_id) = &node.app_id {
+    writeln!(formatted, "{pad}workspace: {}", window.workspace).unwrap();
+    if let Some(app_id) = &window.app_id {
         writeln!(formatted, "{pad}app: {app_id}").unwrap();
     }
-    writeln!(formatted, "{pad}role: {}", node_role(node.role)).unwrap();
+    writeln!(formatted, "{pad}role: {}", window_role(window.role)).unwrap();
     writeln!(
         formatted,
         "{pad}protocol: {}",
-        node_protocol(node.protocol_family)
+        window_protocol(window.protocol_family)
     )
     .unwrap();
-    writeln!(formatted, "{pad}modal: {}", node.modal).unwrap();
-    format_relation(formatted, "parent-node", node.parent, indent);
-    format_relation(formatted, "transient-for", node.transient_for, indent);
-    if node.child_popup_count > 0 {
-        writeln!(formatted, "{pad}child-popups: {}", node.child_popup_count).unwrap();
+    writeln!(formatted, "{pad}modal: {}", window.modal).unwrap();
+    format_relation(formatted, "parent-window", window.parent, indent);
+    format_relation(formatted, "transient-for", window.transient_for, indent);
+    if window.tiled {
+        writeln!(formatted, "{pad}tiled: true").unwrap();
     }
-    writeln!(formatted, "{pad}focused: {}", node.focused).unwrap();
-    writeln!(formatted, "{pad}latest: {}", node.latest).unwrap();
-    writeln!(formatted, "{pad}pos: {:.0}, {:.0}", node.x, node.y).unwrap();
+    if window.child_popup_count > 0 {
+        writeln!(formatted, "{pad}child-popups: {}", window.child_popup_count).unwrap();
+    }
+    writeln!(formatted, "{pad}focused: {}", window.focused).unwrap();
+    writeln!(formatted, "{pad}latest: {}", window.latest).unwrap();
+    writeln!(formatted, "{pad}pos: {:.0}, {:.0}", window.x, window.y).unwrap();
     writeln!(
         formatted,
         "{pad}size: {:.0} x {:.0}",
-        node.width, node.height
+        window.width, window.height
     )
     .unwrap();
 }
@@ -306,7 +234,7 @@ fn format_node_fields(formatted: &mut String, node: &NodeInfo, indent: usize) {
 fn format_relation(
     formatted: &mut String,
     label: &str,
-    relation: Option<halley_api::NodeId>,
+    relation: Option<crate::api::WindowId>,
     indent: usize,
 ) {
     let pad = " ".repeat(indent);
@@ -316,30 +244,21 @@ fn format_relation(
     }
 }
 
-fn node_state(state: NodeState) -> &'static str {
-    match state {
-        NodeState::Active => "active",
-        NodeState::Drifting => "drifting",
-        NodeState::Node => "node",
-        NodeState::Core => "core",
-    }
-}
-
-fn node_role(role: NodeRole) -> &'static str {
+fn window_role(role: WindowRole) -> &'static str {
     match role {
-        NodeRole::NormalToplevel => "normal",
-        NodeRole::Dialog => "dialog",
-        NodeRole::Popup => "popup",
-        NodeRole::Unknown => "unknown",
+        WindowRole::NormalToplevel => "normal",
+        WindowRole::Dialog => "dialog",
+        WindowRole::Popup => "popup",
+        WindowRole::Unknown => "unknown",
     }
 }
 
-fn node_protocol(protocol: NodeProtocolFamily) -> &'static str {
+fn window_protocol(protocol: WindowProtocolFamily) -> &'static str {
     match protocol {
-        NodeProtocolFamily::XdgToplevel => "xdg-toplevel",
-        NodeProtocolFamily::XdgPopup => "xdg-popup",
-        NodeProtocolFamily::Xwayland => "xwayland",
-        NodeProtocolFamily::Unknown => "unknown",
+        WindowProtocolFamily::XdgToplevel => "xdg-toplevel",
+        WindowProtocolFamily::XdgPopup => "xdg-popup",
+        WindowProtocolFamily::Xwayland => "xwayland",
+        WindowProtocolFamily::Unknown => "unknown",
     }
 }
 
@@ -421,26 +340,27 @@ fn mode_qualifier(preferred: bool, current: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_api::{NodeId, NodeKind};
+    use crate::api::{WindowId, WindowKind};
 
-    fn sample_node(id: u64, focused: bool, latest: bool) -> NodeInfo {
-        NodeInfo {
-            id: NodeId::new(id),
+    fn sample_window(id: u64, focused: bool, latest: bool) -> WindowInfo {
+        WindowInfo {
+            id: WindowId::new(id),
             title: "Firefox".into(),
             app_id: Some("firefox".into()),
             output: Some("DP-1".into()),
-            kind: NodeKind::Surface,
-            state: NodeState::Active,
+            workspace: 1,
+            kind: WindowKind::Surface,
             visible: true,
             focused,
             latest,
             pinned: false,
-            role: NodeRole::NormalToplevel,
-            protocol_family: NodeProtocolFamily::XdgToplevel,
+            role: WindowRole::NormalToplevel,
+            protocol_family: WindowProtocolFamily::XdgToplevel,
             modal: false,
             parent: None,
-            transient_for: Some(NodeId::new(4)),
+            transient_for: Some(WindowId::new(4)),
             child_popup_count: 1,
+            tiled: false,
             x: 12.0,
             y: 34.0,
             width: 1280.0,
@@ -449,15 +369,35 @@ mod tests {
     }
 
     #[test]
-    fn rich_node_list_groups_outputs_and_marks_focus() {
-        let formatted = format_node_list(&[sample_node(7, true, false)]);
-        assert!(formatted.starts_with("DP-1\n  nodes: 1\n  entries:\n    * 7  Firefox\n"));
+    fn workspaces_are_listed_under_their_monitor() {
+        let workspace = |output: &str, number, showing, windows, urgent| WorkspaceInfo {
+            output: output.into(),
+            number,
+            name: (number == 2).then(|| "web".to_string()),
+            showing,
+            windows,
+            urgent,
+        };
+        assert_eq!(
+            format_workspaces(&[
+                workspace("DP-1", 1, true, 2, false),
+                workspace("DP-1", 2, false, 1, true),
+                workspace("DP-2", 1, true, 0, false),
+            ]),
+            "DP-1\n  * 1  2 windows\n  ! 2 web  1 window\nDP-2\n  * 1  0 windows\n"
+        );
+    }
+
+    #[test]
+    fn rich_window_list_groups_outputs_and_marks_focus() {
+        let formatted = format_window_list(&[sample_window(7, true, false)]);
+        assert!(formatted.starts_with("DP-1\n  windows: 1\n  entries:\n    * 7  Firefox\n"));
         assert!(formatted.contains("      transient-for: 4\n"));
     }
 
     #[test]
-    fn rich_node_info_includes_protocol_relations_and_geometry() {
-        let formatted = format_node_info(&sample_node(9, false, true));
+    fn rich_window_info_includes_protocol_relations_and_geometry() {
+        let formatted = format_window_info(&sample_window(9, false, true));
         assert!(formatted.starts_with("9  Firefox\n"));
         assert!(formatted.contains("  protocol: xdg-toplevel\n"));
         assert!(formatted.contains("  pos: 12, 34\n"));

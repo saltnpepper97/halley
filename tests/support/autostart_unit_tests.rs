@@ -1,4 +1,5 @@
 use super::*;
+use crate::log_records::containing as events_for;
 use std::time::{Duration, SystemTime};
 
 fn context() -> (LaunchEnvironment, OsString) {
@@ -45,6 +46,7 @@ fn once_skips_duplicate_commands_but_preserves_arguments_and_order() {
 }
 
 fn unique_label(prefix: &str) -> String {
+    crate::log_records::start();
     format!(
         "{prefix}-{}-{}",
         std::process::id(),
@@ -55,17 +57,6 @@ fn unique_label(prefix: &str) -> String {
     )
 }
 
-fn events_for(label: &str) -> Vec<(eventline::EventKind, String)> {
-    eventline::records()
-        .into_iter()
-        .filter_map(|record| match record.kind {
-            eventline::core::RecordKind::Event { kind, name, .. } if name.contains(label) => {
-                Some((kind, name))
-            }
-            _ => None,
-        })
-        .collect()
-}
 
 #[test]
 fn failed_autostart_is_reaped_and_reported_once_with_its_log_path() {
@@ -86,7 +77,7 @@ fn failed_autostart_is_reaped_and_reported_once_with_its_log_path() {
     autostart.reap_finished();
     let events = events_for(&label);
     assert_eq!(events.len(), 1, "{events:?}");
-    assert_eq!(events[0].0, eventline::EventKind::Warning);
+    assert_eq!(events[0].0, tracing::Level::WARN);
     assert!(events[0].1.contains("exit status: 23"));
     assert!(events[0].1.contains(path.to_str().unwrap()));
 }
@@ -104,7 +95,7 @@ fn successful_one_shot_is_reaped_without_a_failure_warning() {
     assert!(autostart.children.is_empty());
     let events = events_for(&label);
     assert_eq!(events.len(), 1, "{events:?}");
-    assert_eq!(events[0].0, eventline::EventKind::Debug);
+    assert_eq!(events[0].0, tracing::Level::DEBUG);
 }
 
 #[test]

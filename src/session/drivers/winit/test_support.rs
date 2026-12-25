@@ -149,7 +149,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 if layout_error.is_none() { app.notify_output_management(); }
             } else { assert_eq!(command, "state"); }
             let now = crate::frame_clock::monotonic_now();
-            let windows = app.nodes.records().map(|record| {
+            let windows = app.windows.records().map(|record| {
                 let output = app.wayland.space.outputs().find(|o| o.name() == record.output).unwrap();
                 let geometry = app.wayland.space.output_geometry(output).unwrap();
                 let view = app.cameras.view(&record.output).unwrap();
@@ -161,7 +161,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "fullscreen_snapshot": app.render.fullscreen_textures.awaiting_target(&record.surface),
                     "maximized": app.maximize.contains(&record.surface),
                     "animating": app.fullscreen.is_animating_on_output(output, now)
-                        || app.maximize.is_animating_on_output(output, crate::presentation::active_workspace_on_output(&app.clusters, &record.output, now), now),
+                        || app.maximize.is_animating_on_output(output, app.workspaces.showing(&output.name()), now),
                     "camera_settled": app.cameras.get(&record.output).is_some_and(|camera|
                         camera.center == camera.target_center && camera.view_size == camera.target_view_size),
                     "view": [view.center.x, view.center.y, view.scale],
@@ -170,6 +170,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "outer_geometry": [outer.loc.x, outer.loc.y, outer.size.w, outer.size.h],
                     "paused": app.fullscreen.is_presentation_paused(&record.surface),
                     "camera": app.fullscreen.camera_frame(output, geometry, now).is_some(),
+                    "drawn": super::super::travel::seen_rect(app, record, output, now).map(|r| [r.loc.x,r.loc.y,r.size.w,r.size.h]),
                     "rect": super::super::presented_window_rect(app, &record.window, output, now).map(|r| [r.loc.x,r.loc.y,r.size.w,r.size.h])})
             }).collect::<Vec<_>>();
             let leds = app.seat.get_keyboard().unwrap().led_state();
@@ -182,31 +183,6 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                 _ => None,
             };
             let reply = serde_json::json!({"layout_error": layout_error, "open": app.shell.focus_cycle.is_open(), "active": app.shell.focus_cycle.is_active(),
-                "empty_cluster": app.wayland.space.outputs().filter_map(|output| {
-                    let snapshot = app.shell.overlays.snapshot(&output.name(), now).empty_cluster?;
-                    Some(serde_json::json!({"output": output.name(), "shortcut": snapshot.shortcut, "armed": snapshot.armed}))
-                }).collect::<Vec<_>>(),
-                "composer": app.shell.cluster_composer.session().map(|composer| serde_json::json!({
-                    "interactive": app.shell.cluster_composer.accepts_input()
-                        && composer.progress(now) >= 1.0,
-                    "tiles": composer.tiles.iter().map(|tile| serde_json::json!({"id": tile.id.as_u64(),
-                        "rect": [tile.target.loc.x, tile.target.loc.y, tile.target.size.w, tile.target.size.h]})).collect::<Vec<_>>(),
-                })),
-                "notices": app.wayland.space.outputs().filter_map(|output| {
-                    let origin = output.current_location();
-                    let (target, rect) = app.shell.overlays.notice_card(&output.name())?;
-                    Some(serde_json::json!({"output": output.name(), "target": target.as_u64(),
-                        "rect": [origin.x + rect.loc.x, origin.y + rect.loc.y, rect.size.w, rect.size.h]}))
-                }).collect::<Vec<_>>(),
-                "bearings": app.wayland.space.outputs().map(|output| {
-                    let origin = output.current_location();
-                    let chips = app.shell.bearings.hitboxes(&output.name()).into_iter().filter_map(|hitbox| match hitbox.target {
-                        crate::shell::bearings::BearingTarget::Node(id) => Some(serde_json::json!({"id": id.as_u64(),
-                            "rect": [origin.x + hitbox.rect.loc.x, origin.y + hitbox.rect.loc.y, hitbox.rect.size.w, hitbox.rect.size.h]})),
-                        crate::shell::bearings::BearingTarget::ClusterCore { .. } => None,
-                    }).collect::<Vec<_>>();
-                    serde_json::json!({"output": output.name(), "mix": app.shell.bearings.mix(&output.name()), "chips": chips})
-                }).collect::<Vec<_>>(),
                 "capture_active": app.capture.is_active(), "capture_source": app.capture.source_accessibility().2, "capture_region": capture_region,
                 "leds": {"caps": leds.caps, "num": leds.num, "scroll": leds.scroll},
                 "led_update_count": app.driver.keyboard_led_update_count, "last_led_update": last_led_update,
@@ -216,7 +192,7 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                     "sides": [sides.left_shift, sides.right_shift, sides.left_ctrl, sides.right_ctrl,
                         sides.left_alt, sides.right_alt, sides.left_super, sides.right_super]},
                 "preview": app.shell.focus_cycle.session().and_then(|s| s.preview()).map(|id| id.as_u64()),
-                "focused": app.nodes.focused().map(|id| id.as_u64()), "windows": windows,
+                "focused": app.windows.focused().map(|id| id.as_u64()), "windows": windows,
                 "selected_output": app.wayland.focused_output,
                 "pointer": app.pointer.position(), "moving": matches!(*app.interactions.grab(), crate::input::grab::Grab::MoveWindow { .. }),
                 "pending_move": matches!(*app.interactions.grab(), crate::input::grab::Grab::PendingWindowMove(_)),
@@ -371,6 +347,9 @@ impl InputBackend for TestInput {
     type TabletToolProximityEvent = UnusedEvent;
     type TabletToolTipEvent = UnusedEvent;
     type TabletToolButtonEvent = UnusedEvent;
+    type TabletPadButtonEvent = UnusedEvent;
+    type TabletPadRingEvent = UnusedEvent;
+    type TabletPadStripEvent = UnusedEvent;
     type SwitchToggleEvent = UnusedEvent;
     type SpecialEvent = UnusedEvent;
 }

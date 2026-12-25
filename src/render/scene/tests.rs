@@ -2,14 +2,7 @@ use super::*;
 use smithay::utils::{Physical, Rectangle};
 
 #[test]
-fn raised_cluster_float_crosses_the_exclusive_boundary() {
-    assert!(!cluster_float_is_above_exclusive(true, 3, 4));
-    assert!(!cluster_float_is_above_exclusive(false, 5, 4));
-    assert!(cluster_float_is_above_exclusive(true, 5, 4));
-}
-
-#[test]
-fn hover_preview_aspect_fit_centers_wide_and_tall_windows() {
+fn preview_aspect_fit_centers_wide_and_tall_windows() {
     let bounds = Rectangle::<i32, Physical>::new((10, 20).into(), (200, 160).into());
     assert_eq!(
         aspect_fit_rect(bounds, 1_600, 900),
@@ -156,67 +149,5 @@ fn surface_rects_map_into_animated_client_bounds() {
             Rectangle::new((0, 0).into(), (1600, 1200).into()),
         ),
         Rectangle::new((40, 40).into(), (400, 200).into())
-    );
-}
-
-#[test]
-fn overview_transition_never_fades_the_handoff_preview() {
-    for progress in [0.0, 0.0005, 0.5, 1.0] {
-        let visuals = overview_transition_visuals(progress);
-        assert_eq!(visuals.preview_alpha, 1.0);
-        assert_eq!(visuals.overlay_alpha, progress);
-    }
-    assert_eq!(overview_transition_visuals(0.0).chrome_alpha, 0.0);
-    assert_eq!(overview_transition_visuals(1.0).chrome_alpha, 1.0);
-}
-
-#[test]
-fn collapsed_node_keeps_front_middle_and_back_stack_depth() {
-    let presented = |collapsed_index: usize, remaining: &[(usize, u64)]| {
-        let mut groups = remaining
-            .iter()
-            .copied()
-            .map(|(stack_index, order)| StackGroup {
-                window: None,
-                stack_index,
-                order,
-                elements: Vec::new(),
-            })
-            .chain([
-                StackGroup {
-                    window: None,
-                    stack_index: collapsed_index,
-                    order: 1,
-                    elements: Vec::new(),
-                },
-                StackGroup {
-                    window: None,
-                    stack_index: collapsed_index,
-                    order: 0,
-                    elements: Vec::new(),
-                },
-            ])
-            .collect::<Vec<_>>();
-        sort_stack_groups(&mut groups);
-        groups
-            .into_iter()
-            .rev()
-            .map(|group| (group.stack_index, group.order))
-            .collect::<Vec<_>>()
-    };
-
-    // u64::MAX identifies a live window. The close snapshot (1) and
-    // resulting node (0) remain on the collapsed window's side of it.
-    assert_eq!(
-        presented(2, &[(0, u64::MAX), (1, u64::MAX)])[..2],
-        [(2, 1), (2, 0)]
-    );
-    assert_eq!(
-        presented(1, &[(0, u64::MAX), (1, u64::MAX)])[..3],
-        [(1, u64::MAX), (1, 1), (1, 0)]
-    );
-    assert_eq!(
-        presented(0, &[(0, u64::MAX), (1, u64::MAX)])[..4],
-        [(1, u64::MAX), (0, u64::MAX), (0, 1), (0, 0)]
     );
 }

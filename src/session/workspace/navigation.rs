@@ -1,15 +1,15 @@
 use halley_core::field::Vec2;
-use halley_core::world::PortalDir;
+use halley_core::focus::Direction;
 use smithay::utils::{IsAlive, SERIAL_COUNTER};
 
 use super::{Session, SessionDriver};
 
-fn portal_direction(direction: halley_config::Direction) -> PortalDir {
+fn focus_direction(direction: halley_config::Direction) -> Direction {
     match direction {
-        halley_config::Direction::Left => PortalDir::W,
-        halley_config::Direction::Right => PortalDir::E,
-        halley_config::Direction::Up => PortalDir::N,
-        halley_config::Direction::Down => PortalDir::S,
+        halley_config::Direction::Left => Direction::Left,
+        halley_config::Direction::Right => Direction::Right,
+        halley_config::Direction::Up => Direction::Up,
+        halley_config::Direction::Down => Direction::Down,
     }
 }
 
@@ -58,16 +58,16 @@ pub(crate) fn center_pointer_on_output<D: SessionDriver>(
     true
 }
 
-/// Select the owning cluster (or Field), bring a stack/overflow member into
-/// view, and then use normal restore/focus. Explicit search retrieval centers
-/// the target; taskbar activation retains minimal reveal behavior.
-pub(crate) fn activate_node<D: SessionDriver>(
+/// Select the window's output, then use normal restore/focus. Explicit search
+/// retrieval centers the target; taskbar activation retains minimal reveal
+/// behavior.
+pub(crate) fn activate_window<D: SessionDriver>(
     session: &mut Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     center: bool,
 ) -> bool {
     let Some(record) = session
-        .nodes
+        .windows
         .record(id)
         .filter(|record| {
             record.attached
@@ -78,6 +78,9 @@ pub(crate) fn activate_node<D: SessionDriver>(
     else {
         return false;
     };
+    if !super::workspaces::reveal(session, id) {
+        return false;
+    }
     let output_name =
         crate::wayland::window_output_name(&record.window).unwrap_or_else(|| record.output.clone());
     let Some(output) = session
@@ -90,161 +93,105 @@ pub(crate) fn activate_node<D: SessionDriver>(
         return false;
     };
     crate::wayland::focus::select_output(&mut session.wayland, &output);
-    let now = crate::frame_clock::monotonic_now();
-    if let Some(cluster) = session.clusters.cluster_for_member(id) {
-        session.clusters.activate_only(&output_name, cluster, now);
-        let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-        if !session.clusters.is_member_floating(id) {
-            if session.clusters.member_layout(id)
-                == Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking)
-            {
-                let members = session.clusters.member_ids(cluster);
-                for _ in 0..members.len() {
-                    let front = session
-                        .clusters
-                        .member_ids(cluster)
-                        .into_iter()
-                        .find(|member| !session.clusters.is_member_floating(*member));
-                    if front == Some(id) {
-                        break;
-                    }
-                    if !matches!(
-                        session.clusters.cycle_stack(
-                            &output_name,
-                            halley_config::FocusCycleDirection::Forward,
-                            work_area,
-                            now,
-                        ),
-                        crate::clusters::StackCycleOutcome::Cycled(_)
-                    ) {
-                        break;
-                    }
-                }
-            } else {
-                session
-                    .clusters
-                    .promote_overflow_member(&output_name, id, work_area, now);
-            }
-        }
-        super::sync_cluster_camera(session, &output_name, now);
-        super::reconcile_cluster_surfaces(session, &output_name);
-    } else {
-        session.clusters.deactivate_output(&output_name, now);
-        super::sync_cluster_camera(session, &output_name, now);
-    }
     if center {
-        crate::nodes::focus_and_center_node(session, id, SERIAL_COUNTER.next_serial())
+        crate::session::reveal::focus_and_center_window(session, id, SERIAL_COUNTER.next_serial())
     } else {
-        crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), true)
+        crate::session::reveal::focus_or_reveal_window(
+            session,
+            id,
+            SERIAL_COUNTER.next_serial(),
+            true,
+        )
     }
 }
 
-fn directional_field_node_is_eligible(
+fn directional_field_window_is_eligible(
     output_name: &str,
     field_visible: bool,
-    cluster_member: bool,
     record: Option<(&str, bool)>,
-    core_output: Option<&str>,
 ) -> bool {
-    field_visible
-        && !cluster_member
-        && (record.is_some_and(|(output, attached)| attached && output == output_name)
-            || core_output == Some(output_name))
+    field_visible && record.is_some_and(|(output, attached)| attached && output == output_name)
 }
 
-fn field_node_is_eligible_on_output<D: SessionDriver>(
+fn field_window_is_eligible_on_output<D: SessionDriver>(
     session: &Session<D>,
-    id: halley_core::field::NodeId,
+    id: halley_core::field::WindowId,
     output_name: &str,
 ) -> bool {
     let record = session
-        .nodes
+        .windows
         .record(id)
-        .filter(|record| !crate::window::closing::pending(&record.window))
-        .map(|record| (record.output.as_str(), record.attached));
-    let core_output = session
-        .clusters
-        .cluster_for_core(id)
-        .and_then(|cluster| session.clusters.metadata(cluster))
-        .map(|metadata| metadata.output.as_str());
-    directional_field_node_is_eligible(
+        .filter(|record| {
+            record.in_sight()
+                && !super::tiling::out_of_reach(session, record)
+                && !crate::window::closing::pending(&record.window)
+        })
+        .map(|record| (record.output.as_str(), record.shown()));
+    directional_field_window_is_eligible(
         output_name,
-        session.nodes.field().is_visible(id),
-        session.clusters.is_member(id),
+        session.windows.field().is_visible(id),
         record,
-        core_output,
     )
 }
 
-fn focus_directional_field_target<D: SessionDriver>(
-    session: &mut Session<D>,
-    id: halley_core::field::NodeId,
-    output_name: &str,
-    pan: bool,
-) -> bool {
-    if session.clusters.cluster_for_core(id).is_some() {
-        return crate::nodes::reveal_cluster_core(session, id, SERIAL_COUNTER.next_serial(), pan);
+/// Where a window is in the Field, as it is seen.
+fn window_rect<D: SessionDriver>(
+    session: &Session<D>,
+    id: halley_core::field::WindowId,
+) -> Option<halley_core::focus::Rect> {
+    let record = session.windows.record(id)?;
+    if !super::pins::is_pinned(record) {
+        return halley_core::focus::window_field_rect(session.windows.field(), id);
     }
-    let collapsed = session
-        .nodes
-        .record(id)
-        .is_some_and(|record| record.collapsed);
-    if !collapsed {
-        return crate::nodes::focus_or_reveal_node(session, id, SERIAL_COUNTER.next_serial(), pan);
-    }
-    debug_assert_eq!(
-        session
-            .nodes
-            .record(id)
-            .map(|record| record.output.as_str()),
-        Some(output_name)
-    );
-    crate::nodes::reveal_collapsed_node(session, id, SERIAL_COUNTER.next_serial(), pan)
+    let rect = super::pins::in_field(session, record, record.geometry);
+    Some(halley_core::focus::Rect {
+        x: rect.loc.x as f32,
+        y: rect.loc.y as f32,
+        w: rect.size.w as f32,
+        h: rect.size.h as f32,
+    })
 }
 
-/// Selects a directional neighbour in the output's Field. Expanded windows,
-/// collapsed nodes, and collapsed cluster cores participate using their visible
-/// footprints. Cluster members remain excluded because workspace navigation
-/// owns them while open and their Field geometry is only storage while closed.
-/// An active Field arrangement on that output still moves focus, but does not
-/// pan the camera.
+/// Selects a directional neighbour in the output's Field. Windows
+/// participate using their visible bounds.
 pub(super) fn focus_directional_field<D: SessionDriver>(
     session: &mut Session<D>,
     output_name: &str,
     direction: halley_config::Direction,
 ) -> bool {
     // Directional Field focus must not punch through another presentation's
-    // camera ownership (fullscreen, maximize, or a cluster workspace).
-    if session.cameras.get_mut(output_name).is_none() {
+    // camera ownership (fullscreen or maximize).
+    if session.cameras.get(output_name).is_none() || session.cameras.is_presenting(output_name) {
         return false;
     }
     let current = session
-        .nodes
+        .windows
         .focused()
-        .filter(|id| field_node_is_eligible_on_output(session, *id, output_name))
+        .filter(|id| field_window_is_eligible_on_output(session, *id, output_name))
         .or_else(|| {
             session
-                .nodes
+                .windows
                 .focused_on_output(output_name)
-                .filter(|id| field_node_is_eligible_on_output(session, *id, output_name))
+                .filter(|id| field_window_is_eligible_on_output(session, *id, output_name))
         });
     let Some(current) = current else {
         return false;
     };
-    let Some(current_rect) = halley_core::focus::node_field_rect(session.nodes.field(), current)
-    else {
+    let Some(current_rect) = window_rect(session, current) else {
         return false;
     };
-    let direction = portal_direction(direction);
+    let direction = focus_direction(direction);
     let target = session
-        .nodes
+        .windows
         .field()
-        .nodes()
+        .windows()
         .keys()
         .copied()
-        .filter(|id| *id != current && field_node_is_eligible_on_output(session, *id, output_name))
+        .filter(|id| {
+            *id != current && field_window_is_eligible_on_output(session, *id, output_name)
+        })
         .filter_map(|id| {
-            let rect = halley_core::focus::node_field_rect(session.nodes.field(), id)?;
+            let rect = window_rect(session, id)?;
             let score =
                 halley_core::focus::directional_candidate_score(current_rect, rect, direction)?;
             Some((score, id.as_u64(), id))
@@ -259,31 +206,33 @@ pub(super) fn focus_directional_field<D: SessionDriver>(
         })
         .map(|(_, _, id)| id);
 
-    let pan = !session.interactions.field_arrange.active_on(output_name);
-    target.is_some_and(|id| focus_directional_field_target(session, id, output_name, pan))
+    target.is_some_and(|id| {
+        crate::session::reveal::focus_or_reveal_window(
+            session,
+            id,
+            SERIAL_COUNTER.next_serial(),
+            true,
+        )
+    })
 }
 
 /// Focuses the output's most recent Field window and pans that output's camera
-/// to its stored center. It never changes window geometry or restores a
-/// collapsed node, and camera ownership makes this a no-op in cluster,
-/// fullscreen, and maximized presentations.
+/// to its stored center. It never changes window geometry, and camera ownership makes this a no-op in
+/// fullscreen and maximized presentations.
 pub(super) fn center_last_focused<D: SessionDriver>(
     session: &mut Session<D>,
     output_name: &str,
 ) -> bool {
-    let Some(id) = session.nodes.focused_on_output(output_name) else {
+    let Some(id) = session.windows.focused_on_output(output_name) else {
         return false;
     };
-    if session.clusters.is_member(id) {
-        return false;
-    }
-    let Some(record) = session.nodes.record(id).cloned() else {
+    let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    let Some(node) = session.nodes.field().node(id) else {
+    let Some(field_window) = session.windows.field().window(id) else {
         return false;
     };
-    if !record.attached || record.output != output_name {
+    if !record.shown() || record.output != output_name || super::pins::is_pinned(&record) {
         return false;
     }
     let Some(output) = session
@@ -298,22 +247,17 @@ pub(super) fn center_last_focused<D: SessionDriver>(
     let Some(output_geometry) = session.wayland.space.output_geometry(&output) else {
         return false;
     };
-    let target = output_local_center(node.pos, (output_geometry.loc.x, output_geometry.loc.y));
+    let target = output_local_center(
+        field_window.pos,
+        (output_geometry.loc.x, output_geometry.loc.y),
+    );
     let Some(camera) = session.cameras.get_mut(output_name) else {
         return false;
     };
     camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
     camera.target_center = target;
 
-    if record.collapsed {
-        crate::window::clear_focus(&mut session.wayland);
-        session
-            .nodes
-            .focus(Some(id), session.start_time.elapsed().as_millis() as u64);
-        super::sync_keyboard_focus(session, SERIAL_COUNTER.next_serial());
-    } else {
-        super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
-    }
+    super::focus_window(session, &record.window, SERIAL_COUNTER.next_serial());
     session.request_redraw();
     true
 }
@@ -323,58 +267,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn directional_field_eligibility_includes_collapsed_nodes_and_cluster_cores() {
-        assert!(directional_field_node_is_eligible(
+    fn directional_field_eligibility_needs_a_visible_window_on_the_output() {
+        assert!(directional_field_window_is_eligible(
             "DP-2",
             true,
-            false,
             Some(("DP-2", true)),
-            None,
         ));
-        assert!(directional_field_node_is_eligible(
+        assert!(!directional_field_window_is_eligible(
             "DP-2",
             true,
-            false,
-            None,
-            Some("DP-2"),
-        ));
-        assert!(!directional_field_node_is_eligible(
-            "DP-2",
-            true,
-            false,
             Some(("DP-1", true)),
-            None,
         ));
-        assert!(!directional_field_node_is_eligible(
+        assert!(!directional_field_window_is_eligible(
             "DP-2",
             true,
-            true,
+            Some(("DP-2", false)),
+        ));
+        assert!(!directional_field_window_is_eligible(
+            "DP-2",
+            false,
             Some(("DP-2", true)),
-            None,
-        ));
-        assert!(!directional_field_node_is_eligible(
-            "DP-2",
-            false,
-            false,
-            None,
-            Some("DP-2"),
         ));
     }
 
     #[test]
     fn maps_config_directions_to_field_directions() {
         assert_eq!(
-            portal_direction(halley_config::Direction::Left),
-            PortalDir::W
+            focus_direction(halley_config::Direction::Left),
+            Direction::Left
         );
         assert_eq!(
-            portal_direction(halley_config::Direction::Right),
-            PortalDir::E
+            focus_direction(halley_config::Direction::Right),
+            Direction::Right
         );
-        assert_eq!(portal_direction(halley_config::Direction::Up), PortalDir::N);
+        assert_eq!(focus_direction(halley_config::Direction::Up), Direction::Up);
         assert_eq!(
-            portal_direction(halley_config::Direction::Down),
-            PortalDir::S
+            focus_direction(halley_config::Direction::Down),
+            Direction::Down
         );
     }
 

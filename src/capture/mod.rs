@@ -4,6 +4,7 @@ mod window_geometry;
 pub(crate) use window_geometry::WindowCaptureContext;
 mod requests;
 pub use requests::*;
+pub mod choice_bar;
 pub mod encoder;
 pub mod menu;
 pub mod picker;
@@ -23,7 +24,8 @@ use menu::{ScreenshotMenu, ScreenshotMode};
 use picker::RegionPicker;
 pub(crate) use screenshot::screenshot_directory;
 pub(crate) use screenshot::{
-    capture_cursor_surface_tree, capture_source_pixels, render_source_dmabuf, resolve_source_window,
+    capture_cursor_surface_tree, capture_source_pixels, render_source_dmabuf,
+    resolve_source_window, with_render_request,
 };
 pub(crate) use screenshot::{capture_monitor_region_pixels, render_monitor_region_dmabuf};
 pub use screenshot::{save_area, save_region, save_window};
@@ -109,14 +111,12 @@ pub enum CaptureOverlay<'a> {
     Highlight(Rectangle<i32, Logical>),
     Menu {
         output_name: &'a str,
-        selected: usize,
-        hovered: Option<usize>,
+        selection: choice_bar::BarSelection,
         window_available: bool,
     },
     SourceMenu {
         output_name: &'a str,
-        selected: usize,
-        hovered: Option<usize>,
+        selection: choice_bar::BarSelection,
         monitor_available: bool,
         window_available: bool,
     },
@@ -154,7 +154,7 @@ impl CaptureState {
     ) {
         (
             self.source_chooser.phase(),
-            self.source_chooser.selected(),
+            self.source_chooser.selection().selected,
             self.source_chooser.selected_source(),
         )
     }
@@ -162,7 +162,7 @@ impl CaptureState {
     #[cfg(feature = "dbus")]
     pub fn screenshot_accessibility(
         &self,
-        nodes: &crate::nodes::NodesState,
+        windows: &crate::window::records::WindowRecords,
         space: &Space<Window>,
     ) -> String {
         match &self.selection {
@@ -198,8 +198,8 @@ impl CaptureState {
             Some(Selection::Window { surface, .. }) => {
                 let name = surface
                     .as_ref()
-                    .and_then(|surface| nodes.id_for_surface(surface))
-                    .and_then(|id| nodes.record(id))
+                    .and_then(|surface| windows.id_for_surface(surface))
+                    .and_then(|id| windows.record(id))
                     .map(|record| record.title.as_str())
                     .filter(|title| !title.is_empty())
                     .unwrap_or("No window selected");
@@ -219,8 +219,7 @@ impl CaptureState {
                 };
                 CaptureOverlay::Menu {
                     output_name: menu.output_name(),
-                    selected: menu.selected(),
-                    hovered: menu.hovered(),
+                    selection: menu.selection(),
                     window_available: menu.window_available(),
                 }
             }
@@ -236,8 +235,7 @@ impl CaptureState {
             None if self.source_chooser.phase() == Some(SourcePhase::Menu) => {
                 CaptureOverlay::SourceMenu {
                     output_name: self.source_chooser.output_name(),
-                    selected: self.source_chooser.selected(),
-                    hovered: self.source_chooser.hovered(),
+                    selection: self.source_chooser.selection(),
                     monitor_available: self.source_chooser.monitor_available(),
                     window_available: self.source_chooser.window_available(),
                 }
@@ -713,11 +711,10 @@ fn window_selection_candidates<D: SessionDriver>(
     sharing: bool,
 ) -> Vec<WindowSelectionCandidate> {
     let mut records: Vec<_> = session
-        .nodes
+        .windows
         .records()
         .filter(|record| {
-            record.attached
-                && !record.collapsed
+            record.shown()
                 && (!sharing
                     || !session
                         .window_rules
@@ -741,13 +738,9 @@ fn window_selection_candidates<D: SessionDriver>(
             let presentation = crate::presentation::window::WindowPresentation::for_window(
                 &session.wayland.space,
                 &session.cameras,
-                Some(&session.clusters),
-                Some(&session.nodes),
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,
-                &session.settings.decorations,
-                &session.settings.font,
                 &record.window,
                 output,
                 now,
@@ -818,7 +811,7 @@ pub fn move_screenshot_selection<D: SessionDriver>(session: &mut Session<D>, del
 pub fn accept_selected<D: SessionDriver>(session: &mut Session<D>) -> bool {
     let blocked = match session.capture.source_chooser.selected_source() {
         Some(halley_ipc::CaptureSource::Window { window_id, .. }) => {
-            resolve_source_window(&session.wayland.space, &session.nodes, *window_id)
+            resolve_source_window(&session.wayland.space, &session.windows, *window_id)
                 .ok()
                 .and_then(|window| {
                     window.wl_surface().map(|surface| {
@@ -964,7 +957,7 @@ pub fn finish_encode<D: SessionDriver>(
     done: crate::capture::encoder::EncodeDone,
 ) {
     let Some(reply) = session.capture.jobs.take_reply(done.id) else {
-        eventline::warn!("screenshot: completion for unknown job {}", done.id);
+        tracing::warn!("screenshot: completion for unknown job {}", done.id);
         return;
     };
     finish_capture_reply(session, reply, done.result);
@@ -989,7 +982,7 @@ fn finish_capture_reply<D: SessionDriver>(
             match result {
                 Ok(capture) => {
                     let path = capture.path;
-                    eventline::info!("screenshot saved to {}", path.display());
+                    tracing::info!("screenshot saved to {}", path.display());
                     let directory = path.parent().unwrap_or(path.as_path()).to_path_buf();
                     session.shell.overlays.show_screenshot_saved(
                         output_name,
@@ -1003,7 +996,7 @@ fn finish_capture_reply<D: SessionDriver>(
                         .attach_screenshot_preview(capture.preview);
                     session.request_redraw();
                 }
-                Err(err) => eventline::error!("screenshot failed: {err}"),
+                Err(err) => tracing::error!("screenshot failed: {err}"),
             }
         }
         PendingCaptureReply::Ipc(reply) => {
@@ -1062,27 +1055,6 @@ fn desktop_bounds(space: &Space<Window>) -> Option<Rectangle<i32, Logical>> {
 
 fn begin_modal_capture<D: SessionDriver>(session: &mut Session<D>) {
     session.shell.overlays.clear_screenshot();
-    let moving_node = match session.interactions.grab() {
-        crate::input::grab::Grab::MoveNode { id, .. } => Some(*id),
-        _ => None,
-    };
-    let moving_window = match session.interactions.grab() {
-        crate::input::grab::Grab::MoveWindow { id, .. } => *id,
-        _ => None,
-    };
-    if (moving_node.is_some() || moving_window.is_some()) && session.nodes.physics_enabled() {
-        let _ = crate::nodes::tick_physics(session, crate::frame_clock::monotonic_now());
-    }
-    if let Some(id) = moving_node {
-        session.nodes.clear_direct_motion(id);
-    }
-    if let Some(id) = moving_window
-        && session.nodes.physics_enabled()
-    {
-        session
-            .nodes
-            .lock_released_window(id, crate::frame_clock::monotonic_now());
-    }
     crate::session::cancel_compositor_grab(session);
     crate::session::note_pointer_activity(session);
     let keyboard = session.keyboard_handle();

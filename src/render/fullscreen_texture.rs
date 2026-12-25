@@ -224,7 +224,7 @@ impl FullscreenTextureTransitions {
             .into_owned();
         self.windows.remove(&surface);
         let previous = super::window_texture::capture_for_resize(renderer, window, None)?;
-        eventline::debug!(
+        tracing::debug!(
             "window transition: captured outgoing owner={owner:?} window={:?} surface={:?} opaque={}",
             previous.window_size,
             previous.surface_geometry,
@@ -306,7 +306,7 @@ impl FullscreenTextureTransitions {
                 surface_size,
             );
             if advanced {
-                eventline::debug!(
+                tracing::debug!(
                     "window transition: native repaint candidate ready={endpoint_ready} outgoing-window={:?} outgoing-root={:?} committed-window={:?} current-root={:?}",
                     entry.previous.window_size,
                     entry.outgoing_surface_size,
@@ -374,7 +374,7 @@ impl FullscreenTextureTransitions {
         let state = capture.state.clone();
         let candidate = capture.capture(renderer, None)?;
         if !snapshot_matches_target_endpoint(&entry.previous, &candidate) {
-            eventline::debug!(
+            tracing::debug!(
                 "window transition: rejected mixed surface-tree endpoint owner={owner:?} outgoing-window={:?} candidate-window={:?} candidate-surface={:?} opaque={}",
                 entry.previous.window_size,
                 candidate.window_size,
@@ -427,7 +427,7 @@ impl FullscreenTextureTransitions {
         if !entry.target_readiness.authorized {
             entry.target_readiness.authorize();
         }
-        eventline::debug!(
+        tracing::debug!(
             "window transition: accepted fully repainted target owner={owner:?} size={:?} opaque={}",
             next.texture.size(),
             next.client_opaque,
@@ -535,7 +535,7 @@ impl FullscreenTextureTransitions {
                     entry.prepared = entry.next.replace(candidate);
                     entry.capture_generation.increment();
                 } else {
-                    eventline::debug!(
+                    tracing::debug!(
                         "window transition: retained last complete endpoint owner={:?} candidate-window={:?} candidate-surface={:?} opaque={}",
                         entry.owner,
                         candidate.window_size,

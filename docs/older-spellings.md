@@ -20,21 +20,16 @@ An older section name works for every key in the section it became.
 | `background:`, `gesso:` | `wallpaper:` |
 | `overlay:` | `overlays:` |
 | `zoom:` (top level) | `field:` → `zoom:` |
-| `tile:` | `clusters:` → `tiling:` |
-| `stacking:` | `clusters:` → `stacking:` |
 
 ## Renamed keys
 
 | Older key | Current key |
 |---|---|
-| `clusters.cluster-dwell-ms`, `clusters.dwell-ms` | `clusters.join-dwell-ms` |
 | `field.gap-px` | `field.gap` |
-| `clusters.distance-px` | `clusters.join-distance-px` |
-| `tile.queue-show-icons` | `clusters.tiling.overflow-show-icons` |
+| `decorations.border-radius` | `decorations.border.radius` |
 | `field.pins.badge-corner` | `field.pins.corner` |
 | `field.pins.pin-colour` | `field.pins.colour` |
 | `field.pins.bg-colour` | `field.pins.background-colour` |
-| `decay.outside-delay-seconds` | `decay.delay-seconds` |
 
 ## Renamed gesture names
 
@@ -44,18 +39,55 @@ An older section name works for every key in the section it became.
 | `apogee-close`, `overview-close` | `zoom-fit-close` |
 | `apogee-swipe-DIRECTION-FINGERS` | `zoom-fit-swipe-DIRECTION-FINGERS` |
 
+## Renamed actions
+
+`node-move` is now `window-move`, and `cluster-slot-N` switches to workspace N.
+The other older action names are
+in the table linked above.
+
 ## Removed sections
 
-`apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
-Apogee. A config that still has it loads normally; the section can be deleted.
+`bearings:` is no longer read, because Bearings is gone and [Browse](browse.md)
+shows the windows out of sight. `apogee:` is no longer read, because [zoom to fit](zoom-fit.md) replaced
+Apogee. `clusters:`, `tile:` and `stacking:` are no longer read, because
+clusters are gone. `node:`, `physics:` and `placement:` are no longer read,
+because windows no longer collapse into nodes. A config that still has
+them loads normally; `halleyctl config verify` points them out so they can be
+deleted.
+
+`trail:` is no longer read either, because [Alt+Tab](alt-tab.md) does what Trail
+did.
 
 ## Removed settings
 
-These are no longer read, because [automatic decay](nodes.md#automatic-decay)
-now applies only to windows entirely off screen. A config that still has them
-loads normally; they can be deleted.
+These are no longer read. A config that still has them loads normally;
+`halleyctl config verify` points them out so they can be deleted.
 
-- `decay.inside-delay-seconds`: windows you can see never decay.
 - `decay-zone:` (or `focus-ring:`) inside a `view.output` entry, and
-  `debug.show-decay-zone` (or `debug.show-focus-ring`): the screen edge is the
-  only boundary.
+  `debug.show-decay-zone` (or `debug.show-focus-ring`): the decay they
+  belonged to is gone.
+- `decay.outside-delay-seconds` and `decay.inside-delay-seconds`: `decay:` is
+  now a [different feature](decay.md) with one `delay-seconds`. With only the
+  old settings it stays off, whatever `decay.enabled` says.
+- `decay.pinned`: pinned windows never decay.
+- `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
+  because windows no longer collapse into nodes.
+- `zoom.max`, `zoom.smooth`, `zoom.filter` and `zoom.sharpen` in a top-level
+  `zoom:`, because zoom is always smooth and stops at 100%.
+- `animations.arrange:`, because Arrange is gone.
+- `animations.cluster:`, the `cluster:` entries inside `autostart:`, and
+  `cluster-participation` in a window rule, because clusters are gone.
+
+## Removed actions
+
+A key or gesture bound to one of these does nothing, as if it were not bound.
+The name is never run as a shell command.
+
+- `toggle-state`: windows no longer collapse into nodes.
+- `arrange-visible`, `undo-arrange`: Arrange is gone.
+- `trail-prev`, `trail-next`: Trail is gone.
+- `bearings-show`, `bearings-toggle`: Bearings is gone.
+- `cluster-mode`, `cluster-layout-cycle`, `cluster-toggle-float`,
+  `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`
+  and their older spellings, and any binding with `scope "cluster"` or `"stack"`:
+  clusters are gone. `scope "tile"` now means a [tile](tiling.md).

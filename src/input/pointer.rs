@@ -43,9 +43,6 @@ pub struct PointerRoute {
     pub focus: Option<SurfaceFocus>,
     pub target: PointerTarget,
     pub visual_geometry: Option<Rectangle<i32, Logical>>,
-    /// True when this route landed in a client popup promoted above the desktop
-    /// top layer. Desktop landmarks must not intercept that promoted surface.
-    pub is_desktop_popup: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,8 +55,6 @@ enum WindowHitKind {
 pub struct PointerRoutingContext<'a> {
     pub space: &'a Space<Window>,
     pub cameras: &'a OutputCameras,
-    pub clusters: &'a crate::clusters::ClusterSystem,
-    pub nodes: &'a crate::nodes::NodesState,
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub primary: &'a Output,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
@@ -67,6 +62,8 @@ pub struct PointerRoutingContext<'a> {
     pub decorations: &'a halley_config::Decorations,
     pub font: &'a halley_config::Font,
     pub focused: Option<&'a WlSurface>,
+    /// The edges of a tile with a gap to another one, and how wide that is.
+    pub gaps: &'a dyn Fn(&WlSurface) -> Vec<(crate::input::grab::ResizeHandle, i32)>,
     pub now: std::time::Duration,
 }
 
@@ -317,7 +314,6 @@ pub fn route_to_client(
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
             visual_geometry: None,
-            is_desktop_popup: false,
         });
     }
 
@@ -329,15 +325,7 @@ pub fn route_to_client(
 
     if !context
         .fullscreen
-        .covers_top_matching(context.focused, output, context.now, |surface| {
-            crate::presentation::surface_workspace_is_active(
-                context.clusters,
-                context.nodes,
-                surface,
-                &output.name(),
-                context.now,
-            )
-        })
+        .covers_top(context.focused, output, context.now)
         && let Some((layer, focus)) =
             layer_under(output, output_geometry.loc, output_local, [Layer::Top])
     {
@@ -347,7 +335,6 @@ pub fn route_to_client(
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
             visual_geometry: None,
-            is_desktop_popup: false,
         });
     }
 
@@ -372,7 +359,6 @@ pub fn route_to_client(
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
             visual_geometry: None,
-            is_desktop_popup: false,
         });
     }
 
@@ -382,7 +368,6 @@ pub fn route_to_client(
         focus: None,
         target: PointerTarget::Background,
         visual_geometry: None,
-        is_desktop_popup: false,
     })
 }
 
@@ -427,96 +412,33 @@ fn window_under(
         output_geometry.loc.y as f64 + output_local.y,
     );
     let screen_location = Point::<f64, Logical>::from(screen_position);
-    let exclusive = crate::presentation::window::cluster_exclusive_presentation(
-        context.clusters,
-        context.nodes,
-        context.fullscreen,
-        context.maximize,
-        output,
-        context.space.output_geometry(output)?,
-        context.now,
-    )
-    .filter(|presentation| presentation.progress > 0.0);
-
     let mut windows = context
         .space
         .elements()
-        .enumerate()
-        .filter_map(|(stack_index, window)| {
+        .filter_map(|window| {
             if !crate::wayland::window_is_on_output(window, output, context.primary) {
                 return None;
             }
             let presentation = WindowPresentation::for_window(
                 context.space,
                 context.cameras,
-                Some(context.clusters),
-                Some(context.nodes),
                 context.window_animations,
                 context.fullscreen,
                 context.maximize,
-                context.decorations,
-                context.font,
                 window,
                 output,
                 context.now,
             )?;
-            Some((stack_index, window, presentation))
+            presentation.shows().then_some((window, presentation))
         })
         .collect::<Vec<_>>();
-    let exclusive_anchor = exclusive.and_then(|exclusive| {
-        windows
-            .iter()
-            .filter(|(_, window, _)| {
-                exclusive_member_for_window(context.space, context.nodes, window)
-                    == Some(exclusive.member)
-            })
-            .map(|(stack_index, _, _)| *stack_index)
-            .max()
-    });
-    let cluster_anchor = windows
-        .iter()
-        .filter_map(|(stack_index, _, presentation)| {
-            presentation.cluster_depth().map(|_| *stack_index)
-        })
-        .max();
-    windows.sort_by_key(|(stack_index, _, presentation)| {
-        presentation_stack_key(*stack_index, presentation.cluster_depth(), cluster_anchor)
-    });
-
-    crate::window::stacking::sort_above_parents(context.space, &mut windows, |(_, window, _)| {
+    crate::window::stacking::sort_above_parents(context.space, &mut windows, |(window, _)| {
         Some(*window)
     });
 
-    for (stack_index, window, presentation) in windows.into_iter().rev() {
+    for (window, presentation) in windows.into_iter().rev() {
         if !crate::wayland::window_is_on_output(window, output, context.primary) {
             continue;
-        }
-        if let Some(exclusive) = exclusive {
-            let member = exclusive_member_for_window(context.space, context.nodes, window);
-            let member_floating =
-                member.is_some_and(|member| context.clusters.is_member_floating(member));
-            let parent_is_exclusive =
-                context
-                    .nodes
-                    .record(exclusive.member)
-                    .is_some_and(|parent| {
-                        crate::window::stacking::is_descendant_of(
-                            context.space,
-                            window,
-                            &parent.window,
-                        )
-                    });
-            if !parent_is_exclusive
-                && !exclusive_pointer_member_is_allowed(
-                    member,
-                    exclusive.member,
-                    member_floating,
-                    stack_index,
-                    exclusive_anchor,
-                )
-            {
-                continue;
-            }
         }
         let visual_geometry = presentation.visual_geometry();
         let surface = window.wl_surface();
@@ -548,9 +470,6 @@ fn window_under(
                 )
             });
 
-            let node = surface
-                .as_ref()
-                .and_then(|surface| context.nodes.id_for_surface(surface.as_ref()));
             let border_resize_allowed = context.decorations.resize_using_border
                 && chrome.mode != crate::titlebar::DecorationMode::Unmanaged
                 && crate::window::accepts_compositor_grab(window)
@@ -559,9 +478,7 @@ fn window_under(
                         .fullscreen
                         .is_fullscreen_or_pending(surface.as_ref())
                         && !context.maximize.contains(surface.as_ref())
-                })
-                && node
-                    .is_none_or(|node| context.clusters.active_layout_for_member(node).is_none());
+                });
             let outer = titlebar_layout.as_ref().map_or_else(
                 || {
                     crate::titlebar::WindowChrome {
@@ -573,13 +490,25 @@ fn window_under(
                 },
                 |layout| layout.outer,
             );
-            if let Some(hit) = decoration_hit_at(
-                titlebar_layout.as_ref(),
-                outer,
-                screen_location,
-                border_resize_allowed,
-                border_resize_band(border_width),
-            ) {
+            let gap = surface
+                .as_ref()
+                .map(|surface| (context.gaps)(surface.as_ref()))
+                .unwrap_or_default()
+                .into_iter()
+                .find(|(handle, gap)| {
+                    gap_strip(outer, *handle, f64::from(*gap) * f64::from(visual_scale))
+                        .contains(screen_location)
+                })
+                .map(|(handle, _)| crate::titlebar::Hit::Resize(handle));
+            if let Some(hit) = gap.or_else(|| {
+                decoration_hit_at(
+                    titlebar_layout.as_ref(),
+                    outer,
+                    screen_location,
+                    border_resize_allowed,
+                    border_resize_band(border_width),
+                )
+            }) {
                 return Some(PointerRoute {
                     output: output.clone(),
                     location: presentation.source_from_screen(screen_location),
@@ -589,7 +518,6 @@ fn window_under(
                         hit,
                     },
                     visual_geometry: Some(visual_geometry),
-                    is_desktop_popup: false,
                 });
             }
         }
@@ -620,7 +548,6 @@ fn window_under(
             focus: Some(focus),
             target: PointerTarget::Window(window.clone()),
             visual_geometry: Some(presentation.visual_geometry()),
-            is_desktop_popup: hit_kind == WindowHitKind::Popup,
         });
     }
     None
@@ -642,6 +569,37 @@ fn border_resize_band(border_width: i32) -> f64 {
     } else {
         3.0
     }
+}
+
+/// The narrowest a gap is to the mouse, in screen pixels.
+const GAP_REACH: f64 = 8.0;
+
+/// The space between two tiles, beside `outer` of one of them.
+fn gap_strip(
+    outer: Rectangle<i32, Logical>,
+    handle: crate::input::grab::ResizeHandle,
+    gap: f64,
+) -> Rectangle<f64, Logical> {
+    let outer = outer.to_f64();
+    let reach = gap.max(GAP_REACH);
+    // The middle of the space stays in the middle.
+    let near = (gap - reach) / 2.0;
+    let far = near - gap;
+    let (x, w) = if handle.moves_left() {
+        (outer.loc.x + far, reach)
+    } else if handle.moves_right() {
+        (outer.loc.x + outer.size.w + near, reach)
+    } else {
+        (outer.loc.x, outer.size.w)
+    };
+    let (y, h) = if handle.moves_top() {
+        (outer.loc.y + far, reach)
+    } else if handle.moves_bottom() {
+        (outer.loc.y + outer.size.h + near, reach)
+    } else {
+        (outer.loc.y, outer.size.h)
+    };
+    Rectangle::new((x, y).into(), (w, h).into())
 }
 
 const TITLEBAR_CONTROL_RESIZE_BAND: f64 = 8.0;
@@ -719,45 +677,6 @@ fn popup_input_region_contains(
     local: Point<f64, Logical>,
 ) -> bool {
     region.is_none_or(|region| region.contains(local.to_i32_floor()))
-}
-
-fn exclusive_pointer_member_is_allowed(
-    member: Option<halley_core::field::NodeId>,
-    exclusive: halley_core::field::NodeId,
-    member_floating: bool,
-    stack_index: usize,
-    exclusive_anchor: Option<usize>,
-) -> bool {
-    member == Some(exclusive)
-        || (member_floating && exclusive_anchor.is_some_and(|exclusive| stack_index > exclusive))
-}
-
-fn presentation_stack_key(
-    stack_index: usize,
-    cluster_depth: Option<usize>,
-    cluster_anchor: Option<usize>,
-) -> (usize, u64) {
-    (
-        cluster_depth.and(cluster_anchor).unwrap_or(stack_index),
-        cluster_depth.map_or(u64::MAX, |depth| depth as u64),
-    )
-}
-
-fn exclusive_member_for_window(
-    space: &Space<Window>,
-    nodes: &crate::nodes::NodesState,
-    window: &Window,
-) -> Option<halley_core::field::NodeId> {
-    window
-        .wl_surface()
-        .and_then(|surface| nodes.id_for_surface(surface.as_ref()))
-        .or_else(|| {
-            let owner = crate::wayland::window_presentation_owner(window)?;
-            let owner = crate::xwayland::window_for_xid(space, owner)?;
-            owner
-                .wl_surface()
-                .and_then(|surface| nodes.id_for_surface(surface.as_ref()))
-        })
 }
 
 /// Converts one backend scroll event into the complete Smithay/Wayland axis
@@ -940,11 +859,25 @@ mod tests {
 
     use super::{
         WheelAccumulator, WindowHitKind, axis_frame, axis_frame_filtered, clamp_to_outputs,
-        decoration_hit_at, desktop_bounds, exclusive_pointer_member_is_allowed,
-        presentation_stack_key, process_wheel_bindings, visual_bounds_required, wheel_delta_v120,
-        wheel_direction,
+        decoration_hit_at, desktop_bounds, process_wheel_bindings, visual_bounds_required,
+        wheel_delta_v120, wheel_direction,
     };
     use crate::input::keybinds::WheelDirection;
+
+    #[test]
+    fn a_gap_is_easy_to_grab_however_narrow_it_is() {
+        use crate::input::grab::ResizeHandle;
+        let outer = smithay::utils::Rectangle::new((100, 100).into(), (200, 50).into());
+        let strip = |handle, gap| {
+            let strip = super::gap_strip(outer, handle, gap);
+            (strip.loc.x, strip.loc.y, strip.size.w, strip.size.h)
+        };
+        assert_eq!(strip(ResizeHandle::Right, 20.0), (300.0, 100.0, 20.0, 50.0));
+        assert_eq!(strip(ResizeHandle::Left, 20.0), (80.0, 100.0, 20.0, 50.0));
+        assert_eq!(strip(ResizeHandle::Right, 0.0), (296.0, 100.0, 8.0, 50.0));
+        assert_eq!(strip(ResizeHandle::Bottom, 2.0), (100.0, 147.0, 200.0, 8.0));
+        assert_eq!(strip(ResizeHandle::Top, 2.0), (100.0, 95.0, 200.0, 8.0));
+    }
 
     #[test]
     fn x11_popups_cannot_capture_input_outside_their_visual_bounds() {
@@ -1247,6 +1180,9 @@ mod tests {
         type TabletToolProximityEvent = UnusedEvent;
         type TabletToolTipEvent = UnusedEvent;
         type TabletToolButtonEvent = UnusedEvent;
+        type TabletPadButtonEvent = UnusedEvent;
+        type TabletPadRingEvent = UnusedEvent;
+        type TabletPadStripEvent = UnusedEvent;
         type SwitchToggleEvent = UnusedEvent;
         type SpecialEvent = ();
     }
@@ -1643,60 +1579,6 @@ mod tests {
         assert_eq!(frame.axis, (0.0, 0.0));
         assert_eq!(frame.v120, None);
         assert_eq!(frame.stop, (true, true));
-    }
-
-    #[test]
-    fn cluster_depth_replaces_stale_space_order_for_pointer_routing() {
-        let anchor = Some(7);
-        let rear = presentation_stack_key(7, Some(0), anchor);
-        let middle = presentation_stack_key(2, Some(1), anchor);
-        let front = presentation_stack_key(1, Some(2), anchor);
-
-        assert!(front > middle);
-        assert!(middle > rear);
-        assert_eq!(front.0, 7);
-    }
-
-    #[test]
-    fn floating_member_stays_above_a_later_mapped_layout_member() {
-        let anchor = Some(8);
-        let floating = presentation_stack_key(1, Some(usize::MAX), anchor);
-        let later_layout_member = presentation_stack_key(8, Some(3), anchor);
-
-        assert!(floating > later_layout_member);
-    }
-
-    #[test]
-    fn raised_float_can_receive_input_above_cluster_fullscreen() {
-        let fullscreen = halley_core::field::NodeId::new(1);
-        let floating = halley_core::field::NodeId::new(2);
-
-        assert!(exclusive_pointer_member_is_allowed(
-            Some(fullscreen),
-            fullscreen,
-            false,
-            4,
-            Some(4),
-        ));
-        assert!(exclusive_pointer_member_is_allowed(
-            Some(floating),
-            fullscreen,
-            true,
-            5,
-            Some(4),
-        ));
-        assert!(!exclusive_pointer_member_is_allowed(
-            Some(floating),
-            fullscreen,
-            true,
-            3,
-            Some(4),
-        ));
-    }
-
-    #[test]
-    fn ordinary_windows_keep_their_space_stack_key() {
-        assert_eq!(presentation_stack_key(4, None, Some(9)), (4, u64::MAX));
     }
 
     fn configured_outputs() -> [Rectangle<i32, smithay::utils::Logical>; 2] {

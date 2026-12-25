@@ -23,9 +23,9 @@ a bind without `shift`, for example, will not fire while Shift is held.
 These are the bindings in the [starter config](../examples/halley.rune) that
 Halley writes on first run. The `keybinds:` section replaces the defaults
 rather than adding to them, so a config lists every binding it wants.
-[Node movement](#actions) and [monitor transfer](#keyboard-field-panning-and-monitor-transfer)
-have no default binding; the [complete reference](../examples/halley.reference.rune)
-shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
+[Monitor transfer](#keyboard-field-panning-and-monitor-transfer) has no default
+binding; the [complete reference](../examples/halley.reference.rune) shows it
+bound to `Super+Alt+Shift+Arrow`.
 
 | Category | Keybind | Action |
 |---|---|---|
@@ -33,43 +33,46 @@ shows them bound to `Super+Alt+Arrow` and `Super+Alt+Shift+Arrow`.
 | Basic | `Super+Q` | Close the focused window |
 | Basic | `Super+F` | Toggle fullscreen |
 | Basic | `Super+M` | Toggle Field maximize |
-| Basic | `Super+N` | Collapse the focused window into its node, or restore it (a collapsed node also restores on click) |
-| Basic | `Super+P` | Pin or unpin the focused window |
-| Zoom to fit | `Super+O` | Zoom out until every window and node fits, or zoom back in |
+| Basic | `Super+P` | Pin the focused window to its monitor, or unpin it |
+| Basic | `Super+Shift+P` | Hide the pinned windows of this monitor, or show them |
+| Zoom to fit | `Super+O` | Zoom out until every window fits, or zoom back in |
 | Focus | `Alt+Tab` / `Alt+Shift+Tab` | Recent-work navigation: cycle the focus carousel forward/backward |
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
 | Focus | `Super+H` | Center the last-focused Field window |
-| Trail | `Super+,` / `Super+.` | Previous/next Trail entry |
-| Monitor | `Super+Shift+Arrow` | Focus an adjacent monitor |
-| Resize/Tile | `Super+Ctrl+Arrow` | Resize in the Field or swap in a tiling cluster |
-| Arrange | `Super+A` | Reversible cleanup: lay out the visible Field windows without overlap, or press again to put them back |
-| Clusters | `Super+Shift+C` | Create a cluster: windows are laid out over the Field to pick from |
-| Clusters | `Super+L` | Cycle cluster layout |
-| Clusters | `Super+V` | Toggle the focused cluster member floating |
-| Clusters | `Super+0..9` | Open a per-monitor cluster slot |
-| Bearings | `Super+Z` / `Super+Shift+Z` | Offscreen retrieval: hold or toggle Bearings |
+| Browse | `Super+B` / `Super+Shift+B` | [Browse](browse.md) windows out of sight, or send a brought one back |
+| Carry | `Super+C` / `Super+Shift+C` | [Carry](carry.md) the focused window, or put the last one down |
+| Carry | `Super+Ctrl+C` | Open the drawer |
+| Tiling | `Super+G` | Turn [tiling](tiling.md) on or off on this workspace |
+| Tiling | `Super+Shift+G` | Let the focused tile float, or give a window a tile |
+| Tiling | `Super+X` | Drop the focused window behind the tiles |
+| Tiling | `Super+Shift+X` | Get the last one back |
+| Tiling | `Super+E` / `Super+Ctrl+R` | On a tile: rotate, or give all tiles equal shares |
+| Tiling | `Super+Shift+Arrow` | On a tile: move it that way |
+| Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
+| Workspace | `Super+Shift+1` … `Super+Shift+0` | Send the focused window to workspace 1 to 10 |
+| Monitor | `Super+Alt+Arrow` | Focus an adjacent monitor |
+| Move | `Super+Shift+Arrow` | Move the focused floating window |
+| Resize | `Super+Ctrl+Arrow` | Resize the focused window or tile |
 | Launch | `Super+T` | Open the first supported terminal |
-| Launch | `Super+D` | Open Lift to search applications, nodes, clusters, and compositor actions (Fuzzel is a commented alternative) |
+| Launch | `Super+D` | Open the Fuzzel launcher |
 | Reload | `Super+Shift+R` | Reload the selected configuration |
-| Zoom | `Super+-` / `Super+=` / `Super+Shift+0` | Zoom out, in, or reset |
+| Zoom | `Super+-` / `Super+=` / `Super+Ctrl+0` | Zoom out, in, or reset |
 | Pointer | `Super+Left Mouse` | Move a window |
 | Pointer | `Super+Right Mouse` | Smoothly resize a window |
 | Pointer | `Left Mouse` on empty Field | Pan the Field |
 | Screenshot | `Print` | Open native capture |
 
-The same chord may be assigned distinct actions in `field`, `cluster`, `tile`,
-and `stack` scopes. Left/right Super, Alt, Ctrl, and Shift can be matched
+The same chord may be assigned distinct actions in the `global`, `field` and
+`tile` scopes. A binding for tiles comes first while the focused window is one. Left/right Super, Alt, Ctrl, and Shift can be matched
 independently. Compositor move, resize, and pan grabs are ordinary remappable
 bindings rather than hardcoded mouse policy.
 
-`Super+D` opens [Lift](https://github.com/saltnpepper97/halley-lift),
-the independently packaged search and action launcher. It searches applications,
-running nodes, clusters, compositor actions, and config files from one field,
-and it can run terminal commands. Prefer a separate launcher? Any non-built-in
-action string is a command line, so replacing one line is enough:
+`Super+D` opens [Fuzzel](https://codeberg.org/dnkl/fuzzel), which is installed
+separately. Any action that is not built in is a command line, so using another
+launcher takes one line:
 
 ```rune
-"$var.mod+d" "fuzzel"
+"$var.mod+d" "rofi -show drun"
 ```
 
 ## Modifiers
@@ -93,19 +96,9 @@ Its physical side is preserved: `lsuper` becomes `lalt`, for example.
 ## Context scopes
 
 Bindings are global unless their compositor action has a natural presentation
-scope. Field movement and resize actions are Field-scoped, cluster layout
-actions are Cluster-scoped, and tile focus/swap actions are Tile-scoped. This
-allows the same chord to be declared more than once:
-
-```rune
-"$var.mod+ctrl+left" "resize-window-left"
-"$var.mod+ctrl+left" "cluster-tile-swap-left"
-```
-
-Use `with scope "global|field|cluster|tile|stack"` to override an action's
-default scope for a custom layout. Global bindings remain available in every
-context; Field bindings are inactive while a cluster workspace owns that
-monitor.
+scope: Field movement and resize actions are Field-scoped. Use
+`with scope "global|field|tile"` to override an action's default scope. `tile`
+means that the focused window is a [tile](tiling.md).
 
 ## Keyboard triggers
 
@@ -265,14 +258,14 @@ pan the desktop.
 `drag-pan` begins only on a fully visible Field window. It keeps the grabbed
 window assigned to its current output, clamps it at that output's edge, and
 after a short dwell pans that output's camera while carrying the window. Pulling
-the pointer back from the edge stops the pan. Fullscreen, maximized, oversized,
-and active-cluster windows do not enter this mode. The older name `field-jump`
+the pointer back from the edge stops the pan. Fullscreen, maximized, and
+oversized windows do not enter this mode. The older name `field-jump`
 still works; see [Older action spellings](#older-action-spellings).
 
 `pan-field-always` is the pan-anywhere form of the pointer drag. Plain
 `pan-field` begins only on empty Field, so its chord does nothing over an
 application. `pan-field-always` also begins over windows (including their
-titlebars and borders), collapsed nodes, and Background or Bottom layer-shell
+titlebars and borders) and Background or Bottom layer-shell
 surfaces such as wallpapers, then behaves exactly like an empty-Field drag: the
 Field follows the pointer one-to-one at the current zoom, the cursor shows the
 grab shape, and the drag ends when the button that began it is released. Over a
@@ -287,25 +280,21 @@ that button's ordinary click everywhere:
 Any pointer button works, and the action is available in the Field scope only.
 It declines, and the press reaches the client exactly as if the chord were
 unbound, over fullscreen windows (including a pending fullscreen request), on
-any output whose camera fullscreen, Field maximize, or an open cluster workspace
-currently owns, over Top and Overlay layer-shell surfaces (panels, launchers,
-notifications, lock screens), over X11 override-redirect menus and tooltips, and
-while a client holds a pointer lock or confinement or is in the middle of its own
-drag. Neither pan action replaces an existing compositor move, resize, landmark
-drag, or pan; the original operation keeps its owning button and cleanup state.
-After a fullscreen exit receives the client's windowed commit, panning is
-allowed during the remaining return animation; the animation continues and
-retains the panned destination when it finishes.
-On the left button, Halley's own cluster controls, cluster cores, and
-Bearings markers still claim the press first, as they do for every other
-left-button bind. `pan-field-always` is a pointer action, like `move-window`:
-a touchpad gesture bound to it is rejected when the config loads, and a
-keyboard key bound to it is logged and does nothing.
+any output whose camera fullscreen or Field maximize currently owns, over Top
+and Overlay layer-shell surfaces (panels, launchers, notifications, lock
+screens), over X11 override-redirect menus and tooltips, and while a client
+holds a pointer lock or confinement or is in the middle of its own drag. Neither
+pan action replaces an existing compositor move, resize, or pan;
+the original operation keeps its owning button and cleanup state. After a
+fullscreen exit receives the client's windowed commit, panning is allowed during
+the remaining return animation; the animation continues and retains the panned
+destination when it finishes.
+`pan-field-always` is a pointer action, like `move-window`: a touchpad gesture
+bound to it is rejected when the config loads, and a keyboard key bound to it is
+logged and does nothing.
 
-An unbound click keeps its ordinary client, focus, decoration, and
-collapsed-node behavior. In an active tiling cluster,
-dragging a tile temporarily lifts it, reorders it live as the pointer crosses
-another tile, and smoothly returns it to the selected slot on release.
+An unbound click keeps its ordinary client, focus, and
+decoration behavior.
 
 Wheel binds apply only to a physical mouse wheel. High-resolution wheel input
 is accumulated to one action per complete notch. Touchpad/finger scrolling
@@ -314,8 +303,8 @@ continues to the focused client and is not treated as a keybind.
 ## Key repeat
 
 Keyboard bindings for continuous built-in actions repeat by default: focus
-cycling and directional focus, Field node movement and resize, cluster tile focus and
-swapping, monitor focus, and zoom in/out. Destructive, modal, toggle, reset,
+cycling and directional focus, Field window movement and resize,
+monitor focus, and zoom in/out. Destructive, modal, toggle, reset,
 screenshot, terminal, and arbitrary command actions are one-shot by default.
 
 Both defaults can be overridden with Rune's inline `with` attributes:
@@ -345,96 +334,60 @@ resolving `keycode-N`.
 ## Actions
 
 The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
-`maximize-focused`, `toggle-state`, `toggle-focused-pin`, `zoom-fit`,
-`bearings-show`, `bearings-toggle`, `cycle-focus`, `cycle-focus-backward`,
-`trail-prev`, `trail-next`, `center-last-focused`, `cluster-mode`,
-`cluster-layout-cycle`, `cluster-toggle-float`, `arrange-visible`,
-`undo-arrange`, `default-terminal`, `reload`, `zoom-in`, `zoom-out`,
-`zoom-reset`, and `screenshot`. The pointer-drag actions are `move-window`,
-`resize-window`, `pan-field`, `pan-field-always`, and `drag-pan`.
-Parameterized actions also include `cluster-slot-N` (1 to 10),
-`focus-DIRECTION`, `cluster-focus-DIRECTION`, `cluster-tile-swap-DIRECTION`,
-`node-move DIRECTION [UNITS]`, `resize-window-DIRECTION`,
-`window-transfer DIRECTION`, `pan-field DIRECTION`, and
-`monitor-focus DIRECTION` (or an output name), where `DIRECTION` is
-`left`, `right`, `up`, or `down`. Any other string runs as a shell command. The default `Mod+Arrow` `focus-DIRECTION`
-walks spatially among expanded windows, collapsed nodes, and collapsed cluster
-cores on the active output. It pans each target minimally into view without
-opening node or core handles; a collapsed node reserves its full restored
-decorated-window bounds so opening it afterward remains completely visible.
-While a `Mod+A` arrangement is active on that output, the same keybind still
-moves focus but does not pan the camera.
-`node-move` shifts the focused or most-recent Field window/collapsed node. Without
-a distance it retains the original 80-Field-unit nearest-free placement. It has
-no default binding; the reference config binds it to `Mod+Alt+Arrow`. Add a positive whole-number distance to move
-up to that many Field units along the requested axis, stopping at obstacles.
-Expanded windows animate with `animations.window-move`, just like CLI movement;
-pointer dragging remains direct. Collapsed markers keep their existing slide.
+`maximize-focused`, `toggle-focused-pin`, `toggle-pins-hidden`, `zoom-fit`,
+`decay-bounce-toggle`,
+`browse`, `bring-back` (see [Browse](browse.md)), `carry`, `carry-drop`,
+`carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,
+`tile-toggle`, `drop-behind`, `fetch-behind`, `tile-rotate`, `tile-even`,
+`tile-move DIRECTION` (see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
+`center-last-focused`, `default-terminal`, `reload`,
+`zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
+are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
+`drag-pan`. Parameterized actions also include `focus-DIRECTION`, `window-move
+DIRECTION [UNITS]`, `resize-window-DIRECTION`, `window-transfer DIRECTION`,
+`pan-field DIRECTION`, and `monitor-focus DIRECTION` (or an output name), where
+`DIRECTION` is `left`, `right`, `up`, or `down`, plus `workspace-N` and
+`move-to-workspace-N` for [workspaces](workspaces.md) 1 to 10 or by
+[name](workspaces.md#names). Any other string runs as a
+shell command. The default `Mod+Arrow` `focus-DIRECTION` walks spatially among
+windows on the active output. It pans each target minimally into view.
+`window-move` shifts the focused or most-recent Field window by `field.move-step` (80 Field units), or
+by the positive whole number you add. The default binding is
+`Mod+Shift+Arrow`, which moves the tile when the window is one. Windows animate with
+`animations.window-move`, just like CLI movement; pointer dragging remains
+direct.
 
 ```rune
-# Add these inside keybinds: to move in 10-unit steps.
-"$var.mod+alt+left" "node-move left 10"
-"$var.mod+alt+right" "node-move right 10"
-"$var.mod+alt+up" "node-move up 10"
-"$var.mod+alt+down" "node-move down 10"
+# Use these inside keybinds: to move in 10-unit steps.
+"$var.mod+shift+left" "window-move left 10"
+"$var.mod+shift+right" "window-move right 10"
+"$var.mod+shift+up" "window-move up 10"
+"$var.mod+shift+down" "window-move down 10"
 ```
 
 Distances range from `1` through `2147483647`. Field units are logical coordinates
 at native zoom; camera zoom and output scaling affect their apparent screen
-distance. Explicit moves stop at the first obstruction without jumping sideways
-or through landmarks. Expanded windows may still overlap each other. Pinned
-objects stay fixed, and a fully blocked move does nothing. Both movement forms
-repeat while held by default and support `with repeat false`. The existing
-aliases (`node move right 10`, `move right 10`, and `node-move-right 10`, for
-example) also accept distances. Invalid distances fail configuration verification.
+distance. Windows may overlap, so nothing on the Field blocks a move. Pinned
+windows stay fixed. Both movement forms
+repeat while held by default and support `with repeat false`. The older
+spellings (`node-move right 10` and `move right 10`, for example) also accept
+distances. Invalid distances fail configuration verification.
 The reference config uses `Mod+Alt+Shift+Arrow` for monitor transfer, so it is
 not a second movement-speed binding there.
 
-Field `resize-window` uses `left`/`up` to
-shrink and `right`/`down` to grow, sharing `Mod+Ctrl+Arrow` with scoped tile
-swapping. `monitor focus DP-1` targets an exact connector name. `Alt+Tab` and
+Field `resize-window` uses `left`/`up` to shrink and `right`/`down` to grow.
+`monitor focus DP-1` targets an exact connector name. `Alt+Tab` and
 `Alt+Shift+Tab` open and navigate the focus carousel; releasing Alt commits,
 focuses and raises the selected window, and moves the pointer to the selected
-output's center. A collapsed target restores in that action. Escape cancels
+output's center. Escape cancels
 without changing focus or pointer position. `Mod+O` zooms every monitor out to
-fit, or back in; see [Zoom to fit](zoom-fit.md).
-The [Alt+Tab visibility policy](alt-tab.md#alttab-visibility-and-presentation-policy)
-defines when retrieval pans and releases fullscreen or maximize.
+fit, or back in; see [Zoom to fit](zoom-fit.md). The [Alt+Tab visibility
+policy](alt-tab.md#alttab-visibility-and-presentation-policy) defines when
+retrieval pans and releases fullscreen or maximize.
 
-The five retrieval layers are meant to be used together, and they are described
-in the same order everywhere: `Mod+Arrow` walks to the nearest window or node
-for nearby spatial navigation, `Alt+Tab` navigates recent work, Bearings
-retrieves offscreen spatial work, `Mod+O` zooms out to show everything, and `Mod+D` Lift searches directly by application, node, cluster, or
-action. None of them replaces another.
-
-The default `Mod+A` `arrange-visible` action lays out the ordinary Field
-windows whose centers are inside the active output's visible work area so that
-none of them overlap. It leaves out collapsed or detached windows, cluster members, pinned
-windows, and fullscreen and maximized windows. Every other visible window takes
-part; none is dropped.
-
-Arrange fills the work area like a tiled layout: the windows cover it with
-only the Field gap (`field.gap`) between them and around panels, bars and the
-screen edges. It is not a fixed master and stack. Halley cuts the screen into
-one piece per window, choosing the cuts that best fit the windows' own shapes,
-sizes and places on the Field: windows stay on the side of the screen they were
-on, a wide window tends to get a wide band and a tall one a column, bigger
-windows get more room, and the window you are working in gets a larger piece.
-The same windows always produce the same layout. A window that cannot shrink
-below a minimum size (common for X11 apps such as Steam) gets a piece at least
-that big, and the other windows shrink to make room, so nothing overlaps. A
-window with a maximum size smaller than its piece is centred in it.
-
-Arrangement is reversible cleanup rather than a layout mode: it creates no
-tiling tree, no relationship, and no persistent layout state, and every
-resulting window remains independently movable and resizable. While windows wait to be put back,
-they are protected from automatic decay. Pressing `Mod+A` again puts them back
-exactly where they were. The restore set is recorded before clients are
-configured, so an immediate or mid-animation second press reverses reliably.
-Moving, resizing, transferring or closing one arranged window keeps it where you
-put it and forgets only its own way back; the others still return on the next
-press. Once no window is left to put back, the next `Mod+A` arranges afresh.
-`undo-arrange` is available as an unbound action for custom configurations.
+The three retrieval layers are meant to be used together: `Mod+Arrow` walks to
+the nearest window, `Alt+Tab` navigates recent work, and `Mod+O` zooms out to
+show everything. None of them replaces another.
 
 `default-terminal` launches the first
 available built-in terminal in this order:
@@ -443,25 +396,19 @@ available built-in terminal in this order:
 `terminator`, `mate-terminal`, `qterminal`, `lxterminal`, then `xterm`.
 To choose an exact terminal instead, bind its command directly—for example,
 `"$var.mod+t" "kitty"`.
-The default `$var.mod+d` binding launches `halley-lift`, Halley's separately packaged search
-and action launcher. Lift searches applications, running nodes, clusters,
-compositor actions, and config files in one field, and its `term` mode runs a
-terminal command line. Any other launcher works the same way, because a
-non-built-in action string is a command line: replace the binding with
-`"$var.mod+d" "fuzzel"` to use Fuzzel instead. Freshly generated configs ship
-the Lift binding and keep Fuzzel as a comment. Existing configs keep their own
-launcher binding. Halley never backs up, migrates, or replaces an existing
+The default `$var.mod+d` binding launches `fuzzel`. Existing configs keep their
+own launcher binding. Halley never backs up, migrates, or replaces an existing
 config; edit it manually and check it with `halleyctl config verify`.
 The interactive screenshot menu and its area, screen, and window selectors
 force the compositor cursor visible even if a client or inactivity policy had
 hidden it.
 The first native session of each Halley package version also shows the
-basics card: the Field-first mental model and only the five essential chords
-(`Mod+D` Lift, `Mod+Left-drag` move, `Mod+A` arrange, `Mod+N` collapse/restore,
-`Mod+O` zoom to fit). It appears until dismissed for that version, captures just
+basics card: the Field-first mental model and only the essential chords
+(`Mod+D` launcher, `Mod+Left-drag` move, `Mod+Q` close,
+`Mod+O` zoom to fit, `Mod+B` browse, `Mod+G` tiling, `Mod+C` carry). It appears until dismissed for that version, captures just
 `Enter`, `Escape`, and the first pointer press or touch, and records the
-dismissed version so it stays hidden on later launches of that same version. Reopen it by hand from Lift's
-**Show Halley basics** action or `halleyctl basics`. See
+dismissed version so it stays hidden on later launches of that same version. Reopen it by hand
+with `halleyctl basics`. See
 [Compositor overlays](overlays.md) for the card itself and the user-state file
 that remembers the dismissal.
 `quit` opens Halley's modal exit confirmation instead of stopping the
@@ -470,46 +417,16 @@ the focused client beneath it. Its appearance is configured in
 [Compositor overlays](overlays.md).
 See [Alt+Tab](alt-tab.md) and [Zoom to fit](zoom-fit.md) for navigation,
 gestures, and preview performance.
-Holding the default `Mod+Z` `bearings-show` binding exposes offscreen nodes and
-hides them on the initiating key's release, even if Mod was released first.
-`Mod+Shift+Z` toggles the same UI persistently. See
-[Bearings](bearings.md) for layout, click behavior, configuration, and
-`halleyctl` controls.
 
-The default `Mod+Arrow` bindings focus the nearest window in that direction in
-the Field and the nearest tile in a tiling cluster. In a stacking cluster,
-`Mod+Left` cycles forward and `Mod+Right` cycles backward. `Alt+Tab` is not
-a stack cycle: it opens the same switcher as everywhere else, which lists the
-stack's windows. The vertical arrows are inert there,
-and cycling a stack with fewer than two windows is a handled no-op. The explicit
-`cluster-focus-DIRECTION` aliases remain available for cluster-only bindings.
+The default `Mod+Arrow` bindings focus the nearest window in that
+direction in the Field.
 `Mod+H` focuses the output's most recently focused Field window and pans the
-camera to its center without changing client geometry or restoring a collapsed
-window. It is inert while fullscreen, maximize, or an open cluster owns the
-output camera.
-`Mod+Ctrl+Arrow` swaps the focused tile with its directional neighbour.
-The default `Mod+V` `cluster-toggle-float` binding moves the focused member of
-an active cluster between its layout and a cluster-owned floating layer. The
-remaining tiles or cards reflow without changing membership order. A floating
-member stays above the layout and supports the normal Mod+left move and
-Mod+right resize gestures. Dropping it inside the cluster workspace keeps it as
-a cluster float. Dropping it outside that workspace, including on another
-output, leaves the cluster and the window becomes an ordinary Field window.
-Its output, geometry, floating state, and membership survive closing and
-reopening that cluster and are forgotten only when the member leaves or the
-cluster is dissolved. Raising the member, including through `Alt+Tab`, can place it above
-a fullscreen or maximized window using the normal window stack. The action is
-inert outside an active cluster and while the member is fullscreen, maximized,
-or already held by a compositor grab.
-`Mod+Shift+Arrow` works in either the Field or a cluster: it selects the adjacent
-monitor in that direction and focuses that monitor's most recently focused
+camera to its center without changing client geometry. It is inert while fullscreen or maximize owns the output
+camera.
+`Mod+Alt+Arrow` selects the adjacent monitor in that direction and focuses that monitor's most recently focused
 window. Monitor selection follows configured output geometry, so non-row
 layouts work without connector-specific bindings.
-`toggle-state` collapses the focused window to a node or restores
-it in one action; its default binding is `$var.mod+n`. Optional
-`node.click-collapsed-pan` camera movement begins in that same action and never
-creates a center-first second-click interaction. Any other action string is
-launched as a command line.
+Any other action string is launched as a command line.
 
 The default `$var.mod+m` binding runs `maximize-focused`. It is the reversible
 field maximize state documented in [Field behavior and maximize](field.md);
@@ -537,18 +454,13 @@ user explicitly raises the fullscreen window.
 See [XWayland fullscreen and game mode changes](xwayland.md#fullscreen-and-game-mode-changes)
 for game display settings, monitor focus, and windowed restoration.
 
-Inside an active cluster workspace, field maximize and fullscreen temporarily
-promote only the selected member above the desktop and cover every sibling,
-floating window, node, and cluster overlay behind it. On exit, the window eases
-back to its current tile and rejoins the cluster at its original stack slot.
-
 ## Older action spellings
 
 Configs written for earlier Halley releases keep working: these older
 spellings still run the action on the right. New configs, the generated
 config, and these docs use the current spellings only. Any action can also be
-written with `_` in place of `-` in its first word, so `toggle_state` is
-`toggle-state`.
+written with `_` in place of `-` in its first word, so `close_focused` is
+`close-focused`.
 
 | Older spelling | Current spelling |
 |---|---|
@@ -557,27 +469,23 @@ written with `_` in place of `-` in its first word, so `toggle_state` is
 | `toggle-maximize` | `maximize-focused` |
 | `toggle-pin`, `pin-toggle` | `toggle-focused-pin` |
 | `overview`, `apogee` | `zoom-fit` |
-| `trail-previous` | `trail-prev` |
-| `cluster-layout cycle` | `cluster-layout-cycle` |
 | `field-jump` | `drag-pan` |
 | `reload-config` | `reload` |
 | `open-terminal` | `default-terminal` |
-| `cluster slot N` | `cluster-slot-N` |
-| `cluster focus DIRECTION`, `cluster-focus DIRECTION`, `tile focus DIRECTION`, `tile-focus DIRECTION`, `cluster-tile-focus-DIRECTION` | `cluster-focus-DIRECTION` |
 | `focus DIRECTION` | `focus-DIRECTION` |
-| `node move DIRECTION`, `move DIRECTION`, `move-DIRECTION`, `node-move-DIRECTION` (each with optional `UNITS`) | `node-move DIRECTION [UNITS]` |
+| `node-move DIRECTION`, `node move DIRECTION`, `move DIRECTION`, `move-DIRECTION`, `node-move-DIRECTION` (each with optional `UNITS`) | `window-move DIRECTION [UNITS]` |
 | `resize DIRECTION`, `resize-window DIRECTION` | `resize-window-DIRECTION` |
-| `tile swap DIRECTION`, `tile-swap DIRECTION` | `cluster-tile-swap-DIRECTION` |
 | `monitor focus TARGET`, `monitor-focus-DIRECTION` | `monitor-focus TARGET` |
+| `cluster-slot-N` | `workspace-N` |
 
 ## Keyboard Field panning and monitor transfer
 
 `window-transfer left|right|up|down` sends the selected Field window to the
 adjacent physical monitor and follows it. It has no default binding; the
 reference config binds it to `Super+Alt+Shift+Arrow`.
-The destination is centered in that monitor's current Field view; window size
-and collapsed state are preserved. Both monitors must show the Field. Cluster
-members, fullscreen and maximized windows are excluded; restore those first.
+The destination is centered in that monitor's current Field view; its size
+is preserved.
+Fullscreen and maximized windows are excluded; restore those first.
 If no adjacent monitor exists, nothing moves. The selected monitor, rather
 than the pointer position, determines which Field is used.
 
@@ -585,8 +493,8 @@ than the pointer position, determines which Field is used.
 of the current view width or height per activation. Right reveals space to the
 right, and down reveals space below. Held keyboard bindings repeat using the
 configured keyboard repeat settings; camera easing follows the queued target.
-Window geometry and keyboard focus do not change. Fullscreen, maximize, and
-active cluster views block Field panning.
+Window geometry and keyboard focus do not change. Fullscreen and
+maximize block Field panning.
 Once a fullscreen exit has received the windowed commit, panning can run during
 the remaining return animation without cancelling it or losing the pan.
 
@@ -606,7 +514,7 @@ Transfer bindings are included in new configs; add them yourself to existing
 configs using unoccupied chords.
 
 Keyboard actions and binding scopes follow the selected monitor even in hover
-focus mode. Moving the focused window or node to another monitor also selects
+focus mode. Moving the focused window to another monitor also selects
 that monitor during the drag, so a fullscreen or close binding continues to
 target the moved window even before the pointer moves again after release.
 Successful window transfers move the pointer to the transferred
@@ -614,3 +522,10 @@ window at the destination view center. Warps do not synthesize hover focus;
 physical mouse movement resumes normal hover selection. Transfers are blocked
 while a pointer grab, lock, or confinement is active. Failed transfers do not
 move the pointer. Keyboard panning alone never warps the pointer.
+
+In click focus mode, moving the mouse to another monitor changes nothing until
+you click. With `input.focus-monitor-on-enter true` it focuses the window last
+used there, as `Mod+Alt+Arrow` does, so typing, [Alt+Tab](alt-tab.md) and
+[Browse](browse.md) follow the mouse between monitors. Inside a monitor you still
+click. The mouse has to stay for `input.focus-monitor-delay-ms` (150, up to
+5000), and nothing happens while you drag, or while a game holds the mouse.

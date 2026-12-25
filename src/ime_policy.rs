@@ -208,6 +208,16 @@ impl<D: SeatHandler + 'static> KeyboardGrab<D> for ImeGrab<D> {
             }
         }
     }
+    // The input method was given the repeat rate and repeats keys itself.
+    fn input_repeat(
+        &mut self,
+        _: &mut D,
+        _: &mut KeyboardInnerHandle<'_, D>,
+        _: Keycode,
+        _: Serial,
+        _: InputTime,
+    ) {
+    }
     fn set_focus(
         &mut self,
         state: &mut D,

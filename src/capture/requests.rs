@@ -177,18 +177,18 @@ pub fn request_capture<D: SessionDriver>(
         return;
     }
     let (mode, output) = match request {
-        CaptureRequest::Window { node_id } => {
-            session.nodes.sync_from_space(&session.wayland.space);
-            let id = halley_core::field::NodeId::new(node_id);
+        CaptureRequest::Window { window_id } => {
+            session.windows.sync_from_space(&session.wayland.space);
+            let id = halley_core::field::WindowId::new(window_id);
             let Some((surface, output_name)) = session
-                .nodes
+                .windows
                 .record(id)
                 .map(|record| (record.surface.clone(), record.output.clone()))
             else {
                 fail_capture(
                     reply,
                     ServerErrorKind::NotFound,
-                    format!("unknown node {node_id}"),
+                    format!("unknown window {window_id}"),
                 );
                 return;
             };

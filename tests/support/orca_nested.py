@@ -98,7 +98,7 @@ def run_session(runtime):
                     apps = [subprocess.Popen(["kitty", "--config", "NONE", "--title", title, "sleep", "60"], env=app_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for title in ["Orca Alpha", "Orca Beta"]]
                     try:
                         def both_windows():
-                            result = subprocess.run([str(ROOT / "target/debug/halleyctl"), "node", "list"], env=env, capture_output=True, text=True)
+                            result = subprocess.run([str(ROOT / "target/debug/halleyctl"), "window", "list"], env=env, capture_output=True, text=True)
                             return "Orca Alpha" in result.stdout and "Orca Beta" in result.stdout
                         wait_for("two application windows", both_windows)
                         # Hold Alt and step through Alt+Tab; each card is spoken.

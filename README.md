@@ -13,12 +13,11 @@
 
 ---
 
-> **A spatial desktop where windows drift away when you're done and return when you need them.**
+> **A quiet desktop that leaves room for you.**
 
 Halley is a spatial Wayland compositor built for multi-monitor desktops. Each
-display has its own infinite Field: a camera over freely overlapping windows.
-Windows you stop using collapse into nodes that keep their place, and come back
-when you reach for them again.
+display has its own infinite Field: a camera over freely overlapping windows,
+which keep their place until you reach for them again.
 
 ---
 
@@ -61,22 +60,10 @@ For CI coverage and local checks, see [testing](docs/testing.md).
      ~/.local/bin/xdg-desktop-portal-halley
    ```
 
-3. **Install Lift.** [Lift](https://github.com/saltnpepper97/halley-lift#install)
-   is Halley's launcher, packaged separately, and `Super+D` opens it. Without
-   it, `Super+T` still opens a terminal.
-
-   This quickstart builds Halley from `main`, so install Lift from `main` too:
-
-   ```sh
-   cargo install --git https://github.com/saltnpepper97/halley-lift \
-     --branch main --locked --force halley-lift
-   ```
-
-   Released Lift 0.4.1 lacks the new outside-click dismissal support required
-   by current Halley `main`. `--force` replaces an existing installation even
-   while Lift's version number is unchanged. Ensure the installed binary is
-   on your `PATH`; see Lift's install guide for release pairing and source
-   revision details.
+3. **Install a launcher.** `Super+D` opens
+   [Fuzzel](https://codeberg.org/dnkl/fuzzel), which most distributions package.
+   To use another one, put its command in the config. Without a launcher,
+   `Super+T` still opens a terminal.
 
 4. **Run it.** `halley --winit` starts a nested development compositor inside
    your current desktop. Use `halley-session` or `halley --session` for a
@@ -90,7 +77,7 @@ For CI coverage and local checks, see [testing](docs/testing.md).
 
 Your first native session shows a **Halley basics** card with the essential
 controls, labelled with your own keybinds. Dismiss it with `Enter`, `Escape`,
-or a click, and reopen it from Lift or with `halleyctl basics`. Nested
+or a click, and reopen it with `halleyctl basics`. Nested
 `halley --winit` sessions do not show it automatically.
 
 ---
@@ -98,42 +85,29 @@ or a click, and reopen it from Lift or with `halleyctl basics`. Nested
 ## Using the Field
 
 Halley is Field-first. Applications open onto the Field, you position them as
-you work, and you clean up when the visible Field becomes cluttered. The whole
-daily workflow is one loop:
+you work, and you retrieve them by where they are. The whole daily workflow is
+one loop:
 
-> Launch freely → position and overlap naturally → arrange when the visible
-> Field becomes messy → collapse work intentionally → retrieve it spatially.
+> Launch freely → position and overlap naturally → retrieve it spatially.
 
-1. **Launch freely.** `Super+D` opens Lift, so whatever you start lands
-   directly on the Field.
+1. **Launch freely.** `Super+D` opens your launcher, and whatever you start
+   lands directly on the Field.
 2. **Position and overlap naturally.** `Super+Left-drag` moves a window, and
    ordinary windows are free to overlap instead of being solved into slots.
-3. **Arrange when the visible Field becomes messy.** `Super+A` lays out the
-   visible windows so none overlap, keeping each one's shape, and remembers
-   where each one came from.
-4. **Collapse work intentionally.** `Super+N` collapses the focused window into
-   its clickable node — the marker that keeps the window's place on the Field —
-   and restores it again.
-5. **Retrieve it spatially.** See [Retrieval](#retrieval) below.
-6. **Optional: name a group of windows as a cluster.** `Super+Shift+C` picks
-   windows for a cluster, which opens into its own tiling or stacking
-   workspace. See [Clusters](#clusters).
+3. **Retrieve it spatially.** See [Retrieval](#retrieval) below.
 
 ### Retrieval
 
 Finding a window again comes down to four questions:
 
-- **What's next to this?** `Super+Arrow` moves focus to the nearest window or
-  node in that direction.
+- **What's next to this?** `Super+Arrow` moves focus to the nearest window in
+  that direction.
 - **What was I just using?** `Alt+Tab` / `Alt+Shift+Tab` cycles recent windows.
-  Trail walks this monitor's focus history with `Super+,` and `Super+.`, and
   `Super+H` centers the last-focused window.
-- **What's out there?** `Super+O` zooms out until you can see every window and
-  node on every monitor; click one to zoom back in on it. For this monitor alone, hold `Super+Z` (or toggle it with
-  `Super+Shift+Z`) to show Bearings: chips at the screen edges pointing to
-  offscreen nodes and clusters.
-- **What's it called?** `Super+D` opens Lift to search applications, running
-  nodes, clusters, and compositor actions by name.
+- **What's out there?** `Super+O` zooms out until you can see every window on
+  every monitor; click one to zoom back in on it.
+- **Can it come to me?** `Super+B` shows everything you cannot see from here.
+  Pick a window and it comes to you.
 
 ---
 
@@ -142,48 +116,35 @@ Finding a window again comes down to four questions:
 | Term | What it is |
 |---|---|
 | **Field** | An infinite, zoomable 2D canvas with an independent camera on each monitor. |
-| **Node** | A window collapsed into a small marker that keeps its place on the Field. It is still running. |
-| **Decay** | An optional timer that collapses windows left off screen into nodes. |
-| **Pin** | Exempts a window from decay. You can still collapse and restore it yourself. |
-| **Arrange** | Lays out the visible windows without overlap, and puts them back when pressed again. |
-| **Cluster** | An optional named group of windows that opens into its own tiling or stacking workspace. |
-| **Trail** | Per-monitor focus history you can walk backward and forward. |
-| **Bearings** | Edge chips pointing to offscreen nodes and clusters on this monitor. |
-| **Lift** | Halley's separately installed launcher and search. |
+| **Workspace** | One of ten numbered Fields on each monitor, each with its own windows, position and zoom. |
+| **Pin** | Keeps a window in its place on the monitor, whatever the view does. |
 
 ---
 
 ## The Field
 
 Multi-monitor behavior is not an extension of one shared workspace. Every
-output owns its own camera, focus history, active cluster, fullscreen state,
-maximize state, and decay policy.
+output owns its own camera, focus history, fullscreen state, and
+maximize state.
 
 - **Independent cameras** — pan and zoom one monitor without disturbing the
   others.
+- **Workspaces** — each monitor has ten of its own, and switching one leaves
+  the other monitors alone. See [workspaces](docs/workspaces.md).
 - **Free overlap** — normal active windows overlap by default instead of being
   forced through a global no-overlap solver.
-- **Decay and pins** — optionally, windows left off screen collapse into
-  nodes after a timer; pinned windows never decay.
+- **Pins** — keep a window in its place on the screen while you pan, zoom and
+  switch workspaces.
+- **Tiling** — let the windows you see share the monitor, and put them back when
+  you turn it off. See [tiling](docs/tiling.md).
+- **Carry** — take windows along in a drawer and put them down somewhere else.
+  See [carry](docs/carry.md).
 - **Move or carry** — Mod+drag crosses monitor boundaries, while
   Mod+Shift+drag dwells at an edge to carry the window through its current
   output's Field.
-- **Directional focus** — the same action vocabulary adapts to the Field,
-  tiling clusters, and stacking clusters.
+- **Directional focus** — step to the nearest window in any direction.
 
-See [nodes and decay](docs/nodes.md) for configuration and behavior.
-
----
-
-## Clusters
-
-Clusters are optional named contexts assembled from windows on the Field or
-declared at startup. Each cluster opens into a monitor-local workspace with a
-tiling or stacking layout, leaving the Field behind it intact.
-
-Use `Super+Shift+C` to pick windows for a new cluster right on the Field, then `Super+1` through `Super+0` to open a monitor's cluster slots.
-See [clusters](docs/clusters.md) for creation, layouts, and startup
-configuration.
+See [Field behavior](docs/field.md) for configuration and behavior.
 
 ---
 
@@ -191,18 +152,22 @@ configuration.
 
 | Keybind | Action |
 |---|---|
-| `Super+D` | Open Lift |
+| `Super+D` | Open the launcher |
 | `Super+T` | Open a terminal |
+| `Super+B` | Browse windows out of sight, to bring them here or go to one |
+| `Super+G` | Tile the windows you see, or turn tiling off |
+| `Super+C` | Carry a window with you |
 | `Super+Q` | Close the focused window |
 | `Super+Left-drag` | Move a window |
 | `Super+Right-drag` | Resize a window |
-| `Super+A` | Arrange visible windows, or put them back |
-| `Super+N` | Collapse the focused window into a node, or restore it |
-| `Super+P` | Pin or unpin the focused window |
+| `Super+P` | Pin the focused window to its monitor, or unpin it |
+| `Super+Shift+P` | Hide pinned windows, or show them |
 | `Super+F` | Toggle fullscreen |
-| `Super+Arrow` | Focus the nearest window or node in that direction |
+| `Super+Arrow` | Focus the nearest window in that direction |
 | `Alt+Tab` | Cycle recent windows |
 | `Super+O` | Zoom out to see everything, or zoom back in |
+| `Super+1` … `Super+0` | Show workspace 1 to 10 on this monitor |
+| `Super+Shift+1` … `Super+Shift+0` | Send the focused window to that workspace |
 | `Super+Shift+E` | Quit Halley |
 
 Every binding is configurable. See [keybinds](docs/keybinds.md) for the full
@@ -248,14 +213,10 @@ sessions, while dinit and direct init-agnostic launch paths are also packaged.
 
 ## API and External Tools
 
-[`halley-api`](docs/api.md) is the supported Rust boundary for launchers,
-panels, automation, tests, and desktop components. It provides typed commands
-and queries, structured errors, capability negotiation, persistent clients,
-and sequenced state subscriptions.
-
-The postcard-based `halley-ipc` crate is Halley's private transport codec, not
-an external compatibility contract. External programs should use
-`halley-api`; `halleyctl` and Lift are reference consumers of that API.
+`halleyctl` is how scripts and bars talk to Halley. It controls windows,
+workspaces, monitors and captures, answers in JSON with `--json`, and
+`halleyctl events` prints every change as it happens. See
+[Scripts and bars](docs/scripting.md).
 
 ---
 
@@ -278,11 +239,14 @@ halleyctl portal status
 - [Complete configuration reference](examples/halley.reference.rune)
 - [Keybind triggers and actions](docs/keybinds.md)
 - [Older configuration and action spellings](docs/older-spellings.md)
-- [Compositor API](docs/api.md)
+- [Scripts and bars](docs/scripting.md)
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
-- [Nodes, decay, landmarks, and physics](docs/nodes.md)
-- [Bearings](docs/bearings.md)
+- [Controlling windows with `halleyctl window`](docs/window-control.md)
 - [Zoom to fit](docs/zoom-fit.md)
+- [Browse](docs/browse.md)
+- [Carry](docs/carry.md)
+- [Tiling](docs/tiling.md)
+- [Decay](docs/decay.md)
 - [Alt+Tab](docs/alt-tab.md)
 - [Animations](docs/animations.md)
 - [Window decorations](docs/decorations.md)

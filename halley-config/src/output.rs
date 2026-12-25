@@ -26,8 +26,9 @@ pub struct OutputConfig {
     pub height: Option<i32>,
     /// Physical pixels per logical pixel, quantized to the Wayland 1/120 unit.
     pub scale: f64,
-    pub offset_x: i32,
-    pub offset_y: i32,
+    /// Top-left corner in logical pixels. `None` lets Halley place the monitor
+    /// beside the others; giving only one axis leaves the other at zero.
+    pub offset: Option<(i32, i32)>,
     /// `None` means "use the highest advertised refresh at this exact
     /// resolution" - when `Some`, the backend requires an exact
     /// integer-millihertz match (see `backend/tty.rs`), not a closest/fuzzy
@@ -204,12 +205,10 @@ pub(crate) fn parse_hardware_output(
         }
     }
 
-    let offset_x = field(fields, &["offset-x", "offset_x"])
-        .and_then(as_i32)
-        .unwrap_or(0);
-    let offset_y = field(fields, &["offset-y", "offset_y"])
-        .and_then(as_i32)
-        .unwrap_or(0);
+    let offset_x = field(fields, &["offset-x", "offset_x"]).and_then(as_i32);
+    let offset_y = field(fields, &["offset-y", "offset_y"]).and_then(as_i32);
+    let offset = (offset_x.is_some() || offset_y.is_some())
+        .then(|| (offset_x.unwrap_or(0), offset_y.unwrap_or(0)));
     let rate = field(fields, &["rate", "refresh-rate", "refresh_rate"]).and_then(as_f64);
     let transform = field(fields, &["transform", "rotation"])
         .and_then(as_u16)
@@ -224,8 +223,7 @@ pub(crate) fn parse_hardware_output(
         width,
         height,
         scale,
-        offset_x,
-        offset_y,
+        offset,
         rate,
         transform,
         vrr,

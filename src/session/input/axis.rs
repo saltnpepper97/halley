@@ -1,6 +1,6 @@
 use super::*;
 
-// Wheel bindings and cluster scrolling get first refusal before client delivery.
+// Wheel bindings get first refusal before client delivery.
 pub(super) fn handle<D: SessionDriver, B: InputBackend>(
     session: &mut Session<D>,
     event: &InputEvent<B>,
@@ -33,29 +33,15 @@ pub(super) fn handle<D: SessionDriver, B: InputBackend>(
                 )
             },
         );
-        let bound_action = !result.actions.is_empty();
         for (direction, action) in result.actions {
-            eventline::debug!("keybinds: wheel {direction:?} + {modifiers:?} -> {action:?}");
+            tracing::debug!("keybinds: wheel {direction:?} + {modifiers:?} -> {action:?}");
             actions::dispatch(
                 session,
                 action,
                 socket_name,
                 output_name.as_deref(),
-                None,
                 actions::DispatchOrigin::Other,
             );
-        }
-
-        if !bound_action
-            && scroll_cluster_overflow_at_pointer(
-                session,
-                axis_event,
-                crate::frame_clock::monotonic_now(),
-            )
-        {
-            session.request_redraw();
-            super::super::pointer::finish_frame(session, &pointer_handle);
-            return;
         }
 
         if result.forward_horizontal || result.forward_vertical {

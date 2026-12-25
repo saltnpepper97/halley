@@ -30,15 +30,15 @@ impl AutostartChild {
         match self.child.try_wait() {
             Ok(Some(status)) => {
                 if status.success() {
-                    eventline::debug!("autostart: {:?} completed with {status}", self.command);
+                    tracing::debug!("autostart: {:?} completed with {status}", self.command);
                 } else if let Some(path) = &self.log_path {
-                    eventline::warn!(
+                    tracing::warn!(
                         "autostart: {:?} exited with {status}; output log: {}",
                         self.command,
                         path.display()
                     );
                 } else {
-                    eventline::warn!(
+                    tracing::warn!(
                         "autostart: {:?} exited with {status}; output logging was unavailable",
                         self.command
                     );
@@ -48,7 +48,7 @@ impl AutostartChild {
             Ok(None) => false,
             Err(err) => {
                 if !self.wait_error_reported {
-                    eventline::warn!("autostart: could not reap {:?}: {err}", self.command);
+                    tracing::warn!("autostart: could not reap {:?}: {err}", self.command);
                     self.wait_error_reported = true;
                 }
                 false
@@ -103,7 +103,7 @@ impl Autostart {
                 return false;
             }
             if !seen.insert(command.to_owned()) {
-                eventline::debug!("autostart: skipping duplicate once command {command:?}");
+                tracing::debug!("autostart: skipping duplicate once command {command:?}");
                 return false;
             }
             true
@@ -152,7 +152,7 @@ impl Autostart {
             if command.is_empty() {
                 continue;
             }
-            eventline::debug!(
+            tracing::debug!(
                 "autostart: launching {command:?} (WAYLAND_DISPLAY={wayland_display:?}, DISPLAY={x11_display:?})"
             );
             if let Some(child) = super::spawn::spawn_autostart(

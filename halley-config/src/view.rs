@@ -1,15 +1,23 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
+use halley_core::workspace::MAX_WORKSPACES;
 use rune_cfg::RuneConfig;
 use rune_cfg::ast::{ObjectItem, Value};
 
+use crate::carry::{CARRY_SIDES, CarrySide};
 use crate::output::{OutputConfig, is_hardware_field, parse_hardware_output};
+use crate::reader::normal;
+use crate::workspaces::{OutputWorkspaces, parse_names};
 
 /// The config-facing aggregate for output-specific view policy.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewConfig {
     pub outputs: Vec<OutputConfig>,
+    /// Monitors whose drawer side differs from `carry.side`.
+    pub carry_sides: BTreeMap<String, CarrySide>,
+    /// Monitors whose workspaces differ from `workspaces:`.
+    pub workspaces: BTreeMap<String, OutputWorkspaces>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,8 +31,10 @@ impl fmt::Display for ViewParseError {
 
 impl std::error::Error for ViewParseError {}
 
-pub fn parse_view(config: &RuneConfig) -> ViewConfig {
-    parse_view_checked(config).unwrap_or_default()
+impl From<ViewParseError> for crate::problem::Problem {
+    fn from(error: ViewParseError) -> Self {
+        Self::found_in_message(error.0)
+    }
 }
 
 /// Parses the single canonical `view` section. Repeated `output` entries are
@@ -92,14 +102,23 @@ pub fn parse_view_checked(config: &RuneConfig) -> Result<ViewConfig, ViewParseEr
         validate_output_keys(fields, &name)?;
         let hardware = parse_hardware_output(&name, fields)
             .map_err(|error| ViewParseError(error.to_string()))?;
+        let carry_side = parse_carry_side(&name, fields)?;
+        if let Some(side) = carry_side {
+            parsed.carry_sides.insert(name.clone(), side);
+        }
+        let workspaces = parse_output_workspaces(&name, fields)?;
+        let has_workspaces = workspaces != OutputWorkspaces::default();
+        if has_workspaces {
+            parsed.workspaces.insert(name.clone(), workspaces);
+        }
         match hardware {
             Some(output) => parsed.outputs.push(output),
             // An entry that held only a retired decay zone configures
             // nothing now, but configs written for it keep loading.
-            None if has_retired_decay_zone(fields) => {}
+            None if carry_side.is_some() || has_workspaces || has_retired_decay_zone(fields) => {}
             None => {
                 return Err(ViewParseError(format!(
-                    "view.output {name:?} must configure hardware"
+                    "view.output {name:?} must configure hardware, carry-side, workspaces or workspace-names"
                 )));
             }
         }
@@ -139,13 +158,75 @@ fn validate_output_keys(fields: &[ObjectItem], output: &str) -> Result<(), ViewP
         let ObjectItem::Assign(key, _) = item else {
             continue;
         };
-        if key != "name" && !is_retired_decay_zone_key(key) && !is_hardware_field(key) {
+        if key != "name"
+            && !matches!(
+                normal(key).as_str(),
+                "carry-side" | "workspaces" | "workspace-names"
+            )
+            && !is_retired_decay_zone_key(key)
+            && !is_hardware_field(key)
+        {
             return Err(ViewParseError(format!(
                 "view.output {output:?}: unknown setting {key:?}"
             )));
         }
     }
     Ok(())
+}
+
+fn own_field<'a>(fields: &'a [ObjectItem], name: &str) -> Option<&'a Value> {
+    fields.iter().find_map(|item| match item {
+        ObjectItem::Assign(key, value) if normal(key) == name => Some(value),
+        _ => None,
+    })
+}
+
+fn parse_output_workspaces(
+    output: &str,
+    fields: &[ObjectItem],
+) -> Result<OutputWorkspaces, ViewParseError> {
+    let count = match own_field(fields, "workspaces") {
+        None => None,
+        Some(Value::Number(count))
+            if count.fract() == 0.0 && (1.0..=f64::from(MAX_WORKSPACES)).contains(count) =>
+        {
+            Some(*count as u8)
+        }
+        Some(_) => {
+            return Err(ViewParseError(format!(
+                "view.output {output:?}: workspaces must be a whole number from 1 through {MAX_WORKSPACES}"
+            )));
+        }
+    };
+    let names = own_field(fields, "workspace-names")
+        .map(parse_names)
+        .transpose()
+        .map_err(|message| {
+            ViewParseError(format!("view.output {output:?}: workspace-names {message}"))
+        })?;
+    Ok(OutputWorkspaces { count, names })
+}
+
+fn parse_carry_side(
+    output: &str,
+    fields: &[ObjectItem],
+) -> Result<Option<CarrySide>, ViewParseError> {
+    let Some(value) = own_field(fields, "carry-side") else {
+        return Ok(None);
+    };
+    let word = match value {
+        Value::String(word) => word.trim().to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    CARRY_SIDES
+        .iter()
+        .find(|(name, _)| *name == word)
+        .map(|(_, side)| Some(*side))
+        .ok_or_else(|| {
+            ViewParseError(format!(
+                "view.output {output:?}: carry-side must be \"left\", \"right\", \"top\" or \"bottom\""
+            ))
+        })
 }
 
 /// The decay zone (once spelled `focus-ring`) was removed when decay became
@@ -195,10 +276,19 @@ end
 
         assert_eq!(view.outputs.len(), 1);
         assert_eq!(view.outputs[0].name, "DP-1");
-        assert_eq!(view.outputs[0].offset_x, 40);
+        assert_eq!(view.outputs[0].offset, Some((40, 0)));
         assert_eq!(view.outputs[0].rate, Some(179.998));
         assert_eq!(view.outputs[0].transform, 90);
         assert_eq!(view.outputs[0].vrr, Vrr::Auto);
+    }
+
+    #[test]
+    fn a_monitor_without_offsets_is_left_for_halley_to_place() {
+        let view = parse(
+            "view:\n  output:\n    name \"DP-1\"\n    width 2560\n    height 1440\n  end\nend\n",
+        )
+        .unwrap();
+        assert_eq!(view.outputs[0].offset, None);
     }
 
     #[test]

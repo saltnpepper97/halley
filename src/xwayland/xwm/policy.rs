@@ -20,10 +20,6 @@ impl FullscreenRequestOrigin {
             Self::Initial | Self::Client => FullscreenOrigin::Client,
         }
     }
-
-    pub(super) fn client_owns_geometry(self) -> bool {
-        matches!(self, Self::Initial | Self::Client)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,14 +87,6 @@ mod tests {
         ] {
             assert_eq!(origin.presentation_origin(), FullscreenOrigin::Client);
         }
-    }
-
-    #[test]
-    fn only_client_fullscreen_requests_own_x11_geometry_negotiation() {
-        assert!(FullscreenRequestOrigin::Initial.client_owns_geometry());
-        assert!(FullscreenRequestOrigin::Client.client_owns_geometry());
-        assert!(!FullscreenRequestOrigin::Compositor.client_owns_geometry());
-        assert!(!FullscreenRequestOrigin::Maximize.client_owns_geometry());
     }
 
     #[test]

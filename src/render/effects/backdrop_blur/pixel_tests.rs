@@ -171,7 +171,6 @@ fn separable_filters_match_independent_cpu_reference_and_live_switches() {
                             }],
                             config,
                             0,
-                            Transform::Normal,
                         )
                         .unwrap()
                         .unwrap();
@@ -322,7 +321,6 @@ fn scene(
     ids: &[Id],
     tick: usize,
     full: bool,
-    transform: Transform,
 ) -> Vec<PixelElement> {
     let output = if full { "full" } else { "partial" };
     effects.begin_scene(output);
@@ -383,7 +381,6 @@ fn scene(
                 patches,
                 config,
                 u64::from(tick == 7),
-                transform,
             )
             .unwrap()
             .unwrap();
@@ -470,7 +467,6 @@ fn scene_cleanup_releases_retired_blur_textures_and_preserves_live_frames() {
                 }],
                 halley_config::Blur::default(),
                 0,
-                Transform::Normal,
             )
             .unwrap()
             .unwrap()
@@ -583,6 +579,70 @@ fn scene_cleanup_releases_retired_blur_textures_and_preserves_live_frames() {
     assert!(effects.outputs["secondary"].ids.is_empty());
 }
 
+/// Turning a monitor must not change what its blur shows.
+#[test]
+#[ignore = "requires surfaceless GLES; run with LIBGL_ALWAYS_SOFTWARE=1 and --ignored"]
+fn a_rotated_output_shows_the_same_blur_as_an_upright_one() {
+    let display = unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.unwrap();
+    let context = EGLContext::new(&display).unwrap();
+    let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+    let ids: Vec<_> = (0..28).map(|_| Id::new()).collect();
+    let mut effects = BackdropBlurRenderer::default();
+    let size: Size<i32, Physical> = (259, 195).into();
+    for method in [
+        halley_config::BlurMethod::DualKawase,
+        halley_config::BlurMethod::Gaussian,
+        halley_config::BlurMethod::Box,
+    ] {
+        let config = halley_config::Blur {
+            method,
+            noise: 0.0,
+            ..Default::default()
+        };
+        let mut show = |transform: Transform, blurred: bool| {
+            effects.remove_output("partial");
+            let mode = transform.invert().transform_size(size);
+            let mut target = create_texture(&mut renderer, mode).unwrap();
+            let mut tracker = OutputDamageTracker::new(mode, 1.0, transform);
+            let mut scene = scene(&mut renderer, &mut effects, size, config, &ids, 4, false);
+            scene.retain(|element| blurred || !element.is_framebuffer_effect());
+            let pixels = read_pixels(&mut renderer, &mut target, &mut tracker, &scene, 0).0;
+            (mode, pixels)
+        };
+        // Without blur, so a mistake in this comparison cannot pass for one in it.
+        for blurred in [false, true] {
+            let upright = show(Transform::Normal, blurred).1;
+            for transform in [
+                Transform::_90,
+                Transform::_180,
+                Transform::_270,
+                Transform::Flipped,
+                Transform::Flipped90,
+                Transform::Flipped180,
+                Transform::Flipped270,
+            ] {
+                let (mode, stored) = show(transform, blurred);
+                let mut worst = 0;
+                for y in 0..size.h {
+                    for x in 0..size.w {
+                        let pixel = Rectangle::<i32, Physical>::new((x, y).into(), (1, 1).into());
+                        let at = transform.invert().transform_rect_in(pixel, &size).loc;
+                        let a = ((y * size.w + x) * 4) as usize;
+                        let b = ((at.y * mode.w + at.x) * 4) as usize;
+                        for c in 0..4 {
+                            worst = worst.max(upright[a + c].abs_diff(stored[b + c]));
+                        }
+                    }
+                }
+                assert!(
+                    worst <= 2,
+                    "{method:?} {transform:?} blurred={blurred}: off by {worst}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires surfaceless GLES; run with LIBGL_ALWAYS_SOFTWARE=1 and --ignored"]
 fn upstream_blur_matches_full_processing_pixels_without_seams_or_stale_cache() {
@@ -644,16 +704,8 @@ fn upstream_blur_matches_full_processing_pixels_without_seams_or_stale_cache() {
             let mut saw_partial = false;
             let mut saw_partial_processing = false;
             for tick in 0..12 {
-                let partial_scene = scene(
-                    &mut renderer,
-                    &mut effects,
-                    size,
-                    config,
-                    &ids,
-                    tick,
-                    false,
-                    transform,
-                );
+                let partial_scene =
+                    scene(&mut renderer, &mut effects, size, config, &ids, tick, false);
                 let age = if tick < 3 { 0 } else { 3 };
                 let (actual, damage) = read_pixels(
                     &mut renderer,
@@ -675,16 +727,7 @@ fn upstream_blur_matches_full_processing_pixels_without_seams_or_stale_cache() {
                             capture_pixels < size.w * size.h && final_pixels < size.w * size.h;
                     }
                 }
-                let full_scene = scene(
-                    &mut renderer,
-                    &mut effects,
-                    size,
-                    config,
-                    &ids,
-                    tick,
-                    true,
-                    transform,
-                );
+                let full_scene = scene(&mut renderer, &mut effects, size, config, &ids, tick, true);
                 let (expected, _) = read_pixels(
                     &mut renderer,
                     &mut full,
@@ -778,7 +821,6 @@ fn moving_blur_samples_the_current_backdrop_without_trails() {
                     ..Default::default()
                 },
                 tick as u64,
-                Transform::Normal,
             )
             .unwrap()
             .unwrap();

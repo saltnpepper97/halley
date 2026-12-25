@@ -3,7 +3,7 @@
 Halley's XWayland support is an in-tree compositor policy, not an upstreaming
 patch set. The Smithay dependency stays on the repository's pinned URL and
 revision. Halley adds only the state and decisions that must remain coherent
-with its field, nodes, clusters, focus, and output model.
+with its Field, focus, and output model.
 
 The normative references are the
 [ICCCM](https://www.x.org/releases/current/doc/xorg-docs/icccm/icccm.pdf) and
@@ -68,14 +68,12 @@ cannot inherit state from a destroyed window. Its lifecycle is explicit:
 
 - a new window starts Withdrawn;
 - an admitted map enters Normal and receives `WM_STATE = NormalState`;
-- an initial `WM_HINTS` IconicState request enters Halley's collapsed-node path;
-- compositor or client minimize enters Iconic, sets EWMH hidden, and publishes
-  `WM_STATE = IconicState`;
-- restore clears hidden and returns to Normal;
+- an initial `WM_HINTS` IconicState request still maps the window normally;
+- Halley has no minimized state: a client's iconify request is answered by
+  publishing `WM_STATE = NormalState` again, so the client is not left waiting;
 - withdrawal deletes `WM_STATE`; destruction retires the generation.
 
-The same transition helpers serve XWM requests, keybinds, IPC, and other
-compositor-driven node operations. Focus changes update `_NET_ACTIVE_WINDOW`
+The same transition helpers serve XWM requests, keybinds, and IPC. Focus changes update `_NET_ACTIVE_WINDOW`
 only when the effective X11 target changes. A rejected stale activation request
 sets demands-attention; successful focus and explicit client removal clear it.
 The ICCCM urgency bit is bridged into the same attention state.
@@ -83,8 +81,7 @@ The ICCCM urgency bit is bridged into the same attention state.
 ## Configure policy
 
 `WM_NORMAL_HINTS` enforcement is isolated in `xwayland::xwm::configure` and is
-shared by initial placement, client requests, tiling/cluster layouts, and
-interactive resize. It handles:
+shared by initial placement, client requests, and interactive resize. It handles:
 
 - minimum and maximum sizes;
 - the base-size arithmetic progression and resize increments;
@@ -151,18 +148,12 @@ Leaving fullscreen restores the previous window position. A game's first
 windowed-size negotiation keeps that frame's center, including when it launched
 already fullscreen; later ordinary moves and resizes use normal Field placement.
 Windowed-size requests arriving during exit update the same animation endpoint.
-Cluster-managed windows return to their cluster layout.
-
-Node restore animations follow the managed X11 window across replacement
-surfaces and start when its restored buffer is ready. Collapsing again cancels
-the unfinished opening animation; snapshots keep their identity across remaps
-so restoring can cancel an unfinished collapse as well.
 
 ## Advertised EWMH subset
 
 `_NET_SUPPORTED` is rewritten after Smithay initializes the XWM. It includes
 active/client lists, the single-desktop read model, moveresize, maximize,
-minimize/hidden, fullscreen, focused, demands-attention, taskbar/pager hints,
+fullscreen, focused, demands-attention, taskbar/pager hints,
 allowed actions, and frame extents.
 
 `_NET_FRAME_EXTENTS` matters because Halley's border and titlebar live in the
@@ -174,7 +165,7 @@ decoration configuration reloads. Games also receive a zero-frame override on
 fullscreen entry, with normal frame extents restored on exit.
 
 Halley does not advertise behavior it does not implement. In particular,
-`_NET_CLOSE_WINDOW`/`_NET_WM_ACTION_CLOSE`, above/below layers, shading, and
+`_NET_CLOSE_WINDOW`/`_NET_WM_ACTION_CLOSE`, minimize/hidden, above/below layers, shading, and
 sticky state remain absent. Adding one requires both the client-message/state
 handler and compositor-side policy before adding its atom.
 
@@ -187,7 +178,7 @@ root event mask and event source.
 ## Validation
 
 The pure lifecycle and configure policies are covered by unit tests, including
-XID reuse, 32-bit timestamp wrap, initial/normal/iconic transitions, malformed
+XID reuse, 32-bit timestamp wrap, initial and normal transitions, malformed
 size hints, base-relative aspect math, and transient position policy.
 
 For a runtime check, build the executable, start a nested session with the
@@ -199,18 +190,16 @@ inert example configuration, and use a disposable X11 client. Verify:
    `_NET_CLIENT_LIST_STACKING` follows raises and lowers;
 3. `WM_STATE`, `_NET_WM_STATE`, `_NET_WM_ALLOWED_ACTIONS`, and
    `_NET_FRAME_EXTENTS` agree with what is drawn;
-4. collapse produces Iconic + hidden + no active window, and restore produces
-   Normal + focused + the client XID as active;
+4. an iconify request leaves the window visible with `WM_STATE` Normal;
 5. `xrandr --listmonitors` shows no compositor-appointed primary output;
 6. after Field pan/zoom and a fullscreen cycle, X root geometry matches the
    settled visual root origin even when the stored Field position differs;
 7. client exit empties the client/stack lists without protocol warning bursts;
-8. losing the disposable XWayland server removes its mapped and collapsed
-   windows, cluster members, and focus targets without removing native clients.
+8. losing the disposable XWayland server removes its windows and focus targets without removing native clients.
 
 The connection-loss regression starts its own nested compositor with a private
 runtime directory and terminates only that compositor's XWayland child. It
-checks both cluster layouts, collapsed Field windows, native-client survival,
+checks windows on shown and hidden workspaces, native-client survival,
 and focus after disconnect. Run it from an existing Wayland session:
 
 ```sh

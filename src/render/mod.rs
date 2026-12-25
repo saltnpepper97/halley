@@ -1,27 +1,27 @@
 mod app_icon;
-pub mod arrange_texture;
 pub mod background;
 pub mod close;
 pub(crate) mod conservative;
+pub mod content_fade;
 pub mod display_scale;
 pub(crate) mod draw;
 pub mod effects;
 pub mod fullscreen_texture;
 pub mod ids;
-pub mod node;
 pub mod overlays;
 pub mod pin;
 pub mod rescale;
 pub mod resize;
 pub mod resources;
 pub mod scene;
-mod selection_check;
 pub mod text;
 pub mod titlebar;
+pub mod ui;
 pub mod window_decoration;
 pub mod window_open;
 pub mod window_shader;
 pub mod window_texture;
+pub(crate) mod workspace_slide;
 
 use halley_config::Decorations;
 use smithay::backend::renderer::Color32F;
@@ -197,12 +197,10 @@ pub struct DesktopContext<'a> {
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
-    pub nodes: &'a crate::nodes::NodesState,
-    pub clusters: &'a crate::clusters::ClusterSystem,
+    pub windows: &'a crate::window::records::WindowRecords,
     pub window_rules: &'a crate::window::rules::WindowRulesState,
     pub screencast: &'a crate::capture::screencast::ScreencastState,
     pub layer_rules: &'a [halley_config::LayerRule],
-    pub node_grab_active: bool,
     pub titlebar_hovered: Option<&'a crate::titlebar::ButtonTarget>,
     pub titlebar_pressed: Option<&'a crate::titlebar::ButtonTarget>,
 }
@@ -220,9 +218,10 @@ pub struct CursorContext<'a> {
 /// Shell-owned overlays and replacement scenes.
 pub struct OverlayContext<'a> {
     pub capture_overlay: crate::capture::CaptureOverlay<'a>,
-    pub bearings: &'a crate::shell::bearings::BearingsState,
     pub focus_cycle: &'a crate::shell::focus_cycle::FocusCycleState,
-    pub cluster_composer: &'a crate::shell::cluster_composer::ClusterComposerState,
+    pub browse: &'a crate::shell::browse::BrowseState,
+    pub carry: &'a crate::shell::carry::CarryState,
+    pub tiling: &'a crate::shell::tiling::TilingState,
     pub overlays: &'a crate::shell::overlay::OverlayManager,
     pub overlay_config: &'a halley_config::Overlays,
 }
@@ -231,6 +230,10 @@ pub struct OverlayContext<'a> {
 pub struct VisualContext<'a> {
     pub decorations: &'a Decorations,
     pub pins: &'a halley_config::Pins,
+    pub decay: &'a halley_config::Decay,
+    pub browse: &'a halley_config::Browse,
+    pub carry: &'a halley_config::Carry,
+    pub tiling: &'a halley_config::Tiling,
     pub font: &'a halley_config::Font,
     pub debug: halley_config::Debug,
     pub blur: halley_config::Blur,
@@ -262,13 +265,30 @@ pub fn decoration_color(color: halley_config::BorderColor) -> Color32F {
     Color32F::new(color.r, color.g, color.b, 1.0)
 }
 
-/// Whichever color a window's border should be drawn in, given whether its
-/// surface is the focused one.
-pub fn window_border_color(decorations: &Decorations, is_focused: bool) -> Color32F {
-    decoration_color(if is_focused {
-        decorations.border_color_focused
-    } else {
-        decorations.border_color_unfocused
+/// What the colours of a window's border and titlebar say about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    Focused,
+    /// Its app asked for attention.
+    Attention,
+    Unfocused,
+}
+
+impl Standing {
+    pub fn of(focused: bool, urgent: bool) -> Self {
+        match (focused, urgent) {
+            (true, _) => Self::Focused,
+            (false, true) => Self::Attention,
+            (false, false) => Self::Unfocused,
+        }
+    }
+}
+
+pub fn window_border_color(decorations: &Decorations, standing: Standing) -> Color32F {
+    decoration_color(match standing {
+        Standing::Focused => decorations.border_color_focused,
+        Standing::Attention => decorations.border_color_attention,
+        Standing::Unfocused => decorations.border_color_unfocused,
     })
 }
 

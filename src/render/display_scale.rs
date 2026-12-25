@@ -26,6 +26,12 @@ pub fn element(mut inner: SceneElement, scale: f64, physical_scene: bool) -> Sce
     if scale == 1.0 {
         return inner;
     }
+    if let SceneElement::Sliding(sliding) = inner {
+        return sliding.map(
+            |element| self::element(element, scale, physical_scene),
+            scale,
+        );
+    }
     let physical = physical_scene || matches!(inner, SceneElement::Cursor(_));
     let mut query_scale = if physical { scale } else { 1.0 };
     let mut scale = if physical { 1.0 } else { scale };

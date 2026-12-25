@@ -4,6 +4,40 @@
 `enabled` field, so an individual effect can be disabled without changing the
 others.
 
+## Your own curves
+
+Name a curve once under `animations.curves` and use it for any `curve`, also
+those in `tiling:`, `browse:` and `carry:`:
+
+```rune
+animations:
+  curves:
+    bouncy [0.34, 1.56, 0.64, 1.0]
+  end
+
+  window-move:
+    duration-ms 300
+    curve "bouncy"
+  end
+
+  window-resize:
+    curve [0.2, 0.8, 0.2, 1.0]
+  end
+end
+```
+
+The four numbers are the two control points `x1, y1, x2, y2`, the same as in CSS
+and Hyprland, and [cubic-bezier.com](https://cubic-bezier.com) draws them. `x` is
+time and stays from 0 to 1. A `y` above 1 goes past the end and comes back. The
+names of built-in curves are taken.
+
+Everything that takes a `curve` also takes `motion "spring"` with
+`damping-ratio` and `stiffness`. A spring takes as long as it needs, so
+`duration-ms` does not apply to it. [Decay](decay.md) has several parts that
+belong together, so only its durations can be set.
+
+## Moving and resizing
+
 Ordinary CLI and keyboard window movement has an independent block. Fresh
 bootstrap and both shipped examples include these settings. Existing configs
 that omit the block get the same defaults in memory without rewriting the file:
@@ -19,8 +53,8 @@ animations:
 end
 ```
 
-The existing `halleyctl node move DIRECTION` commands use this automatically;
-no animation flag is needed. `node move to X Y` uses it for exact placement.
+The existing `halleyctl window move DIRECTION` commands use this automatically;
+no animation flag is needed. `window move to X Y` uses it for exact placement.
 Repeated commands retarget from the currently presented position; spring motion
 also retains velocity. Motion lives in Field coordinates, so it follows camera
 panning and zoom. Contents, shadows, decorations, popups and mouse hit regions
@@ -30,9 +64,12 @@ current visible position and then tracks the pointer directly.
 Use `motion "spring"` with `damping-ratio` and `stiffness` for a spring response,
 just like fullscreen below. Disabling `animations.enabled`, disabling
 `window-move.enabled`, or choosing an easing duration of zero makes new moves
-immediate. Reloaded settings apply to subsequent moves. Collapsed node markers
-retain their existing node slide; arrange, fullscreen, maximize and cluster
-transitions keep their own animation settings.
+immediate. Reloaded settings apply to subsequent moves. Fullscreen and maximize transitions keep their own animation settings.
+
+Resizing a floating window with the keyboard uses `animations.window-resize`,
+which takes the same settings and lasts 200 ms by default. The window starts
+moving at once, and its app catches up on the way. Tiles use
+[`tiling.duration-ms`](tiling.md#configuration) instead.
 
 Interactive pointer resize has its own `animations.smooth-resize` block. It is
 enabled by default with a 90 ms response duration: lower values track the
@@ -71,8 +108,9 @@ end
 ```
 
 Available curves are `linear`, `ease-in-out-cubic`, `ease-out-quad`,
-`ease-out-cubic`, `ease-out-expo`, and `elastic`. The elastic curve overshoots
-before settling. `duration-ms` is always the complete timeline from the first
+`ease-out-cubic`, `ease-out-expo`, `settle` and `elastic`. The last two go past
+the end before settling, `settle` only slightly. You can also use
+[your own](#your-own-curves). `duration-ms` is always the complete timeline from the first
 animated frame through the settled final frame. Curves redistribute progress
 inside that time: ease-out curves cover more distance near the beginning,
 `ease-in-out-cubic` accelerates and then decelerates symmetrically, and
@@ -80,6 +118,11 @@ inside that time: ease-out curves cover more distance near the beginning,
 
 Window opening separates visual style from motion:
 
+- `type "rise"`, the default, brings the window up slightly into its place while
+  it fades in. It starts at `scale` of its size, 0.96 by default, and `distance`
+  screen pixels lower, 14 by default.
+- `type "unfold"` opens the window from a line across its middle. Its contents
+  stay in place and are never stretched.
 - `type "center-out"` scales the window outward from its final center.
 - `type "fade"` keeps the final geometry and animates opacity.
 - `type "launch"` moves from a meaningful origin to the final geometry along
@@ -119,12 +162,15 @@ cancel their own confirmation first:
 animations:
   window-close:
     enabled true
-    type "shrink"
-    duration-ms 270
+    type "sink"
+    duration-ms 140
+    curve "ease-out-cubic"
   end
 end
 ```
 
+`type "sink"`, the default, is `rise` backward, with a `scale` and `distance` of
+its own. `type "fold"` closes the window into a line, like `unfold` backward.
 `type "shrink"` collapses the snapshot into its center without fading.
 `type "fade"` keeps the final geometry and fades to transparent.
 `type "retract"` is the close counterpart to `launch`: it follows the launch
@@ -134,48 +180,14 @@ actual launch origin for its lifetime; if none was recorded, retract uses the
 same cursor, focused-window, then output-center fallback chain as launch.
 Travel remains capped at 320 pixels.
 
-The intended open/close pairs are `center-out`/`shrink`, `fade`/`fade`, and
-`launch`/`retract`. Built-in close styles retain the original ease-in-out cubic
-timing. Closing snapshots preserve the window's current opening opacity and
+The intended open/close pairs are `rise`/`sink`, `unfold`/`fold`,
+`center-out`/`shrink`, `fade`/`fade`, and `launch`/`retract`. Closing snapshots preserve the window's current opening opacity and
 track camera motion while they finish. Layer-shell surfaces and X11
 override-redirect popups are not window-close animation targets.
 
 An optional `custom-shader` path on `window-open` or `window-close` replaces
 the type's scale and fade with a user fragment shader. Launch and retract
 still travel. This is an advanced feature; see `docs/window-shaders.md`.
-
-Node marker appearance uses a short ease-out scale transition. Restoration and optional
-camera centering start together; it never centers first and waits for a second
-action to restore the window.
-
-When a live window becomes a node, its inert GPU snapshot travels and shrinks
-into the legal landmark position while retaining the window's stack depth.
-This drop always shrinks into the node even when ordinary window closes are
-configured as `fade`; ordinary closes continue to use the selected close type.
-
-```rune
-animations:
-  node:
-    enabled true
-    duration-ms 280 # Node marker appearance.
-    collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
-  end
-end
-```
-
-`duration-ms` controls node marker appearance; `collapse-duration-ms` controls
-only the window snapshot shrinking and traveling into its node, for both manual
-collapse (`Mod+N`) and automatic decay. Each defaults to 280 ms and is independent
-of `window-close.duration-ms` and close custom shaders. Collapse uses the CPU
-shrink path; ordinary close shader timing remains unchanged.
-
-`animations.enabled` and `animations.node.enabled` gate both node transitions.
-Setting either to `false` makes both immediate. Setting either duration to `0`
-skips only its own transition: a zero marker duration does not skip the window
-collapse, and a zero collapse duration does not skip marker appearance. Window restoration still uses the configured window-open
-animation. Landmark collision relocation uses the old 520ms damped slide;
-labels independently use the old back-loaded hover slide/grow/fade and request
-frames until settled.
 
 Maximizing during a fullscreen exit takes over at the current animated window
 rectangle and retains the original windowed restore placement.
@@ -187,14 +199,14 @@ fullscreen. Its default remains the original 240 ms ease-in-out cubic motion:
 animations:
   maximize:
     enabled true
-    motion "easing"
-    duration-ms 240
-    curve "ease-in-out-cubic"
+    motion "spring"
+    damping-ratio 1.0
+    stiffness 800.0
   end
 end
 ```
 
-Set `motion "spring"` to use `damping-ratio` and `stiffness`, exactly as for
+Set `motion "easing"` to use `duration-ms` and `curve` instead, exactly as for
 fullscreen. Reversing a transition keeps the current visual position and
 velocity instead of restarting it.
 
@@ -203,31 +215,52 @@ Disabling it keeps the maximize state and camera ownership but applies the
 endpoints immediately. A zero easing duration also snaps directly to the
 endpoint.
 
-Field arrangement has its own slightly slower default so a group of windows
-moves as one readable gesture:
+Switching [workspaces](workspaces.md) slides the old one out and the new one in.
+`animations.workspace` accepts the same easing and spring settings; turning it
+off makes the switch immediate:
 
 ```rune
 animations:
-  arrange:
+  workspace:
     enabled true
-    motion "easing"
-    duration-ms 360
-    curve "ease-in-out-cubic"
+    duration-ms 220
+    curve "ease-out-cubic"
   end
 end
 ```
 
-`animations.enabled` and `animations.arrange.enabled` both gate the visual
-motion. Disabling either keeps `Mod+A` toggle semantics but applies arrange and
-restore geometry immediately. Arrangement accepts the same easing and spring
-motion knobs as maximize/fullscreen. Window contents, decorations, and input hit
-regions share the interpolated rectangle; a rapid toggle starts the return from
-the current intermediate presentation rather than snapping to either endpoint.
+Pinned windows fade when they are hidden and when they come back, and slide
+`distance` pixels, 0 to 2000, towards the nearest edge of the monitor:
 
-During arrangement, each captured client layout fills the moving rectangle,
-including while Halley waits for the resized buffer. A brief crossfade near the
-middle switches to the resized layout; fitting both endpoints avoids repeated
-edge pixels and limits overlapping text. Contents temporarily scale with the
-rectangle, then return to the client's native rendering at the endpoint.
-Clients keep receiving frame callbacks throughout the blend so a browser can
-finish repainting its resized page before the snapshot hands back to live content.
+```rune
+animations:
+  pins:
+    enabled true
+    duration-ms 180
+    curve "ease-out-cubic"
+    distance 60
+  end
+end
+```
+
+Halley's own notices and cards fade in and out over
+`animations.overlay.duration-ms`. The Alt+Tab rail has a time for opening, for
+moving to the next window and for closing, and one `curve` or spring for all
+three. All times take 0 to 2000 milliseconds, and
+turning a block off, like a time of zero, makes the change immediate:
+
+```rune
+animations:
+  overlay:
+    enabled true
+    duration-ms 180
+  end
+
+  alt-tab:
+    enabled true
+    open-duration-ms 140
+    step-duration-ms 130
+    close-duration-ms 120
+  end
+end
+```

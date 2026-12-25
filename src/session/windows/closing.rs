@@ -1,4 +1,4 @@
-use smithay::backend::renderer::Renderer;
+use halley_core::field::WindowId;
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -57,46 +57,7 @@ pub(crate) fn capture_native_toplevel_before_unmap<D: SessionDriver>(
 }
 
 pub(crate) fn capture_window<D: SessionDriver>(session: &mut Session<D>, window: &Window) -> bool {
-    capture_window_inner(session, window, false, CaptureKind::Decorated)
-}
-
-/// Automatic decay runs from the compositor event loop, where a two-pass
-/// full-window capture can delay unrelated input on every output. Prefer an
-/// existing overview snapshot and otherwise use the single-pass client
-/// capture for windows without a server-side titlebar.
-pub(crate) fn capture_window_for_node<D: SessionDriver>(
-    session: &mut Session<D>,
-    window: &Window,
-    decay: bool,
-) -> bool {
-    let kind = if decay {
-        CaptureKind::Decay
-    } else {
-        CaptureKind::Node
-    };
-    capture_window_inner(session, window, false, kind)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CaptureKind {
-    Decorated,
-    Node,
-    Decay,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CapturePath {
-    Cached,
-    Client,
-    Decorated,
-}
-
-fn capture_path(kind: CaptureKind, has_clean_cache: bool, server_titlebar: bool) -> CapturePath {
-    match (kind, has_clean_cache, server_titlebar) {
-        (CaptureKind::Decay, true, _) => CapturePath::Cached,
-        (CaptureKind::Decay, false, false) => CapturePath::Client,
-        _ => CapturePath::Decorated,
-    }
+    capture_window_inner(session, window, false)
 }
 
 fn captures_before_client_decision(is_x11: bool) -> bool {
@@ -125,10 +86,10 @@ pub(crate) fn start_shortcut_close<D: SessionDriver>(
         return;
     };
     let eligible = session
-        .nodes
+        .windows
         .id_for_surface(&surface)
-        .and_then(|id| session.nodes.record(id))
-        .is_some_and(|record| record.attached && !record.collapsed);
+        .and_then(|id| session.windows.record(id))
+        .is_some_and(|record| record.shown());
     if !eligible
         || session.pointer_handle().is_grabbed()
         || session.fullscreen.is_fullscreen_or_pending(&surface)
@@ -139,7 +100,7 @@ pub(crate) fn start_shortcut_close<D: SessionDriver>(
     let animations = &session.settings.animations;
     let animated = animations.enabled
         && animations.window_close.enabled
-        && animations.window_close.duration_ms > 0;
+        && !animations.window_close.motion.is_immediate();
     // Capture failure keeps the ordinary close path. Disabled animations still
     // receive immediate, reversible visual dismissal.
     if animated && !captured {
@@ -179,7 +140,6 @@ pub(crate) fn recover_shortcut_close<D: SessionDriver>(
             .window_close_animations
             .cancel(surface.as_ref());
     }
-    session.xwayland.cancel_close_request(window);
     // Reveal without stealing the user's new keyboard focus.
     super::pointer::refresh_desktop_client_focus(
         session,
@@ -198,7 +158,7 @@ pub(crate) fn capture_close_control<D: SessionDriver>(
     if !captures_before_client_decision(crate::xwayland::is_x11(window)) {
         return false;
     }
-    capture_window_inner(session, window, true, CaptureKind::Decorated)
+    capture_window_inner(session, window, true)
 }
 
 /// Starts the visual close immediately for Steam's client-owned X11 control.
@@ -217,7 +177,7 @@ pub(crate) fn start_steam_client_close_control<D: SessionDriver>(
     // client buffer is still attached. The capture copies those pixels into
     // a compositor-owned texture and drops every client buffer guard before
     // Steam can begin teardown.
-    if !capture_window_inner(session, window, false, CaptureKind::Decorated) {
+    if !capture_window_inner(session, window, false) {
         return false;
     }
     if !session
@@ -236,7 +196,6 @@ fn capture_window_inner<D: SessionDriver>(
     session: &mut Session<D>,
     window: &Window,
     provisional: bool,
-    kind: CaptureKind,
 ) -> bool {
     if crate::xwayland::is_override_redirect(window) {
         return false;
@@ -259,14 +218,10 @@ fn capture_window_inner<D: SessionDriver>(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: Some(&session.clusters),
-            nodes: Some(&session.nodes),
             output: &output,
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,
             maximize: &session.maximize,
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
             now,
         },
         window,
@@ -284,13 +239,6 @@ fn capture_window_inner<D: SessionDriver>(
     let focused = session.wayland.focused_window.as_ref() == Some(&surface);
     let chrome_visible = !session.fullscreen.suppresses_window_chrome(window);
     let maximized = session.maximize.contains(&surface);
-    let server_titlebar = chrome_visible
-        && crate::titlebar::WindowChrome::for_window(
-            window,
-            &session.settings.decorations,
-            &session.settings.font,
-        )
-        .has_server_titlebar();
     let initial_destination = closing_destination(
         window,
         visual,
@@ -298,8 +246,8 @@ fn capture_window_inner<D: SessionDriver>(
         &session.settings.decorations,
         &session.settings.font,
     );
-    let anchor = if visual.presentation_space
-        == crate::presentation::window::PresentationSpace::OutputLocal
+    let anchor = if crate::wayland::window_pinned(window)
+        || visual.presentation_space == crate::presentation::window::PresentationSpace::OutputLocal
     {
         crate::render::close::CloseAnchor::OutputLocal
     } else {
@@ -333,40 +281,6 @@ fn capture_window_inner<D: SessionDriver>(
         border: None,
         content_radius: 0.0,
         shadow: session.window_rules.applied(&surface).shadow,
-        collapse_target: None,
-    };
-    let border_width = crate::render::window_decoration::scaled_metric(
-        session.settings.decorations.border_width_px,
-        visual.zoom_scale,
-    );
-    let client_metadata = crate::render::close::CloseSnapshotMetadata {
-        output_name: output.name(),
-        initial_destination: visual.animated_rect,
-        anchor,
-        stack_index,
-        start_alpha: visual.opening_alpha * session.window_rules.opacity(&surface),
-        retract_origin,
-        border: (chrome_visible
-            && session.window_rules.applied(&surface).border != Some(false)
-            && border_width > 0)
-            .then(|| crate::render::close::CloseBorder {
-                width: border_width,
-                color: crate::render::window_border_color(&session.settings.decorations, focused),
-            }),
-        content_radius: if chrome_visible {
-            crate::render::window_decoration::scaled_metric(
-                session
-                    .window_rules
-                    .applied(&surface)
-                    .corner_radius
-                    .unwrap_or(session.settings.decorations.border_radius_px),
-                visual.zoom_scale,
-            ) as f32
-        } else {
-            0.0
-        },
-        shadow: session.window_rules.applied(&surface).shadow,
-        collapse_target: None,
     };
     let draw_border = session.window_rules.applied(&surface).border != Some(false);
     let mut decorations = session.settings.decorations;
@@ -374,70 +288,34 @@ fn capture_window_inner<D: SessionDriver>(
         decorations.border_radius_px = radius;
     }
     let font = session.settings.font.clone();
-    let preview_id = session.nodes.id_for_surface(&surface);
+    let preview_id = session.windows.id_for_surface(&surface);
     let render = &mut session.render;
     let titlebar_renderer = &mut render.titlebar_renderer;
     let window_decoration_renderer = &mut render.window_decoration_renderer;
-    let node_renderer = &mut render.node_renderer;
+    let ui_renderer = &mut render.ui_renderer;
     let ui_text = &mut render.ui_text;
     let window_close_animations = &mut render.window_close_animations;
     let overlay_previews = &mut render.overlay_previews;
     let capture = session.driver.with_renderer(|renderer| {
-        let cached = (kind == CaptureKind::Decay)
-            .then(|| {
-                preview_id
-                    .and_then(|id| overlay_previews.clean_texture(id, maximized))
-                    .filter(|texture| texture.context == renderer.context_id())
-            })
-            .flatten();
-        match capture_path(kind, cached.is_some(), server_titlebar) {
-            CapturePath::Cached => window_close_animations.capture(
-                window,
-                cached.expect("cached capture path requires a texture"),
-                decorated_metadata,
-                kind != CaptureKind::Decorated,
-            ),
-            CapturePath::Client => {
-                let texture = crate::render::window_texture::capture(renderer, window, None)?;
-                if let Some(id) = preview_id {
-                    // A current client snapshot remains a useful fallback for
-                    // the now-unmapped node. Overlay chrome supplies its frame.
-                    overlay_previews.store_last_good(id, texture.clone(), maximized);
-                }
-                window_close_animations.capture(
-                    window,
-                    texture,
-                    client_metadata,
-                    kind != CaptureKind::Decorated,
-                )
-            }
-            CapturePath::Decorated => {
-                let texture = crate::render::window_texture::capture_decorated(
-                    renderer,
-                    window,
-                    None,
-                    &decorations,
-                    &font,
-                    focused,
-                    chrome_visible,
-                    maximized,
-                    draw_border,
-                    titlebar_renderer,
-                    window_decoration_renderer,
-                    node_renderer,
-                    ui_text,
-                )?;
-                if let Some(id) = preview_id {
-                    overlay_previews.store_last_good(id, texture.clone(), maximized);
-                }
-                window_close_animations.capture(
-                    window,
-                    texture,
-                    decorated_metadata,
-                    kind != CaptureKind::Decorated,
-                )
-            }
+        let texture = crate::render::window_texture::capture_decorated(
+            renderer,
+            window,
+            None,
+            &decorations,
+            &font,
+            focused,
+            chrome_visible,
+            maximized,
+            draw_border,
+            titlebar_renderer,
+            window_decoration_renderer,
+            ui_renderer,
+            ui_text,
+        )?;
+        if let Some(id) = preview_id {
+            overlay_previews.store_last_good(id, texture.clone(), maximized);
         }
+        window_close_animations.capture(window, texture, decorated_metadata)
     });
     match capture {
         Ok(captured) => {
@@ -450,7 +328,7 @@ fn capture_window_inner<D: SessionDriver>(
             captured
         }
         Err(err) => {
-            eventline::warn!("window close: failed to capture window texture: {err}");
+            tracing::warn!("window close: failed to capture window texture: {err}");
             false
         }
     }
@@ -542,7 +420,7 @@ pub(crate) fn capture_and_activate_before_unmap<D: SessionDriver>(
             .confirm_unmapped(&surface);
         return true;
     }
-    let captured = capture_window_inner(session, window, false, CaptureKind::Decorated);
+    let captured = capture_window_inner(session, window, false);
     if !captured {
         return false;
     }
@@ -592,7 +470,7 @@ pub(crate) fn x11_buffer_removed<D: SessionDriver>(
 
 pub(crate) fn mapped<D: SessionDriver>(session: &mut Session<D>, surface: &WlSurface) {
     for record in session
-        .nodes
+        .windows
         .records()
         .filter(|record| &record.surface == surface)
     {
@@ -613,41 +491,95 @@ fn output_for_window(
         .cloned()
 }
 
+pub(crate) fn close_focused_on_output<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: Option<&str>,
+) {
+    let belongs_to_output = |id: WindowId| {
+        session.windows.record(id).is_some_and(|record| {
+            !crate::window::closing::pending(&record.window)
+                && output.is_none_or(|output| record.output == output)
+        })
+    };
+
+    // The live client focus is authoritative; logical focus covers a window that
+    // is losing its client surface.
+    let client_focused = session
+        .wayland
+        .focused_window
+        .as_ref()
+        .and_then(|surface| session.windows.id_for_surface(surface))
+        .filter(|id| belongs_to_output(*id));
+    let logical_focused = session
+        .windows
+        .focused()
+        .filter(|id| belongs_to_output(*id));
+    let output_focused = output
+        .and_then(|output| session.windows.focused_on_output(output))
+        .filter(|id| belongs_to_output(*id));
+    let Some(id) = preferred_close_candidate(client_focused, logical_focused, output_focused)
+    else {
+        return;
+    };
+    let _ = close(session, id);
+}
+
+/// Requests closure for a managed window through the compositor's single close
+/// path.
+pub(crate) fn close<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
+    let Some(window) = session
+        .windows
+        .record(id)
+        .map(|record| record.window.clone())
+    else {
+        return false;
+    };
+    super::request_window_close(session, &window);
+    true
+}
+
+fn preferred_close_candidate(
+    client_focused: Option<WindowId>,
+    logical_focused: Option<WindowId>,
+    output_focused: Option<WindowId>,
+) -> Option<WindowId> {
+    client_focused.or(logical_focused).or(output_focused)
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::preferred_close_candidate;
+    use halley_core::field::WindowId;
+
+    #[test]
+    fn live_client_focus_wins_over_stale_logical_focus() {
+        let live_focus = WindowId::new(1);
+        let stale_logical = WindowId::new(2);
+        let output_history = WindowId::new(3);
+
+        assert_eq!(
+            preferred_close_candidate(Some(live_focus), Some(stale_logical), Some(output_history),),
+            Some(live_focus)
+        );
+    }
+
+    #[test]
+    fn logical_window_focus_is_used_when_no_client_surface_is_focused() {
+        let logical = WindowId::new(4);
+        assert_eq!(
+            preferred_close_candidate(None, Some(logical), Some(WindowId::new(5))),
+            Some(logical)
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{CaptureKind, CapturePath, capture_path, captures_before_client_decision};
+    use super::captures_before_client_decision;
 
     #[test]
     fn only_x11_captures_before_an_advisory_close_can_be_rejected() {
         assert!(captures_before_client_decision(true));
         assert!(!captures_before_client_decision(false));
-    }
-
-    #[test]
-    fn decay_reuses_a_current_gpu_preview_before_capturing_again() {
-        assert_eq!(
-            capture_path(CaptureKind::Decay, true, false),
-            CapturePath::Cached
-        );
-        assert_eq!(
-            capture_path(CaptureKind::Decay, true, true),
-            CapturePath::Cached
-        );
-    }
-
-    #[test]
-    fn uncached_decay_avoids_the_second_pass_without_a_server_titlebar() {
-        assert_eq!(
-            capture_path(CaptureKind::Decay, false, false),
-            CapturePath::Client
-        );
-        assert_eq!(
-            capture_path(CaptureKind::Decay, false, true),
-            CapturePath::Decorated
-        );
-        assert_eq!(
-            capture_path(CaptureKind::Decorated, true, false),
-            CapturePath::Decorated
-        );
     }
 }

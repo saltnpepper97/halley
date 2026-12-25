@@ -21,12 +21,6 @@ autostart:
   # once "waybar"
   # once "mako"
   # on-reload "notify-send 'Halley configuration reloaded'"
-
-  # Startup clusters are optional, and a fresh config declares none: windows you
-  # open begin on the empty Field. Add a `cluster` block here when you want an
-  # output to start with a named core. See docs/clusters.md for the complete
-  # syntax and launch attribution; the complete reference in
-  # examples/halley.reference.rune shows a commented declaration you can copy.
 end
 
 keybinds:
@@ -43,52 +37,68 @@ keybinds:
   "$var.mod+m" "maximize-focused"
   "$var.mod+n" "toggle-state"
   "$var.mod+p" "toggle-focused-pin"
+  "$var.mod+shift+p" "toggle-pins-hidden"
   "$var.mod+o" "zoom-fit"
   "$var.mod+space" "center-last-focused"
 
-  # Contextual navigation follows the active context: the Field arrows move
-  # among Field windows and nodes, a tiling cluster uses the nearest tile, and
-  # a stacking cluster cycles cards.
+  # Focus the nearest window in that direction.
   "$var.mod+left" "focus-left"
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
   # Keyboard panning and movement in the Field.
-  "$var.mod+alt+left" "node-move left"
-  "$var.mod+alt+right" "node-move right"
-  "$var.mod+alt+up" "node-move up"
-  "$var.mod+alt+down" "node-move down"
+  "$var.mod+shift+left" "window-move left"
+  "$var.mod+shift+right" "window-move right"
+  "$var.mod+shift+up" "window-move up"
+  "$var.mod+shift+down" "window-move down"
   # "$var.mod+shift+h" "pan-field left" with scope "field"
   # "$var.mod+shift+j" "pan-field down" with scope "field"
   # "$var.mod+shift+k" "pan-field up" with scope "field"
   # "$var.mod+shift+l" "pan-field right" with scope "field"
 
-  "$var.mod+comma" "trail-prev"
-  "$var.mod+period" "trail-next"
-
-  "$var.mod+shift+left" "monitor-focus left"
-  "$var.mod+shift+right" "monitor-focus right"
-  "$var.mod+shift+up" "monitor-focus up"
-  "$var.mod+shift+down" "monitor-focus down"
+  "$var.mod+alt+left" "monitor-focus left"
+  "$var.mod+alt+right" "monitor-focus right"
+  "$var.mod+alt+up" "monitor-focus up"
+  "$var.mod+alt+down" "monitor-focus down"
   # Exact connector names are accepted too: "monitor-focus DP-1".
 
-  # The same chord can have different actions in non-overlapping contexts.
-  "$var.mod+ctrl+left" "cluster-tile-swap-left" with scope "tile"
-  "$var.mod+ctrl+right" "cluster-tile-swap-right" with scope "tile"
-  "$var.mod+ctrl+up" "cluster-tile-swap-up" with scope "tile"
-  "$var.mod+ctrl+down" "cluster-tile-swap-down" with scope "tile"
+  # Resize the focused window on the Field.
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
 
-  "$var.mod+a" "arrange-visible"
+  # Browse windows out of sight to bring them here or go to one, and send a
+  # brought one back where it came from.
+  "$var.mod+b" "browse"
+  "$var.mod+shift+b" "bring-back"
+
+  # Carry: pick up the focused window, put down the last one, and open the
+  # drawer to select in it with the arrow keys.
+  "$var.mod+c" "carry"
+  "$var.mod+shift+c" "carry-drop"
+  "$var.mod+ctrl+c" "carry-drawer"
+
+  # Tiling: turn it on or off for this workspace, let the focused window float or
+  # give it a tile, drop the focused one behind the tiles, and get the last one
+  # back.
+  # The rest only work on a tile: rotate, share the space equally, and move it.
+  # Anywhere else Mod+Shift+Arrow moves the window.
+  "$var.mod+g" "tiling"
+  "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+x" "drop-behind"
+  "$var.mod+shift+x" "fetch-behind"
+  "$var.mod+e" "tile-rotate"
+  "$var.mod+ctrl+r" "tile-even"
+  "$var.mod+shift+left" "tile-move left"
+  "$var.mod+shift+right" "tile-move right"
+  "$var.mod+shift+up" "tile-move up"
+  "$var.mod+shift+down" "tile-move down"
 
   "$var.mod+shift+r" "reload"
   "$var.mod+t" "default-terminal"
-  "$var.mod+d" "halley-lift"
-  # "$var.mod+d" "fuzzel"
+  "$var.mod+d" "fuzzel"
   "Print" "screenshot"
 
   # Compositor pointer grabs are ordinary remappable actions. Starting the
@@ -113,7 +123,6 @@ rules:
     # width 720
     # height 520
     spawn-placement "center"
-    cluster-participation "float"
   end
 
   # Per-window backdrop blur override (requires effects.blur.enabled).

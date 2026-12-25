@@ -8,32 +8,23 @@
 //! `snake_case` needs no entry: rune-cfg already matches `bg_colour` against
 //! `bg-colour` in every key segment.
 
-use rune_cfg::{RuneConfig, RuneError, Value};
-
 /// Sections that were renamed. Every key under the old prefix reads the
 /// setting under the new one, e.g. `gesso.mode` sets `wallpaper.mode`.
 pub(crate) const SECTION_RENAMES: &[(&str, &str)] = &[
     ("background.", "wallpaper."),
     ("gesso.", "wallpaper."),
     ("overlay.", "overlays."),
-    ("tile.", "clusters.tiling."),
-    ("stacking.", "clusters.stacking."),
+    ("zoom.", "field.zoom."),
 ];
 
 /// Individual keys that were renamed, as `(old, current)`. An old key inside a
-/// renamed section is written with its old section, e.g. `tile.queue-show-icons`.
+/// renamed section is written with its old section, e.g. `overlay.radius`.
 pub(crate) const KEY_RENAMES: &[(&str, &str)] = &[
-    ("clusters.cluster-dwell-ms", "clusters.join-dwell-ms"),
-    ("clusters.dwell-ms", "clusters.join-dwell-ms"),
-    ("clusters.distance-px", "clusters.join-distance-px"),
-    (
-        "tile.queue-show-icons",
-        "clusters.tiling.overflow-show-icons",
-    ),
+    ("decorations.border-radius", "decorations.border.radius"),
+    ("field.gap-px", "field.gap"),
     ("field.pins.badge-corner", "field.pins.corner"),
     ("field.pins.pin-colour", "field.pins.colour"),
     ("field.pins.bg-colour", "field.pins.background-colour"),
-    ("decay.outside-delay-seconds", "decay.delay-seconds"),
 ];
 
 /// Every key that sets the same value as `key`, starting with `key` itself.
@@ -69,17 +60,39 @@ pub(crate) fn spellings(key: &str) -> Vec<String> {
     spelled
 }
 
-/// The value of the first spelling of `key` that the config sets.
-pub(crate) fn lookup<T>(config: &RuneConfig, key: &str) -> Result<Option<T>, RuneError>
-where
-    T: TryFrom<Value, Error = RuneError>,
-{
-    for path in spellings(key) {
-        if let Some(value) = config.get_optional::<T>(&path)? {
-            return Ok(Some(value));
-        }
-    }
-    Ok(None)
+/// Sections and settings Halley no longer has. A config that still sets one
+/// loads as if it were not there.
+const RETIRED: &[&str] = &[
+    "animations.arrange",
+    "animations.cluster",
+    "animations.node",
+    "apogee",
+    "bearings",
+    "clusters",
+    "debug.show-decay-zone",
+    "debug.show-focus-ring",
+    "decay-zone",
+    "decay.inside-delay-seconds",
+    "decay.outside-delay-seconds",
+    "decay.pinned",
+    "effects.shadows.node",
+    "field.close-restore-nodes",
+    "focus-ring",
+    "node",
+    "physics",
+    "placement",
+    "stacking",
+    "tile",
+    "trail",
+    "zoom.filter",
+    "zoom.max",
+    "zoom.sharpen",
+    "zoom.smooth",
+];
+
+/// Whether `path` is a section or setting Halley no longer has.
+pub(crate) fn is_retired(path: &str) -> bool {
+    RETIRED.contains(&path)
 }
 
 #[cfg(test)]
@@ -126,24 +139,6 @@ mod tests {
             "gesso.accent-color",
             "gesso.accent_color",
         ],
-        &["clusters.default-layout"],
-        &["clusters.bloom-direction"],
-        &[
-            "clusters.join-dwell-ms",
-            "clusters.cluster-dwell-ms",
-            "clusters.dwell-ms",
-        ],
-        &["clusters.join-distance-px", "clusters.distance-px"],
-        &["clusters.show-icons"],
-        &["clusters.tiling.new-on-top", "tile.new-on-top"],
-        &["clusters.tiling.gaps-inner", "tile.gaps-inner"],
-        &["clusters.tiling.gaps-outer", "tile.gaps-outer"],
-        &["clusters.tiling.max-stack", "tile.max-stack"],
-        &[
-            "clusters.tiling.overflow-show-icons",
-            "tile.queue-show-icons",
-        ],
-        &["clusters.stacking.max-visible", "stacking.max-visible"],
         &[
             "decorations.border.colour-focused",
             "decorations.border.color-focused",
@@ -201,11 +196,6 @@ mod tests {
             "field.pins.bg_colour",
             "field.pins.bg-color",
             "field.pins.bg_color",
-        ],
-        &["node.border-colour", "node.border-color"],
-        &[
-            "node.border-colour-highlighted",
-            "node.border-color-highlighted",
         ],
         &[
             "overlays.background-colour",
@@ -318,23 +308,12 @@ end
 overlay:
   radius 7
 end
-clusters:
-  dwell-ms 900
-  distance-px 64
-end
-tile:
-  gaps-inner 13
-  queue-show-icons false
-end
 field:
   pins:
     badge_corner "top-left"
     pin_color "#00ff00"
     bg_colour "#ff0000"
   end
-end
-node:
-  border-color "#010203"
 end
 "##,
         )
@@ -350,22 +329,93 @@ end
             }
         );
         assert_eq!(runtime.overlays.radius_px, 7);
-        assert_eq!(runtime.clusters.join_dwell_ms, 900);
-        assert_eq!(runtime.clusters.join_distance_px, 64.0);
-        assert_eq!(runtime.clusters.tiling.gaps_inner_px, 13.0);
-        assert!(!runtime.clusters.tiling.overflow_show_icons);
         assert_eq!(runtime.field.pins.corner, crate::PinBadgeCorner::TopLeft);
         let fixed = |r: f32, g: f32, b: f32| crate::OverlayColorMode::Fixed { r, g, b, a: 1.0 };
         assert_eq!(runtime.field.pins.color, fixed(0.0, 1.0, 0.0));
         assert_eq!(runtime.field.pins.background_color, fixed(1.0, 0.0, 0.0));
-        assert_eq!(
-            runtime.nodes.border_color,
-            crate::BorderColor {
-                r: 1.0 / 255.0,
-                g: 2.0 / 255.0,
-                b: 3.0 / 255.0,
-            }
-        );
+    }
+
+    /// Settings of removed features are ignored, whatever they hold.
+    #[test]
+    fn configs_with_retired_sections_keep_loading() {
+        let config = rune_cfg::RuneConfig::from_str(
+            r##"
+keybinds:
+  mod "super"
+end
+autostart:
+  cluster:
+    name "Work"
+    members ["foot"]
+    layout "tiling"
+  end
+end
+clusters:
+  default-layout "tiling"
+  tiling:
+    gaps-inner 13
+  end
+end
+tile:
+  max-stack 2
+end
+trail:
+  history-length 32
+  wrap true
+end
+stacking:
+  max-visible 3
+end
+node:
+  node-shape "square"
+  border-color "#010203"
+  click-collapsed-pan "always"
+end
+physics:
+  enabled true
+  damping 0.4
+end
+decay:
+  enabled true
+  pinned true
+  outside-delay-seconds 45
+  inside-delay-seconds 90
+end
+effects:
+  shadows:
+    node:
+      enabled false
+    end
+  end
+end
+field:
+  close-restore-nodes true
+end
+animations:
+  node:
+    enabled false
+  end
+  arrange:
+    enabled false
+  end
+  cluster:
+    enabled false
+  end
+end
+rules:
+  window-rule:
+    app-id "mpv"
+    cluster-participation "float"
+  end
+end
+"##,
+        )
+        .unwrap();
+        let runtime = crate::parse_runtime_config(&config).unwrap();
+        assert_eq!(runtime.window_rules.len(), 1);
+        assert_eq!(runtime.animations, crate::Animations::default());
+        assert_eq!(runtime.field, crate::Field::default());
+        assert_eq!(runtime.effects, crate::Effects::default());
     }
 
     #[test]

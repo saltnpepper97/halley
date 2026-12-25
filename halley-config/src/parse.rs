@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use halley_core::workspace::{Layouts, MAX_WORKSPACES, WorkspaceNumber, WorkspaceTarget};
 use rune_cfg::ast::ObjectItem;
 use rune_cfg::{RuneConfig, Value};
 
 use crate::chord::parse_chord;
 use crate::keybinds::{Action, BindingScope, Keybind, Keybinds, ModifierKey, MonitorTarget};
+use crate::problem::{Place, Problem};
+use crate::suggest::closest;
 
 const KEY_MOD: &str = "mod";
 const KEY_DEFAULT_TERMINAL_KEBAB: &str = "default-terminal";
@@ -68,13 +71,17 @@ fn parse_direction(value: &str) -> Option<crate::Direction> {
     }
 }
 
+fn parse_workspace(value: &str) -> Option<WorkspaceNumber> {
+    value.parse().ok().and_then(WorkspaceNumber::new)
+}
+
 /// How an older action spelling is recognised.
 #[derive(Clone, Copy)]
 pub(crate) enum OldSpelling {
     /// The whole action string, exactly as written.
     Name(&'static str),
-    /// Leading words followed by more, ignoring repeated spaces: `cluster
-    /// focus` matches `cluster  focus left`.
+    /// Leading words followed by more, ignoring repeated spaces: `monitor
+    /// focus` matches `monitor  focus left`.
     Words(&'static str),
     /// A leading word that must be followed by a direction: `move` matches
     /// `move left 10` but `move foo` stays a shell command.
@@ -82,16 +89,16 @@ pub(crate) enum OldSpelling {
     /// A prefix of the first word that must be followed by a direction:
     /// `move-` matches `move-left 10`.
     WordPrefixThenDirection(&'static str),
-    /// A prefix of the action string, exactly as written.
-    Prefix(&'static str),
     /// A prefix of the action string, exactly as written, that must be
     /// followed by a direction.
     PrefixThenDirection(&'static str),
+    /// Leading words followed by a workspace number and nothing else.
+    PrefixThenWorkspace(&'static str),
 }
 
 /// Every older action spelling Halley still accepts, with the current
 /// spelling it stands for. A current spelling ending in `-` is joined to the
-/// rest of the action directly (`cluster slot 3` becomes `cluster-slot-3`);
+/// rest of the action directly (`focus left` becomes `focus-left`);
 /// otherwise with a space.
 ///
 /// `snake_case` needs no entry: an action whose first word is written with
@@ -106,29 +113,23 @@ pub(crate) const ACTION_ALIASES: &[(OldSpelling, &str)] = {
         (Name("pin-toggle"), "toggle-focused-pin"),
         (Name("overview"), "zoom-fit"),
         (Name("apogee"), "zoom-fit"),
-        (Name("trail-previous"), "trail-prev"),
-        (Name("cluster-layout cycle"), "cluster-layout-cycle"),
         (Name("field-jump"), "drag-pan"),
         (Name("reload-config"), "reload"),
         (Name("open-terminal"), "default-terminal"),
-        (Words("cluster slot"), "cluster-slot-"),
-        (Words("cluster focus"), "cluster-focus-"),
-        (Words("cluster-focus"), "cluster-focus-"),
-        (Words("tile focus"), "cluster-focus-"),
-        (Words("tile-focus"), "cluster-focus-"),
-        (Prefix("cluster-tile-focus-"), "cluster-focus-"),
         (Words("focus"), "focus-"),
-        (Name("node move"), "node-move"),
-        (Words("node move"), "node-move"),
-        (WordsThenDirection("move"), "node-move"),
-        (WordPrefixThenDirection("move-"), "node-move"),
-        (WordPrefixThenDirection("node-move-"), "node-move"),
+        (Name("node-move"), "window-move"),
+        (Words("node-move"), "window-move"),
+        (Name("node move"), "window-move"),
+        (Words("node move"), "window-move"),
+        (WordPrefixThenDirection("node-move-"), "window-move"),
+        (WordsThenDirection("move"), "window-move"),
+        (WordPrefixThenDirection("move-"), "window-move"),
         (Words("resize"), "resize-window-"),
         (Words("resize-window"), "resize-window-"),
-        (Words("tile swap"), "cluster-tile-swap-"),
-        (Words("tile-swap"), "cluster-tile-swap-"),
         (Words("monitor focus"), "monitor-focus"),
         (PrefixThenDirection("monitor-focus-"), "monitor-focus"),
+        (PrefixThenWorkspace("cluster-slot-"), "workspace-"),
+        (PrefixThenWorkspace("cluster slot "), "workspace-"),
     ]
 };
 
@@ -160,47 +161,107 @@ fn current_spelling(action: &str) -> Option<String> {
             .strip_prefix(old)
             .filter(|rest| starts_with_direction(rest))
             .map(|rest| join(current, rest)),
-        OldSpelling::Prefix(old) => action.strip_prefix(old).map(|rest| join(current, rest)),
         OldSpelling::PrefixThenDirection(old) => action
             .strip_prefix(old)
             .filter(|rest| starts_with_direction(rest))
             .map(|rest| join(current, rest)),
+        OldSpelling::PrefixThenWorkspace(old) => words
+            .strip_prefix(old)
+            .filter(|rest| parse_workspace(rest).is_some())
+            .map(|rest| join(current, rest)),
     })
 }
 
-/// `node-move DIRECTION [UNITS]`, or `None` for any other action.
+/// `window-move DIRECTION [UNITS]`, or `None` for any other action.
 fn movement_action(s: &str) -> Option<Result<Action, String>> {
     let (direction, arguments) = match s.split_whitespace().collect::<Vec<_>>().as_slice() {
-        ["node-move"] => {
-            return Some(Err("node movement requires left, right, up, or down".into()));
+        ["window-move"] => {
+            return Some(Err(
+                "window movement requires left, right, up, or down".into()
+            ));
         }
-        ["node-move", direction, arguments @ ..] => (*direction, arguments.to_vec()),
+        ["window-move", direction, arguments @ ..] => (*direction, arguments.to_vec()),
         _ => return None,
     };
     let direction = match parse_direction(direction) {
         Some(direction) => direction,
-        None => return Some(Err("node movement requires left, right, up, or down".into())),
+        None => {
+            return Some(Err(
+                "window movement requires left, right, up, or down".into()
+            ));
+        }
     };
     Some(match arguments.as_slice() {
-        [] => Ok(Action::MoveNode(direction)),
+        [] => Ok(Action::MoveWindow(direction)),
         [distance] => distance
             .parse::<i32>()
             .ok()
             .filter(|n| *n > 0)
-            .map(|distance| Action::MoveNodeBy {
+            .map(|distance| Action::MoveWindowBy {
                 direction,
                 distance: distance as u32,
             })
             .ok_or_else(|| {
                 "movement distance must be a whole number in 1..=2147483647 Field units".into()
             }),
-        _ => Err("node movement accepts one optional distance in Field units".into()),
+        _ => Err("window movement accepts one optional distance in Field units".into()),
     })
 }
 
+/// Actions of features Halley no longer has. A binding to one still loads and
+/// does nothing; without this list it would run as a shell command.
+const RETIRED_ACTIONS: &[&str] = &[
+    "arrange-visible",
+    "undo-arrange",
+    "bearings-show",
+    "bearings-toggle",
+    "cluster-mode",
+    "cluster-layout-cycle",
+    "cluster-layout cycle",
+    "cluster-toggle-float",
+    "toggle-state",
+    "trail-next",
+    "trail-prev",
+    "trail-previous",
+];
+
+/// Retired actions that ended in a direction, in every accepted spelling.
+const RETIRED_DIRECTIONAL_ACTIONS: &[&str] = &[
+    "cluster-focus-",
+    "cluster-focus ",
+    "cluster focus ",
+    "cluster-tile-focus-",
+    "tile-focus ",
+    "tile focus ",
+    "cluster-tile-swap-",
+    "tile-swap ",
+    "tile swap ",
+];
+
+fn is_retired(action: &str) -> bool {
+    let words = dash_first_word(action)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    RETIRED_ACTIONS.contains(&words.as_str())
+        || RETIRED_DIRECTIONAL_ACTIONS.iter().any(|prefix| {
+            words
+                .strip_prefix(prefix)
+                .is_some_and(|rest| parse_direction(rest).is_some())
+        })
+}
+
 /// Parse a keybind action. Anything that is not a built-in action, in its
-/// current or an older spelling, is a shell command.
-pub(crate) fn parse_action_checked(s: &str) -> Result<Action, String> {
+/// current or an older spelling, is a shell command. `None` is an action
+/// Halley no longer has: its binding is dropped, leaving the key unbound.
+pub(crate) fn parse_action_checked(s: &str) -> Result<Option<Action>, String> {
+    if is_retired(s) {
+        return Ok(None);
+    }
+    parse_live_action(s).map(Some)
+}
+
+fn parse_live_action(s: &str) -> Result<Action, String> {
     let parsed = parse_spelling(s);
     if matches!(parsed, Ok(Action::Spawn(_))) {
         // `toggle_state` reads as `toggle-state`, but a command that merely
@@ -219,7 +280,7 @@ pub(crate) fn parse_action_checked(s: &str) -> Result<Action, String> {
 
 #[cfg(test)]
 pub(crate) fn parse_action(s: &str) -> Action {
-    parse_action_checked(s).unwrap_or_else(|_| Action::Spawn(s.to_string()))
+    parse_live_action(s).unwrap_or_else(|_| Action::Spawn(s.to_string()))
 }
 
 fn parse_spelling(s: &str) -> Result<Action, String> {
@@ -244,25 +305,21 @@ fn dash_first_word(s: &str) -> String {
 /// A built-in action in its current spelling, or a shell command.
 fn parse_current(s: &str) -> Action {
     let words = s.split_whitespace().collect::<Vec<_>>();
-    if let Some(slot) = s
-        .strip_prefix("cluster-slot-")
-        .and_then(|slot| slot.parse::<u8>().ok())
-        .filter(|slot| (1..=10).contains(slot))
-    {
-        return Action::ClusterSlot(slot);
-    }
     let direction_after = |prefix: &str| s.strip_prefix(prefix).and_then(parse_direction);
-    if let Some(direction) = direction_after("cluster-focus-") {
-        return Action::ClusterTileFocus(direction);
-    }
     if let Some(direction) = direction_after("focus-") {
         return Action::FocusDirection(direction);
     }
     if let Some(direction) = direction_after("resize-window-") {
         return Action::ResizeWindow(direction);
     }
-    if let Some(direction) = direction_after("cluster-tile-swap-") {
-        return Action::ClusterTileSwap(direction);
+    if let Some(number) = s.strip_prefix("workspace-").and_then(parse_workspace) {
+        return Action::Workspace(WorkspaceTarget::Number(number));
+    }
+    if let Some(number) = s
+        .strip_prefix("move-to-workspace-")
+        .and_then(parse_workspace)
+    {
+        return Action::MoveToWorkspace(WorkspaceTarget::Number(number));
     }
     match words.as_slice() {
         ["window-transfer", direction] if let Some(direction) = parse_direction(direction) => {
@@ -270,6 +327,9 @@ fn parse_current(s: &str) -> Action {
         }
         ["pan-field", direction] if let Some(direction) = parse_direction(direction) => {
             return Action::PanField(direction);
+        }
+        ["tile-move", direction] if let Some(direction) = parse_direction(direction) => {
+            return Action::TileMove(direction);
         }
         ["monitor-focus", target] => {
             return Action::MonitorFocus(
@@ -280,38 +340,158 @@ fn parse_current(s: &str) -> Action {
         }
         _ => {}
     }
-    match s {
-        "quit" => Action::Quit,
-        "close-focused" => Action::CloseFocusedWindow,
-        "toggle-fullscreen" => Action::ToggleFullscreen,
-        "maximize-focused" => Action::ToggleFieldMaximize,
-        "toggle-state" => Action::ToggleState,
-        "toggle-focused-pin" => Action::ToggleFocusedPin,
-        "zoom-fit" => Action::ZoomFit,
-        "bearings-show" => Action::BearingsShow,
-        "bearings-toggle" => Action::BearingsToggle,
-        "cycle-focus" => Action::FocusCycle(crate::FocusCycleDirection::Forward),
-        "cycle-focus-backward" => Action::FocusCycle(crate::FocusCycleDirection::Backward),
-        "trail-prev" => Action::Trail(crate::TrailDirection::Previous),
-        "trail-next" => Action::Trail(crate::TrailDirection::Next),
-        "center-last-focused" => Action::CenterLastFocused,
-        "cluster-mode" => Action::ClusterMode,
-        "cluster-layout-cycle" => Action::ClusterLayoutCycle,
-        "cluster-toggle-float" => Action::ClusterToggleFloat,
-        "arrange-visible" => Action::ArrangeVisible,
-        "undo-arrange" => Action::UndoArrange,
-        "move-window" => Action::PointerMoveWindow,
-        "resize-window" => Action::PointerResizeWindow,
-        "pan-field" => Action::PointerPanField,
-        "pan-field-always" => Action::PointerPanFieldAlways,
-        "drag-pan" => Action::PointerDragPan,
-        "reload" => Action::Reload,
-        "default-terminal" => Action::OpenTerminal,
-        "zoom-in" => Action::ZoomIn,
-        "zoom-out" => Action::ZoomOut,
-        "zoom-reset" => Action::ZoomReset,
-        "screenshot" => Action::Screenshot,
-        command => Action::Spawn(command.to_string()),
+    ACTIONS.iter().find(|(name, _)| *name == s).map_or_else(
+        || Action::Spawn(s.to_string()),
+        |(_, action)| action.clone(),
+    )
+}
+
+/// Every built-in action that is a single fixed name.
+const ACTIONS: &[(&str, Action)] = &[
+    ("quit", Action::Quit),
+    ("close-focused", Action::CloseFocusedWindow),
+    ("toggle-fullscreen", Action::ToggleFullscreen),
+    ("maximize-focused", Action::ToggleFieldMaximize),
+    ("toggle-focused-pin", Action::ToggleFocusedPin),
+    ("toggle-pins-hidden", Action::TogglePinsHidden),
+    ("zoom-fit", Action::ZoomFit),
+    ("decay-bounce-toggle", Action::DecayBounceToggle),
+    ("browse", Action::Browse),
+    ("bring-back", Action::BringBack),
+    ("tiling", Action::Tiling),
+    ("tile-toggle", Action::TileToggle),
+    ("drop-behind", Action::DropBehind),
+    ("fetch-behind", Action::FetchBehind),
+    ("tile-rotate", Action::TileRotate),
+    ("tile-even", Action::TileEven),
+    ("carry", Action::CarryPickUp),
+    ("carry-drop", Action::CarryDrop),
+    ("carry-scatter", Action::CarryScatter),
+    ("carry-drawer", Action::CarryDrawer),
+    (
+        "cycle-focus",
+        Action::FocusCycle(crate::FocusCycleDirection::Forward),
+    ),
+    (
+        "cycle-focus-backward",
+        Action::FocusCycle(crate::FocusCycleDirection::Backward),
+    ),
+    ("center-last-focused", Action::CenterLastFocused),
+    ("move-window", Action::PointerMoveWindow),
+    ("resize-window", Action::PointerResizeWindow),
+    ("pan-field", Action::PointerPanField),
+    ("pan-field-always", Action::PointerPanFieldAlways),
+    ("drag-pan", Action::PointerDragPan),
+    ("reload", Action::Reload),
+    ("default-terminal", Action::OpenTerminal),
+    ("zoom-in", Action::ZoomIn),
+    ("zoom-out", Action::ZoomOut),
+    ("zoom-reset", Action::ZoomReset),
+    ("screenshot", Action::Screenshot),
+];
+
+/// The first words of the built-in actions that take a direction, number or
+/// monitor.
+const ACTION_FAMILIES: &[&str] = &[
+    "focus-left",
+    "focus-right",
+    "focus-up",
+    "focus-down",
+    "monitor-focus",
+    "window-move",
+    "resize-window-left",
+    "resize-window-right",
+    "resize-window-up",
+    "resize-window-down",
+    "window-transfer",
+    "tile-move",
+];
+
+const WORKSPACE_ACTIONS: &[&str] = &["workspace-", "move-to-workspace-"];
+
+/// Read `workspace-NAME` and `move-to-workspace-NAME` as actions when a
+/// workspace on any monitor has that name. Until the names are known they look
+/// like commands.
+pub(crate) fn use_workspace_name(action: &mut Action, layouts: &Layouts) {
+    let Action::Spawn(command) = action else {
+        return;
+    };
+    let words = dash_first_word(command.trim());
+    let named = |prefix: &str| {
+        let target = WorkspaceTarget::Name(words.strip_prefix(prefix)?.to_string());
+        let known = layouts.all().any(|layout| layout.find(&target).is_some());
+        known.then_some(target)
+    };
+    if let Some(target) = named("workspace-") {
+        *action = Action::Workspace(target);
+    } else if let Some(target) = named("move-to-workspace-") {
+        *action = Action::MoveToWorkspace(target);
+    }
+}
+
+/// A warning for a binding that runs a command which looks like a mistyped
+/// built-in action.
+pub(crate) fn mistyped_action(action: &Action, layouts: &Layouts) -> Option<Problem> {
+    let Action::Spawn(command) = action else {
+        return None;
+    };
+    let word = dash_first_word(command.split_whitespace().next()?);
+    // Short single words are far more often real programs than typos.
+    if !word.contains('-') && word.len() < 8 {
+        return None;
+    }
+    let numbered = WORKSPACE_ACTIONS.iter().any(|prefix| {
+        word.strip_prefix(prefix)
+            .is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()))
+    });
+    let hint = if numbered {
+        format!("workspaces go from 1 to {MAX_WORKSPACES}")
+    } else {
+        let labels = (1..=MAX_WORKSPACES)
+            .map(|number| number.to_string())
+            .chain(
+                layouts
+                    .all()
+                    .flat_map(|layout| layout.names().iter().cloned()),
+            )
+            .filter(|label| !label.is_empty())
+            .collect::<Vec<_>>();
+        let workspaces = WORKSPACE_ACTIONS
+            .iter()
+            .flat_map(|prefix| labels.iter().map(move |label| format!("{prefix}{label}")));
+        let names = ACTIONS
+            .iter()
+            .map(|(name, _)| *name)
+            .chain(ACTION_FAMILIES.iter().copied())
+            .map(str::to_string)
+            .chain(workspaces)
+            .collect::<Vec<_>>();
+        let names = names.iter().map(String::as_str);
+        let meant = names
+            .clone()
+            .find(|name| *name == word)
+            .or_else(|| closest(&word, names))?;
+        format!("did you mean `{meant}`?")
+    };
+    Some(Problem {
+        place: Place::Quoted(command.clone()),
+        message: format!("{command:?} is not an action, so it runs as a command; {hint}"),
+    })
+}
+
+impl From<ParseError> for Problem {
+    fn from(error: ParseError) -> Self {
+        let place = match &error {
+            ParseError::InvalidChord(chord) | ParseError::InvalidBinding { chord, .. } => {
+                Place::Quoted(chord.clone())
+            }
+            ParseError::UnknownModifier(_) => Place::Setting("keybinds.mod".to_string()),
+            ParseError::Rune(_) => Place::Unknown,
+        };
+        Self {
+            place,
+            message: error.to_string(),
+        }
     }
 }
 
@@ -380,7 +560,10 @@ pub fn parse_keybinds(config: &RuneConfig) -> Result<Keybinds, ParseError> {
         let resolved_chord = chord_key.replace("$var.mod", &modifier_str);
         let (modifiers, key) = parse_chord(&resolved_chord)
             .ok_or_else(|| ParseError::InvalidChord(chord_key.clone()))?;
-        let (action, repeat_override, scope_override) = parse_binding(chord_key, value)?;
+        let Some((action, repeat_override, scope_override)) = parse_binding(chord_key, value)?
+        else {
+            continue;
+        };
         if repeat_override == Some(true) && is_pointer_trigger(&key) {
             return Err(ParseError::InvalidBinding {
                 chord: chord_key.clone(),
@@ -410,12 +593,27 @@ fn binding_string<'a>(field: &str, value: &'a Value) -> Result<&'a str, ParseErr
     Ok(value)
 }
 
-fn parse_binding(
-    chord: &str,
-    value: &Value,
-) -> Result<(Action, Option<bool>, Option<BindingScope>), ParseError> {
+/// An action with its explicit `repeat` and `scope`, where given.
+type ParsedBinding = (Action, Option<bool>, Option<BindingScope>);
+
+/// `None` when the action or the scope no longer exists, so the binding could
+/// never run.
+fn live_binding(
+    action: Option<Action>,
+    repeat: Option<bool>,
+    scope: Option<ParsedScope>,
+) -> Option<ParsedBinding> {
+    let scope = match scope {
+        Some(ParsedScope::Retired) => return None,
+        Some(ParsedScope::Live(scope)) => Some(scope),
+        None => None,
+    };
+    Some((action?, repeat, scope))
+}
+
+fn parse_binding(chord: &str, value: &Value) -> Result<Option<ParsedBinding>, ParseError> {
     if let Value::String(action) = value {
-        return Ok((binding_action(chord, action)?, None, None));
+        return Ok(binding_action(chord, action)?.map(|action| (action, None, None)));
     }
     if let Value::Annotated(binding) = value {
         let action = binding_string(chord, &binding.value)?;
@@ -451,7 +649,7 @@ fn parse_binding(
             }
         };
         let scope = parse_inline_scope(chord, &binding.attributes)?;
-        return Ok((binding_action(chord, action)?, repeat, scope));
+        return Ok(live_binding(binding_action(chord, action)?, repeat, scope));
     }
     let Value::Object(items) = value else {
         return Err(ParseError::InvalidBinding {
@@ -491,10 +689,10 @@ fn parse_binding(
         .get("scope")
         .map(|value| binding_string(chord, value).and_then(|scope| parse_scope(chord, scope)))
         .transpose()?;
-    Ok((binding_action(chord, action)?, repeat, scope))
+    Ok(live_binding(binding_action(chord, action)?, repeat, scope))
 }
 
-fn binding_action(chord: &str, action: &str) -> Result<Action, ParseError> {
+fn binding_action(chord: &str, action: &str) -> Result<Option<Action>, ParseError> {
     parse_action_checked(action).map_err(|message| ParseError::InvalidBinding {
         chord: chord.to_string(),
         message,
@@ -504,7 +702,7 @@ fn binding_action(chord: &str, action: &str) -> Result<Action, ParseError> {
 fn parse_inline_scope(
     chord: &str,
     attributes: &[(String, Value)],
-) -> Result<Option<BindingScope>, ParseError> {
+) -> Result<Option<ParsedScope>, ParseError> {
     let scopes = attributes
         .iter()
         .filter(|(field, _)| field == "scope")
@@ -521,16 +719,21 @@ fn parse_inline_scope(
         .transpose()
 }
 
-fn parse_scope(chord: &str, scope: &str) -> Result<BindingScope, ParseError> {
+enum ParsedScope {
+    Live(BindingScope),
+    /// A scope that only existed inside clusters.
+    Retired,
+}
+
+fn parse_scope(chord: &str, scope: &str) -> Result<ParsedScope, ParseError> {
     match scope {
-        "global" => Ok(BindingScope::Global),
-        "field" => Ok(BindingScope::Field),
-        "cluster" => Ok(BindingScope::Cluster),
-        "tile" | "tiling" => Ok(BindingScope::Tile),
-        "stack" | "stacking" => Ok(BindingScope::Stack),
+        "global" => Ok(ParsedScope::Live(BindingScope::Global)),
+        "field" => Ok(ParsedScope::Live(BindingScope::Field)),
+        "tile" => Ok(ParsedScope::Live(BindingScope::Tile)),
+        "cluster" | "tiling" | "stack" | "stacking" => Ok(ParsedScope::Retired),
         _ => Err(ParseError::InvalidBinding {
             chord: chord.to_string(),
-            message: format!("scope must be global, field, cluster, tile, or stack, got {scope:?}"),
+            message: format!("scope must be global, field or tile, got {scope:?}"),
         }),
     }
 }
@@ -575,6 +778,7 @@ end
     #[test]
     fn movement_distances_repeat_in_field_and_accept_legacy_aliases() {
         for action in [
+            "window-move right 10",
             "node-move right 10",
             "node move right 10",
             "move right 10",
@@ -587,7 +791,7 @@ end
             let bind = &kb.binds[0];
             assert_eq!(
                 bind.action,
-                Action::MoveNodeBy {
+                Action::MoveWindowBy {
                     direction: crate::Direction::Right,
                     distance: 10
                 }
@@ -596,42 +800,12 @@ end
             assert_eq!(bind.scope, BindingScope::Field);
         }
         let kb =
-            parse("keybinds:\n  \"super+right\" \"node-move right 1\" with repeat false\nend\n");
+            parse("keybinds:\n  \"super+right\" \"window-move right 1\" with repeat false\nend\n");
         assert!(!kb.binds[0].repeat);
         assert_eq!(
             parse_action_checked("move files"),
-            Ok(Action::Spawn("move files".into()))
+            Ok(Some(Action::Spawn("move files".into())))
         );
-    }
-
-    #[test]
-    fn parses_cluster_actions() {
-        let kb = parse(
-            r#"
-keybinds:
-  mod "super"
-  "$var.mod+shift+c" "cluster-mode"
-  "$var.mod+l" "cluster-layout cycle"
-  "$var.mod+v" "cluster-toggle-float"
-  "$var.mod+1" "cluster slot 1"
-  "$var.mod+left" "cluster-focus-left"
-  "$var.mod+ctrl+right" "tile swap right"
-  "$var.mod+shift+up" "monitor-focus up"
-end
-"#,
-        );
-
-        for expected in [
-            Action::ClusterMode,
-            Action::ClusterLayoutCycle,
-            Action::ClusterToggleFloat,
-            Action::ClusterSlot(1),
-            Action::ClusterTileFocus(crate::ClusterDirection::Left),
-            Action::ClusterTileSwap(crate::ClusterDirection::Right),
-            Action::MonitorFocus(crate::MonitorTarget::Direction(crate::Direction::Up)),
-        ] {
-            assert!(kb.binds.iter().any(|bind| bind.action == expected));
-        }
     }
 
     #[test]
@@ -641,25 +815,23 @@ end
 keybinds:
   mod "lsuper"
   "$var.mod+ctrl+left" "resize-window-left"
-  "$var.mod+ctrl+left" "cluster-tile-swap-left"
-  "$var.mod+x" "quit" with scope "stack"
+  "$var.mod+ctrl+left" "monitor-focus left"
 end
 "#,
         );
         assert_eq!(kb.modifier, ModifierKey::LeftSuper);
-        assert_eq!(kb.binds.len(), 3);
+        assert_eq!(kb.binds.len(), 2);
         assert_eq!(kb.binds[0].scope, BindingScope::Field);
         assert_eq!(
             kb.binds[0].action,
             Action::ResizeWindow(crate::Direction::Left)
         );
         assert!(kb.binds[0].modifiers.left_super);
-        assert_eq!(kb.binds[1].scope, BindingScope::Tile);
+        assert_eq!(kb.binds[1].scope, BindingScope::Global);
         assert_eq!(
             kb.binds[1].action,
-            Action::ClusterTileSwap(crate::Direction::Left)
+            Action::MonitorFocus(crate::MonitorTarget::Direction(crate::Direction::Left))
         );
-        assert_eq!(kb.binds[2].scope, BindingScope::Stack);
     }
 
     #[test]
@@ -692,6 +864,34 @@ end
             parse_action("pan-field"),
             "always-pan must stay a separate, explicitly requested action"
         );
+    }
+
+    /// Configs written for earlier releases keep loading, and a key bound to
+    /// a removed action never runs that action's name as a command.
+    #[test]
+    fn retired_actions_leave_their_keys_unbound() {
+        let kb = parse(
+            r#"
+keybinds:
+  mod "super"
+  "$var.mod+a" "arrange-visible"
+  "$var.mod+shift+a" "undo_arrange" with repeat false
+  "$var.mod+shift+c" "cluster-mode"
+  "$var.mod+l" "cluster-layout cycle"
+  "$var.mod+left" "cluster-focus-left"
+  "$var.mod+ctrl+right" "tile swap right" with scope "tile"
+  "$var.mod+x" "quit" with scope "stack"
+  "$var.mod+n" "toggle-state"
+  "$var.mod+z" "bearings-show"
+  "$var.mod+shift+z" "bearings_toggle"
+  "$var.mod+comma" "trail-prev"
+  "$var.mod+period" "trail_next"
+  "$var.mod+t" "default-terminal"
+end
+"#,
+        );
+        assert_eq!(kb.binds.len(), 1);
+        assert_eq!(kb.binds[0].action, Action::OpenTerminal);
     }
 
     #[test]
@@ -732,11 +932,12 @@ mod spelling_tests {
         for line in fixture.lines() {
             let (input, expected) = line.split_once(" => ").expect("input => result");
             let input = unquote(input);
-            assert_eq!(
-                format!("{:?}", parse_action_checked(&input)),
-                expected,
-                "{input:?}"
-            );
+            let meaning = match parse_action_checked(&input) {
+                Ok(None) => "Retired".to_string(),
+                Ok(Some(action)) => format!("{:?}", Ok::<_, String>(action)),
+                Err(error) => format!("{:?}", Err::<Action, _>(error)),
+            };
+            assert_eq!(meaning, expected, "{input:?}");
             checked += 1;
         }
         assert!(checked > 300, "only {checked} spellings checked");
@@ -756,13 +957,10 @@ mod spelling_tests {
     #[test]
     fn every_alias_names_a_built_in_action() {
         for (old, current) in ACTION_ALIASES {
-            let example = if current.ends_with('-') {
-                let rest = if current.contains("slot") {
-                    "3"
-                } else {
-                    "left"
-                };
-                format!("{current}{rest}")
+            let example = if matches!(old, OldSpelling::PrefixThenWorkspace(_)) {
+                format!("{current}1")
+            } else if current.ends_with('-') {
+                format!("{current}left")
             } else if matches!(old, OldSpelling::Name(_)) {
                 current.to_string()
             } else {
@@ -806,18 +1004,18 @@ mod spelling_tests {
             );
             checked += 1;
         }
-        assert!(checked > 50, "only {checked} bindings checked");
+        assert!(checked > 30, "only {checked} bindings checked");
     }
 
     #[test]
     fn snake_case_commands_stay_commands() {
         assert_eq!(
             parse_action_checked("my_script --flag"),
-            Ok(Action::Spawn("my_script --flag".into()))
+            Ok(Some(Action::Spawn("my_script --flag".into())))
         );
         assert_eq!(
-            parse_action_checked("toggle_state"),
-            Ok(Action::ToggleState)
+            parse_action_checked("zoom_reset"),
+            Ok(Some(Action::ZoomReset))
         );
     }
 }

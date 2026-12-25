@@ -51,8 +51,9 @@ fn setup_with_focus(
     extra: &str,
     focus: &str,
 ) -> (Fixture, RustConnection, u32, u16, u16) {
-    let mut fixture =
-        Fixture::with_two_outputs(&format!("input:\n focus-mode \"{focus}\"\nend\n{extra}"));
+    let mut fixture = Fixture::with_two_outputs(&format!(
+        "alt-tab:\n all-monitors true\nend\ninput:\n focus-mode \"{focus}\"\nend\n{extra}"
+    ));
     let (connection, _) = x11rb::connect(Some(&fixture.display)).unwrap();
     let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
         panic!()
@@ -114,7 +115,7 @@ fn setup_with_focus(
     } else {
         x11_window(&connection, "Fullscreen negotiation")
     };
-    fixture.node("Fullscreen negotiation");
+    fixture.window("Fullscreen negotiation");
     if !initial_fullscreen {
         fullscreen(&connection, window, true);
     }
@@ -141,14 +142,14 @@ fn remote_focus_scenario(game: bool, keyboard: bool) {
         "animations:\n enabled false\nend\nrules:\n window-rule:\n title \"Fullscreen negotiation\"\n game {game}\n end\nend\n"
     );
     let (mut fixture, connection, window, width, height) = setup_with_focus(false, &extra, "hover");
-    let source = fixture.node("Fullscreen negotiation");
+    let source = fixture.window("Fullscreen negotiation");
     let (_queue, _state) = native_window_named(
         &fixture,
         "Remote focus",
         "halley.test.remote",
         [0, 0, u32::MAX, u32::MAX],
     );
-    let remote = fixture.node("Remote focus");
+    let remote = fixture.window("Remote focus");
     fullscreen_multi_output::place(&mut fixture, remote.id, true);
     let input = fullscreen_multi_output::Input::new(&fixture);
     input.motion(f64::from(width) / 2.0, f64::from(height) / 2.0);
@@ -237,7 +238,7 @@ fn remote_focus_scenario(game: bool, keyboard: bool) {
 fn initial_fullscreen_game_centers_its_first_windowed_video_mode() {
     let extra = "animations:\n enabled false\nend\nrules:\n window-rule:\n title \"Fullscreen negotiation\"\n game true\n end\nend\n";
     let (mut fixture, connection, window, width, height) = setup_with_config(true, extra);
-    let id = fixture.node("Fullscreen negotiation").id;
+    let id = fixture.window("Fullscreen negotiation").id;
     let input = fullscreen_multi_output::Input::new(&fixture);
     fullscreen(&connection, window, false);
     connection
@@ -322,7 +323,7 @@ end
         );
         let (mut fixture, connection, window, width, height) = setup_with_config(false, &extra);
         let input = fullscreen_multi_output::Input::new(&fixture);
-        let id = fixture.node("Fullscreen negotiation").id;
+        let id = fixture.window("Fullscreen negotiation").id;
         let observed = |snapshot: &serde_json::Value| {
             snapshot["windows"]
                 .as_array()
@@ -410,7 +411,7 @@ fn game_mode_requests_work_after_compositor_fullscreen_changes() {
         );
         let (mut fixture, connection, window, width, height) = setup_with_config(false, &extra);
         let input = fullscreen_multi_output::Input::new(&fixture);
-        let id = fixture.node("Fullscreen negotiation").id;
+        let id = fixture.window("Fullscreen negotiation").id;
         let atom = |name: &[u8]| {
             connection
                 .intern_atom(false, name)
@@ -528,10 +529,10 @@ fn game_mode_requests_work_after_compositor_fullscreen_changes() {
         }
         connection.unmap_window(window).unwrap().check().unwrap();
         wait_for("game withdrawn", || {
-            (!fixture.nodes().iter().any(|n| n.id == id)).then_some(())
+            (!fixture.windows().iter().any(|n| n.id == id)).then_some(())
         });
         connection.map_window(window).unwrap().check().unwrap();
-        fixture.node("Fullscreen negotiation");
+        fixture.window("Fullscreen negotiation");
         fullscreen(&connection, window, false);
         wait_for("remapped client can leave fullscreen", || {
             let state = input.state();
@@ -570,7 +571,7 @@ end
 "#,
     );
     let input = fullscreen_multi_output::Input::new(&fixture);
-    let id = fixture.node("Fullscreen negotiation").id;
+    let id = fixture.window("Fullscreen negotiation").id;
     let presented = || {
         input.state()["windows"]
             .as_array()
@@ -664,12 +665,12 @@ fn fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints() {
     thread::sleep(Duration::from_millis(500));
     let input = fullscreen_multi_output::Input::new(&fixture);
     let snapshot = input.state();
-    let node = fixture.node("Fullscreen negotiation");
+    let info = fixture.window("Fullscreen negotiation");
     let state = snapshot["windows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|state| state["id"] == node.id)
+        .find(|state| state["id"] == info.id)
         .unwrap();
     assert_eq!(
         state["fullscreen_configure_pending"], false,
@@ -781,7 +782,7 @@ fn game_mod_f_negotiates_windowed_state_and_keeps_client_modes_authoritative() {
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER; ordinary decorated game window"]
-fn windowed_game_has_an_ordinary_frame_and_survives_minimize_remap() {
+fn windowed_game_has_an_ordinary_frame_and_refuses_minimize() {
     let (mut fixture, connection, window, _width, _height) = setup_with_config(
         false,
         r##"
@@ -814,7 +815,7 @@ end
 "##,
     );
     let input = fullscreen_multi_output::Input::new(&fixture);
-    let id = fixture.node("Fullscreen negotiation").id;
+    let id = fixture.window("Fullscreen negotiation").id;
     let atom = |name: &[u8]| {
         connection
             .intern_atom(false, name)
@@ -899,28 +900,34 @@ end
     });
     let geometry = connection.get_geometry(window).unwrap().reply().unwrap();
     assert_eq!((geometry.width, geometry.height), (240, 160));
-    let (x, y, w, _) = rect();
-    click(x + w - 80, y - 16);
-    wait_for("minimize from the server frame", || {
-        let state = connection
-            .get_property(false, window, atom(b"WM_STATE"), atom(b"WM_STATE"), 0, 2)
-            .unwrap()
-            .reply()
-            .unwrap();
-        (state.value32().and_then(|mut v| v.next()) == Some(3)).then_some(())
-    });
-    assert_eq!(
+    // Halley has no minimized state: the window keeps showing, and the client
+    // is told so through ICCCM and EWMH instead of being left waiting.
+    let property = |name: &[u8], kind: u32| {
         connection
-            .get_window_attributes(window)
+            .get_property(false, window, atom(name), kind, 0, 32)
             .unwrap()
             .reply()
             .unwrap()
-            .map_state,
-        x11rb::protocol::xproto::MapState::UNVIEWABLE,
-        "minimize must hide the X11 frame as well as the compositor view"
+            .value32()
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    let atoms = u32::from(AtomEnum::ATOM);
+    assert!(
+        !property(b"_NET_WM_ALLOWED_ACTIONS", atoms).contains(&atom(b"_NET_WM_ACTION_MINIMIZE"))
     );
-    // A client may repeat the iconify request after observing the WM's own
-    // minimize. This is still the accepted state, not a failed new operation.
+    connection
+        .change_window_attributes(
+            window,
+            &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
+                .event_mask(EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY),
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+    while connection.poll_for_event().unwrap().is_some() {}
+    let wm_state = atom(b"WM_STATE");
     connection
         .send_event(
             false,
@@ -930,66 +937,28 @@ end
         )
         .unwrap();
     connection.flush().unwrap();
-    thread::sleep(Duration::from_millis(200));
-    let wm_state = connection
-        .get_property(false, window, atom(b"WM_STATE"), atom(b"WM_STATE"), 0, 2)
-        .unwrap()
-        .reply()
-        .unwrap();
+    wait_for("the refusal is published", || {
+        while let Some(event) = connection.poll_for_event().unwrap() {
+            if let x11rb::protocol::Event::PropertyNotify(event) = event
+                && event.atom == wm_state
+            {
+                return Some(());
+            }
+        }
+        None
+    });
+    assert_eq!(property(b"WM_STATE", wm_state).first(), Some(&1));
+    assert!(!property(b"_NET_WM_STATE", atoms).contains(&atom(b"_NET_WM_STATE_HIDDEN")));
     assert_eq!(
-        wm_state.value32().unwrap().next(),
-        Some(3),
-        "repeated minimize must remain iconic"
-    );
-    // Wine can unmap/remap the same XID while acknowledging iconification.
-    // That is still this minimized window, not a new fullscreen launch.
-    connection.unmap_window(window).unwrap().check().unwrap();
-    connection.map_window(window).unwrap().check().unwrap();
-    thread::sleep(Duration::from_millis(200));
-    assert_eq!(presented()["rect"], serde_json::Value::Null);
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(id)),
-        output: None,
-    }));
-    wait_for("restore remaps the X11 frame", || {
-        (connection
+        connection
             .get_window_attributes(window)
             .unwrap()
             .reply()
             .unwrap()
-            .map_state
-            == x11rb::protocol::xproto::MapState::VIEWABLE)
-            .then_some(())
-    });
-    wait_for("restored presentation is associated", || {
-        presented()["rect"].is_array().then_some(())
-    });
-    let (x, y, w, _) = rect();
-    click(x + w - 80, y - 16);
-    wait_for("second minimize", || {
-        presented()["rect"].is_null().then_some(())
-    });
-    connection.unmap_window(window).unwrap().check().unwrap();
-    thread::sleep(Duration::from_millis(200));
-    assert!(presented()["rect"].is_null());
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(id)),
-        output: None,
-    }));
-    wait_for(
-        "restore requests a fresh map when the client is unmapped",
-        || {
-            (connection
-                .get_window_attributes(window)
-                .unwrap()
-                .reply()
-                .unwrap()
-                .map_state
-                == x11rb::protocol::xproto::MapState::VIEWABLE
-                && presented()["rect"].is_array())
-            .then_some(())
-        },
+            .map_state,
+        x11rb::protocol::xproto::MapState::VIEWABLE
     );
+    assert!(presented()["rect"].is_array());
     let geometry = connection.get_geometry(window).unwrap().reply().unwrap();
     let r = rect();
     assert_eq!((geometry.width, geometry.height), (r.2 as u16, r.3 as u16));
@@ -1049,7 +1018,7 @@ end
         );
         let (mut fixture, connection, window, width, height) = setup_with_config(true, &extra);
         let input = fullscreen_multi_output::Input::new(&fixture);
-        let id = fixture.node("Fullscreen negotiation").id;
+        let id = fixture.window("Fullscreen negotiation").id;
         let presented = || {
             input.state()["windows"]
                 .as_array()

@@ -110,6 +110,7 @@ pub struct Session<D: SessionDriver> {
     pub(super) launch: super::launch::LaunchState,
     /// One-time onboarding state, persisted outside the configuration.
     pub(super) user_state: super::basics::UserState,
+    pub(super) hints: super::hints::Hints,
     pub pointer: Pointer,
     pub cursor: CursorManager,
     pub(crate) cursor_policy: super::cursor::Policy<D>,
@@ -124,6 +125,7 @@ pub struct Session<D: SessionDriver> {
     #[allow(dead_code)]
     pub(super) presentation_state: PresentationState,
     pub(super) commit_timing: super::commit_timing::Policy<D>,
+    pub(super) resizes: super::resizing::Resizes<D>,
     pub(super) dpms_requests: super::output_power::Requests<D>,
     pub(super) drm_syncobj_state: Option<DrmSyncobjState>,
     pub session_lock: crate::wayland::session_lock::State,
@@ -132,14 +134,15 @@ pub struct Session<D: SessionDriver> {
     pub(crate) config_source: super::config_source::ConfigSource,
     pub shell: crate::shell::state::ShellState,
     pub settings: super::RuntimeSettings,
-    pub nodes: crate::nodes::NodesState,
-    pub(crate) trail: crate::trail::TrailState,
-    pub clusters: crate::clusters::ClusterSystem,
+    pub windows: crate::window::records::WindowRecords,
+    pub(crate) tilings: crate::window::tilings::Tilings,
     pub(crate) api_subscriptions: crate::ipc::ApiSubscriptions,
     pub window_rules: crate::window::rules::WindowRulesState,
     pub(super) presentation_close_size_recovery:
         crate::window::recovery::PresentationCloseSizeRecovery,
     pub cameras: OutputCameras,
+    pub(crate) workspaces: super::workspaces::WorkspacesState,
+    pub(crate) decay: super::decay::DecayState,
     pub capture: crate::capture::CaptureState,
     pub interactions: super::InteractionState,
     pub(super) touch: super::touch::TouchState,
@@ -200,7 +203,6 @@ impl<D: SessionDriver> Session<D> {
         let x11_display = self.xwayland.display_name();
         self.launch
             .run_once(x11_display.as_deref(), self.cursor.size());
-        self.run_startup_cluster_commands();
     }
 
     pub(crate) fn run_autostart_reload(&mut self, commands: &[String]) {
@@ -218,10 +220,9 @@ impl<D: SessionDriver> Session<D> {
     }
 
     pub fn apply_system_color_scheme(&mut self, scheme: halley_config::SystemColorScheme) {
-        let changed = self.settings.set_system_color_scheme(scheme)
-            | self.nodes.set_system_color_scheme(scheme);
+        let changed = self.settings.set_system_color_scheme(scheme);
         if changed {
-            eventline::debug!("appearance: applied system colour scheme {scheme:?}");
+            tracing::debug!("appearance: applied system colour scheme {scheme:?}");
             self.request_redraw();
         }
     }
@@ -235,22 +236,27 @@ impl<D: SessionDriver> Session<D> {
     /// Show the startup configuration notice. A successful load is silent;
     /// only a configuration that failed to load is reported.
     pub fn initialize_config_notification(&mut self) {
-        if !self.config_source.take_startup_error() {
-            return;
+        if let Some(problem) = self.config_source.take_startup_error() {
+            self.show_config_error(Some(&problem));
         }
+    }
+
+    pub fn show_message(&mut self, text: &str) {
         let output = self.notification_output_name();
-        self.shell.overlays.show_config_error(
+        self.shell.overlays.show_message(
             output,
-            self.settings.overlays.notifications.error_duration_ms,
+            text,
+            self.settings.overlays.notifications.message_duration_ms,
             crate::frame_clock::monotonic_now(),
         );
         self.request_redraw();
     }
 
-    pub fn show_config_reload_error(&mut self) {
+    pub fn show_config_error(&mut self, problem: Option<&halley_config::ConfigDiagnostic>) {
         let output = self.notification_output_name();
         self.shell.overlays.show_config_error(
             output,
+            problem,
             self.settings.overlays.notifications.error_duration_ms,
             crate::frame_clock::monotonic_now(),
         );
@@ -265,43 +271,6 @@ impl<D: SessionDriver> Session<D> {
         {
             self.request_redraw();
         }
-    }
-
-    pub(crate) fn request_cluster_dissolution(
-        &mut self,
-        cluster_id: halley_core::cluster::ClusterId,
-    ) {
-        let Some(metadata) = self.clusters.metadata(cluster_id).cloned() else {
-            return;
-        };
-        if self.clusters.member_ids(cluster_id).is_empty() {
-            super::dissolve_cluster(self, cluster_id);
-            return;
-        }
-        if !self
-            .shell
-            .overlays
-            .show_cluster_delete(cluster_id, metadata.output, metadata.name)
-        {
-            return;
-        }
-        super::cancel_compositor_grab(self);
-        super::gesture::cancel_all(self);
-        super::touch::cancel_all(self);
-        self.request_redraw();
-    }
-
-    pub(crate) fn cancel_cluster_dissolution(&mut self) {
-        if self.shell.overlays.cancel_cluster_delete() {
-            self.request_redraw();
-        }
-    }
-
-    pub(crate) fn confirm_cluster_dissolution(&mut self) {
-        let Some((cluster_id, _)) = self.shell.overlays.take_cluster_delete() else {
-            return;
-        };
-        super::dissolve_cluster(self, cluster_id);
     }
 
     pub fn show_exit_confirmation(&mut self) {
@@ -343,8 +312,8 @@ impl<D: SessionDriver> Session<D> {
     }
 
     /// Shows (or reopens) the basics card without touching the one-time
-    /// automatic state. Used by the manual Lift action, `halleyctl basics`, and
-    /// the first-run path.
+    /// automatic state. Used by `halleyctl basics` and the first-run
+    /// path.
     pub fn show_basics_card(&mut self) -> bool {
         let output = self.notification_output_name();
         let rows = crate::render::overlays::basics::rows(&self.keyboard.binds);
@@ -355,7 +324,7 @@ impl<D: SessionDriver> Session<D> {
         ) {
             return false;
         }
-        eventline::info!("basics: showing the Halley basics card on {output}");
+        tracing::info!("basics: showing the Halley basics card on {output}");
         self.request_redraw();
         true
     }
@@ -371,47 +340,6 @@ impl<D: SessionDriver> Session<D> {
             return false;
         }
         self.user_state.dismiss_basics_card();
-        self.request_redraw();
-        true
-    }
-
-    /// Shows the one-time explanation for an automatic decay collapse.
-    ///
-    /// Both the automatic and the manual collapse paths share one seam, so this
-    /// is called for every collapse and the trigger decides: a manual `Mod+N`
-    /// collapse is silent, because the user performed it deliberately and saw
-    /// it happen. An automatic collapse explains itself once per user state,
-    /// not once per application or session, and only as an ordinary non-modal
-    /// notification. It never takes keyboard focus; clicking it restores and
-    /// focuses the collapsed window `id`. It uses the longer error duration so
-    /// there is time to read and click it.
-    pub fn note_collapse(
-        &mut self,
-        decay: bool,
-        id: halley_core::field::NodeId,
-        title: &str,
-        app_id: Option<&str>,
-    ) -> bool {
-        let trigger = super::decay_notice::CollapseTrigger::for_decay(decay);
-        if !super::decay_notice::explanation_due(trigger, self.user_state.decay_notice_shown()) {
-            return false;
-        }
-        let output = self.notification_output_name();
-        let zoom_fit_key = super::decay_notice::zoom_fit_key(&self.keyboard.binds);
-        let message = super::decay_notice::collapsed_into_node_message(
-            title,
-            app_id,
-            zoom_fit_key.as_deref(),
-        );
-        self.shell.overlays.show_decay_notice(
-            output.clone(),
-            message,
-            id,
-            self.settings.overlays.notifications.error_duration_ms,
-            crate::frame_clock::monotonic_now(),
-        );
-        self.user_state.record_decay_notice_shown();
-        eventline::info!("decay: explaining the first automatic collapse on {output}");
         self.request_redraw();
         true
     }
@@ -471,25 +399,21 @@ impl<D: SessionDriver> Session<D> {
             || window_rules_redraw
             || cursor_changed
             || cursor_visibility_changed;
-        let nodes_redraw = self
-            .nodes
-            .reload(config, crate::frame_clock::monotonic_now());
-        self.trail.reload(config.trail);
-        let bearings_redraw = self.shell.bearings.reload(config.bearings);
         let zoom_indicator_redraw = self
             .shell
             .overlays
             .reload_zoom_indicator(&config.overlays.zoom_indicator);
-        let clusters_redraw = self
-            .clusters
-            .reload(config.clusters, config.animations.cluster);
         let font_redraw = self.render.ui_text.reload_font(&config.font);
         if D::BACKEND_KIND == crate::input::keybinds::BackendKind::Tty
             && self.settings.debug.disable_explicit_sync != config.debug.disable_explicit_sync
         {
-            eventline::info!(
+            tracing::info!(
                 "config: debug.disable-explicit-sync changed; restart Halley to apply it"
             );
+        }
+        super::workspaces::set_layouts(self, &config.workspaces.layouts);
+        if self.settings.decay != config.decay {
+            super::decay::wake(self);
         }
         self.settings.reload_non_input(config);
         if decorations_changed {
@@ -501,6 +425,7 @@ impl<D: SessionDriver> Session<D> {
                 &self.settings.font,
             );
         }
+        self.shell.overlays.set_animations(&config.animations);
         self.window_animations.reload(config.animations.clone());
         self.render
             .window_close_animations
@@ -520,18 +445,7 @@ impl<D: SessionDriver> Session<D> {
                 .fullscreen_textures
                 .remove_owner(crate::render::fullscreen_texture::TextureTransitionOwner::Maximize);
         }
-        if nodes_redraw {
-            crate::nodes::reconcile_landmarks(self, None);
-        }
-        if redraw
-            || nodes_redraw
-            || bearings_redraw
-            || zoom_indicator_redraw
-            || clusters_redraw
-            || font_redraw
-            || fullscreen_redraw
-            || maximize_redraw
-        {
+        if redraw || zoom_indicator_redraw || font_redraw || fullscreen_redraw || maximize_redraw {
             self.request_redraw();
         }
     }
@@ -544,15 +458,7 @@ impl<D: SessionDriver> Session<D> {
             return false;
         }
         self.fullscreen
-            .stable_fullscreen_surface_on_output_matching(output, now, |surface| {
-                crate::presentation::surface_workspace_is_active(
-                    &self.clusters,
-                    &self.nodes,
-                    surface,
-                    &output.name(),
-                    now,
-                )
-            })
+            .stable_fullscreen_surface_on_output(output, now)
             .is_none_or(|surface| self.window_rules.opacity(surface) < 0.999)
     }
 
@@ -562,7 +468,7 @@ impl<D: SessionDriver> Session<D> {
             .space
             .elements()
             .cloned()
-            .chain(self.wayland.collapsed.values().cloned())
+            .chain(self.wayland.offstage.values().cloned())
             .chain(self.wayland.unmapped.values().cloned())
             .collect::<Vec<_>>();
         let mut changed = false;
@@ -595,7 +501,7 @@ impl<D: SessionDriver> Session<D> {
             .space
             .elements()
             .cloned()
-            .chain(self.wayland.collapsed.values().cloned())
+            .chain(self.wayland.offstage.values().cloned())
             .chain(self.wayland.unmapped.values().cloned())
             .collect::<Vec<_>>();
         let mut changed = false;
@@ -612,6 +518,56 @@ impl<D: SessionDriver> Session<D> {
                 || before.border != after.border;
         }
         changed
+    }
+
+    /// Retry a fullscreen change the app has already answered, without waiting
+    /// for it to commit again. Returns whether the change was accepted.
+    pub(crate) fn retry_native_fullscreen_commit(
+        &mut self,
+        surface: &WlSurface,
+        window: &smithay::desktop::Window,
+        now: std::time::Duration,
+    ) -> bool {
+        let textures = &mut self.render.fullscreen_textures;
+        let has_snapshot = textures.awaiting_target(surface);
+        let owner = crate::render::fullscreen_texture::TextureTransitionOwner::Fullscreen;
+        // Validate the current tree again: a newer commit may have
+        // replaced the complete endpoint which originally armed the wait.
+        let ready = !has_snapshot
+            || self.driver.with_renderer(|renderer| {
+                textures
+                    .prepare_target(renderer, window, owner)
+                    .unwrap_or(false)
+            });
+        let buffer_size =
+            smithay::backend::renderer::utils::with_renderer_surface_state(surface, |state| {
+                state.surface_size()
+            })
+            .flatten();
+        if self.fullscreen.handle_commit(
+            &mut self.wayland,
+            &self.cameras,
+            surface,
+            buffer_size,
+            ready,
+            now,
+        ) {
+            if has_snapshot {
+                // prepare_target succeeded in the same event-loop turn,
+                // so capture_target adopts that exact validated endpoint.
+                let _ = self
+                    .driver
+                    .with_renderer(|renderer| textures.capture_target(renderer, window, owner));
+            }
+            true
+        } else {
+            // A newer incomplete tree or incompatible protocol state
+            // needs another client commit, rather than repeated GPU
+            // captures of the same rejected endpoint on every frame.
+            self.fullscreen
+                .defer_native_size_retry_until_commit(surface);
+            false
+        }
     }
 
     pub fn cleanup_fullscreen(&mut self, now: std::time::Duration) -> bool {
@@ -634,45 +590,7 @@ impl<D: SessionDriver> Session<D> {
             else {
                 continue;
             };
-            let textures = &mut self.render.fullscreen_textures;
-            let has_snapshot = textures.awaiting_target(&surface);
-            let owner = crate::render::fullscreen_texture::TextureTransitionOwner::Fullscreen;
-            // Validate the current tree again: a newer commit may have
-            // replaced the complete endpoint which originally armed the wait.
-            let ready = !has_snapshot
-                || self.driver.with_renderer(|renderer| {
-                    textures
-                        .prepare_target(renderer, &window, owner)
-                        .unwrap_or(false)
-                });
-            let buffer_size =
-                smithay::backend::renderer::utils::with_renderer_surface_state(&surface, |state| {
-                    state.surface_size()
-                })
-                .flatten();
-            if self.fullscreen.handle_commit(
-                &mut self.wayland,
-                &self.cameras,
-                &surface,
-                buffer_size,
-                ready,
-                now,
-            ) {
-                if has_snapshot {
-                    // prepare_target succeeded in the same event-loop turn,
-                    // so capture_target adopts that exact validated endpoint.
-                    let _ = self.driver.with_renderer(|renderer| {
-                        textures.capture_target(renderer, &window, owner)
-                    });
-                }
-                native_started = true;
-            } else {
-                // A newer incomplete tree or incompatible protocol state
-                // needs another client commit, rather than repeated GPU
-                // captures of the same rejected endpoint on every frame.
-                self.fullscreen
-                    .defer_native_size_retry_until_commit(&surface);
-            }
+            native_started |= self.retry_native_fullscreen_commit(&surface, &window, now);
         }
         let cleanup = self.fullscreen.cleanup(now);
         let maximize_cleanup = self.maximize.cleanup(now);
@@ -694,28 +612,34 @@ impl<D: SessionDriver> Session<D> {
         output: &smithay::output::Output,
         now: std::time::Duration,
     ) -> bool {
-        let workspace =
-            crate::presentation::active_workspace_on_output(&self.clusters, &output.name(), now);
         let frame = self
             .wayland
             .space
             .output_geometry(output)
-            .and_then(|geometry| {
-                self.fullscreen
-                    .camera_frame_matching(output, geometry, now, |surface| {
-                        crate::presentation::workspace_for_surface(
-                            &self.clusters,
-                            &self.nodes,
-                            surface,
-                        ) == workspace
-                    })
+            .and_then(|geometry| self.fullscreen.camera_frame(output, geometry, now))
+            .map(|mut frame| {
+                // The Field stays where it is behind a pinned window, also while
+                // that goes back to its place.
+                let pinned = self.windows.records().any(|record| {
+                    super::pins::is_pinned(record)
+                        && record.shown()
+                        && record.output == output.name()
+                        && (self.fullscreen.is_fullscreen_or_pending(&record.surface)
+                            || self.fullscreen.has_presentation(&record.surface, now))
+                });
+                if pinned && let Some(view) = self.cameras.field_restore_view(&output.name()) {
+                    frame.center = view.center;
+                }
+                frame
             });
         if let Some(frame) = frame {
             let field_changed = self.cameras.apply_field_maximize(&output.name(), None);
             field_changed | self.cameras.apply_fullscreen(&output.name(), Some(frame))
         } else {
             let fullscreen_changed = self.cameras.apply_fullscreen(&output.name(), None);
-            let maximize_progress = self.maximize.camera_progress(output, workspace, now);
+            let maximize_progress =
+                self.maximize
+                    .camera_progress(output, self.workspaces.showing(&output.name()), now);
             fullscreen_changed
                 | self
                     .cameras
@@ -740,7 +664,7 @@ impl<D: SessionDriver> Session<D> {
             })
             .cloned()
             .or_else(|| {
-                self.nodes
+                self.windows
                     .records()
                     .find(|record| {
                         record.window.x11_surface().is_some()

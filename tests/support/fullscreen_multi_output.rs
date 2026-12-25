@@ -118,7 +118,7 @@ fn x11_apps_and_games_cross_monitor_alt_tab_preserve_fullscreen() {
 pub(super) fn place(fixture: &mut Fixture, id: u64, second: bool) {
     let target = if second { "winit-2" } else { "winit" };
     if fixture
-        .nodes()
+        .windows()
         .into_iter()
         .find(|n| n.id == id)
         .unwrap()
@@ -138,7 +138,7 @@ pub(super) fn place(fixture: &mut Fixture, id: u64, second: bool) {
     }
     wait_for("window transferred to intended output", || {
         fixture
-            .nodes()
+            .windows()
             .into_iter()
             .find(|n| n.id == id && n.output.as_deref() == Some(target))
             .map(|_| ())
@@ -148,7 +148,7 @@ pub(super) fn place(fixture: &mut Fixture, id: u64, second: bool) {
 fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
     eprintln!("two-output fullscreen: x11={x11_source} game={game} owner={owner} second={second}");
     let extra = format!(
-        "animations:\n enabled false\nend\ninput:\n focus-mode \"click\"\nend\nrules:\n window-rule:\n app-id \"halley.test.fullscreen\"\n game {game}\n end\nend\n"
+        "alt-tab:\n all-monitors true\nend\nanimations:\n enabled false\nend\ninput:\n focus-mode \"click\"\nend\nrules:\n window-rule:\n app-id \"halley.test.fullscreen\"\n game {game}\n end\nend\n"
     );
     let mut fixture = Fixture::with_two_outputs(&extra);
     wait_for("two advertised outputs", || {
@@ -189,7 +189,7 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         native = Some((queue, state));
         None
     };
-    let source = fixture.node("Multi-output fullscreen source");
+    let source = fixture.window("Multi-output fullscreen source");
     place(&mut fixture, source.id, second);
     let (_remote_queue, _remote_state) = native_window_named(
         &fixture,
@@ -197,7 +197,7 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         "halley.test.remote",
         [0, 0, u32::MAX, u32::MAX],
     );
-    let remote = fixture.node("Other-monitor destination");
+    let remote = fixture.window("Other-monitor destination");
     place(&mut fixture, remote.id, !second);
     let (_local_queue, _local_state) = native_window_named(
         &fixture,
@@ -205,13 +205,13 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         "halley.test.local",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let local = fixture.node("Same-monitor control");
+    let local = fixture.window("Same-monitor control");
     place(&mut fixture, local.id, second);
     request_native_focus(&mut fixture, source.id);
-    let source = fixture.node("Multi-output fullscreen source");
-    let remote = fixture.node("Other-monitor destination");
+    let source = fixture.window("Multi-output fullscreen source");
+    let remote = fixture.window("Other-monitor destination");
     assert_ne!(source.output, remote.output);
-    assert_eq!(source.output, fixture.node("Same-monitor control").output);
+    assert_eq!(source.output, fixture.window("Same-monitor control").output);
     let output_name = source.output.as_ref().unwrap().clone();
     let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
         panic!()
@@ -359,10 +359,10 @@ fn scenario(x11_source: bool, game: bool, owner: &str, second: bool) {
         .find(|window| window["id"] == local.id)
         .unwrap();
     let viewport = &selected["viewport"];
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: (viewport[0].as_i64().unwrap() + viewport[2].as_i64().unwrap() + 80) as i32,
         y: viewport[1].as_i64().unwrap() as i32 + 120,
-        selector: Some(NodeSelector::Id(local.id)),
+        selector: Some(WindowSelector::Id(local.id)),
         output: None,
     }));
     input.preview(local.id);
@@ -446,5 +446,107 @@ fn assert_fullscreen_pixels(fixture: &mut Fixture, output: &str, white: bool) {
             },
             "fullscreen no longer fills {output} at {x},{y}: {pixel:?}"
         );
+    }
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; Alt+Tab on one of two monitors"]
+fn alt_tab_stays_on_the_monitor_in_use() {
+    let mut fixture = Fixture::with_two_outputs("animations:\n enabled false\nend\n");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let mut clients = Vec::new();
+    for (title, remote) in [("near", false), ("other", false), ("far", true)] {
+        clients.push(native_window_named(
+            &fixture,
+            title,
+            "halley.test.alt-tab",
+            [0, full, 0, full],
+        ));
+        let id = fixture.window(title).id;
+        place(&mut fixture, id, remote);
+    }
+    let [near, other, far] = ["near", "other", "far"].map(|title| fixture.window(title).id);
+    let focus = |fixture: &mut Fixture, id| {
+        request_native_focus(fixture, id);
+        thread::sleep(Duration::from_millis(200));
+    };
+    focus(&mut fixture, other);
+    focus(&mut fixture, near);
+    let far_screen = capture_frame_pixels_on(&mut fixture, Some("winit-2")).0;
+    let near_screen = capture_frame_pixels_on(&mut fixture, Some("winit")).0;
+
+    // Round and round, it never gets to the window on the other monitor.
+    input.key(56, true);
+    for expected in [other, near, other] {
+        input.key(15, true);
+        assert_eq!(input.key(15, false)["preview"], expected);
+    }
+    assert!(capture_frame_pixels_on(&mut fixture, Some("winit")).0 != near_screen);
+    assert!(
+        capture_frame_pixels_on(&mut fixture, Some("winit-2")).0 == far_screen,
+        "nothing shows there"
+    );
+    input.commit(other);
+
+    // A window on its own has nothing to switch to.
+    focus(&mut fixture, far);
+    input.key(56, true);
+    input.key(15, true);
+    assert_eq!(input.key(15, false)["open"], false);
+    input.key(56, false);
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; focus follows the mouse between monitors"]
+fn moving_the_mouse_to_a_monitor_focuses_what_was_used_there() {
+    for enabled in [true, false] {
+        let mut fixture = Fixture::with_two_outputs(&format!(
+            "animations:\n enabled false\nend\ninput:\n focus-monitor-on-enter {enabled}\n focus-monitor-delay-ms 300\nend\n"
+        ));
+        let input = Input::new(&fixture);
+        let full = u32::MAX;
+        let mut clients = Vec::new();
+        for (title, remote) in [("near", false), ("other", false), ("far", true)] {
+            clients.push(native_window_named(
+                &fixture,
+                title,
+                "halley.test.crossing",
+                [0, full, 0, full],
+            ));
+            let id = fixture.window(title).id;
+            place(&mut fixture, id, remote);
+        }
+        let [near, other, far] = ["near", "other", "far"].map(|title| fixture.window(title).id);
+        // Corners without a window, so that only the monitor can matter.
+        let (here, there) = ((3.0, 3.0), (1283.0, 3.0));
+        let stay = || thread::sleep(Duration::from_millis(500));
+        input.motion(here.0, here.1);
+        stay();
+        request_native_focus(&mut fixture, other);
+        request_native_focus(&mut fixture, near);
+        input.motion(here.0, here.1);
+        input.motion(here.0 + 1.0, here.1);
+        stay();
+        assert_eq!(input.state()["focused"], near);
+
+        // Only passing through.
+        input.motion(there.0, there.1);
+        input.motion(here.0, here.1);
+        stay();
+        assert_eq!(input.state()["focused"], near);
+
+        input.motion(there.0, there.1);
+        assert_eq!(input.state()["focused"], near, "not yet");
+        stay();
+        let state = input.state();
+        assert_eq!(state["focused"], if enabled { far } else { near });
+        assert_eq!(
+            state["selected_output"],
+            if enabled { "winit-2" } else { "winit" }
+        );
+        input.motion(here.0, here.1);
+        stay();
+        assert_eq!(input.state()["focused"], near, "back to the last one used");
     }
 }

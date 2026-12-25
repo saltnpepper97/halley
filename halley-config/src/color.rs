@@ -124,7 +124,7 @@ mod tests {
             assert!(result.is_ok(), "line {}: {line:?} panicked", index + 1);
             checked += 1;
         }
-        assert!(checked >= 15, "only {checked} colour settings found");
+        assert!(checked >= 13, "only {checked} colour settings found");
     }
 
     #[test]

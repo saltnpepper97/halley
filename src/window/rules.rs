@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use halley_config::{WindowClusterParticipation, WindowRule, WindowSpawnPlacement};
+use halley_config::{WindowRule, WindowSpawnPlacement};
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::compositor::with_states;
@@ -10,6 +10,7 @@ use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedWindowRule {
     pub open_on_output: Option<String>,
+    pub open_on_workspace: Option<halley_config::WorkspaceTarget>,
     pub open_focused: Option<bool>,
     pub open_position: Option<(i32, i32)>,
     pub open_fullscreen: bool,
@@ -23,8 +24,8 @@ pub struct ResolvedWindowRule {
     pub block_screencast: bool,
     pub block_screenshot: bool,
     pub game: Option<bool>,
+    pub tile: Option<bool>,
     pub spawn_placement: WindowSpawnPlacement,
-    pub cluster_participation: WindowClusterParticipation,
     pub matched: bool,
 }
 
@@ -32,6 +33,7 @@ impl Default for ResolvedWindowRule {
     fn default() -> Self {
         Self {
             open_on_output: None,
+            open_on_workspace: None,
             open_focused: None,
             open_position: None,
             open_fullscreen: false,
@@ -45,8 +47,8 @@ impl Default for ResolvedWindowRule {
             block_screencast: false,
             block_screenshot: false,
             game: None,
+            tile: None,
             spawn_placement: WindowSpawnPlacement::Default,
-            cluster_participation: WindowClusterParticipation::Layout,
             matched: false,
         }
     }
@@ -156,6 +158,9 @@ impl WindowRulesState {
             if let Some(v) = &rule.open_on_output {
                 resolved.open_on_output = Some(v.clone());
             }
+            if let Some(v) = &rule.open_on_workspace {
+                resolved.open_on_workspace = Some(v.clone());
+            }
             if rule.initial_size.0.is_some() {
                 resolved.initial_size.0 = rule.initial_size.0;
             }
@@ -186,11 +191,11 @@ impl WindowRulesState {
             if let Some(v) = rule.game {
                 resolved.game = Some(v);
             }
+            if let Some(v) = rule.tile {
+                resolved.tile = Some(v);
+            }
             if let Some(v) = rule.spawn_placement {
                 resolved.spawn_placement = v;
-            }
-            if let Some(v) = rule.cluster_participation {
-                resolved.cluster_participation = v;
             }
             if !rule.compose {
                 break;
@@ -289,10 +294,12 @@ mod tests {
         let state = WindowRulesState::new(vec![
             WindowRule {
                 open_on_output: None,
+                open_on_workspace: None,
                 open_focused: None,
                 open_position: None,
                 open_fullscreen: None,
                 open_maximized: None,
+                tile: None,
                 compose: false,
                 match_all: false,
                 matches_any: vec![],
@@ -309,14 +316,15 @@ mod tests {
                 block_screencast: Some(true),
                 game: Some(true),
                 spawn_placement: Some(WindowSpawnPlacement::Center),
-                cluster_participation: Some(WindowClusterParticipation::Float),
             },
             WindowRule {
                 open_on_output: None,
+                open_on_workspace: None,
                 open_focused: None,
                 open_position: None,
                 open_fullscreen: None,
                 open_maximized: None,
+                tile: None,
                 compose: false,
                 match_all: false,
                 matches_any: vec![],
@@ -333,7 +341,6 @@ mod tests {
                 block_screencast: Some(false),
                 game: Some(false),
                 spawn_placement: Some(WindowSpawnPlacement::Cursor),
-                cluster_participation: Some(WindowClusterParticipation::Layout),
             },
         ]);
         let resolved = state.resolve_identity(&WindowIdentity {
@@ -345,10 +352,6 @@ mod tests {
         assert!(resolved.block_screencast);
         assert_eq!(resolved.game, Some(true));
         assert_eq!(resolved.initial_size, (Some(800), Some(600)));
-        assert_eq!(
-            resolved.cluster_participation,
-            WindowClusterParticipation::Float
-        );
         assert_eq!(
             state.resolve_identity(&WindowIdentity::default()),
             ResolvedWindowRule::default()

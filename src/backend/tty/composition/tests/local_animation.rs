@@ -130,7 +130,7 @@ fn notifications_do_not_keep_the_other_output_redrawing_or_damage_its_reused_buf
         let now = Duration::from_millis(tick as u64 * 15);
         if tick == 0 || tick == 42 {
             let owner = if tick == 0 { "DP-1" } else { "DP-2" };
-            overlays.show_config_error(owner.into(), 240, now);
+            overlays.show_config_error(owner.into(), None, 240, now);
         }
         overlays.wakeup(now);
         for (index, output) in ["DP-1", "DP-2"].into_iter().enumerate() {

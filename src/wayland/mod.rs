@@ -14,8 +14,7 @@ pub use capture::{ext_image_copy_capture, wlr_screencopy};
 pub(crate) use data_transfer::{clipboard_helper, screenshot_clipboard};
 pub use data_transfer::{dnd, selection};
 pub use desktop::{
-    decoration, ext_workspace, foreign_toplevel, fullscreen, layer_shell, popup, surface_dismissal,
-    xdg_shell,
+    decoration, ext_workspace, foreign_toplevel, fullscreen, layer_shell, popup, xdg_shell,
 };
 pub use input::{focus, text_input};
 pub use output::display_scale;
@@ -28,7 +27,7 @@ pub use surface::{
 };
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use smithay::desktop::{LayerSurface, PopupManager, Space, Window};
@@ -77,6 +76,12 @@ struct WindowOutputState {
 }
 
 struct WindowOutput(Arc<WindowOutputState>);
+
+/// Set while a window is hidden behind others, although it stays mapped.
+struct WindowHidden(AtomicBool);
+
+/// Set while a window belongs to its monitor instead of the Field.
+struct WindowPinned(AtomicBool);
 
 struct WindowPresentationOwner(RwLock<Option<u32>>);
 
@@ -148,6 +153,40 @@ pub fn window_output_name(window: &Window) -> Option<String> {
         .map(|owner| window_output_state_name(&owner.0, 0))
 }
 
+/// Hide a mapped window from every output, or show it again. A hidden one is
+/// neither drawn nor given input.
+pub fn set_window_hidden(window: &Window, hidden: bool) {
+    window
+        .user_data()
+        .get_or_insert_threadsafe(|| WindowHidden(AtomicBool::new(hidden)))
+        .0
+        .store(hidden, Ordering::Relaxed);
+}
+
+pub fn window_hidden(window: &Window) -> bool {
+    window
+        .user_data()
+        .get::<WindowHidden>()
+        .is_some_and(|hidden| hidden.0.load(Ordering::Relaxed))
+}
+
+/// Say whether a window belongs to its monitor instead of the Field. Its place
+/// in the `Space` then means the place on screen.
+pub fn set_window_pinned(window: &Window, pinned: bool) {
+    window
+        .user_data()
+        .get_or_insert_threadsafe(|| WindowPinned(AtomicBool::new(pinned)))
+        .0
+        .store(pinned, Ordering::Relaxed);
+}
+
+pub fn window_pinned(window: &Window) -> bool {
+    window
+        .user_data()
+        .get::<WindowPinned>()
+        .is_some_and(|pinned| pinned.0.load(Ordering::Relaxed))
+}
+
 /// Associates an override-redirect X11 surface with the managed X11 window
 /// whose presentation transform it must inherit.
 pub fn set_window_presentation_owner(window: &Window, owner: Option<u32>) {
@@ -173,6 +212,11 @@ pub fn window_presentation_owner(window: &Window) -> Option<u32> {
 }
 
 pub fn window_is_on_output(window: &Window, output: &Output, primary: &Output) -> bool {
+    !window_hidden(window) && window_belongs_to_output(window, output, primary)
+}
+
+/// Whether a window is one of a monitor's, hidden or not.
+pub fn window_belongs_to_output(window: &Window, output: &Output, primary: &Output) -> bool {
     window_output_name(window)
         .map(|owner| owner == output.name())
         // Windows are assigned during their initial map. Retaining this
@@ -272,8 +316,8 @@ pub struct WaylandState {
     /// primary-selection instead of buffering a second clipboard in Halley.
     pub ext_data_control_state: DataControlState,
     /// Staging `ext-workspace-v1`. Every manager binding, group handle, and
-    /// workspace handle the compositor has advertised lives here; the cluster
-    /// model itself stays in `Session::clusters`.
+    /// workspace handle the compositor has advertised lives here; what they
+    /// describe comes from `session::workspace`.
     pub ext_workspace_state: ext_workspace::State,
     pub foreign_toplevel_state: foreign_toplevel::State,
     /// Tracks popup trees once for both xdg-toplevel and layer-shell roots.
@@ -292,11 +336,11 @@ pub struct WaylandState {
     /// buffer to show, without mixing placement policy into surface
     /// lifecycle tracking.
     pub unmapped: HashMap<WlSurface, Window>,
-    /// Buffer-backed toplevels intentionally removed from `space` because
-    /// Halley is representing them as nodes. Keeping the protocol object
-    /// here lets commits, null-buffer unmaps, and destruction continue to
-    /// follow the normal Wayland lifecycle while the client is collapsed.
-    pub collapsed: HashMap<WlSurface, Window>,
+    /// Buffer-backed toplevels intentionally removed from `space`, because
+    /// their workspace is not showing.
+    /// Keeping the protocol object here lets commits, null-buffer unmaps, and
+    /// destruction continue to follow the normal Wayland lifecycle meanwhile.
+    pub offstage: HashMap<WlSurface, Window>,
     /// Last mapped position retained across a null-buffer unmap. Initial maps
     /// have no entry and use normal placement policy.
     pub unmapped_locations: HashMap<WlSurface, Point<i32, Logical>>,
@@ -414,7 +458,7 @@ impl WaylandState {
             space: Space::default(),
             managed_windows: crate::window::ManagedWindowStack::default(),
             unmapped: HashMap::new(),
-            collapsed: HashMap::new(),
+            offstage: HashMap::new(),
             unmapped_locations: HashMap::new(),
             unmapped_layers: HashSet::new(),
             focused_layer: None,
@@ -459,13 +503,13 @@ impl ClientData for ClientState {
                 static CLOSED_CLIENTS: AtomicU64 = AtomicU64::new(0);
                 let count = CLOSED_CLIENTS.fetch_add(1, Ordering::Relaxed) + 1;
                 if count == 1 || count.is_multiple_of(256) {
-                    eventline::debug!(
+                    tracing::debug!(
                         "wayland clients disconnected normally count={count} latest={client_id:?}"
                     );
                 }
             }
             DisconnectReason::ProtocolError(error) => {
-                eventline::warn!(
+                tracing::warn!(
                     "wayland client {client_id:?} disconnected after protocol error: {error:?}"
                 );
             }

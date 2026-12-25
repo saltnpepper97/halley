@@ -166,7 +166,7 @@ impl ScreenCastInterface {
                 }
                 Ok(halley_ipc::SourceChooserResponse::Cancelled) => Ok((1, Vardict::new())),
                 Ok(halley_ipc::SourceChooserResponse::Failed { message }) | Err(message) => {
-                    eventline::warn!("source chooser failed: {message}");
+                    tracing::warn!("source chooser failed: {message}");
                     Ok((2, Vardict::new()))
                 }
             }
@@ -213,7 +213,7 @@ impl ScreenCastInterface {
                 {
                     Ok(stream) => stream,
                     Err(err) => {
-                        eventline::warn!("could not start PipeWire stream: {err}");
+                        tracing::warn!("could not start PipeWire stream: {err}");
                         return Ok((2, Vardict::new()));
                     }
                 };

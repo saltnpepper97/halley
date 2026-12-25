@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 
+use halley_config::CarrySide;
 use resvg::{tiny_skia, usvg};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::Id;
@@ -14,25 +15,46 @@ use crate::titlebar::Control;
 
 const RASTER_SIZE: u32 = 64;
 const CLOSE: &[u8] = include_bytes!("../../assets/titlebars/close.svg");
-const MINIMIZE: &[u8] = include_bytes!("../../assets/titlebars/minimize.svg");
 const MAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/maximize.svg");
+const CARRY_LEFT: &[u8] = include_bytes!("../../assets/titlebars/carry-left.svg");
+const CARRY_RIGHT: &[u8] = include_bytes!("../../assets/titlebars/carry-right.svg");
+const CARRY_TOP: &[u8] = include_bytes!("../../assets/titlebars/carry-top.svg");
+const CARRY_BOTTOM: &[u8] = include_bytes!("../../assets/titlebars/carry-bottom.svg");
 const UNMAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/unmaximize.svg");
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Icon {
     Close,
-    Minimize,
     Maximize,
     Unmaximize,
+    CarryLeft,
+    CarryRight,
+    CarryTop,
+    CarryBottom,
 }
 
+const ICONS: [(Icon, &[u8]); 7] = [
+    (Icon::Close, CLOSE),
+    (Icon::Maximize, MAXIMIZE),
+    (Icon::Unmaximize, UNMAXIMIZE),
+    (Icon::CarryLeft, CARRY_LEFT),
+    (Icon::CarryRight, CARRY_RIGHT),
+    (Icon::CarryTop, CARRY_TOP),
+    (Icon::CarryBottom, CARRY_BOTTOM),
+];
+
 impl Icon {
-    fn for_control(control: Control, maximized: bool) -> Self {
+    fn for_control(control: Control, maximized: bool, drawer: CarrySide) -> Self {
         match control {
             Control::Close => Self::Close,
-            Control::Minimize => Self::Minimize,
             Control::Maximize if maximized => Self::Unmaximize,
             Control::Maximize => Self::Maximize,
+            Control::Carry => match drawer {
+                CarrySide::Left => Self::CarryLeft,
+                CarrySide::Right => Self::CarryRight,
+                CarrySide::Top => Self::CarryTop,
+                CarrySide::Bottom => Self::CarryBottom,
+            },
         }
     }
 }
@@ -42,6 +64,7 @@ pub struct TitlebarRenderer {
     context: Option<ContextId<GlesTexture>>,
     icons: HashMap<Icon, WindowTexture>,
     failed: bool,
+    drawer: CarrySide,
 }
 
 /// One titlebar button glyph: which icon, drawn where, in what tint.
@@ -57,6 +80,12 @@ pub struct ControlRequest {
 }
 
 impl TitlebarRenderer {
+    /// The side the drawer is on for the monitor being drawn. The carry
+    /// button points to it.
+    pub fn set_drawer_side(&mut self, side: CarrySide) {
+        self.drawer = side;
+    }
+
     pub fn control_element(
         &mut self,
         renderer: &mut GlesRenderer,
@@ -76,12 +105,14 @@ impl TitlebarRenderer {
         }
         if let Err(err) = self.ensure(renderer) {
             if !self.failed {
-                eventline::warn!("titlebars: failed to prepare bundled button masks: {err}");
+                tracing::warn!("titlebars: failed to prepare bundled button masks: {err}");
                 self.failed = true;
             }
             return None;
         }
-        let icon = self.icons.get(&Icon::for_control(control, maximized))?;
+        let icon = self
+            .icons
+            .get(&Icon::for_control(control, maximized, self.drawer))?;
         let texture = icon.texture.clone();
         let base = icon.render_element(id, destination, alpha);
         decorations.texture_element_with_radii(
@@ -96,18 +127,13 @@ impl TitlebarRenderer {
 
     fn ensure(&mut self, renderer: &mut GlesRenderer) -> Result<(), Box<dyn Error>> {
         let context = renderer.context_id();
-        if self.context.as_ref() == Some(&context) && self.icons.len() == 4 {
+        if self.context.as_ref() == Some(&context) && self.icons.len() == ICONS.len() {
             return Ok(());
         }
         self.context = Some(context.clone());
         self.icons.clear();
         self.failed = false;
-        for (icon, source) in [
-            (Icon::Close, CLOSE),
-            (Icon::Minimize, MINIMIZE),
-            (Icon::Maximize, MAXIMIZE),
-            (Icon::Unmaximize, UNMAXIMIZE),
-        ] {
+        for (icon, source) in ICONS {
             let pixels = raster_mask(source).ok_or("bundled SVG did not produce an alpha mask")?;
             let texture = renderer.import_memory(
                 &pixels,
@@ -158,9 +184,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maximized_control_uses_unmaximize_icon() {
-        assert_eq!(Icon::for_control(Control::Maximize, false), Icon::Maximize);
-        assert_eq!(Icon::for_control(Control::Maximize, true), Icon::Unmaximize);
-        assert_eq!(Icon::for_control(Control::Close, true), Icon::Close);
+    fn each_control_has_its_icon() {
+        let icon = |control, maximized| Icon::for_control(control, maximized, CarrySide::Left);
+        assert_eq!(icon(Control::Maximize, false), Icon::Maximize);
+        assert_eq!(icon(Control::Maximize, true), Icon::Unmaximize);
+        assert_eq!(icon(Control::Close, true), Icon::Close);
+        assert_eq!(icon(Control::Carry, false), Icon::CarryLeft);
+        assert_eq!(
+            Icon::for_control(Control::Carry, true, CarrySide::Right),
+            Icon::CarryRight
+        );
+        for (icon, source) in ICONS {
+            assert!(raster_mask(source).is_some(), "{icon:?}");
+        }
     }
 }

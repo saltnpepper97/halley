@@ -3,19 +3,15 @@ use std::time::Duration;
 use halley_core::field::Vec2;
 use smithay::backend::input::{ButtonState, KeyState, TouchSlot};
 use smithay::input::keyboard::Keysym;
-use smithay::utils::{Logical, Point, Rectangle, Size};
+use smithay::utils::{Logical, Point};
 
-use super::actions::{cluster_blocks_zoom, window_action_output};
+use super::actions::window_action_output;
 use super::keyboard::{BasicsKeyRouting, ModalKeyRouting, basics_key_routing, modal_key_routing};
 use super::{BTN_LEFT, BTN_RIGHT, BasicsInputRouting, BasicsTouchPhase, PendingWindowMoveMotion};
 use super::{
-    activation_shows_cluster_indicator, begin_cluster_core_direct_motion, bloom_drag_handoff,
-    collapsed_node_drop_origin, drag_threshold_reached, forward_pointer_button,
-    layer_allows_field_pan_always, pending_window_move_motion,
-    plain_background_press_dismisses_bloom, pointer_move_falls_back_to_field_pan,
-    preferred_cluster_navigation_focus, releases_field_pan, releases_pending_window_move,
-    sampled_drag_velocity, shortcut_policy_allows_bindings, stacking_cycle_direction,
-    typing_abandons_bloom,
+    drag_threshold_reached, forward_pointer_button, layer_allows_field_pan_always,
+    pending_window_move_motion, pointer_move_falls_back_to_field_pan, releases_field_pan,
+    releases_pending_window_move, sampled_drag_velocity, shortcut_policy_allows_bindings,
 };
 use crate::input::buttons::BTN_MIDDLE;
 // Model the real two-phase dispatch: consume pending state before interception,
@@ -148,23 +144,6 @@ fn sample_constant_motion(report_hz: u32) -> Vec2 {
 }
 
 #[test]
-fn collapsed_node_drop_origin_is_local_to_the_destination_output() {
-    let output = Rectangle::<i32, Logical>::new((1_920, 0).into(), (2_560, 1_440).into());
-
-    assert_eq!(
-        collapsed_node_drop_origin(
-            Vec2 {
-                x: 2_400.0,
-                y: 500.0
-            },
-            Size::from((800, 600)),
-            output,
-        ),
-        Rectangle::new((80, 200).into(), (800, 600).into())
-    );
-}
-
-#[test]
 fn drag_velocity_is_stable_across_common_mouse_report_rates() {
     for report_hz in [125, 500, 1_000] {
         let sampled = sample_constant_motion(report_hz);
@@ -190,28 +169,8 @@ fn drag_velocity_ignores_duplicate_timestamps() {
 fn maximized_titlebar_drag_ignores_double_click_jitter() {
     let press = Point::<f64, Logical>::from((400.0, 250.0));
 
-    assert!(!drag_threshold_reached(press, (403.0, 254.0)));
-    assert!(drag_threshold_reached(press, (408.0, 250.0)));
-}
-
-#[test]
-fn cluster_core_drag_start_commits_its_zoom_displacement() {
-    let mut nodes = crate::nodes::NodesState::new(&halley_config::RuntimeConfig::default());
-    let core = nodes.field_mut().spawn_surface(
-        "cluster-core",
-        Vec2 { x: 180.0, y: 120.0 },
-        Vec2 { x: 48.0, y: 48.0 },
-    );
-    assert!(
-        nodes
-            .field_mut()
-            .set_state(core, halley_core::field::NodeState::Core)
-    );
-    nodes.remember_zoom_home(core, Vec2 { x: 100.0, y: 120.0 });
-
-    begin_cluster_core_direct_motion(&mut nodes, Some(core));
-
-    assert_eq!(nodes.zoom_home(core), None);
+    assert!(!drag_threshold_reached(press, (403.0, 254.0), 8.0));
+    assert!(drag_threshold_reached(press, (408.0, 250.0), 8.0));
 }
 
 #[test]
@@ -276,53 +235,21 @@ fn client_titlebar_click_releases_without_activating_move() {
 }
 
 #[test]
-fn bloom_stays_open_for_windows_and_compositor_targets_until_a_blank_click() {
-    assert!(!plain_background_press_dismisses_bloom(false, false));
-    assert!(!plain_background_press_dismisses_bloom(true, true));
-    assert!(plain_background_press_dismisses_bloom(false, true));
-}
-
-#[test]
-fn typing_away_closes_a_bloom_after_the_window_drag_is_over() {
-    assert!(!typing_abandons_bloom(true, false));
-    assert!(!typing_abandons_bloom(false, true));
-    assert!(typing_abandons_bloom(false, false));
-}
-
-#[test]
 fn client_titlebar_move_activates_only_after_valid_threshold_motion() {
     let press = Point::<f64, Logical>::from((400.0, 250.0));
 
     assert_eq!(
-        pending_window_move_motion(true, press, (403.0, 254.0)),
+        pending_window_move_motion(true, press, (403.0, 254.0), 8.0),
         PendingWindowMoveMotion::Wait,
     );
     assert_eq!(
-        pending_window_move_motion(true, press, (408.0, 250.0)),
+        pending_window_move_motion(true, press, (408.0, 250.0), 8.0),
         PendingWindowMoveMotion::Activate,
     );
     assert_eq!(
-        pending_window_move_motion(false, press, (420.0, 250.0)),
+        pending_window_move_motion(false, press, (420.0, 250.0), 8.0),
         PendingWindowMoveMotion::Cancel,
     );
-}
-
-#[test]
-fn bloom_drag_handoff_preserves_a_centered_source_grip() {
-    let location = Point::<i32, Logical>::from((300, 200));
-    let size = Size::<i32, Logical>::from((800, 600));
-    let pointer = Vec2 { x: 700.0, y: 500.0 };
-
-    let (source_offset, center) = bloom_drag_handoff(location, size, pointer);
-
-    assert_eq!(
-        source_offset,
-        Vec2 {
-            x: -400.0,
-            y: -300.0
-        }
-    );
-    assert_eq!(center, pointer);
 }
 
 #[test]
@@ -388,62 +315,6 @@ fn window_actions_follow_pointer_only_in_hover_mode() {
             Some("left")
         ),
         Some("left".to_string())
-    );
-}
-
-#[test]
-fn only_empty_cluster_activation_shows_the_centered_indicator() {
-    assert!(activation_shows_cluster_indicator(None));
-    assert!(!activation_shows_cluster_indicator(Some(
-        halley_core::field::NodeId::new(1)
-    )));
-}
-
-#[test]
-fn active_cluster_blocks_every_compositor_zoom_action() {
-    for action in [
-        halley_config::Action::ZoomIn,
-        halley_config::Action::ZoomOut,
-        halley_config::Action::ZoomReset,
-    ] {
-        assert!(cluster_blocks_zoom(&action, true));
-        assert!(!cluster_blocks_zoom(&action, false));
-    }
-    assert!(!cluster_blocks_zoom(
-        &halley_config::Action::ToggleState,
-        true
-    ));
-}
-
-#[test]
-fn horizontal_cluster_focus_maps_to_old_stack_cycle_directions() {
-    assert_eq!(
-        stacking_cycle_direction(halley_config::Direction::Left),
-        Some(halley_config::FocusCycleDirection::Forward)
-    );
-    assert_eq!(
-        stacking_cycle_direction(halley_config::Direction::Right),
-        Some(halley_config::FocusCycleDirection::Backward)
-    );
-    assert_eq!(stacking_cycle_direction(halley_config::Direction::Up), None);
-    assert_eq!(
-        stacking_cycle_direction(halley_config::Direction::Down),
-        None
-    );
-}
-
-#[test]
-fn live_client_focus_wins_for_hidden_cluster_members() {
-    let active_member = halley_core::field::NodeId::new(1);
-    let stale_logical = halley_core::field::NodeId::new(2);
-
-    assert_eq!(
-        preferred_cluster_navigation_focus(Some(active_member), Some(stale_logical)),
-        Some(active_member)
-    );
-    assert_eq!(
-        preferred_cluster_navigation_focus(None, Some(stale_logical)),
-        Some(stale_logical)
     );
 }
 

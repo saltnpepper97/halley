@@ -1,4 +1,4 @@
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 /// A border's flat RGB color (always fully opaque) - matches old halley's
 /// own `DecorationBorderColor` (`layout/types.rs`).
@@ -34,16 +34,28 @@ pub struct Titlebars {
     pub button_position: TitlebarButtonPosition,
     pub title_position: TitlebarContentPosition,
     pub show_buttons: bool,
+    /// Whether the buttons include the one that picks a window up.
+    pub show_carry_button: bool,
     pub show_icons: bool,
     pub show_title: bool,
     /// Optional title-only font size. `None` inherits the global font size.
     pub text_size_px: Option<u16>,
     pub radius_px: i32,
     pub height_px: i32,
+    /// Space between the title group and the buttons or the titlebar's end.
+    pub padding_px: i32,
+    pub icon_size_px: i32,
+    /// Space between the application icon and the title.
+    pub icon_gap_px: i32,
+    /// Longer titles end in an ellipsis.
+    pub title_max_width_px: i32,
+    pub button_icon_size_px: i32,
     pub color_focused: BorderColor,
     pub color_unfocused: BorderColor,
+    pub color_attention: BorderColor,
     pub foreground_color_focused: BorderColor,
     pub foreground_color_unfocused: BorderColor,
+    pub foreground_color_attention: BorderColor,
     pub button_hover_color: BorderColor,
     pub button_pressed_color: BorderColor,
 }
@@ -55,30 +67,46 @@ impl Default for Titlebars {
             button_position: TitlebarButtonPosition::Right,
             title_position: TitlebarContentPosition::Center,
             show_buttons: true,
+            show_carry_button: true,
             show_icons: false,
             show_title: true,
             text_size_px: None,
-            radius_px: 8,
+            radius_px: 10,
             height_px: 32,
+            padding_px: 8,
+            icon_size_px: 16,
+            icon_gap_px: 8,
+            title_max_width_px: 240,
+            button_icon_size_px: 16,
             color_focused: BorderColor {
-                r: 0xd6 as f32 / 255.0,
-                g: 0x5d as f32 / 255.0,
-                b: 0x26 as f32 / 255.0,
+                r: 0xe8 as f32 / 255.0,
+                g: 0x77 as f32 / 255.0,
+                b: 0x3a as f32 / 255.0,
             },
             color_unfocused: BorderColor {
-                r: 0x47 as f32 / 255.0,
-                g: 0x4d as f32 / 255.0,
-                b: 0x59 as f32 / 255.0,
+                r: 0x24 as f32 / 255.0,
+                g: 0x26 as f32 / 255.0,
+                b: 0x2a as f32 / 255.0,
+            },
+            color_attention: BorderColor {
+                r: 0xff as f32 / 255.0,
+                g: 0x3b as f32 / 255.0,
+                b: 0x5c as f32 / 255.0,
             },
             foreground_color_focused: BorderColor {
+                r: 0x1b as f32 / 255.0,
+                g: 0x12 as f32 / 255.0,
+                b: 0x0c as f32 / 255.0,
+            },
+            foreground_color_unfocused: BorderColor {
+                r: 0x9a as f32 / 255.0,
+                g: 0xa0 as f32 / 255.0,
+                b: 0xa8 as f32 / 255.0,
+            },
+            foreground_color_attention: BorderColor {
                 r: 0x10 as f32 / 255.0,
                 g: 0x14 as f32 / 255.0,
                 b: 0x18 as f32 / 255.0,
-            },
-            foreground_color_unfocused: BorderColor {
-                r: 0xf4 as f32 / 255.0,
-                g: 0xf5 as f32 / 255.0,
-                b: 0xf7 as f32 / 255.0,
             },
             button_hover_color: BorderColor {
                 r: 1.0,
@@ -106,6 +134,8 @@ pub struct Decorations {
     pub border_radius_px: i32,
     pub border_color_focused: BorderColor,
     pub border_color_unfocused: BorderColor,
+    /// For a window that asks for attention.
+    pub border_color_attention: BorderColor,
     pub resize_using_border: bool,
     pub screencast_indicator_size: i32,
     pub screencast_indicator_color: BorderColor,
@@ -113,20 +143,24 @@ pub struct Decorations {
 }
 
 impl Default for Decorations {
-    /// Same defaults as old halley's `PrimaryBorderConfig`.
     fn default() -> Self {
         Self {
-            border_width_px: 3,
-            border_radius_px: 8,
+            border_width_px: 2,
+            border_radius_px: 10,
             border_color_focused: BorderColor {
-                r: 0xf4 as f32 / 255.0,
-                g: 0xf5 as f32 / 255.0,
-                b: 0xf7 as f32 / 255.0,
+                r: 0xe8 as f32 / 255.0,
+                g: 0x77 as f32 / 255.0,
+                b: 0x3a as f32 / 255.0,
             },
             border_color_unfocused: BorderColor {
-                r: 0x47 as f32 / 255.0,
-                g: 0x4d as f32 / 255.0,
-                b: 0x59 as f32 / 255.0,
+                r: 0x33 as f32 / 255.0,
+                g: 0x36 as f32 / 255.0,
+                b: 0x3b as f32 / 255.0,
+            },
+            border_color_attention: BorderColor {
+                r: 0xff as f32 / 255.0,
+                g: 0x3b as f32 / 255.0,
+                b: 0x5c as f32 / 255.0,
             },
             resize_using_border: true,
             screencast_indicator_size: 4,
@@ -140,183 +174,162 @@ impl Default for Decorations {
     }
 }
 
-/// Parse the `decorations.border` section - tolerant of a missing section
-/// or missing individual keys (each just falls back to `Decorations`'s
-/// default), matching `parse_keybinds`'s style. Unlike old halley's own
-/// parser, this doesn't need to enumerate kebab/snake-case alias spellings
-/// by hand - rune-cfg's dotted-path getters already try both case
-/// conventions for every path segment. `colour`/`color` is a genuine
-/// spelling alias rather than a case convention though, so that part still
-/// needs both paths tried explicitly, same as old halley did.
-pub fn parse_decorations(config: &RuneConfig) -> Decorations {
+pub(crate) fn parse_decorations(config: &Reader) -> Decorations {
     let defaults = Decorations::default();
-
-    let border_width_px = config
-        .get_or("decorations.border.size", defaults.border_width_px)
-        .clamp(0, 64);
-    let border_radius_px = config
-        .get_or(
-            "decorations.border.radius",
-            config.get_or("decorations.border-radius", defaults.border_radius_px),
-        )
-        .clamp(0, 256);
-    let border_color_focused = parse_color(
-        config,
-        "decorations.border.colour-focused",
-        defaults.border_color_focused,
-    );
-    let border_color_unfocused = parse_color(
-        config,
-        "decorations.border.colour-unfocused",
-        defaults.border_color_unfocused,
-    );
-    let titlebar_defaults = defaults.titlebars;
-    let button_position = match config
-        .get_or("decorations.titlebars.button-position", "right".to_string())
-        .trim()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "left" => TitlebarButtonPosition::Left,
-        _ => TitlebarButtonPosition::Right,
-    };
-    let title_position = match config
-        .get_or("decorations.titlebars.title-position", "center".to_string())
-        .trim()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "left" => TitlebarContentPosition::Left,
-        "right" => TitlebarContentPosition::Right,
-        _ => TitlebarContentPosition::Center,
-    };
-    let titlebars = Titlebars {
-        enabled: config.get_or("decorations.titlebars.enabled", titlebar_defaults.enabled),
-        button_position,
-        title_position,
-        show_buttons: config.get_or(
-            "decorations.titlebars.show-buttons",
-            titlebar_defaults.show_buttons,
-        ),
-        show_icons: config.get_or(
-            "decorations.titlebars.show-icons",
-            titlebar_defaults.show_icons,
-        ),
-        show_title: config.get_or(
-            "decorations.titlebars.show-title",
-            titlebar_defaults.show_title,
-        ),
-        text_size_px: config
-            .get_optional::<u64>("decorations.titlebars.text-size")
-            .ok()
-            .flatten()
-            .map(|size| size.clamp(1, 96) as u16),
-        radius_px: config
-            .get_or("decorations.titlebars.radius", titlebar_defaults.radius_px)
-            .clamp(0, 96),
-        height_px: config
-            .get_or("decorations.titlebars.height", titlebar_defaults.height_px)
-            .clamp(1, 96),
-        color_focused: parse_color(
-            config,
-            "decorations.titlebars.colour-focused",
-            titlebar_defaults.color_focused,
-        ),
-        color_unfocused: parse_color(
-            config,
-            "decorations.titlebars.colour-unfocused",
-            titlebar_defaults.color_unfocused,
-        ),
-        foreground_color_focused: parse_color(
-            config,
-            "decorations.titlebars.foreground-colour-focused",
-            titlebar_defaults.foreground_color_focused,
-        ),
-        foreground_color_unfocused: parse_color(
-            config,
-            "decorations.titlebars.foreground-colour-unfocused",
-            titlebar_defaults.foreground_color_unfocused,
-        ),
-        button_hover_color: parse_color(
-            config,
-            "decorations.titlebars.button-hover-colour",
-            titlebar_defaults.button_hover_color,
-        ),
-        button_pressed_color: parse_color(
-            config,
-            "decorations.titlebars.button-pressed-colour",
-            titlebar_defaults.button_pressed_color,
-        ),
-    };
-
     Decorations {
-        border_width_px,
-        border_radius_px,
-        border_color_focused,
-        border_color_unfocused,
-        resize_using_border: config.get_or(
+        border_width_px: config.ranged("decorations.border.size", defaults.border_width_px, 0..=64),
+        border_radius_px: config.ranged(
+            "decorations.border.radius",
+            defaults.border_radius_px,
+            0..=256,
+        ),
+        border_color_focused: color(
+            config,
+            "decorations.border.colour-focused",
+            defaults.border_color_focused,
+        ),
+        border_color_unfocused: color(
+            config,
+            "decorations.border.colour-unfocused",
+            defaults.border_color_unfocused,
+        ),
+        border_color_attention: color(
+            config,
+            "decorations.border.colour-attention",
+            defaults.border_color_attention,
+        ),
+        resize_using_border: config.get(
             "decorations.resize-using-border",
             defaults.resize_using_border,
         ),
-        screencast_indicator_size: config
-            .get_or(
-                "decorations.screencast-indicator.size",
-                defaults.screencast_indicator_size,
-            )
-            .clamp(1, 32),
-        screencast_indicator_color: parse_color(
+        screencast_indicator_size: config.ranged(
+            "decorations.screencast-indicator.size",
+            defaults.screencast_indicator_size,
+            1..=32,
+        ),
+        screencast_indicator_color: color(
             config,
             "decorations.screencast-indicator.colour",
             defaults.screencast_indicator_color,
         ),
-        titlebars,
+        titlebars: parse_titlebars(config, defaults.titlebars),
     }
 }
 
-/// Loads `Decorations` from the user's config file, falling back to
-/// `Decorations::default()` on any failure (missing `$HOME`, unwritable
-/// config dir, parse error) - mirrors `input::keybinds::load_keybinds`'s
-/// load-or-default shape, but self-contained here since decorations need no
-/// backend-specific resolution.
-pub fn load_decorations() -> Decorations {
-    let Some(path) = crate::config_path() else {
-        eprintln!("decorations: no config path resolvable, using defaults");
-        return Decorations::default();
-    };
-
-    if let Err(err) = crate::bootstrap_default_config_at(&path) {
-        eprintln!("decorations: failed to bootstrap default config: {err}");
-    }
-
-    match RuneConfig::from_file(&path) {
-        Ok(config) => parse_decorations(&config),
-        Err(err) => {
-            eprintln!("decorations: failed to load {path:?}, using defaults: {err}");
-            Decorations::default()
-        }
+fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
+    Titlebars {
+        enabled: config.get("decorations.titlebars.enabled", defaults.enabled),
+        button_position: config.choice(
+            "decorations.titlebars.button-position",
+            defaults.button_position,
+            &[
+                ("left", TitlebarButtonPosition::Left),
+                ("right", TitlebarButtonPosition::Right),
+            ],
+        ),
+        title_position: config.choice(
+            "decorations.titlebars.title-position",
+            defaults.title_position,
+            &[
+                ("left", TitlebarContentPosition::Left),
+                ("center", TitlebarContentPosition::Center),
+                ("right", TitlebarContentPosition::Right),
+            ],
+        ),
+        show_buttons: config.get("decorations.titlebars.show-buttons", defaults.show_buttons),
+        show_carry_button: config.get(
+            "decorations.titlebars.show-carry-button",
+            defaults.show_carry_button,
+        ),
+        show_icons: config.get("decorations.titlebars.show-icons", defaults.show_icons),
+        show_title: config.get("decorations.titlebars.show-title", defaults.show_title),
+        text_size_px: config
+            .optional_ranged::<u32>("decorations.titlebars.text-size", 1..=96)
+            .map(|size| size as u16),
+        radius_px: config.ranged("decorations.titlebars.radius", defaults.radius_px, 0..=96),
+        height_px: config.ranged("decorations.titlebars.height", defaults.height_px, 1..=96),
+        padding_px: config.ranged("decorations.titlebars.padding", defaults.padding_px, 0..=96),
+        icon_size_px: config.ranged(
+            "decorations.titlebars.icon-size",
+            defaults.icon_size_px,
+            8..=64,
+        ),
+        icon_gap_px: config.ranged(
+            "decorations.titlebars.icon-gap",
+            defaults.icon_gap_px,
+            0..=96,
+        ),
+        title_max_width_px: config.ranged(
+            "decorations.titlebars.title-max-width",
+            defaults.title_max_width_px,
+            16..=4096,
+        ),
+        button_icon_size_px: config.ranged(
+            "decorations.titlebars.button-icon-size",
+            defaults.button_icon_size_px,
+            8..=64,
+        ),
+        color_focused: color(
+            config,
+            "decorations.titlebars.colour-focused",
+            defaults.color_focused,
+        ),
+        color_unfocused: color(
+            config,
+            "decorations.titlebars.colour-unfocused",
+            defaults.color_unfocused,
+        ),
+        color_attention: color(
+            config,
+            "decorations.titlebars.colour-attention",
+            defaults.color_attention,
+        ),
+        foreground_color_focused: color(
+            config,
+            "decorations.titlebars.foreground-colour-focused",
+            defaults.foreground_color_focused,
+        ),
+        foreground_color_unfocused: color(
+            config,
+            "decorations.titlebars.foreground-colour-unfocused",
+            defaults.foreground_color_unfocused,
+        ),
+        foreground_color_attention: color(
+            config,
+            "decorations.titlebars.foreground-colour-attention",
+            defaults.foreground_color_attention,
+        ),
+        button_hover_color: color(
+            config,
+            "decorations.titlebars.button-hover-colour",
+            defaults.button_hover_color,
+        ),
+        button_pressed_color: color(
+            config,
+            "decorations.titlebars.button-pressed-colour",
+            defaults.button_pressed_color,
+        ),
     }
 }
 
-fn parse_color(config: &RuneConfig, key: &str, default: BorderColor) -> BorderColor {
-    let Some(raw) = crate::aliases::spellings(key)
-        .iter()
-        .find_map(|path| config.get_optional::<String>(path).ok().flatten())
-    else {
-        return default;
-    };
-    crate::color::parse_hex_rgb(&raw)
-        .map(|[r, g, b]| BorderColor { r, g, b })
-        .unwrap_or(default)
+fn color(config: &Reader, key: &str, default: BorderColor) -> BorderColor {
+    let [r, g, b] = config.rgb(key, [default.r, default.g, default.b]);
+    BorderColor { r, g, b }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn screencast_indicator_parses_size_and_color() {
         let config = RuneConfig::from_str("decorations:\n  screencast-indicator:\n    size 7\n    colour \"#112233\"\n  end\nend\n").unwrap();
-        let decorations = parse_decorations(&config);
+        let decorations = parse_decorations(&reader(&config));
         assert_eq!(decorations.screencast_indicator_size, 7);
         assert_eq!(
             decorations.screencast_indicator_color,

@@ -6,8 +6,7 @@ fragment-shader path.
 
 `type` still chooses the geometry timeline. The shader, when it compiles,
 replaces scale and fade. `launch` and `retract` still travel; in-place types
-(`center-out`, `fade`, `shrink`) keep the real window rectangle. Node collapse
-never uses a shader.
+(all others) keep the real window rectangle.
 
 ```rune
 animations:
@@ -27,7 +26,8 @@ end
 
 Relative paths resolve from the directory that contains `halley.rune`. `~/`
 expands through the current home directory. Halley recompiles when the path or
-file mtime changes. A read or compile failure is logged once and the
+file mtime changes. Without `curve`, a custom opening shader gets even time over
+300 ms. A closing shader always gets even time. A read or compile failure is logged once and the
 configured `type` draws instead.
 
 The repository includes a [wave opening shader](../examples/shaders/open-wave.frag)
@@ -97,7 +97,7 @@ Uniforms you may use:
 - `halley_geo_size` — same as `size_geo.xy`
 - `alpha` — final snapshot opacity. Opening snapshots already contain the
   separate client and decoration opacities, so this is 1 for opening. For
-  closing it carries client opacity (window-rule and cluster fade). Do not
+  closing it carries client opacity (the window-rule opacity). Do not
   apply it yourself; the epilogue multiplies it.
 
 Sample the snapshot like this:
@@ -113,8 +113,7 @@ of being drawn as a separate rectangle. Closing shaders omit the ordinary
 geometry-based shadow, which cannot follow fragmented or dissolved pixels.
 
 The shader interface is not a compatibility guarantee. Opening windows that
-are also fullscreen, maximized, or arranging keep the live tree. Closing
-windows that collapse into a node keep the CPU collapse.
+are also fullscreen or maximized keep the live tree.
 
 In-flight open and close animations keep the shader path chosen when they
 started. A newly compiled program is used on the next frame.

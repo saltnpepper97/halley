@@ -28,19 +28,8 @@ impl FullscreenManager {
         output_geometry: Rectangle<i32, Logical>,
         now: Duration,
     ) -> Option<FullscreenCameraFrame> {
-        self.camera_frame_matching(output, output_geometry, now, |_| true)
-    }
-
-    pub fn camera_frame_matching(
-        &self,
-        output: &Output,
-        output_geometry: Rectangle<i32, Logical>,
-        now: Duration,
-        mut matches: impl FnMut(&WlSurface) -> bool,
-    ) -> Option<FullscreenCameraFrame> {
-        let (_, entry) = self.windows.iter().find(|(surface, entry)| {
-            matches(surface)
-                && entry_owns_output_presentation(entry)
+        let entry = self.windows.values().find(|entry| {
+            entry_owns_output_presentation(entry)
                 && entry.target_output == output.name()
                 && (entry.active
                     || entry.desired
@@ -75,48 +64,15 @@ impl FullscreenManager {
         })
     }
 
-    pub fn covers_top(&self, focused: Option<&WlSurface>, output: &Output, now: Duration) -> bool {
-        self.covers_top_matching(focused, output, now, |_| true)
-    }
-
-    pub fn covers_top_matching(
-        &self,
-        _focused: Option<&WlSurface>,
-        output: &Output,
-        now: Duration,
-        mut matches: impl FnMut(&WlSurface) -> bool,
-    ) -> bool {
-        self.windows.iter().any(|(surface, entry)| {
-            matches(surface)
-                && entry_owns_output_presentation(entry)
-                && entry_covers_top(entry, &output.name(), now)
+    pub fn covers_top(&self, _focused: Option<&WlSurface>, output: &Output, now: Duration) -> bool {
+        self.windows.values().any(|entry| {
+            entry_owns_output_presentation(entry) && entry_covers_top(entry, &output.name(), now)
         })
     }
 
-    pub fn covers_any_top(
-        &self,
-        wayland: &WaylandState,
-        focused: Option<&WlSurface>,
-        now: Duration,
-    ) -> bool {
-        wayland
-            .space
-            .outputs()
-            .any(|output| self.covers_top(focused, output, now))
-    }
-
     pub fn is_animating_on_output(&self, output: &Output, now: Duration) -> bool {
-        self.is_animating_on_output_matching(output, now, |_| true)
-    }
-
-    pub fn is_animating_on_output_matching(
-        &self,
-        output: &Output,
-        now: Duration,
-        mut matches: impl FnMut(&WlSurface) -> bool,
-    ) -> bool {
-        self.windows.iter().any(|(surface, entry)| {
-            matches(surface)
+        self.windows.values().any(|entry| {
+            !entry.offstage
                 && entry.target_output == output.name()
                 && (entry
                     .native_pending
@@ -131,36 +87,22 @@ impl FullscreenManager {
     /// taking/releasing, this output. Unlike `covers_top`, this includes the
     /// configure and transition handoffs so input-side desktop maintenance
     /// cannot leak into a fullscreen path between frames.
-    pub(crate) fn has_fullscreen_activity_on_output_matching(
-        &self,
-        output: &Output,
-        mut matches: impl FnMut(&WlSurface) -> bool,
-    ) -> bool {
-        self.windows.iter().any(|(surface, entry)| {
-            matches(surface)
-                && entry.origin != FullscreenOrigin::Maximize
+    pub(crate) fn has_fullscreen_activity_on_output(&self, output: &Output) -> bool {
+        self.windows.values().any(|entry| {
+            entry.origin != FullscreenOrigin::Maximize
                 && entry_occupies_output(entry, &output.name())
         })
     }
 
     /// Whether immersive fullscreen is presenting on this output right now.
     ///
-    /// Includes enter/exit transitions so overlay chrome such as Bearings
+    /// Includes enter/exit transitions so overlay chrome
     /// disappears with the client. Parked (Alt-Tabbed) fullscreen and
     /// field-maximize are excluded so the desktop overlay can return.
-    pub(crate) fn presents_immersive_on_output_matching(
-        &self,
-        output: &Output,
-        mut matches: impl FnMut(&WlSurface) -> bool,
-    ) -> bool {
-        self.windows.iter().any(|(surface, entry)| {
-            matches(surface) && entry_presents_immersive(entry, &output.name())
-        })
-    }
-
-    pub fn has_stable_fullscreen_on_output(&self, output: &Output, now: Duration) -> bool {
-        self.stable_fullscreen_surface_on_output(output, now)
-            .is_some()
+    pub(crate) fn presents_immersive_on_output(&self, output: &Output) -> bool {
+        self.windows
+            .values()
+            .any(|entry| entry_presents_immersive(entry, &output.name()))
     }
 
     pub fn stable_fullscreen_surface_on_output(
@@ -168,17 +110,8 @@ impl FullscreenManager {
         output: &Output,
         now: Duration,
     ) -> Option<&WlSurface> {
-        self.stable_fullscreen_surface_on_output_matching(output, now, |_| true)
-    }
-
-    pub fn stable_fullscreen_surface_on_output_matching(
-        &self,
-        output: &Output,
-        now: Duration,
-        mut matches: impl FnMut(&WlSurface) -> bool,
-    ) -> Option<&WlSurface> {
         self.windows.iter().find_map(|(surface, entry)| {
-            (matches(surface)
+            (!entry.offstage
                 && entry.target_output == output.name()
                 && entry.origin != FullscreenOrigin::Maximize
                 && entry.desired
@@ -255,6 +188,10 @@ impl FullscreenManager {
         self.windows.get(surface).map_or(1.0, |entry| {
             fullscreen_entry_chrome_alpha(entry, animations_enabled(&self.animations), now)
         })
+    }
+
+    pub(crate) fn origin(&self, surface: &WlSurface) -> Option<FullscreenOrigin> {
+        self.windows.get(surface).map(|entry| entry.origin)
     }
 
     pub(crate) fn occupants_on_output(
@@ -341,8 +278,8 @@ impl FullscreenManager {
     }
 
     /// Freezes the field window's on-screen source rectangle while fullscreen
-    /// parks and replaces the field camera. Cluster and maximize handoffs may
-    /// subsequently replace this with their more specific endpoint.
+    /// parks and replaces the field camera. A maximize handoff may
+    /// subsequently replace this with its more specific endpoint.
     pub(crate) fn override_presentation_output(
         &mut self,
         surface: &WlSurface,
@@ -355,26 +292,6 @@ impl FullscreenManager {
             // restore endpoint. A reversal may be visibly between endpoints;
             // never replace the canonical endpoint with that transient frame.
             retain_restore_presentation_output(entry, presentation_output);
-        }
-    }
-
-    pub(crate) fn override_restore_from_cluster(
-        &mut self,
-        surface: &WlSurface,
-        restore_geometry: Rectangle<i32, Logical>,
-        restore_output: String,
-        presentation_output: Option<Rectangle<i32, Physical>>,
-    ) {
-        if let Some(entry) = self.windows.get_mut(surface) {
-            record_cluster_restore(
-                entry,
-                WindowedPlacement {
-                    location: restore_geometry.loc,
-                    geometry: restore_geometry,
-                    output: Some(restore_output),
-                },
-                presentation_output,
-            );
         }
     }
 

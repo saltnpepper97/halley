@@ -4,90 +4,200 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
 ### Added
-- Add the optional `halley-surface-dismissal-v1` Wayland interface for clients
-  watching their own layer surfaces. Outside left presses are one-shot
-  notifications; the client owns dismissal and the click keeps its normal target.
-- Release `halley-api` 0.6.0 independently, with optional Wayland protocol
-  bindings, semantic consumer-test fixtures, and explicit-socket connection
-  support without a runtime-directory environment variable.
-- Click the first-decay notice to bring the collapsed window back. It is
-  restored on screen and focused, and the notice fades out. The notice now
-  stays up for 9 seconds instead of 4, and still never takes keyboard focus or
-  blocks anything else.
+- Add `input.focus-monitor-on-enter`: moving the mouse to another monitor
+  focuses the window last used there. `focus-monitor-delay-ms` is how long it has
+  to stay. Off by default.
+- Give Browse (`Mod+B`), Tiling (`Mod+G`) and Carry (`Mod+C`) default keys, with
+  the rest of their actions, and put the three on the basics card.
+- Point out Browse, Tiling and Carry once each, at the moment they would first
+  help, unless they were already used. `overlays.notifications.hints` turns this
+  off, and `hint-duration-ms` is how long a hint stays.
+- Add numbered workspaces: ten on every monitor, each its own Field with its
+  own windows, position and zoom, coming back exactly as you left it.
+  `Mod+1` to `Mod+0` switch the current monitor and leave the others alone, and
+  `Mod+Shift+1` to `Mod+Shift+0` send the focused window without following it.
+  The new `workspaces:` section sets how many there are, their names and whether
+  to follow a sent window, `workspaces` and `workspace-names` in a `view.output`
+  block set one monitor, `animations.workspace` controls the slide between them, and the
+  `open-on-workspace` window rule sends an app to one. A fullscreen game pauses
+  while its workspace is hidden and resumes when you return. An app asking for
+  attention on a hidden workspace is marked urgent instead of pulling you
+  there. Windows of a disabled monitor move to the same workspaces of another
+  one and go back when it returns. A name works in place of the number in keys,
+  window rules and scripts. Taskbars can list and switch workspaces
+  through `ext-workspace-v1`, with a fixed id for each such as `DP-1:3`, and
+  scripts with `halleyctl workspace`. See
+  `docs/workspaces.md`.
+- Add Decay: while you type in one window, the windows you are not using shrink
+  into quiet cards showing their app icon, and using the mouse brings them back
+  at once. It starts 45 seconds after you begin typing, keeps the focused and
+  the previous window, and leaves pinned windows, tiled workspaces and other
+  monitors alone. It is off by default; set `decay.enabled true` to use it. It
+  only changes how windows look: nothing moves, resizes, closes or pauses. The new `decay:` section
+  sets the wait, sizes, timings, colours and bounce, and the
+  `decay-bounce-toggle` action switches the bounce. See `docs/decay.md`.
+- Add Browse: see windows that are out of sight, bring them here or go to one.
+  A mosaic of live pictures shows windows out of view, on other workspaces and
+  monitors, with pinned ones marked. The drawer opens beside it, so carried
+  windows can be picked there. Pick one, mark several with `Space`, or type to search: what
+  matches is highlighted, and a card says when nothing does. A bar counts the
+  marked ones and shows the keys that do something right now. They land beside
+  the window you are using, or on top of a fullscreen or maximized one, which
+  stays as it is. Another key sends a brought window back exactly where it was,
+  until you move it well away or send it elsewhere. The new `browse:` section
+  sets it up. See `docs/browse.md`.
+- Add Carry: pick windows up into a drawer at any side of the monitor, travel to
+  another monitor, workspace or part of the Field with them as small live
+  pictures, and put them down there with a click, a drag or the keyboard. Right-click sends
+  one back where it came from, and everything can be put down at once, spread
+  out. A fullscreen or maximized window stays as it is, with what you put down on
+  top. A new titlebar button picks a window up, launching an app you are
+  carrying brings it out, and the drawer hides itself for maximized and
+  fullscreen windows. The new `carry:` section,
+  `carry-side` in a `view.output` block and
+  `decorations.titlebars.show-carry-button` set it up. Apps still cannot
+  minimize themselves. See `docs/carry.md`.
+- Add Tiling: `Mod+G` lets the windows you see share the monitor without
+  overlapping, and puts them and the zoom back as they were when you turn it off. It is a
+  mode of one workspace, whose view then stays put. New windows take a tile while there is room to work in,
+  and float on top after that. Drag a tile to trade places, split another or
+  take a side of the monitor, and drag the gaps to resize. Tiles can also be
+  rotated, evened out, moved and resized from the keyboard, any window can float,
+  and one can be dropped behind the tiles (`Mod+X`) and got back as it was
+  (`Mod+Shift+X`). Tiles step back and fade
+  away behind a maximized or fullscreen window. The new `tiling:` section
+  and the `tile` window rule set it up, and `halleyctl window list` says which
+  windows are tiles. See `docs/tiling.md`.
+- Add `Mod+Shift+P` (`toggle-pins-hidden`) to hide the pinned windows of a
+  monitor and show them again. A small sign in a corner counts them meanwhile
+  and brings them back with a click. `field.pins.hidden-corner` and
+  `hidden-margin` place it, and `animations.pins` sets how they fade.
+- Show which window wants your attention: its border and titlebar change colour
+  until you focus it. `colour-attention` in `decorations.border` and
+  `decorations.titlebars`, and `foreground-colour-attention`, set the colours.
+- Add the `tile` keybind scope, for keys that only work on a tile, and
+  `Mod+Alt+Arrow` for focusing another monitor from anywhere.
+- Add `overlays.notifications.message-duration-ms`, for short answers in the
+  middle of the monitor.
+- Add settings for values that were fixed: `field.move-step`,
+  `field.resize-step`, `field.min-window-width` and `field.min-window-height`,
+  the `field.edge-pan` and `field.zoom-fit` blocks, `input.double-click-ms`,
+  `input.drag-threshold`, and the `padding`, `icon-size`, `icon-gap`,
+  `title-max-width` and `button-icon-size` of `decorations.titlebars`.
+- Add `overlays.palette`, the colours behind `auto`, `light` and `dark` in all
+  of Halley's own interface, and `overlays.backdrop`, what covers the desktop
+  behind dialogs, the screenshot tools and Alt+Tab. The source picker and
+  Alt+Tab now use the same backdrop strength as the rest, so they are slightly
+  darker.
+- Animate resizing a window with the keyboard, set up by the new
+  `animations.window-resize` block. Contents of the old size fade into the new
+  ones, as they do for fullscreen and maximize.
+- Add your own animation curves, four numbers as in CSS and Hyprland, named under
+  `animations.curves` or written in place. A `settle` curve is built in. Closing
+  windows, notices, Alt+Tab, Tiling, Browse and Carry now take a curve or a spring
+  like the other animations.
+- Add `rise` and `unfold` for opening windows, and `sink` and `fold` for closing
+  them.
+- Add `animations.overlay` and `animations.alt-tab` for the timing of notices,
+  cards and the Alt+Tab rail. They now also follow `animations.enabled`, which
+  they ignored before.
+- Add `halleyctl events`, which prints every change of windows, workspaces,
+  monitors and the config as a line of JSON, for bars and scripts. See
+  `docs/scripting.md`.
 - Add `debug.disable-explicit-sync` as a session-wide graphics compatibility
   workaround. It defaults to `false` and requires restarting Halley; existing
   user configurations are not rewritten.
-- Show a short notice when a cluster-slot key is pressed for an empty slot,
-  naming the key bound to `cluster-mode`, instead of silently doing nothing.
 
 ### Changed
+- New default look: a brighter Halley orange (`#e8773a`) for the accent, focused
+  borders and focused titlebars, quiet greys for everything else, and thinner,
+  rounder borders. Maximizing now springs like fullscreen does. Colours, sizes and
+  motions your config sets are unchanged.
+- Pinned windows (`Mod+P`) belong to their monitor instead of a place on the
+  Field. They stay put while you pan, zoom and switch workspaces, above every
+  other window, and can now be moved and resized. A fullscreen window hides them
+  until you ask for them. See `docs/field.md`.
+- Alt+Tab lists the windows on the monitor you are using and shows only there.
+  Browse finds the rest. `alt-tab.all-monitors true` lists every monitor again.
+- Windows rise into place and sink away by default instead of growing out of and
+  shrinking into their middle, quicker than before. Opening without a `curve` set
+  now settles instead of moving evenly. `center-out` and `shrink` are still there.
+- Report configuration mistakes instead of ignoring them. A value Halley cannot
+  use, such as `blur flase`, an unknown choice or a malformed colour, is now an
+  error everywhere, so a config that loaded with such a value before is
+  rejected until it is fixed. Unknown or misspelt settings, key bindings that
+  look like a mistyped action, numbers outside their limits, repeated settings
+  and removed ones give a warning and still load. `halleyctl config verify`
+  lists every error and warning at once, with its line.
+- Log everything through one system. Warnings about keyboard layouts that failed
+  to apply now reach the log instead of being lost, the session log no longer
+  contains colour codes, and `halley.log` keeps two older files instead of five.
+- Move the default zoom reset key from `Mod+Shift+0` to `Mod+Ctrl+0`, because
+  `Mod+Shift+0` now sends a window to workspace 10. Existing configs keep
+  their own keys.
+- Call windows "windows" instead of "nodes" everywhere. `halleyctl node` is now
+  `halleyctl window` and the `node-move` action is now `window-move`; the older
+  names keep working. With `--json`, `list` now groups windows under `windows`
+  instead of `nodes`.
+- Share screens at the monitor's own refresh rate instead of at most 60 frames
+  per second. A shared window uses the rate of the fastest connected monitor,
+  and an app that asks for a lower rate gets that rate.
+- Remove the built-in titlebar exception for the DankMaterialShell settings
+  window. It is now treated like any other window.
+- Give borders in Halley's own interface a meaning. Only cards that wait for an
+  answer, errors and the selected Alt+Tab card have one by default, and errors
+  use the error colour. `overlays.borders` now also takes `"meaningful"`, the new
+  default; `true` still gives every card a border and `false` none.
+- Put the key hints at the bottom of Alt+Tab on a card, so they can be read over
+  the dimmed desktop.
+- Say on which line the configuration is wrong and why in the notice shown when
+  it cannot be loaded, instead of only naming a command to run.
 - Start without the "Configuration successfully loaded" notice. Halley now
   shows a configuration notice at startup only when the configuration fails
   to load.
-- Remove Lift-specific outside-click handling from compositor input. Lift opts
-  into the generic surface interface; update Lift alongside this compositor.
-  Retire the old launcher source label without changing private wire slots.
+- Retire Halley Lift. `Mod+D` opens Fuzzel in new configs, the basics card says
+  "Launch an app" for whichever common launcher is bound, and it is reopened with
+  `halleyctl basics`. Existing configs keep their launcher; one that still
+  binds `halley-lift` works only while Lift is installed. Halley no longer treats
+  clicks outside Lift specially.
 - Docs: describe behaviour rather than older Halley versions. The top-level
   `zoom:` section and `field.gap-px` are now listed with the other older
   spellings, which also notes that the current spelling wins when a config
   has both.
-- Make `Alt+Tab` the same switcher in stacking clusters. It no longer flips
-  through the stack (`Mod+Left` and `Mod+Right` still do), so in a stack it
-  also reaches windows on your other monitors. With a single window in the
-  stack, `Alt+Tab` used to do nothing at all.
-- Create clusters over the Field instead of on a separate screen.
-  `Super+Shift+C` still lays every window and node that can join out so none
-  overlap, but over the live, undimmed Field rather than a dark wallpaper-only
-  screen, and the windows glide there from where they are. The
-  keys are unchanged: arrows or the pointer to highlight, Space or a click to
-  select, Enter to name, Escape to back out. Selected windows get a thick frame
-  in the overlay's border colour instead of the inverted text colour.
 - Replace Apogee with zoom to fit (`Mod+O`). Instead of opening a separate
-  overview screen, each monitor's Field zooms out until every window and node
-  on it fits. Click a window or node to zoom back in on it, or press `Mod+O`
+  overview screen, each monitor's Field zooms out until every window
+  on it fits. Click a window to zoom back in on it, or press `Mod+O`
   again or Escape to return. Nothing moves, `Mod`-drag still moves windows
   while zoomed out, and panning or zooming by hand keeps the new view. Zoom to
-  fit can look further out than `zoom.min`, down to 10%, and leaves room at
-  the edges so nodes pushed aside by nearby windows stay in view. Bindings to
+  fit can look further out than `zoom.min`, down to 10%. Bindings to
   `apogee` and the `apogee-open`, `apogee-close` and `apogee-swipe-*` gestures keep
   working as older spellings of `zoom-fit`, `zoom-fit-open`, `zoom-fit-close`
   and `zoom-fit-swipe-*`. The `apogee:` config section is no longer read and
-  can be deleted. The first-decay notice now says to press the zoom-fit key,
-  or only offers the click when nothing is bound to it.
-- Make Arrange (`Mod+A`) fill the screen and lay windows out predictably. The
-  windows now cover the work area like a tiled layout, with only the Field gap
-  between them and around bars and screen edges. The layout is not a fixed
-  master and stack: Halley picks the cuts that best fit the windows' own
-  shapes, sizes and places on the Field, so a wide window tends to get a wide
-  band, a tall one a column, bigger windows more room, and the window you are
-  working in a larger piece. The same windows always land the same way. A
-  window that cannot shrink below a minimum size, such as Steam or a tall X11
-  tool window, gets a piece at least that big and the others shrink instead,
-  so it no longer overlaps its neighbours. No window is dropped. Moving or
-  closing one arranged window now keeps the others' way back, so the next
-  `Mod+A` still returns them.
-- Make automatic decay opt-in and limit it to windows entirely off screen.
-  Decay is now off by default; turn it on with `decay.enabled true`. A window
-  with any part on screen, at any zoom level, never decays, and one left
-  entirely off screen collapses after `decay.delay-seconds` (10 minutes by
-  default). The focus ring is removed: the screen edge is the only boundary.
-  `decay.outside-delay-seconds` keeps working as an older spelling of
-  `delay-seconds`. `decay.inside-delay-seconds`, `focus-ring:` and
-  `debug.show-focus-ring` are no longer read; configs that still have them load
-  normally. Existing configs that state `enabled true` keep decay on.
+  can be deleted.
+- Shut down cleanly when asked to terminate. `SIGTERM`, `SIGINT` and `SIGHUP`
+  now end the session the same way as quitting, stopping its services and
+  handing the display back, instead of killing Halley on the spot.
+- Move windows exactly as far as asked with `window-move` and
+  `halleyctl window move`. Nothing on the Field blocks or redirects a move.
+- Refuse minimize requests from apps and taskbars. Apps that respect it hide
+  their minimize button, and an X11 window that asks to start minimized opens
+  normally.
+- The basics card shows how to close a window in place of collapsing one.
 - Write a short starter config on first run instead of the full 1,000-line
-  file. It covers autostart, input, cursor, decorations, font, decay,
+  file. It covers autostart, input, cursor, decorations, font,
   screenshots, animations and keybinds, and links each section to its page on
   the website. Everything it leaves out keeps the same default as before. The
   full file is now `examples/halley.reference.rune`, for copying options from.
-  New configs no longer bind node movement (`Mod+Alt+Arrow`) or monitor
-  transfer (`Mod+Alt+Shift+Arrow`); add them from the reference if you use
-  them. Existing configs are not changed.
+  In new configs `Mod+Shift+Arrow` moves the window, floating or tiled, and
+  `Mod+Alt+Arrow` focuses another monitor. Monitor transfer
+  (`Mod+Alt+Shift+Arrow`) is no longer bound; add it from the reference if you
+  use it. Existing configs are not changed.
 - Make configs that leave a section out behave like the file Halley writes on
-  first run. Physics is off by default; set `physics.enabled true` to keep it,
-  and its damping default is now 0.45. Pins default to Halley orange
-  (`#d65d26`). Settings your config states are unchanged, and a test now fails
+  first run. Pins default to Halley orange
+  (`#e8773a`). Settings your config states are unchanged, and a test now fails
   if the generated config and the built-in defaults drift apart.
 - List every older config key and keybind action spelling Halley still reads
   in one table each, and document them in `docs/older-spellings.md` and the
@@ -97,25 +207,15 @@ All notable changes to this project will be documented in this file.
   name such as `overlay:` now reaches every key in its section.
 - Label the Halley basics card from the configured keybinds instead of fixed
   letters, so a rebound action shows its real chord, an unbound one reads "No
-  shortcut", and the launcher row names the terminal binding when Lift is not
+  shortcut", and the launcher row names the terminal binding when no launcher is
   bound. Orca reads the same labels.
-- Rewrite the README around what Halley does: a new headline, Lift as an
-  explicit install step (with `Super+T` working without it), clusters as an
-  optional step, retrieval as four questions that now include Trail, ten core
-  concepts, and a short essential keybinds table. The full default keybinds
-  table moved to `docs/keybinds.md`.
-- Update both official Smithay dependencies to the November 4 revision and
+- Rewrite the README around what Halley does, with a short essential keybinds
+  table. The full default keybinds table moved to `docs/keybinds.md`.
+- Update both official Smithay dependencies to the December 16 revision, which
+  fixes a hardware cursor write past its buffer and several protocol bugs, and
   x11rb to 0.14. Adapt virtual-keyboard and text-input integration while
   preserving direct virtual-key delivery, independent modifier masks,
   configured hardware keyboard state, and session-lock input isolation.
-- Internal: Cluster Composer and hover previews take one overview scene value
-  instead of 15 to 28 separate arguments. No behavior change.
-- Internal: clusters decide what a dropped window or overflow member means,
-  and the pointer code only measures the drop and applies the result. The drop
-  rules now have unit tests. No behavior change.
-- Internal: keep node state private to the nodes module, with read accessors
-  and one named entry point for code that rearranges nodes on the Field. No
-  behavior change.
 - Internal: make the compositor pointer grab private, so a grab can only be
   started, updated or ended through methods that keep the grab cursor in step,
   and narrow session fields that only the session module uses. No behavior
@@ -130,7 +230,48 @@ All notable changes to this project will be documented in this file.
   helpers, and name pointer button codes instead of writing raw evdev numbers.
   No behavior change.
 
+### Removed
+- Remove Bearings, the edge chips for offscreen windows, with `bearings:`,
+  `bearings-show`, `bearings-toggle` and `halleyctl bearings`. [Browse](docs/browse.md)
+  shows every window out of sight and fetches it. Existing configs keep loading.
+- Remove nodes: windows no longer collapse into markers. This takes out
+  `Mod+N` and the `toggle-state` action, the titlebar minimize button,
+  automatic collapsing with its notice, landmark spacing and physics, the
+  `node:`, `physics:` and `placement:` sections, the two old `decay:` delays, `field.close-restore-nodes`,
+  `animations.node`, `effects.shadows.node`, and `halleyctl node collapse`,
+  `restore` and `toggle`. Configs that still have the settings load normally,
+  and a key bound to `toggle-state` does nothing.
+- Remove clusters, with their tiling and stacking layouts. This takes out the
+  `clusters:` settings, `autostart` cluster entries, the
+  `cluster-participation` window rule, `halleyctl cluster`, `halleyctl stack`
+  and `halleyctl tile`, and the default cluster keys. Configs that still have
+  the settings load normally. Keys bound to `cluster-slot-N` now switch to
+  workspace N; a key bound to any other cluster action does nothing.
+- Remove the `halley-api` crate. Only `halleyctl` still used it, and scripts and
+  bars are better served by `--json` and `halleyctl events`.
+- Remove Trail, the walk through recent windows, because Alt+Tab does the same
+  and shows where you are going. This takes out `trail:`, `trail-prev`,
+  `trail-next` and `halleyctl trail`, and frees
+  `Mod+,` and `Mod+.`. Configs that still have them load normally, and the keys do
+  nothing.
+- Remove Arrange (`Mod+A`), its `undo-arrange` action and the
+  `animations.arrange` settings. Configs that still have them load normally: a
+  key or gesture bound to either action does nothing.
+
 ### Fixed
+- Build on systems with libdisplay-info 0.4, such as Arch Linux. Halley never
+  used that library and no longer needs it.
+- Alt+Tab cards no longer jump from one side to the other, most visibly with
+  two windows, and tabbing quickly goes on from where they are.
+- Blur what is really behind a window on a rotated monitor. Halley copied the
+  screen without turning it, so blurred windows there showed the wrong part of it.
+- Place monitors without an `offset-x` or `offset-y` side by side. They were
+  all put at the same spot, which showed the pointer on every monitor at once
+  and kept windows on the covered ones from being clicked, moved or resized.
+- Stop passing a variable to newly launched programs once it is removed from
+  `env:`, without restarting Halley.
+- Apply `damping-ratio` and `stiffness` in `animations.fullscreen` even when
+  `motion "spring"` is left out, since spring is its default.
 - Stop touchpad scrolling in Chromium-based browsers from shooting far past
   where it should after the fingers lift. Halley no longer sends empty
   pointer frames when windows redraw, before dispatching input, or when
@@ -155,13 +296,8 @@ All notable changes to this project will be documented in this file.
 - Make compositor close requests such as Mod+Q dismiss secondary Steam windows
   immediately, matching their close button. Transfer input focus while Steam
   finishes closing, and reveal the window again if it does not close within
-  two seconds. Steam's main window, games, collapsed nodes, and native Wayland
+  two seconds. Steam's main window, games, and native Wayland
   close requests keep their existing behavior.
-- Show every window of an open cluster in `Alt+Tab`. Windows that were in the
-  cluster before you opened it were left out, so only windows opened inside
-  it appeared. `Alt+Tab` now lists the open cluster's windows plus what your
-  other monitors are showing; clusters that are not open, and Field windows
-  behind an open cluster, stay out.
 - Translate monitor layouts with negative offsets into a shared nonnegative
   desktop for XWayland, preserving the configured relative positions and gaps.
   Keep the original config offsets, retain the primary monitor in RandR, and
@@ -171,13 +307,6 @@ All notable changes to this project will be documented in this file.
 - Internal: wait for XWayland's asynchronous pointer release in the offscreen
   capture test before checking unrestricted motion, avoiding a timing-dependent
   test failure.
-- Stop nodes drifting away when you zoom out, pan and zoom back in. A
-  placement check that runs whenever a window repaints measured nodes at the
-  zoomed-out size and always searched from the top-left, so panning (which
-  makes windows repaint) pushed nearby nodes further away and made them forget
-  their way back. It now measures at normal size and moves a node the shortest
-  straight way when it really must, and zoomed-out nodes return home as you
-  zoom in.
 - Fix the split-config example, where a stray animation block inside
   `effects.shadows` broke the nesting of the node shadow settings.
 - With fullscreen animations off, stop an X11 window or game from flashing its
@@ -197,25 +326,10 @@ All notable changes to this project will be documented in this file.
   commits whose acquire wait cannot be registered. (#264)
 - Retain replaced and destroyed explicit-sync client buffers until earlier GPU
   reads complete, so client reuse cannot race compositor rendering.
-- Stop clusters from slowing down rendering. A collapsed cluster's core and
-  icon shared one color-keyed cache, so drawing them in the same frame rebuilt
-  the core shader, re-rasterized the icon and re-uploaded its textures every
-  frame. Field panning, zooming and window animations stuttered and idle CPU
-  spiked while a cluster existed. The shader and base texture are now built once
-  per renderer, and icons are cached per color. (#277)
-- Restore a collapsed node into view when Bearings, Trail or directional focus
-  reaches it. Previously, with `node.click-collapsed-pan "never"` (the default),
-  the window restored off screen and took focus out of sight until a second
-  click. Clicking a node on the Field and `toggle-state` still follow the
-  setting exactly.
 - Return a maximized window to maximize when it leaves its own fullscreen,
   such as a browser exiting fullscreen video, instead of dropping it back to
   its normal size in the Field. Leaving `Mod+F` still restores the normal
   window.
-- Stop the first-decay notice from suggesting `Mod+N`, which acts on the
-  focused window rather than the one that just collapsed. It now says the
-  window is still running and that clicking the notice brings it back, and
-  names the key actually bound to zoom to fit.
 - Internal: nested test sessions ignore the host's keyboard and pointer, so
   moving the mouse over their windows can no longer change a test's result.
 - Internal: fix an intermittent nested XWayland test that read a game window's

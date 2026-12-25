@@ -1,4 +1,4 @@
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screenshot {
@@ -14,16 +14,21 @@ impl Default for Screenshot {
     }
 }
 
-pub fn parse_screenshot(config: &RuneConfig) -> Screenshot {
+pub(crate) fn parse_screenshot(config: &Reader) -> Screenshot {
     let defaults = Screenshot::default();
     Screenshot {
-        directory: config.get_or("screenshot.directory", defaults.directory),
+        directory: config.get("screenshot.directory", defaults.directory),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn parses_directory() {
@@ -37,7 +42,7 @@ end
         .unwrap();
 
         assert_eq!(
-            parse_screenshot(&config),
+            parse_screenshot(&reader(&config)),
             Screenshot {
                 directory: "/tmp/shots".to_string()
             }

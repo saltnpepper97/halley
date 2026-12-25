@@ -1,9 +1,8 @@
 use smithay::utils::{Logical, Point, Rectangle};
 
+use super::choice_bar::{BarSelection, ChoiceBar};
+
 const BAR_WIDTH: i32 = 360;
-const BAR_HEIGHT: i32 = 80;
-const BAR_BOTTOM_MARGIN: i32 = 28;
-const ITEM_PADDING: i32 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceMode {
@@ -22,12 +21,6 @@ pub enum SourcePhase {
     WindowPick,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SourceMenuLayout {
-    pub bar: Rectangle<i32, Logical>,
-    pub items: [Rectangle<i32, Logical>; 2],
-}
-
 #[derive(Debug, Default)]
 pub struct SourceChooser {
     active: bool,
@@ -36,8 +29,7 @@ pub struct SourceChooser {
     phase: Option<SourcePhase>,
     output_name: String,
     output_geometry: Rectangle<i32, Logical>,
-    selected: usize,
-    hovered: Option<usize>,
+    selection: BarSelection,
     source: Option<halley_ipc::CaptureSource>,
     source_geometry: Option<Rectangle<i32, Logical>>,
 }
@@ -61,8 +53,11 @@ impl SourceChooser {
         });
         self.output_name = output_name;
         self.output_geometry = output_geometry;
-        self.selected = if self.is_enabled(0) { 0 } else { 1 };
-        self.hovered = Some(self.selected);
+        let selected = if self.is_enabled(0) { 0 } else { 1 };
+        self.selection = BarSelection {
+            selected,
+            hovered: Some(selected),
+        };
         if self.phase == Some(SourcePhase::MonitorPick) {
             self.source = Some(monitor_source(&self.output_name, self.output_geometry));
             self.source_geometry = Some(self.output_geometry);
@@ -88,12 +83,8 @@ impl SourceChooser {
         &self.output_name
     }
 
-    pub fn selected(&self) -> usize {
-        self.selected
-    }
-
-    pub fn hovered(&self) -> Option<usize> {
-        self.hovered
+    pub fn selection(&self) -> BarSelection {
+        self.selection
     }
 
     pub fn monitor_available(&self) -> bool {
@@ -117,11 +108,8 @@ impl SourceChooser {
     }
 
     pub fn hit_test(&self, position: Point<f64, Logical>) -> Option<usize> {
-        let position = position.to_i32_round();
         layout(self.output_geometry)
-            .items
-            .iter()
-            .position(|item| item.contains(position))
+            .hit_test(position)
             .filter(|index| self.is_enabled(*index))
     }
 
@@ -130,34 +118,21 @@ impl SourceChooser {
             return false;
         }
         let hovered = self.hit_test(position);
-        let changed = hovered != self.hovered;
-        self.hovered = hovered;
-        if let Some(index) = hovered {
-            self.selected = index;
-        }
-        changed
+        self.selection.hover(hovered)
     }
 
     pub fn move_selection(&mut self, delta: i32) -> bool {
         if self.phase != Some(SourcePhase::Menu) {
             return false;
         }
-        let direction = if delta < 0 { -1 } else { 1 };
-        let count = SourceMode::ALL.len() as i32;
-        let mut candidate = self.selected as i32;
-        for _ in 0..count {
-            candidate = (candidate + direction).rem_euclid(count);
-            if self.is_enabled(candidate as usize) {
-                self.selected = candidate as usize;
-                self.hovered = Some(self.selected);
-                return true;
-            }
-        }
-        false
+        let mut selection = self.selection;
+        let moved = selection.step(delta, SourceMode::ALL.len(), |index| self.is_enabled(index));
+        self.selection = selection;
+        moved
     }
 
     pub fn activate_selected(&mut self) -> bool {
-        self.activate(SourceMode::ALL[self.selected])
+        self.activate(SourceMode::ALL[self.selection.selected])
     }
 
     pub fn activate(&mut self, mode: SourceMode) -> bool {
@@ -271,35 +246,8 @@ fn monitor_source(
     }
 }
 
-pub fn layout(output: Rectangle<i32, Logical>) -> SourceMenuLayout {
-    let width = BAR_WIDTH.min(output.size.w.max(1));
-    let height = BAR_HEIGHT.min(output.size.h.max(1));
-    let x = output.loc.x + (output.size.w - width) / 2;
-    let y = output.loc.y + (output.size.h - height - BAR_BOTTOM_MARGIN).max(0);
-    let bar = Rectangle::new((x, y).into(), (width, height).into());
-    let slot_width = width / 2;
-    let item = |index: i32| {
-        let left = x + index * slot_width;
-        let right = if index == 1 {
-            x + width
-        } else {
-            left + slot_width
-        };
-        let horizontal_padding = ITEM_PADDING.min((right - left).max(0) / 2);
-        let vertical_padding = ITEM_PADDING.min(height.max(0) / 2);
-        Rectangle::new(
-            (left + horizontal_padding, y + vertical_padding).into(),
-            (
-                right - left - horizontal_padding * 2,
-                height - vertical_padding * 2,
-            )
-                .into(),
-        )
-    };
-    SourceMenuLayout {
-        bar,
-        items: [item(0), item(1)],
-    }
+pub fn layout(output: Rectangle<i32, Logical>) -> ChoiceBar {
+    ChoiceBar::new(output, BAR_WIDTH, SourceMode::ALL.len())
 }
 
 #[cfg(test)]
@@ -347,7 +295,7 @@ mod tests {
     fn menu_keeps_unsupported_source_type_disabled() {
         let mut chooser = SourceChooser::default();
         chooser.begin(halley_ipc::SOURCE_WINDOW, "DP-2".to_string(), output());
-        assert_eq!(chooser.selected(), 1);
+        assert_eq!(chooser.selection().selected, 1);
         assert_eq!(chooser.phase(), Some(SourcePhase::WindowPick));
         assert!(!chooser.activate(SourceMode::Monitor));
         assert!(!chooser.activate(SourceMode::Window));
@@ -364,20 +312,5 @@ mod tests {
             chooser.take_selected(),
             Some(halley_ipc::CaptureSource::Monitor { name, .. }) if name == "DP-2"
         ));
-    }
-
-    #[test]
-    fn menu_layout_is_centered_near_output_bottom() {
-        let layout = layout(output());
-        assert_eq!(
-            layout.bar,
-            Rectangle::new((2700, 972).into(), (360, 80).into())
-        );
-        assert!(
-            layout
-                .items
-                .iter()
-                .all(|item| layout.bar.contains_rect(*item))
-        );
     }
 }

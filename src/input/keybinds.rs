@@ -178,14 +178,14 @@ pub fn resolve_trigger_name(name: &str) -> Option<ResolvedTrigger> {
 pub fn resolve_binds(keybinds: &Keybinds, backend: BackendKind) -> Vec<ResolvedBind> {
     let effective = effective_mod(keybinds.modifier, backend);
 
-    keybinds
+    let mut binds = keybinds
         .binds
         .iter()
         .filter_map(|bind| {
             let trigger = match resolve_trigger_name(&bind.key) {
                 Some(trigger) => trigger,
                 None => {
-                    eventline::warn!(
+                    tracing::warn!(
                         "keybinds: unknown trigger name {:?}, skipping bind",
                         bind.key
                     );
@@ -200,7 +200,10 @@ pub fn resolve_binds(keybinds: &Keybinds, backend: BackendKind) -> Vec<ResolvedB
                 repeat: bind.repeat,
             })
         })
-        .collect()
+        .collect::<Vec<_>>();
+    // Matching takes the first one that applies.
+    binds.sort_by_key(|bind| bind.scope != BindingScope::Tile);
+    binds
 }
 
 /// The human-readable chord for the first binding of an action that can
@@ -396,8 +399,7 @@ mod tests {
 
         for (action, key) in [
             (Action::OpenTerminal, "t"),
-            (Action::ToggleState, "n"),
-            (Action::Spawn("halley-lift".to_string()), "d"),
+            (Action::Spawn("fuzzel".to_string()), "d"),
         ] {
             let bind = native.iter().find(|bind| bind.action == action).unwrap();
             assert!(bind.modifiers.super_key, "{key}");
@@ -413,12 +415,6 @@ mod tests {
                 assert!(!bind.modifiers.alt);
             }
         }
-        assert!(
-            native
-                .iter()
-                .all(|bind| bind.action != Action::Spawn("fuzzel".to_string())),
-            "Fuzzel is an opt-in alternative, not a default binding"
-        );
     }
 
     #[test]
@@ -472,7 +468,7 @@ mod tests {
                 super_key: true,
                 ..Modifiers::default()
             },
-            key: "x".to_string(),
+            key: "z".to_string(),
             action: Action::Spawn("fuzzel --show-actions".to_string()),
             repeat: false,
         });
@@ -482,7 +478,7 @@ mod tests {
             .iter()
             .find(|bind| {
                 bind.trigger
-                    == ResolvedTrigger::Keysym(xkb::keysym_from_name("x", xkb::KEYSYM_NO_FLAGS))
+                    == ResolvedTrigger::Keysym(xkb::keysym_from_name("z", xkb::KEYSYM_NO_FLAGS))
             })
             .expect("spawn bind resolves");
         assert!(command.modifiers.alt);

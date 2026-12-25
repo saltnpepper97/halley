@@ -37,20 +37,20 @@ fn unlock_hint_scenario(scale: f64) {
     ));
     let input = Input::new(&fixture);
     let (mut queue, mut client) = native_window(&fixture);
-    let node = fixture.node("surviving native window");
-    request_native_focus(&mut fixture, node.id);
+    let info = fixture.window("surviving native window");
+    request_native_focus(&mut fixture, info.id);
     let snapshot = input.state();
     let window = snapshot["windows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|window| window["id"] == node.id)
+        .find(|window| window["id"] == info.id)
         .unwrap();
     let viewport = &window["viewport"];
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: viewport[0].as_i64().unwrap() as i32 - 180,
         y: viewport[1].as_i64().unwrap() as i32 + 100,
-        selector: Some(NodeSelector::Id(node.id)),
+        selector: Some(WindowSelector::Id(info.id)),
         output: None,
     }));
     let rect = wait_for("partially offscreen client", || {
@@ -59,7 +59,7 @@ fn unlock_hint_scenario(scale: f64) {
             .as_array()
             .unwrap()
             .iter()
-            .find(|window| window["id"] == node.id)
+            .find(|window| window["id"] == info.id)
             .unwrap();
         let rect = window["rect"].as_array()?;
         let rect: Vec<f64> = rect.iter().map(|n| n.as_f64().unwrap()).collect();
@@ -161,12 +161,12 @@ fn offscreen_confinement_keeps_visible_intersection_and_releases_empty_region() 
     let mut fixture = Fixture::with_two_outputs("animations:\n enabled false\nend\n");
     let input = Input::new(&fixture);
     let (mut queue, mut client) = native_window(&fixture);
-    let node = fixture.node("surviving native window");
-    request_native_focus(&mut fixture, node.id);
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    let info = fixture.window("surviving native window");
+    request_native_focus(&mut fixture, info.id);
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: -180,
         y: 100,
-        selector: Some(NodeSelector::Id(node.id)),
+        selector: Some(WindowSelector::Id(info.id)),
         output: None,
     }));
     let registry = client.registry.as_ref().unwrap();
@@ -233,12 +233,12 @@ fn offscreen_x11_capture_and_recenter_preserve_input_and_live_frames() {
     let input = Input::new(&fixture);
     let (x11, _) = x11rb::connect(Some(&fixture.display)).unwrap();
     let window = x11_window(&x11, "Offscreen X11 capture");
-    let node = fixture.node("Offscreen X11 capture");
-    request_native_focus(&mut fixture, node.id);
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
+    let info = fixture.window("Offscreen X11 capture");
+    request_native_focus(&mut fixture, info.id);
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
         x: -180,
         y: 100,
-        selector: Some(NodeSelector::Id(node.id)),
+        selector: Some(WindowSelector::Id(info.id)),
         output: None,
     }));
     input.motion(30.0, 180.0);

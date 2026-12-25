@@ -5,11 +5,10 @@ Overlay sizes and offsets use logical pixels and follow the monitor's
 zero; bootstrap configs explicitly include `offset-x 0` and `offset-y 0`.
 
 The `overlays:` section is the shared style contract for compositor-owned UI:
-the Alt+Tab rail, the cluster creation bar and badges, Bearings chips, the screenshot picker,
-configuration notices, the zoom indicator, the exit confirmation, the one-time
-automatic-decay explanation, and the one-time basics card. It
-deliberately does not restyle client window decorations or node labels; those
-retain their existing sections.
+the Alt+Tab rail, the screenshot picker,
+configuration notices, the zoom indicator, the exit confirmation, and the one-time basics card. It
+deliberately does not restyle client window decorations, which
+keep their own section.
 
 Overlay text uses the family and size from the global [`font:`](fonts.md)
 section. The zoom indicator may override only its size explicitly; every other
@@ -19,11 +18,25 @@ overlay continues to use the global typography without private tiers.
 overlays:
   background-colour "auto"
   text-colour "auto"
-  error-colour "#fb4934"
-  border-colour "#d65d26"
+  error-colour "auto"
+  border-colour "auto"
   radius 8
-  borders true
+  borders "meaningful"
   border-size 3
+
+  palette:
+    accent "#e8773a"
+    error "#fb4934"
+    light-background "#ebf2fa"
+    light-text "#141a1f"
+    dark-background "#262e38"
+    dark-text "#f0f5fa"
+  end
+
+  backdrop:
+    colour "#05080d"
+    opacity 0.62
+  end
 
   notifications:
     position "top-center"
@@ -31,6 +44,9 @@ overlays:
     offset-y 0
     success-duration-ms 4000
     error-duration-ms 9000
+    message-duration-ms 2000
+    hints true
+    hint-duration-ms 7000
   end
 
   zoom-indicator:
@@ -45,7 +61,7 @@ overlays:
     # text-size 18
     # text-colour "auto"
     # background-colour "auto"
-    # border-colour "#d65d26"
+    # border-colour "#e8773a"
     # borders true
     # radius 8
   end
@@ -55,21 +71,47 @@ end
 `background-colour`, `text-colour`, `error-colour`, and `border-colour` accept
 `auto`, `system`, `light`, `dark`, or a `#rgb`, `#rgba`, `#rrggbb`, or
 `#rrggbbaa` colour. American `color` spellings are accepted as aliases. `auto`
-is Halley's deterministic built-in palette; it deliberately does not inspect
+uses `palette:` and deliberately does not inspect
 the desktop theme. `system` explicitly follows the XDG Settings portal's
 `org.freedesktop.appearance` `color-scheme` preference, updates live, and falls
 back to `auto` when the portal reports no preference or is unavailable.
 `radius` is the overlay content-corner radius in pixels; `0` is square.
-`borders false` removes overlay borders. `border-size` sets their width in
+`borders` decides which cards have a border:
+
+| Value | Cards with a border |
+|---|---|
+| `"meaningful"` | Those that wait for your answer (the exit confirmation, the screenshot and source pickers, the basics card), errors, and the selected card in Alt+Tab |
+| `true` | Those, and every other notice, the zoom indicator and all Alt+Tab cards |
+| `false` | None |
+
+The default is `"meaningful"`. Errors use `error-colour` for their border.
+`zoom-indicator.borders` overrides this for the zoom indicator alone. Pictures
+in [Browse](browse.md) and the [Carry](carry.md) drawer have border settings of
+their own.
+
+`border-size` sets their width in
 pixels and is clamped from `0` to `64`; it is independent of
 `decorations.border.size`. `border-colour` is also independent of window
-styling and defaults to Halley's orange `#d65d26`.
-Alt+Tab title bands, monitor badges, `NODE` badges, and tiled-cluster
-overflow strips remain borderless regardless of this setting, matching old
+styling.
+
+`palette:` holds the colours behind those modes, so one change there restyles
+every overlay and the pin badge. `light` uses `light-background` and
+`light-text`, and `dark` the other two. `auto` uses the light background, and for
+text whichever of the two text colours reads on the background in use. `auto`
+borders use `accent`, and `auto` errors use `error`. `backdrop:` is what covers the
+desktop behind the exit confirmation, the screenshot and source pickers, and
+Alt+Tab; `opacity` is from `0.0` to `1.0`. Palette and backdrop colours are
+`#rgb` or `#rrggbb`.
+Alt+Tab title bands and monitor badges remain
+borderless regardless of this setting, matching old
 Halley's label chrome.
 Window preview textures use `decorations.border.radius`; the one surrounding
 overlay border uses `overlays.radius`. Both settings use the same content-radius
 semantics, so setting both to `8` produces matching curves.
+
+When the configuration cannot be loaded, a notice says on which line and why, and
+the last good one stays in use. `halleyctl config verify` lists everything that
+is wrong.
 
 Notification positions are `top-left`, `top-center`, `top-right`,
 `bottom-left`, `bottom-center`, and `bottom-right`. Durations are positive
@@ -90,15 +132,12 @@ focus or reaching the window beneath it.
 Existing application drags and pointer constraints retain their input ownership.
 
 The card stays visible while hovered, then restarts `success-duration-ms` when
-the pointer leaves. Other notifications retain their normal timeout. The
-one-time automatic-decay explanation (see below) uses the same notification
-position, offsets, and `success-duration-ms`. Portal screenshot requests
+the pointer leaves. Other notifications retain their normal timeout. Portal screenshot requests
 return their saved path to the requesting application without displaying this local card.
-Explicit output, node-ID, and rectangle captures through the SDK or CLI show
-the same card without first opening selection UI. Add `--silent` to a CLI capture
-or use SDK `CaptureOptions { silent: true }` to suppress the saved-image
+Explicit output, window-ID, and rectangle captures through `halleyctl` show
+the same card without first opening selection UI. Add `--silent` to suppress the saved-image
 notification. Silent mode does not suppress interactive selection. See
-[screenshot automation](api.md#screenshots-and-automation).
+[screenshots in scripts](scripting.md#screenshots).
 
 ## Zoom indicator
 
@@ -111,7 +150,8 @@ hold, so it does not begin fading while a longer zoom sequence is still moving.
 `enabled false` disables and clears the indicator. `position` accepts the same
 six values as notifications. Once input and camera motion have both stopped,
 the final value remains fully visible for the positive `hold-duration-ms`, then
-fades over the positive `fade-duration-ms`.
+fades over the positive `fade-duration-ms`. It disappears without fading when
+[`animations.overlay`](animations.md) or `animations.enabled` is off.
 
 `background false` draws only the text. Because there is no card surface in
 that mode, its border, blur, and shadow are removed too. `opacity` multiplies
@@ -124,20 +164,32 @@ they inherit it. Both colour spellings are accepted, and colours use the same
 private `radius` is clamped from `0` to `256` pixels. `borders` and `radius`
 remain configured but have no visible effect while `background false`.
 
+## Hints
+
+Halley points out three features, once each, at the moment they would first
+help: [Browse](browse.md) when a window ends up out of view, [Tiling](tiling.md)
+when two windows are open, and [Carry](carry.md) when a window is
+sent to another workspace. A hint names the key you have bound, and one without
+a key is not shown. A feature you have already used is never pointed out.
+
+Hints wait for the basics card to be dismissed, for other notices to go and for
+fullscreen windows to leave, and there are at least two minutes between them.
+They never take input, and nested sessions do not show them. `hints false` turns
+them off, and `hint-duration-ms` is how long one stays. Which ones are done is
+remembered in the same state file as the basics card.
+
 ## Basics card
 
 Each Halley package version's first native session shows a **Halley
-basics** card: the Field-first mental model plus the five essential operations
-(Lift, moving a window, arrange, collapse/restore, and zoom to fit). Clusters stay
-out of first-run training in 0.8.0: the card names no cluster action, core, or
-layout, so a cluster is only ever introduced deliberately.
+basics** card: the Field-first mental model plus the essential operations
+(the launcher, moving a window, closing a window, zoom to fit, Browse, Tiling and Carry).
 
 Each row names the chord actually bound to that action in the Field, read from
 the keybinds when the card opens. With the defaults that is `Mod+D`,
-`Mod+Left-drag`, `Mod+A`, `Mod+N` and `Mod+O`, with `Mod` spelled as the
+`Mod+Left-drag`, `Mod+Q`, `Mod+O`, `Mod+B`, `Mod+G` and `Mod+C`, with `Mod` spelled as the
 effective key: `Super` on a native session, `Alt` while nested under `--winit`.
 A rebinding renames its row, and an unbound action reads **No shortcut**. When
-no binding launches `halley-lift`, the first row names the terminal binding
+no binding opens a common launcher, the first row names the terminal binding
 instead. It reuses the
 shared overlay surface,
 typography, and transition timing described above, is centered on the focused
@@ -162,38 +214,8 @@ not reset it. Its contents can be updated with that release.
 The dismissed version lives in `$XDG_STATE_HOME/halley/state.rune` (falling back
 to `~/.local/state/halley/state.rune`), separate from configuration. Config
 loading never rewrites it, and deleting it re-offers the card. Older unversioned
-dismissal flags do not suppress the new version's introduction. The decay
-explanation remains a separate one-time fact. Manual reopening always works,
-from Halley Lift's **Show Halley basics** action or `halleyctl basics`.
-
-## Automatic-decay explanation
-
-The first time automatic decay collapses a window into a node, Halley shows one
-ordinary success notification:
-
-```text
-Firefox was collapsed into a node. It's still running. Click here to bring it back, or press Super+O to zoom out and find it.
-```
-
-The notice names the collapsed window's title — the same text its node is
-labelled with — falling back to the application id, and finally to a generic
-"A window" when a client reports neither. The key is the one actually bound to
-`zoom-fit` in the Field; when nothing is bound, the notice offers only the click
-and names no key. It never suggests `toggle-state` (`Mod+N`): that acts on the
-focused window, and decay only collapses unfocused ones. The `Untitled` placeholder used for an
-unnamed window is not shown as if it were an application name.
-
-It reuses the non-modal notification surface above: it never captures keyboard
-input and opens no confirmation or card. A left click or tap on the notice
-restores the collapsed window it names, reveals it on screen and focuses it,
-then fades the notice out; a click anywhere else, or none at all, changes
-nothing. It fades out by itself after `error-duration-ms` rather than the
-shorter success duration, so there is time to read and click it. The explanation is
-one-shot per user state rather than per application or session, recorded as
-`decay-notice-shown` in the same user state file as the basics card; that file
-is never migrated and safe to delete. Manual `Mod+N` collapse, a titlebar
-minimize, and `halleyctl`-driven collapse are deliberate actions and never show
-the explanation.
+dismissal flags do not suppress the new version's introduction. Manual reopening always works,
+with `halleyctl basics`.
 
 ## Configuration lifecycle
 
@@ -210,7 +232,27 @@ The last valid configuration remains active. Correcting the file dismisses an
 active error notice. File replacement, deletion, recreation, and ordinary
 in-place edits are all observed.
 
-Use the terminal verifier for the complete structured diagnostic:
+### Errors and warnings
+
+An **error** rejects the configuration. Anything Halley cannot use is an error:
+a value of the wrong kind (`blur flase`, `size 2.5` where a whole number is
+needed), a word that is not one of a setting's choices, a malformed colour, or a
+binding that does not parse. Every error is reported, not just the first.
+
+A **warning** does not stop the configuration from loading. Halley warns about:
+
+- a setting or section it does not know, with the nearest real name;
+- a key binding that looks like a mistyped action and so runs as a command;
+- a number outside its limits, for which it uses the nearest limit;
+- a setting or section written twice, when only the first counts;
+- a [removed setting](older-spellings.md#removed-settings) that can be deleted.
+
+`input:`, `view:` and `rules:` are stricter: an unknown setting there is an
+error. Values you define at the top level for your own use are left alone.
+Warnings show no notice on screen; they are in the terminal verifier and
+Halley's log.
+
+Use the terminal verifier to see them all, with their lines:
 
 ```text
 halleyctl config edit
@@ -221,7 +263,8 @@ halleyctl config verify --config PATH
 
 Without `-c`, `halleyctl` asks the running compositor which file it selected.
 If no compositor is reachable, it verifies the normal default configuration.
-Verification is read-only: success exits 0, a rejected configuration exits 1,
+Verification is read-only: success exits 0, with or without warnings, a
+rejected configuration exits 1,
 and command or path-discovery errors exit 2.
 
 ## Exit confirmation

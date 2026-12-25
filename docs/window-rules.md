@@ -15,7 +15,6 @@ rules:
     blur true
     # block-screencast true
     spawn-placement "cursor"
-    cluster-participation "float"
   end
 end
 ```
@@ -69,12 +68,14 @@ A `match:` group combines its `app-id` and `title` with AND; multiple groups are
 - `blur false` disables all blur for the match, including client background-
   effect requests. With no blur rule, Halley honors explicit client regions
   only; opacity never enables blur implicitly.
-- `open-on-output` selects a connected output by its exact connector name, as shown by `halleyctl outputs`. If unavailable, Halley falls back to the selected output and centers the window in its viewport. Parent or cursor placement on a different output also falls back to the target viewport. A window opened on another output does not take focus by default. Startup cluster attribution and restored XWayland geometry can override initial routing.
-- `open-fullscreen true` and `open-maximized true` enter the corresponding presentation after the first map. Fullscreen takes precedence if both resolve to true. These do not apply again on remap, rule reload, or identity changes; startup cluster and existing XWayland restore handling take precedence.
-- `open-position [X, Y]` sets the initial client top-left in signed Field units relative to the target output’s Field origin. It takes precedence over `spawn-placement`; if the coordinate cannot be represented, normal placement is used. Existing window restoration, startup cluster placement, and client-specific recovery may override it. It does not enforce landmark clearance.
+- `open-on-output` selects a connected output by its exact connector name, as shown by `halleyctl outputs`. If unavailable, Halley falls back to the selected output and centers the window in its viewport. Parent or cursor placement on a different output also falls back to the target viewport. A window opened on another output does not take focus by default. Restored XWayland geometry can override initial routing.
+- `open-on-workspace` selects a [workspace](workspaces.md) by its number or its name in quotes on the monitor the window opens on. If that workspace is not showing, the window waits there without taking focus or switching. A number above the monitor's count means its last workspace, and a name it does not have means the one showing.
+- `open-fullscreen true` and `open-maximized true` enter the corresponding presentation after the first map. Fullscreen takes precedence if both resolve to true. These do not apply again on remap, rule reload, or identity changes; existing XWayland restore handling takes precedence.
+- `open-position [X, Y]` sets the initial client top-left in signed Field units relative to the target output’s Field origin. It takes precedence over `spawn-placement`; if the coordinate cannot be represented, normal placement is used. Existing window restoration and client-specific recovery may override it.
 - `open-focused true` requests normal initial focus; `open-focused false` keeps the current focus. When omitted, normal focus behavior applies except for windows routed to another output.
 - `spawn-placement` controls only initial placement. Existing windows are never
   moved by a rule reload or identity change.
+- `tile false` keeps a window floating on [tiled](tiling.md) workspaces, and `tile true` lets one of a fixed size be a tile. Dialogs and pinned windows always float.
 - `block-screenshot true` omits the window and its popups from Halley’s built-in screen and region screenshots, revealing the content behind it. A direct screenshot of the protected window fails. To avoid revealing cached content, some previews and close animations are omitted when a screenshot rule is present. This does not cover screen sharing, third-party screenshots, or direct capture protocols; use `block-screencast` separately for portal shares.
 - `block-screencast true` omits the window and its popups from portal monitor shares, revealing the content behind them and prevents choosing it for a new window share. A window already being shared becomes black if the rule is enabled. It defaults to `false` and does not block screenshots or direct capture protocols.
 - `game true` preserves fullscreen state and client size when explicit
@@ -107,16 +108,11 @@ Placement values are:
 Omitting `spawn-placement` uses the same viewport-centered placement as
 `viewport-center`.
 
-`cluster-participation` accepts `layout` or `float`. When a window maps on an
-output with an active cluster, `layout` admits it into that cluster's current
-layout and `float` leaves it as an ordinary Field window above the workspace.
-This initial admission rule remains separate from `cluster-toggle-float`, which
-temporarily floats an existing cluster member without removing its membership.
-The old `overlap-policy` field is accepted only as a migration aid and has no
-runtime effect; new configurations should omit it.
+The old `overlap-policy` and `cluster-participation` fields are accepted only as
+a migration aid and have no runtime effect; new configurations should omit them.
 
 Live reload re-resolves visual fields such as opacity, blur, shadow, border, corner radius, and capture privacy for mapped
-windows, and updates game policy for the next navigation. Initial size, output, focus, and placement remain initial-map decisions.
+windows, and updates game policy for the next navigation. Initial size, output, workspace, focus, and placement remain initial-map decisions.
 
 Blur activation is entirely rule-driven: `effects.blur` configures quality and
 whether compositor-owned overlays may blur, but has no global enable switch.

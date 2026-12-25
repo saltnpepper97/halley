@@ -5,10 +5,10 @@
 //! `~/.local/state/halley/state.rune`. Dismissal is recorded against the
 //! compositor package version. Every new version offers the basics card again
 //! in a native session, including with an existing configuration; reinstalling
-//! the same version does not reset dismissal. The automatic-decay explanation
-//! remains a separate one-time fact. None of this state belongs in halley.rune.
+//! the same version does not reset dismissal. None of this state belongs in halley.rune.
 //! Deleting the state file forgets dismissal and offers the card again.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,10 +17,10 @@ const STATE_DIR: &str = "halley";
 const STATE_FILE: &str = "state.rune";
 const PENDING_CONFIG_KEY: &str = "basics-card-pending-config";
 const DISMISSED_KEY: &str = "basics-card-dismissed";
+const HINT_DONE_KEY: &str = "hint-done";
 const DISMISSED_VERSION_KEY: &str = "basics-card-dismissed-version";
 // A package version bump re-offers the card, without rewriting user config.
 const BASICS_CARD_VERSION: &str = env!("CARGO_PKG_VERSION");
-const DECAY_NOTICE_KEY: &str = "decay-notice-shown";
 
 const HEADER: &str = "\
 # Halley user state, written by the compositor.
@@ -39,7 +39,8 @@ pub(super) struct UserState {
     basics_card_pending_config: Option<String>,
     basics_card_dismissed: bool,
     basics_card_dismissed_version: Option<String>,
-    decay_notice_shown: bool,
+    /// Hints that were shown, or whose feature was used without one.
+    hints_done: BTreeSet<String>,
 }
 
 impl UserState {
@@ -64,7 +65,7 @@ impl UserState {
                 };
             }
             Err(error) => {
-                eventline::warn!(
+                tracing::warn!(
                     "state: failed to read {}: {error}; starting from empty state",
                     path.display()
                 );
@@ -95,7 +96,7 @@ impl UserState {
                 DISMISSED_VERSION_KEY => {
                     state.basics_card_dismissed_version = unquote(value).map(str::to_string);
                 }
-                DECAY_NOTICE_KEY => state.decay_notice_shown = value.eq_ignore_ascii_case("true"),
+                HINT_DONE_KEY => state.hints_done.extend(unquote(value).map(str::to_string)),
                 _ => {}
             }
         }
@@ -131,20 +132,6 @@ impl UserState {
         self.basics_card_dismissed_version.as_deref() == Some(version)
     }
 
-    /// Whether the one-time automatic-decay explanation has already been shown
-    /// to this installation.
-    pub fn decay_notice_shown(&self) -> bool {
-        self.decay_notice_shown
-    }
-
-    /// Persists the one-time fact that the first automatic collapse explained
-    /// itself, so no later collapse — of this window or any other — explains
-    /// anything again.
-    pub fn record_decay_notice_shown(&mut self) {
-        self.decay_notice_shown = true;
-        self.persist();
-    }
-
     /// Persists dismissal for this package version. Manual reopening and
     /// upgrades to another version remain available.
     pub fn dismiss_basics_card(&mut self) {
@@ -154,12 +141,22 @@ impl UserState {
         self.persist();
     }
 
+    pub fn hint_done(&self, name: &str) -> bool {
+        self.hints_done.contains(name)
+    }
+
+    pub fn finish_hint(&mut self, name: &str) {
+        if self.hints_done.insert(name.to_string()) {
+            self.persist();
+        }
+    }
+
     fn persist(&self) {
         let Some(path) = self.path.as_deref() else {
             return;
         };
         if let Err(error) = self.write_to(path) {
-            eventline::warn!(
+            tracing::warn!(
                 "state: failed to write {}: {error}; one-time onboarding notices may be offered again",
                 path.display()
             );
@@ -185,14 +182,9 @@ impl UserState {
         if let Some(version) = self.basics_card_dismissed_version.as_deref() {
             text.push_str(&format!("{DISMISSED_VERSION_KEY} \"{version}\"\n"));
         }
-        text.push_str(&format!(
-            "{DECAY_NOTICE_KEY} {}\n",
-            if self.decay_notice_shown {
-                "true"
-            } else {
-                "false"
-            }
-        ));
+        for name in &self.hints_done {
+            text.push_str(&format!("{HINT_DONE_KEY} \"{name}\"\n"));
+        }
         // Write through a temporary sibling so a crash cannot leave a
         // truncated state file behind.
         let temporary = path.with_extension("rune.new");
@@ -273,6 +265,20 @@ mod tests {
     }
 
     #[test]
+    fn finished_hints_are_remembered_beside_the_card() {
+        let dir = ScratchDir::new("hints");
+        let mut state = UserState::load_from(dir.path());
+        assert!(!state.hint_done("browse"));
+        state.finish_hint("browse");
+        state.finish_hint("tiling");
+        state.dismiss_basics_card();
+        let state = UserState::load_from(dir.path());
+        assert!(state.hint_done("browse") && state.hint_done("tiling"));
+        assert!(!state.hint_done("carry"));
+        assert!(state.basics_card_dismissed());
+    }
+
+    #[test]
     fn a_fresh_config_is_only_pending_for_its_own_path() {
         let scratch = ScratchDir::new("pending");
         let mut state = UserState::load_from(scratch.path());
@@ -339,58 +345,5 @@ mod tests {
         let reloaded = UserState::load_from(path);
         assert!(reloaded.basics_card_dismissed());
         assert!(!reloaded.basics_card_dismissed_for(concat!(env!("CARGO_PKG_VERSION"), "-next")));
-        assert!(reloaded.decay_notice_shown());
-    }
-
-    #[test]
-    fn the_decay_explanation_is_one_shot_across_reloads() {
-        let scratch = ScratchDir::new("decay-notice-once");
-        let mut state = UserState::load_from(scratch.path());
-        state.record_decay_notice_shown();
-
-        let mut reloaded = UserState::load_from(scratch.path());
-        assert!(
-            reloaded.decay_notice_shown(),
-            "the explanation must not reappear in a later session"
-        );
-        let text = fs::read_to_string(scratch.path()).unwrap();
-        assert!(text.contains("decay-notice-shown true"));
-
-        // Recording it again is harmless and stays recorded.
-        reloaded.record_decay_notice_shown();
-        assert!(UserState::load_from(scratch.path()).decay_notice_shown());
-    }
-
-    #[test]
-    fn the_decay_explanation_does_not_disturb_the_basics_card_state() {
-        let scratch = ScratchDir::new("decay-notice-independence");
-        let mut state = UserState::load_from(scratch.path());
-        state.record_fresh_config(&config("halley.rune"));
-        state.record_decay_notice_shown();
-
-        let reloaded = UserState::load_from(scratch.path());
-        assert!(reloaded.decay_notice_shown());
-        assert!(
-            reloaded.basics_card_pending_for(&config("halley.rune")),
-            "recording the explanation must not consume the pending card"
-        );
-        assert!(!reloaded.basics_card_dismissed());
-    }
-
-    #[test]
-    fn a_state_file_without_the_decay_key_still_loads() {
-        let scratch = ScratchDir::new("decay-notice-old-file");
-        let path = scratch.path();
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, "basics-card-dismissed true\n").unwrap();
-
-        let mut state = UserState::load_from(path.clone());
-        assert!(
-            !state.decay_notice_shown(),
-            "state written before this key existed reads as not yet shown"
-        );
-
-        state.record_decay_notice_shown();
-        assert!(UserState::load_from(path).decay_notice_shown());
     }
 }

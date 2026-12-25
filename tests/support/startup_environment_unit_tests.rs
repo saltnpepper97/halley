@@ -23,15 +23,21 @@ fn cursor_assignments_use_the_validated_runtime_config() {
 }
 
 #[test]
-fn launch_environment_keeps_live_reload_values_until_restart() {
-    let mut environment =
-        LaunchEnvironment::new(&BTreeMap::from([("FIRST".to_string(), "one".to_string())]));
-    environment.reload(&BTreeMap::from([("SECOND".to_string(), "two".to_string())]));
+fn a_variable_removed_from_the_config_is_no_longer_set_after_a_reload() {
+    let mut environment = LaunchEnvironment::new(&BTreeMap::from([
+        ("FIRST".to_string(), "one".to_string()),
+        ("REMOVED".to_string(), "gone".to_string()),
+    ]));
+    environment.reload(&BTreeMap::from([
+        ("FIRST".to_string(), "one".to_string()),
+        ("SECOND".to_string(), "two".to_string()),
+    ]));
 
     let mut command = Command::new("true");
     environment.apply_to(&mut command);
     let env = command.get_envs().collect::<BTreeMap<_, _>>();
     assert_eq!(env.get(OsStr::new("FIRST")), Some(&Some(OsStr::new("one"))));
+    assert_eq!(env.get(OsStr::new("REMOVED")), None);
     assert_eq!(
         env.get(OsStr::new("SECOND")),
         Some(&Some(OsStr::new("two")))
@@ -92,6 +98,7 @@ fn configured_path_overrides_the_ambient_path() {
 
 #[test]
 fn failed_helpers_report_bounded_stderr_with_optional_failures_kept_at_debug() {
+    crate::log_records::start();
     let unique = format!(
         "helper-diagnostic-{}-{}",
         std::process::id(),
@@ -109,24 +116,14 @@ fn failed_helpers_report_bounded_stderr_with_optional_failures_kept_at_debug() {
         } else {
             assert!(!super::run(&label, &mut command));
         }
-        let records: Vec<_> = eventline::records()
-            .into_iter()
-            .filter_map(|record| match record.kind {
-                eventline::core::RecordKind::Event { kind, name, .. }
-                    if name.contains(&label) =>
-                {
-                    Some((kind, name))
-                }
-                _ => None,
-            })
-            .collect();
+        let records = crate::log_records::containing(&label);
         assert_eq!(records.len(), 1, "{records:?}");
         assert_eq!(
             records[0].0,
             if optional {
-                eventline::EventKind::Debug
+                tracing::Level::DEBUG
             } else {
-                eventline::EventKind::Warning
+                tracing::Level::WARN
             }
         );
         assert!(

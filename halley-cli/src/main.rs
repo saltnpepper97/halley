@@ -1,3 +1,4 @@
+mod api;
 mod cmd;
 mod config;
 mod help;
@@ -5,8 +6,8 @@ mod print;
 
 use std::process::ExitCode;
 
-use cmd::{Action, BearingsAction, ClusterCommand, NodeCommand, TrailCommand};
-use halley_api::{BearingsCommand, CaptureOptions, CaptureOutcome, Client};
+use crate::api::{CaptureOptions, CaptureOutcome, Client};
+use cmd::{Action, WindowCommand, WorkspaceCommand};
 
 fn main() -> ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -22,7 +23,7 @@ fn main() -> ExitCode {
         }),
         Ok(Action::BasicsHelp) => show(help::BASICS_HELP),
         Ok(Action::Capture { target, silent }) => with_client(|client| {
-            match client.capture_target_with_options(target, CaptureOptions { silent })? {
+            match client.capture_target(target, CaptureOptions { silent })? {
                 CaptureOutcome::Saved(path) => println!("saved: {}", path.display()),
                 CaptureOutcome::Cancelled => println!("cancelled"),
             }
@@ -34,113 +35,71 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::DpmsHelp) => show(help::DPMS_HELP),
-        Ok(Action::Node {
+        Ok(Action::Window {
             request,
             output: presentation,
         }) => with_client(|client| {
             match request {
-                NodeCommand::List { output } => {
-                    return Ok(print::node_list(
-                        client.nodes(output.as_deref())?,
+                WindowCommand::List { output } => {
+                    return Ok(print::window_list(
+                        client.windows(output.as_deref())?,
                         presentation,
                     ));
                 }
-                NodeCommand::Info { selector, output } => {
-                    return Ok(print::node_info(
-                        client.node_info(selector, output.as_deref())?,
+                WindowCommand::Info { selector, output } => {
+                    return Ok(print::window_info(
+                        client.window_info(selector, output.as_deref())?,
                         presentation,
                     ));
                 }
-                NodeCommand::Focus { selector, output } => {
-                    client.focus_node(selector, output.as_deref())?;
+                WindowCommand::Focus { selector, output } => {
+                    client.focus_window(selector, output.as_deref())?;
                 }
-                NodeCommand::Collapse { selector, output } => {
-                    client.collapse_node(selector, output.as_deref())?;
+                WindowCommand::Close { selector, output } => {
+                    client.close_window(selector, output.as_deref())?;
                 }
-                NodeCommand::Restore { selector, output } => {
-                    client.restore_node(selector, output.as_deref())?;
-                }
-                NodeCommand::Toggle { selector, output } => {
-                    client.toggle_node(selector, output.as_deref())?;
-                }
-                NodeCommand::Close { selector, output } => {
-                    client.close_node(selector, output.as_deref())?;
-                }
-                NodeCommand::MoveTo {
+                WindowCommand::MoveTo {
                     x,
                     y,
                     selector,
                     output,
                 } => {
-                    client.move_node_to(x, y, selector, output.as_deref())?;
+                    client.move_window_to(x, y, selector, output.as_deref())?;
                 }
-                NodeCommand::Move {
+                WindowCommand::Move {
                     direction,
                     distance,
                     selector,
                     output,
                 } => match distance {
                     Some(distance) => {
-                        client.move_node_by(direction, distance, selector, output.as_deref())?
+                        client.move_window_by(direction, distance, selector, output.as_deref())?
                     }
-                    None => client.move_node(direction, selector, output.as_deref())?,
+                    None => client.move_window(direction, selector, output.as_deref())?,
                 },
             }
             Ok(ExitCode::SUCCESS)
         }),
-        Ok(Action::NodeHelp) => show(help::NODE_HELP),
-        Ok(Action::Cluster { request, output }) => with_client(|client| match request {
-            ClusterCommand::List { output: connector } => Ok(print::cluster_list(
-                client.clusters(connector.as_deref())?,
-                output,
+        Ok(Action::WindowHelp) => show(help::WINDOW_HELP),
+        Ok(Action::Workspace(command)) => with_client(|client| match command {
+            WorkspaceCommand::List { output, json } => Ok(print::workspaces(
+                client.workspaces(output.as_deref())?,
+                json,
             )),
-            ClusterCommand::Inspect {
+            WorkspaceCommand::Switch { target, output } => {
+                client.switch_workspace(target, output.as_deref())?;
+                Ok(ExitCode::SUCCESS)
+            }
+            WorkspaceCommand::Move {
                 target,
-                output: connector,
-            } => Ok(print::cluster_info(
-                client.cluster_info(target, connector.as_deref())?,
+                selector,
                 output,
-            )),
-            ClusterCommand::LayoutCycle { output } => {
-                client.cycle_cluster_layout(output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-            ClusterCommand::Slot { slot, output } => {
-                client.activate_cluster_slot(slot, output.as_deref())?;
+            } => {
+                client.move_window_to_workspace(target, selector, output.as_deref())?;
                 Ok(ExitCode::SUCCESS)
             }
         }),
-        Ok(Action::ClusterHelp) => show(help::CLUSTER_HELP),
-        Ok(Action::Bearings(action)) => with_client(|client| match action {
-            BearingsAction::Status => Ok(print::bearings(client.bearings_visible()?)),
-            BearingsAction::Show => {
-                client.set_bearings(BearingsCommand::Show)?;
-                Ok(ExitCode::SUCCESS)
-            }
-            BearingsAction::Hide => {
-                client.set_bearings(BearingsCommand::Hide)?;
-                Ok(ExitCode::SUCCESS)
-            }
-            BearingsAction::Toggle => {
-                client.set_bearings(BearingsCommand::Toggle)?;
-                Ok(ExitCode::SUCCESS)
-            }
-        }),
-        Ok(Action::BearingsHelp) => show(help::BEARINGS_HELP),
-        Ok(Action::Trail { request, output }) => with_client(|client| match request {
-            TrailCommand::Navigate { direction, output } => {
-                client.navigate_trail(direction, output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-            TrailCommand::List { output: connector } => {
-                Ok(print::trail(client.trail(connector.as_deref())?, output))
-            }
-            TrailCommand::Goto { target, output } => {
-                client.goto_trail(target, output.as_deref())?;
-                Ok(ExitCode::SUCCESS)
-            }
-        }),
-        Ok(Action::TrailHelp) => show(help::TRAIL_HELP),
+        Ok(Action::WorkspaceHelp) => show(help::WORKSPACE_HELP),
         Ok(Action::WindowTransfer(direction)) => with_client(|client| {
             client.transfer_window(direction)?;
             Ok(ExitCode::SUCCESS)
@@ -154,25 +113,11 @@ fn main() -> ExitCode {
             client.focus_monitor(target)?;
             Ok(ExitCode::SUCCESS)
         }),
+        Ok(Action::Events(topics)) => {
+            with_client(|client| print::events(client.subscribe(topics)?))
+        }
+        Ok(Action::EventsHelp) => show(help::EVENTS_HELP),
         Ok(Action::MonitorHelp) => show(help::MONITOR_HELP),
-        Ok(Action::StackCycle { direction, output }) => with_client(|client| {
-            client.cycle_stack(direction, output.as_deref())?;
-            Ok(ExitCode::SUCCESS)
-        }),
-        Ok(Action::StackHelp) => show(help::STACK_HELP),
-        Ok(Action::Tile {
-            direction,
-            output,
-            swap,
-        }) => with_client(|client| {
-            if swap {
-                client.swap_tile(direction, output.as_deref())?;
-            } else {
-                client.focus_tile(direction, output.as_deref())?;
-            }
-            Ok(ExitCode::SUCCESS)
-        }),
-        Ok(Action::TileHelp) => show(help::TILE_HELP),
         Ok(Action::Portal { command, json }) => cmd::portal::run(command, json),
         Ok(Action::PortalHelp) => show(help::PORTAL_HELP),
         Ok(Action::ConfigEdit(path)) => config::edit(path),
@@ -191,7 +136,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn with_client(operation: impl FnOnce(&Client) -> halley_api::Result<ExitCode>) -> ExitCode {
+fn with_client(operation: impl FnOnce(&Client) -> crate::api::Result<ExitCode>) -> ExitCode {
     let client = match Client::connect() {
         Ok(client) => client,
         Err(error) => {
@@ -231,13 +176,9 @@ mod tests {
         assert!(commands.contains("reload"));
         assert!(commands.contains("capture"));
         assert!(commands.contains("dpms"));
-        assert!(commands.contains("node"));
-        assert!(commands.contains("cluster"));
-        assert!(commands.contains("bearings"));
-        assert!(commands.contains("trail"));
+        assert!(commands.contains("window"));
+        assert!(!commands.contains("trail"));
         assert!(commands.contains("monitor"));
-        assert!(commands.contains("stack"));
-        assert!(commands.contains("tile"));
         assert!(commands.contains("portal"));
         assert!(!commands.contains("gamescope"));
         assert!(commands.contains("config"));

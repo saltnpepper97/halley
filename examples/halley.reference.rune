@@ -15,8 +15,9 @@
 # rewrites an existing config. Halley does not back up or replace it.
 # Edit settings and bindings yourself and check the result with
 # `halleyctl config verify`. While Halley is running, valid saves are applied
-# automatically. A syntactically invalid or incomplete save is rejected as one
-# unit and the last valid configuration remains active.
+# automatically. A save with a value Halley cannot use is rejected as one unit
+# and the last valid configuration remains active. Misspelt or unknown settings
+# only give a warning.
 #
 # Sections and fields may be omitted unless noted otherwise; omitted values
 # use their built-in defaults. `keybinds:` is required because it defines the
@@ -26,9 +27,8 @@
 # watched dependency set is refreshed after every accepted reload.
 
 # Optional environment variables for applications launched by Halley.
-# Additions and changes apply to future launches after a valid live reload;
+# Changes and removals apply to future launches after a valid live reload;
 # already-running applications keep the environment they started with.
-# Removing a variable takes effect after restarting Halley.
 #
 # env:
 #   QT_QPA_PLATFORM "wayland"
@@ -44,18 +44,6 @@ autostart:
   # once "mako"
 
   # on-reload "notify-send 'Halley configuration reloaded'"
-
-  # Fresh sessions start on an empty Field. No clusters are pre-created, so
-  # windows you open land directly on the Field instead of in a numbered
-  # workspace. Startup clusters are optional named contexts: declare one here
-  # when you want an output to begin with a named core. Empty `members []`
-  # launches no applications. See docs/clusters.md for the complete syntax,
-  # including optional `layout` and `output` selection and launch attribution.
-  #
-  # cluster:
-  #   name "Work"
-  #   members []
-  # end
 end
 
 # `view` groups settings by physical output. Repeat `output:` inside this one
@@ -71,11 +59,20 @@ view:
     # Monitor positions and UI dimensions are logical pixels.
     scale 1.0
 
+    # The side of the drawer of carried windows here, instead of `carry.side`.
+    # carry-side "left"
+
+    # How many workspaces there are here and their names, instead of
+    # `workspaces.count` and `workspaces.names`.
+    # workspaces 5
+    # workspace-names ["games", "music"]
+
     # Uncomment and edit the complete hardware group to select a mode. Width
     # and height must be supplied together; offset, rate, transform, and VRR
     # are only valid when both are present.
     # width 2560
     # height 1440
+    # Leave out both offsets to have Halley place monitors side by side.
     # offset-x 0
     # offset-y 0
 
@@ -114,9 +111,23 @@ input:
   # across windows and outputs, but never raises windows merely by hovering.
   focus-mode "click"
 
+  # Whether moving the mouse to another monitor focuses the window you last used
+  # there, so typing, Alt+Tab and Browse follow. The mouse has to stay for a
+  # moment, in milliseconds, so that passing through does nothing.
+  focus-monitor-on-enter false
+  focus-monitor-delay-ms 150
+
   # Whether clicking a window also brings it to the top. When false, the click
-  # still focuses and activates the window without changing stacking order.
+  # still focuses and activates the window without changing window order.
   raise-on-click true
+
+  # The longest gap, in milliseconds, between two clicks on a titlebar that
+  # still counts as a double-click (which maximizes). From 0 to 5000.
+  double-click-ms 500
+
+  # How far the pointer has to travel, in screen pixels, before pressing on a
+  # titlebar starts moving the window. From 0 to 100.
+  drag-threshold 8.0
 
   keyboard:
     # Standard XKB names. Empty variant/options/model use XKB defaults.
@@ -165,9 +176,9 @@ input:
     swipe-threshold-px 120.0
     swipe-up-4 "zoom-fit-open"
     zoom-fit-swipe-down-4 "zoom-fit-close"
-    # swipe-left-4 "trail-prev"
-    # swipe-right-4 "trail-next"
-    # hold-3 "toggle-state"
+    # swipe-left-4 "cycle-focus"
+    # swipe-right-4 "cycle-focus-backward"
+    # hold-3 "maximize-focused"
   end
 
   touchpad:
@@ -283,15 +294,17 @@ end
 decorations:
   border:
     # Border width in logical pixels. It follows camera zoom visually.
-    size 3
+    size 2
 
     # Client-content corner radius in logical pixels. The compositor grows the
     # outer border radius concentrically. Set to 0 for square corners.
-    radius 8
+    radius 10
 
     # Focused and unfocused colors accept "#rrggbb" or shorthand "#rgb".
-    colour-focused "#f4f5f7"
-    colour-unfocused "#474d59"
+    colour-focused "#e8773a"
+    colour-unfocused "#33363b"
+    # A window whose app asks for attention, until you focus it.
+    colour-attention "#ff3b5c"
   end
 
   # Resize managed windows by left-dragging their outer edge or corner. The
@@ -302,22 +315,36 @@ decorations:
   # decorations. They replace the border's top edge, not the other 3 sides.
   titlebars:
     enabled true
-    # Left uses close/maximize/minimize; right uses minimize/maximize/close.
+    # Left uses close/maximize/carry; right uses carry/maximize/close.
     button-position "right"
     # The application icon follows the title as one left/center/right group.
     title-position "center"
     show-buttons true
+    # The button that picks the window up (see `carry:`).
+    show-carry-button true
     show-icons false
     show-title true
     # Optional title-only font size; omit to inherit global font.size.
     # text-size 11
-    radius 8
+    radius 10
     height 32
 
-    colour-focused "#d65d26"
-    colour-unfocused "#474d59"
-    foreground-colour-focused "#101418"
-    foreground-colour-unfocused "#f4f5f7"
+    # Space at each end of the title and icon, the application icon's size and
+    # its distance from the title, the longest a title gets before it is cut
+    # off with an ellipsis, and the size of the button symbols. Large sizes
+    # raise the titlebar's height.
+    padding 8
+    icon-size 16
+    icon-gap 8
+    title-max-width 240
+    button-icon-size 16
+
+    colour-focused "#e8773a"
+    colour-unfocused "#24262a"
+    colour-attention "#ff3b5c"
+    foreground-colour-focused "#1b120c"
+    foreground-colour-unfocused "#9aa0a8"
+    foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
   end
@@ -337,17 +364,38 @@ font:
   size 11
 end
 
-# Shared compositor-owned UI. This styles Alt+Tab, cluster creation, Bearings,
-# configuration notices, the zoom indicator, and the exit confirmation.
-# Window decorations and node labels keep their own existing configuration.
+# Shared compositor-owned UI. This styles Alt+Tab, configuration
+# notices, the zoom indicator, and the exit confirmation.
+# Window decorations keep their own existing configuration.
 overlays:
   background-colour "auto"
   text-colour "auto"
-  error-colour "#fb4934"
-  border-colour "#d65d26"
+  error-colour "auto"
+  border-colour "auto"
   radius 8
-  borders true
+  # Which cards have a border. "meaningful" gives one to those that wait for your
+  # answer, report an error (in the error colour) or are selected in Alt+Tab.
+  # true gives one to notices and the zoom indicator too, and false to none.
+  borders "meaningful"
   border-size 3
+
+  # The colours behind "auto", "light" and "dark" everywhere in Halley's own
+  # interface. "auto" borders use the accent, and "auto" text picks whichever
+  # text colour reads on the background.
+  palette:
+    accent "#e8773a"
+    error "#fb4934"
+    light-background "#ebf2fa"
+    light-text "#141a1f"
+    dark-background "#262e38"
+    dark-text "#f0f5fa"
+  end
+
+  # What covers the desktop behind dialogs, the screenshot tools, Alt+Tab and Browse.
+  backdrop:
+    colour "#05080d"
+    opacity 0.62
+  end
 
   notifications:
     position "top-center"
@@ -356,6 +404,13 @@ overlays:
     offset-y 0
     success-duration-ms 4000
     error-duration-ms 9000
+    # Short answers in the middle of the monitor, such as why a window cannot
+    # be a tile.
+    message-duration-ms 2000
+    # Point out Browse, Tiling and Carry, once each, when they would first help.
+    # One you have already used is never pointed out.
+    hints true
+    hint-duration-ms 7000
   end
 
   # Per-monitor camera scale shown while zooming. Activity keeps the card
@@ -373,7 +428,7 @@ overlays:
     # text-size 18
     # text-colour "auto"
     # background-colour "auto"
-    # border-colour "#d65d26"
+    # border-colour "#e8773a"
     # borders true
     # radius 8
   end
@@ -384,8 +439,8 @@ end
 # than under `decorations:` (which is compositor chrome attached to surfaces).
 effects:
   blur:
-    # Allow compositor-owned overlays (Bearings, Alt-Tab, cluster creation,
-    # notifications, popups, and labels) to use blur.
+    # Allow compositor-owned overlays (Alt-Tab, notifications,
+    # popups, and labels) to use blur.
     overlays true
 
     # Methods: "dual-kawase" (default), "gaussian", or "box".
@@ -416,15 +471,6 @@ effects:
       offset-x 0
       offset-y 5
       colour "#05030530"
-    end
-
-    node:
-      enabled true
-      blur-radius 14
-      spread 0
-      offset-x 0
-      offset-y 3
-      colour "#05030524"
     end
 
     overlay:
@@ -478,7 +524,8 @@ rules:
   #   blur true
   #   game false  # Optional override; omit for automatic game detection.
   #   spawn-placement "cursor"
-  #   cluster-participation "float"
+  #   tile false  # Never a tile; `true` lets a window of a fixed size be one.
+  #   open-on-workspace 3  # Or a name in quotes.
   # end
   #
   # layer-rule:
@@ -488,67 +535,60 @@ rules:
   # end
 end
 
-# Offscreen node navigation. Bearings are laid out independently per monitor
-# around that monitor's current camera view. Hold Mod+Z for a temporary view;
-# Mod+Shift+Z toggles a persistent view.
-bearings:
-  show-distance true
-  show-icons true
-  show-pinned true
-  fade-distance 1200.0
-
-  # One shared backdrop capture and blur chain is reused by every chip on an
-  # output; disabling this removes the frosted backdrop entirely.
-  blur true
-end
-
-# Collapse focused work manually with Mod+N; its node remains clickable, and
-# either the node or Mod+N restores the window immediately. Automatic decay is
-# off by default. When enabled, a window left entirely off screen collapses
-# after `delay-seconds` (10 minutes by default); a window you can see, even
-# partly, never decays. The first automatic collapse explains itself once in
-# a non-modal notice.
-decay:
-  enabled false
-  delay-seconds 600
-end
-
-# Field behavior shared by active windows, collapsed landmarks, and camera
-# movement. Active windows may overlap one another; only collapsed landmarks
-# reserve readable space against nodes and active windows.
+# Field behavior shared by windows and camera movement. Windows may overlap one
+# another.
 field:
   # Maximized windows are inset from the usable output area by this amount.
-  # The same value is the clearance between landmarks and active windows.
+  # New windows keep the same clearance from their neighbours.
   gap 20.0
 
-  # Pinned windows, nodes, and cluster cores stay locked in place. A window
-  # with a server titlebar shows its badge opposite the control buttons;
-  # fullscreen hides it with the rest of the compositor chrome. The same
-  # badge is shown on the entity and on its offscreen Bearings chip.
-  pins:
-    corner "top-right"
-    colour "#d65d26"
-    background-colour "auto"
-    size 1.0
+  # How far one press of a move or resize key goes, in Field units.
+  move-step 80
+  resize-step 80
+
+  # The smallest size a window can be resized to, by mouse or keyboard. Apps
+  # may refuse to go this small.
+  min-window-width 96
+  min-window-height 72
+
+  # Dragging a window against the edge of a monitor scrolls the Field once the
+  # window has pressed there for the delay. Speed is in screen pixels per second.
+  edge-pan:
+    enabled true
+    delay-ms 450
+    speed 240.0
   end
 
-  # After the focused window closes, prefer the active cluster's next layout
-  # member. In tiling, this keeps focus in the vacated slot (and on the newly
-  # promoted master); in stacking, it selects the first surviving card. Then
-  # fall back to same-output and global MRU order. Set this to false to clear
-  # focus instead; the two settings below then have no effect.
+  # Zoom to fit (Mod+O): the screen pixels kept clear around the windows, and
+  # how far out it may look. 0.1 is 10%.
+  zoom-fit:
+    margin 48.0
+    min 0.1
+  end
+
+  # Pinned windows stay in their place on the monitor, above everything but a
+  # fullscreen window, which hides them until you ask. A
+  # window with a server titlebar shows its badge opposite the control buttons;
+  # fullscreen hides it with the rest of the compositor chrome. While they are
+  # hidden, a sign says how many there are: "top-left", "top-right",
+  # "bottom-left" or "bottom-right".
+  pins:
+    corner "top-right"
+    colour "#e8773a"
+    background-colour "auto"
+    size 1.0
+    hidden-corner "bottom-left"
+    hidden-margin 12
+  end
+
+  # After the focused window closes, focus the most recently used window on
+  # the same output, then on any output. Set this to false to clear focus
+  # instead; the setting below then has no effect.
   close-restore-focus true
 
-  # The selected successor may already be a collapsed node. False keeps it
-  # collapsed while making it Halley's logical node focus, so node-aware
-  # commands still target it without unexpectedly turning it back into a
-  # window. True restores the node and focuses it as part of the close.
-  close-restore-nodes false
-
-  # Camera behavior after focusing an active successor or restoring a node:
-  # "never" leaves the camera alone, "if-offscreen" minimally reveals only a
-  # fully offscreen successor, and "always" centers the successor. A node kept
-  # collapsed by close-restore-nodes false does not move the camera.
+  # Camera behavior after focusing the successor: "never" leaves the camera
+  # alone, "if-offscreen" minimally reveals only a fully offscreen successor,
+  # and "always" centers the successor.
   close-restore-pan "if-offscreen"
 
   # Camera zoom changes both presentation and input coordinates. Halley only
@@ -562,38 +602,6 @@ field:
   end
 end
 
-# Old-Halley contact motion for nodes and node/window displacement. Off by
-# default for rigid movement: once contact begins, each unit pushed transfers
-# directly to the contacted node or movable node chain. Enable it for
-# springy contact motion; `damping` only applies while it is enabled.
-physics:
-  enabled false
-  damping 0.45
-end
-
-placement:
-  landmarks:
-    strategy "nearest-free"
-    normal-blocker "relocate"
-  end
-end
-
-node:
-  show-labels "hover"
-  show-app-icons "always"
-  shape "squircle"
-  label-shape "squircle"
-  icon-size 0.72
-  opacity 1.0
-  background-colour "auto"
-  border-colour "#474d59"
-  border-colour-highlighted "#d65d26"
-
-  # "never", "if-offscreen", or "always". Panning and restoration begin
-  # together; there is no center-first, restore-second interaction.
-  click-collapsed-pan "never"
-end
-
 debug:
   # Graphics compatibility workaround. Requires restarting Halley.
   # Set true to stop advertising explicit sync to applications.
@@ -603,69 +611,236 @@ debug:
   overlay-fps false
 end
 
-# Clusters group related windows behind one circular desktop icon. Press the
-# cluster-mode binding and the windows are laid out over the Field without
-# overlapping. Use arrows or the pointer to focus, Space or click to select,
-# Enter to name, and Escape to back out or cancel.
-clusters:
-  # New clusters open in "stacking" (overlapping cards) or "tiling" (one
-  # master window beside a vertical stack). Mod+L changes the active cluster.
-  default-layout "stacking"
-
-  # Bloom a collapsed cluster, then Mod-drag a normal window until it docks
-  # against the fixed core. Hold it there for this long; the core's own border
-  # thickens and a matching accent wash marks the dragged window when the join
-  # is armed. Releasing adds it; moving away or releasing early cancels.
-  join-dwell-ms 2000
-
-  # Older configs may still contain join-distance-px. It remains accepted for
-  # compatibility, but manual bloom joining now uses the actual window/core
-  # bounds plus field.gap instead of a center-distance threshold.
-
-  # Draw the restored old-Halley cluster glyph inside each circular core.
-  show-icons true
-
-  # Rest the pointer on a collapsed cluster core for 1.7 seconds to reveal
-  # its member windows as a circular bloom. Tokens begin above the core;
-  # choose "clockwise" or "counter-clockwise" for their ordering direction.
-  bloom-direction "clockwise"
-
-  tiling:
-    # false appends newly joined windows; true inserts them at the front.
-    new-on-top false
-
-    # Outer is the distance from the monitor work area. Inner is the gap
-    # between cluster windows. Both values are logical pixels.
-    gaps-inner 20.0
-    gaps-outer 20.0
-
-    # The master plus this many stack windows are visible. Extra windows stay
-    # in the overflow queue instead of being destroyed or removed.
-    max-stack 4
-    overflow-show-icons true
-  end
-
-  stacking:
-    # Maximum overlapping cards drawn at once. 0 means no limit.
-    max-visible 5
-  end
+# Alt+Tab goes through the windows in front of you, last used first. Browse finds
+# the ones you cannot see.
+alt-tab:
+  # Whether it also lists the windows on your other monitors.
+  all-monitors false
 end
 
-# Browser-like per-monitor window focus history. Navigating the trail restores
-# collapsed nodes and minimally reveals live windows without disturbing the
-# forward history. Cluster workspaces keep their own navigation and are not
-# recorded here.
-trail:
-  history-length 32
-  wrap true
+# Numbered workspaces. Every monitor has its own set, and each workspace is its
+# own Field with its own windows, position and zoom. They always exist; nothing
+# creates or deletes one.
+workspaces:
+  # How many each monitor has, from 1 to 10. `workspaces` in a `view.output`
+  # block sets one monitor.
+  count 10
+
+  # Names, from the first workspace on. Bars show them, and `workspace-web`,
+  # `move-to-workspace-web` and `open-on-workspace "web"` work too. "" or
+  # nothing leaves a workspace with its number. `workspace-names` in a
+  # `view.output` block sets one monitor.
+  # names ["web", "code", "chat"]
+  names []
+
+  # Whether sending a window to another workspace also takes you there.
+  follow-moved-window false
+end
+
+# Quietens the windows you are not using while you type in one: they shrink into
+# cards showing their app icon. It only changes how they look. Nothing moves,
+# resizes, closes or pauses, and using the mouse brings everything back.
+decay:
+  # Off unless you turn it on.
+  enabled false
+
+  # How long to wait. The wait starts with the first key you type after last
+  # using the mouse, and starts again when you use it.
+  delay-seconds 45
+
+  # Keys to type in that time, so that a stray key does not count as work.
+  min-keys 4
+
+  # Windows left alone, counting the focused one. The most recently used ones
+  # stay. A window and its dialogs count as one.
+  keep-windows 2
+
+  # Size of the focused window, if there is room around it, and of the cards.
+  # Above 1.0 the focused window grows.
+  focused-scale 1.0
+  decayed-scale 0.62
+
+  # How long windows take to decay and to come back. `bounce` makes them
+  # overshoot slightly on the way back, using its own duration. The
+  # `decay-bounce-toggle` action switches it until the config is next loaded.
+  duration-ms 1500
+  restore-duration-ms 205
+  bounce true
+  bounce-duration-ms 264
+
+  # The card behind the icon, and the icon size at 100% zoom.
+  background-colour "#14161a"
+  background-opacity 0.88
+  icon-size 64
+end
+
+# Browse windows that are out of sight as a mosaic of live pictures, to bring
+# some here or go to one. See docs/browse.md. Bind `browse` and `bring-back` under `keybinds:`.
+browse:
+  # Space between pictures, the share of the monitor left free on every side,
+  # and the most of its height one picture may take.
+  gap 28
+  margin 0.06
+  max-height 0.42
+
+  radius 10
+  border-width 3
+  # Colours of the borders. Left out, they use the borders of unfocused windows,
+  # and of focused ones for the selected and the marked pictures.
+  # border-colour "#474d59"
+  # active-border-colour "#e8773a"
+  # marked-border-colour "#83a598"
+
+  # Titles under the pictures, and the list of keys at the bottom.
+  titles true
+  hints true
+
+  # A window is left out when at least this share of it already shows.
+  in-view 0.35
+
+  # Space between a window that was brought and the one you are using.
+  landing-gap 16
+
+  # How far you can move a brought window before it forgets where it came from,
+  # as a share of its own width and height.
+  forget-distance 0.5
+
+  # The search field above the pictures. It swells to `search-grow` times its
+  # size while you type and for `search-grow-ms` after; 1.0 keeps it still. Its
+  # colours come from `overlays:`. Its text is a quarter larger than usual unless
+  # you set a size.
+  search-width 460
+  # search-text-size 18
+  search-grow 1.06
+  search-grow-ms 500
+
+  # Behind what matches in a title. Left out, it is the accent colour.
+  # highlight-colour "#e8773a"
+
+  # How solid carried windows stay in the drawer when the search does not match.
+  unmatched-opacity 0.25
+
+  duration-ms 260
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
+end
+
+# Windows that share the monitor without overlapping, on the workspaces where
+# you turn it on. See docs/tiling.md. Its actions are bound under `keybinds:`.
+tiling:
+  # Space between tiles, and around them. Left out, it is the same as
+  # `field.gap`.
+  # gap 20
+
+  # The most tiles on a workspace, and the size below which a new tile never
+  # brings any of them. A window that does not fit floats.
+  max-tiles 6
+  min-width 480
+  min-height 300
+
+  # How much of a window must show for it to become a tile when tiling is turned
+  # on, from 0 to 1. What other windows or the edge of the monitor hide does not
+  # show.
+  visible 0.15
+
+  # Keep the view on the tiles: no panning or zooming on a tiled workspace. A
+  # window out of view comes to you when you choose it.
+  lock-view true
+
+  # Tiles shrink and fade away behind a maximized or fullscreen window, and come
+  # back with it. The scale is how small they get, from 0.2 to 1.
+  hide-covered true
+  covered-scale 0.9
+
+  # How close to the edge of the monitor a dragged tile takes that whole side,
+  # in screen pixels.
+  edge-distance 24
+
+  # The outline of where a dragged tile goes and how strongly it is filled in,
+  # and the handle in a gap, which shows when the mouse is there. A length of 0
+  # hides it. Colours that are left out use the border of focused windows.
+  outline-width 3
+  # outline-colour "#e8773a"
+  outline-fill 0.15
+  handle-length 48
+  handle-width 4
+  # handle-colour "#e8773a"
+
+  duration-ms 220
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
+end
+
+# Pick windows up, go somewhere else and put them down there. Carried windows
+# sit in a drawer at one side of the monitor as small live pictures. See
+# docs/carry.md. Bind the `carry` actions under `keybinds:` to use it from the
+# keyboard.
+carry:
+  # "left", "right", "top" or "bottom". `carry-side` in a `view.output` block
+  # sets one monitor.
+  side "right"
+
+  # Windows you can carry at once. The drawer is on the monitor you are using.
+  max-windows 12
+
+  # The widest the drawer gets, as a share of the monitor, and the largest
+  # width of a thumbnail. A second column starts when the first is full, and then
+  # they shrink to fit.
+  max-width 0.2
+  thumbnail-width 260
+  gap 14
+
+  # The frame around thumbnails. The colours follow the window borders unless
+  # set: unfocused, and focused for the one in use or wanting attention.
+  radius 8
+  border-width 3
+  # border-colour "#474d59"
+  # active-border-colour "#f4f5f7"
+
+  # The thin handle at the edge while you carry something. Click or pull it to
+  # hide or open the drawer. When off, it only shows for a while when a carried
+  # window wants attention. It brightens when the mouse is within its reach.
+  handle true
+  handle-width 4
+  handle-length 72
+  # handle-colour "#474d59"
+  handle-opacity 0.4
+  handle-active-opacity 0.95
+  handle-reach 48
+  attention-seconds 6
+
+  # How long windows take to move in, out and around, how long the drawer takes
+  # to open and hide, and how long a hidden one shows the windows leaving it
+  # before they come out.
+  duration-ms 280
+  open-duration-ms 140
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
+  launch-pause-ms 260
+
+  # How long a drawer that opened by itself stays open after a window came out,
+  # so more can follow quickly.
+  linger-ms 1500
+
+  # Extra space between windows put down together.
+  scatter-gap 10
 end
 
 # Animation settings are reloaded for future motion. Existing window-open and
 # window-close animations keep the parameters with which they started.
 animations:
-  # Master switch for window-open, window-close, window-move, fullscreen,
-  # maximize, arrange, smooth resize, node, and cluster animations.
+  # Master switch for every animation below.
   enabled true
+
+  # Curves of your own, to use by name for any `curve` below, as in CSS: two
+  # control points, [x1, y1, x2, y2]. x is time, from 0 to 1. y above 1 goes past
+  # the end and comes back. https://cubic-bezier.com draws them.
+  # curves:
+  #   bouncy [0.34, 1.56, 0.64, 1.0]
+  # end
 
   # CLI and keyboard Field movement. Pointer dragging remains direct.
   window-move:
@@ -674,6 +849,15 @@ animations:
     duration-ms 250
     curve "ease-out-cubic"
     # Or use motion "spring" with damping-ratio 1.0 and stiffness 800.0.
+  end
+
+  # Resizing a floating window with the keyboard. Tiles use the timing under
+  # `tiling:`.
+  window-resize:
+    enabled true
+    motion "easing"
+    duration-ms 200
+    curve "ease-out-cubic"
   end
 
   # Low-pass filtering for pointer-driven window resize. Lower durations hug
@@ -688,23 +872,31 @@ animations:
     enabled true
 
     # Visual style:
+    #   "rise"       - come up slightly into place while fading in.
+    #   "unfold"     - open from a line across the middle.
     #   "center-out" - scale the window outward from its final center.
     #   "fade"       - keep the final geometry and fade from transparent to
     #                  opaque.
     #   "launch"     - travel along a short arc from the launcher, cursor,
     #                  focused window, or output center. The travel distance
     #                  is capped and the window settles after a tiny overshoot.
-    type "center-out"
+    type "rise"
+
+    # Where "rise" starts: the share of the window's size, and how far below its
+    # place in screen pixels.
+    scale 0.96
+    distance 14
 
     # duration-ms is the complete time from the first frame through the
     # settled final frame. Curves redistribute progress inside that time:
     # "linear" advances evenly; "ease-out-quad", "ease-out-cubic", and
     # "ease-out-expo" cover increasingly more distance near the beginning;
-    # "elastic" crosses the destination, then settles back. Launch applies
+    # "settle" and "elastic" cross the destination, then settle back. A curve
+    # can also be one of your own, or four numbers right here. Launch applies
     # the curve once to travel while keeping its opacity and scale phases
     # anchored to the configured duration.
-    duration-ms 300
-    curve "linear"
+    duration-ms 240
+    curve "settle"
 
     # Optional fragment shader; an empty/omitted path keeps the built-in type.
     # Paths are relative to the root config directory. Copy the shader there
@@ -726,19 +918,25 @@ animations:
     enabled true
 
     # Close counterparts:
+    #   "sink"    - reverse "rise": go down slightly while fading out.
+    #   "fold"    - reverse "unfold" into a line.
     #   "shrink"  - reverse "center-out" into the window's center.
     #   "fade"    - reverse "fade" without changing geometry.
     #   "retract" - reverse "launch" along the same restrained arc toward its
     #               remembered launch origin (or the current fallback origin).
-    # Window-to-node transitions always fly and shrink into the node at the
-    # window's original stack depth.
-    type "shrink"
+    type "sink"
+
+    # Where "sink" ends, like "rise" above.
+    scale 0.96
+    distance 14
 
     # Optional close shader, independent of the opening shader.
     # custom-shader "shaders/close-wave.frag"
 
-    # Close animations use the original ease-in-out cubic timing internally.
-    duration-ms 270
+    # Or use motion "spring", as for opening.
+    motion "easing"
+    duration-ms 140
+    curve "ease-out-cubic"
   end
 
   fullscreen:
@@ -766,69 +964,62 @@ animations:
 
   maximize:
     # Maximize accepts the same spring/easing motion knobs as fullscreen.
-    # Its default preserves the original 240 ms ease-in-out cubic feel.
     enabled true
+    motion "spring"
+    damping-ratio 1.0
+    stiffness 800.0
 
-    # Easing motion:
-    motion "easing"
-    duration-ms 240
-    curve "ease-in-out-cubic"
-
-    # Spring alternative:
-    # motion "spring"
-    # damping-ratio 1.0
-    # stiffness 800.0
+    # Easing alternative:
+    # motion "easing"
+    # duration-ms 240
+    # curve "ease-in-out-cubic"
   end
 
-  arrange:
-    # Smoothly gathers visible Field windows into a mosaic and returns them
-    # when the arrange-visible action is pressed again.
+  # The slide when a monitor changes workspace. The wallpaper and panels stay
+  # still.
+  workspace:
     enabled true
     motion "easing"
-    duration-ms 360
+    duration-ms 220
+    curve "ease-out-cubic"
+    # Or use motion "spring" with damping-ratio 1.0 and stiffness 800.0.
+  end
+
+  # Halley's own notices and cards appearing and going away. Turning it off
+  # also stops the zoom indicator fading.
+  overlay:
+    enabled true
+    motion "easing"
+    duration-ms 180
     curve "ease-in-out-cubic"
-
-    # Spring alternative:
-    # motion "spring"
-    # damping-ratio 1.0
-    # stiffness 800.0
   end
 
-  node:
+  # Pinned windows fading away when you hide them, and coming back. They slide
+  # `distance` pixels towards the nearest edge of the monitor.
+  pins:
     enabled true
-    duration-ms 280 # Node marker appearance.
-    collapse-duration-ms 280 # Window snapshot shrinking/traveling into the node.
+    motion "easing"
+    duration-ms 180
+    curve "ease-out-cubic"
+    distance 60
   end
 
-  cluster:
-    # One switch for cluster workspace motion; it does not affect Field,
-    # fullscreen, maximize, node, or cursor behavior.
+  # The Alt+Tab rail opening, moving to the next window, and closing. `motion`
+  # and `curve` apply to all three. Without `curve`, opening slows down towards
+  # the end and the others also start slowly.
+  alt-tab:
     enabled true
-
-    tiling:
-      # Opening and closing control transitions between the circular core and
-      # the 1.0-scale workspace. Reflow covers tile order/size changes.
-      open-duration-ms 300
-      close-duration-ms 420
-      reflow-duration-ms 240
-
-      # Delay between consecutive tile starts. Set to 0 for simultaneous
-      # motion while keeping the same open/close durations.
-      stagger-ms 55
-    end
-
-    stacking:
-      open-duration-ms 240
-      close-duration-ms 360
-      cycle-duration-ms 220
-    end
+    open-duration-ms 140
+    step-duration-ms 130
+    close-duration-ms 120
+    # curve "settle"
   end
 end
 
 # A keybind entry is `"chord" "action"`. Continuous built-in actions repeat
 # automatically. Override any keyboard bind on one line with
 # `"chord" "action" with repeat true|false`. A binding may also use
-# `with scope "global|field|cluster|tile|stack"`. Modifiers are matched
+# `with scope "global|field|tile"`. Modifiers are matched
 # exactly: extra held modifiers prevent a chord from matching unless they are
 # written into that chord. Trigger names are case-insensitive.
 keybinds:
@@ -837,10 +1028,8 @@ keybinds:
   # "left-super", "right-alt", or "left-ctrl".
   mod "super"
 
-  # The normal Field loop: launch freely, position and overlap naturally, tidy
-  # the visible Field with Mod+A when it gets messy, collapse finished work with
-  # Mod+N, retrieve it spatially, and add clusters later only when deliberately
-  # configured.
+  # The normal Field loop: launch freely, position and overlap naturally, and
+  # find it all again spatially.
   #
   # Built-in compositor actions.
   # `quit` opens the compositor-owned confirmation; Enter leaves and Escape
@@ -849,59 +1038,77 @@ keybinds:
   "$var.mod+q" "close-focused"
   "$var.mod+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
-  # Collapse the focused window into its clickable node, or restore it. A single
-  # click on the node does the same. Automatic decay, when enabled, is a
-  # separate timer for windows left off screen.
-  "$var.mod+n" "toggle-state"
   "$var.mod+p" "toggle-focused-pin"
+  "$var.mod+shift+p" "toggle-pins-hidden"
   "$var.mod+o" "zoom-fit"
-  "$var.mod+z" "bearings-show"
-  "$var.mod+shift+z" "bearings-toggle"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   # Focus the most recently used Field window and pan it to the center without
-  # changing its geometry or restoring it from a collapsed node.
+  # changing its geometry.
   "$var.mod+h" "center-last-focused"
 
   # Jump to the adjacent monitor and focus its most recently focused window.
-  # This works from both the Field and an open cluster workspace.
-  "$var.mod+shift+left" "monitor-focus left"
-  "$var.mod+shift+right" "monitor-focus right"
-  "$var.mod+shift+up" "monitor-focus up"
-  "$var.mod+shift+down" "monitor-focus down"
+  "$var.mod+alt+left" "monitor-focus left"
+  "$var.mod+alt+right" "monitor-focus right"
+  "$var.mod+alt+up" "monitor-focus up"
+  "$var.mod+alt+down" "monitor-focus down"
   # Example exact connector target: "monitor-focus DP-1".
 
-  # Create a cluster, switch the active cluster's layout, or open a numbered
-  # cluster slot on the currently selected monitor. Clusters are opt-in: these
-  # slots do nothing until you declare or create a cluster. Press an open slot
-  # again to return to the Field. Slot 10 uses 0.
-  "$var.mod+shift+c" "cluster-mode"
-  "$var.mod+l" "cluster-layout-cycle"
-  # Float the focused member inside the active cluster. Its layout slot and
-  # last floating geometry are retained for the next toggle.
-  "$var.mod+v" "cluster-toggle-float"
-  "$var.mod+1" "cluster-slot-1"
-  "$var.mod+2" "cluster-slot-2"
-  "$var.mod+3" "cluster-slot-3"
-  "$var.mod+4" "cluster-slot-4"
-  "$var.mod+5" "cluster-slot-5"
-  "$var.mod+6" "cluster-slot-6"
-  "$var.mod+7" "cluster-slot-7"
-  "$var.mod+8" "cluster-slot-8"
-  "$var.mod+9" "cluster-slot-9"
-  "$var.mod+0" "cluster-slot-10"
-
-  # Contextual directional navigation. In the Field each arrow focuses the
-  # nearest window in that direction. Tiling clusters use the nearest tile;
-  # stacking clusters cycle with Left/Right and ignore Up/Down.
+  # Focus the nearest window in that direction.
   "$var.mod+left" "focus-left"
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
-  # Walk backward and forward through this monitor's Field focus history.
-  "$var.mod+comma" "trail-prev"
-  "$var.mod+period" "trail-next"
+  # Browse windows out of sight to bring them here or go to one, and send a
+  # brought one back where it came from.
+  "$var.mod+b" "browse"
+  "$var.mod+shift+b" "bring-back"
+
+  # Carry: pick up the focused window, put down the last one, and open the
+  # drawer to select in it with the arrow keys.
+  "$var.mod+c" "carry"
+  "$var.mod+shift+c" "carry-drop"
+  "$var.mod+ctrl+c" "carry-drawer"
+
+  # Tiling: turn it on or off for this workspace, let the focused window float or
+  # give it a tile, drop the focused one behind the tiles, and get the last one
+  # back.
+  # The rest only work on a tile: rotate, share the space equally, and move it.
+  # Anywhere else Mod+Shift+Arrow moves the window.
+  "$var.mod+g" "tiling"
+  "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+x" "drop-behind"
+  "$var.mod+shift+x" "fetch-behind"
+  "$var.mod+e" "tile-rotate"
+  "$var.mod+ctrl+r" "tile-even"
+  "$var.mod+shift+left" "tile-move left"
+  "$var.mod+shift+right" "tile-move right"
+  "$var.mod+shift+up" "tile-move up"
+  "$var.mod+shift+down" "tile-move down"
+
+  # Workspaces 1 to 10 on this monitor. Shift sends the focused window there
+  # and leaves you where you are.
+  "$var.mod+1" "workspace-1"
+  "$var.mod+2" "workspace-2"
+  "$var.mod+3" "workspace-3"
+  "$var.mod+4" "workspace-4"
+  "$var.mod+5" "workspace-5"
+  "$var.mod+6" "workspace-6"
+  "$var.mod+7" "workspace-7"
+  "$var.mod+8" "workspace-8"
+  "$var.mod+9" "workspace-9"
+  "$var.mod+0" "workspace-10"
+  "$var.mod+shift+1" "move-to-workspace-1"
+  "$var.mod+shift+2" "move-to-workspace-2"
+  "$var.mod+shift+3" "move-to-workspace-3"
+  "$var.mod+shift+4" "move-to-workspace-4"
+  "$var.mod+shift+5" "move-to-workspace-5"
+  "$var.mod+shift+6" "move-to-workspace-6"
+  "$var.mod+shift+7" "move-to-workspace-7"
+  "$var.mod+shift+8" "move-to-workspace-8"
+  "$var.mod+shift+9" "move-to-workspace-9"
+  "$var.mod+shift+0" "move-to-workspace-10"
 
   # Optional keyboard camera panning. These actions repeat while held.
   # "$var.mod+shift+h" "pan-field left" with scope "field"
@@ -909,13 +1116,12 @@ keybinds:
   # "$var.mod+shift+k" "pan-field up" with scope "field"
   # "$var.mod+shift+l" "pan-field right" with scope "field"
 
-  # Move the focused or most-recent Field window/node by 80 Field units.
-  # Optional distance: "node-move right 10" stops at obstacles along that axis.
-  # Alt keeps this distinct from directional focus and cluster tile swapping.
-  "$var.mod+alt+left" "node-move left"
-  "$var.mod+alt+right" "node-move right"
-  "$var.mod+alt+up" "node-move up"
-  "$var.mod+alt+down" "node-move down"
+  # Move the focused or most-recent Field window by 80 Field units.
+  # Optional distance: "window-move right 10".
+  "$var.mod+shift+left" "window-move left"
+  "$var.mod+shift+right" "window-move right"
+  "$var.mod+shift+up" "window-move up"
+  "$var.mod+shift+down" "window-move down"
 
 
   # Send the selected Field window to an adjacent monitor and follow it.
@@ -924,21 +1130,11 @@ keybinds:
   "$var.mod+alt+shift+up" "window-transfer up"
   "$var.mod+alt+shift+down" "window-transfer down"
 
-  # The same Mod+Ctrl+Arrow chords resize in the Field and reorder tiles in a
-  # tiling cluster. Explicit non-overlapping scopes retain both bindings.
-  "$var.mod+ctrl+left" "cluster-tile-swap-left" with scope "tile"
-  "$var.mod+ctrl+right" "cluster-tile-swap-right" with scope "tile"
-  "$var.mod+ctrl+up" "cluster-tile-swap-up" with scope "tile"
-  "$var.mod+ctrl+down" "cluster-tile-swap-down" with scope "tile"
+  # Resize the focused window on the Field.
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
-
-  # Reversible cleanup, not a layout mode: gather ordinary windows visible on
-  # this Field output into a balanced mosaic. Press it again to restore their
-  # exact saved geometry.
-  "$var.mod+a" "arrange-visible"
 
   # Re-read this file immediately. Valid saves are still watched automatically.
   "$var.mod+shift+r" "reload"
@@ -948,13 +1144,9 @@ keybinds:
   # one command explicitly.
   "$var.mod+t" "default-terminal"
 
-  # Open Halley Lift, the separately installed search and action launcher. Lift searches
-  # applications, running nodes, clusters, actions, and config files, and it
-  # can run terminal commands.
-  "$var.mod+d" "halley-lift"
-
-  # Prefer a separate launcher instead? Fuzzel is an easy alternative:
-  # "$var.mod+d" "fuzzel"
+  # Open a launcher. Fuzzel is installed separately; any other launcher works by
+  # putting its command here.
+  "$var.mod+d" "fuzzel"
 
   # Any action string that is not a built-in action is executed as a command
   # line. These bindings control the default PipeWire sink through `wpctl`.
@@ -965,7 +1157,7 @@ keybinds:
   # Zoom out, walk back inward, or reset directly to native scale.
   "$var.mod+minus" "zoom-out"
   "$var.mod+equal" "zoom-in"
-  "$var.mod+shift+0" "zoom-reset"
+  "$var.mod+ctrl+0" "zoom-reset"
 
   # Open the Region, Screen, and Window screenshot menu.
   "Print" "screenshot"
@@ -983,8 +1175,8 @@ keybinds:
   # `pan-field` starts only on empty Field. To pan the camera from anywhere,
   # including over applications, bind `pan-field-always` to a chord with a
   # modifier (on a bare button it would take that button's click everywhere).
-  # It is skipped over fullscreen windows and while fullscreen, maximize, or a
-  # cluster workspace owns the camera.
+  # It is skipped over fullscreen windows and while fullscreen or maximize
+  # owns the camera.
   #
   # "$var.mod+click-middle" "pan-field-always"
 

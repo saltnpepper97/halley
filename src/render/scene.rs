@@ -1,6 +1,6 @@
 mod build;
 pub use build::build;
-pub(crate) use build::{build_with_privacy, build_with_screenshot_privacy};
+pub(crate) use build::{build_desktop_picture, build_with_privacy, build_with_screenshot_privacy};
 
 use std::error::Error;
 
@@ -18,34 +18,33 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::wlr_layer::Layer;
 
 use super::RenderRequest;
-use crate::presentation::window::{
-    window_visual_state, window_visual_state_with_cluster_presentation,
-};
+use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
+mod browse;
+mod browse_search;
 mod capture_ui;
+mod carry;
 mod chrome;
 mod close_stack;
-mod cluster_composer;
-mod clusters;
+mod decay_card;
 mod desktop;
 mod effects;
 mod live_collection;
-pub(crate) mod nodes;
 mod overview;
+mod picture;
+mod pins;
 mod privacy;
+mod tiling;
 mod window_stack;
 mod windows;
 
 use capture_ui::capture_overlay_elements;
-use cluster_composer::cluster_composer_elements;
-use clusters::{ClusterElementContext, cluster_elements};
 use effects::{
     LayerSceneStyle, OverlayEffectStyle, append_compositor_overlay_blur, append_overlay_shadows,
     layer_surface_scene_elements,
 };
-use nodes::{NodeElementContext, node_elements};
-use overview::{FocusCycleRenderContext, focus_cycle_elements, hover_preview_elements};
+use overview::{FocusCycleRenderContext, focus_cycle_elements};
 use privacy::CapturePrivacy;
 pub(crate) use windows::append_titlebar_elements;
 use windows::{
@@ -53,12 +52,10 @@ use windows::{
     sort_stack_groups,
 };
 
-pub(crate) use nodes::{contrast_text_rgb, node_fill_color, node_ring_color};
-
 #[cfg(test)]
 use capture_ui::picker_layout;
 #[cfg(test)]
-use overview::{aspect_fit_rect, overview_transition_visuals};
+use overview::aspect_fit_rect;
 
 #[cfg(test)]
 use smithay::utils::Point;
@@ -78,12 +75,10 @@ render_elements! {
     WindowOpen=super::window_open::WindowOpenElement,
     WindowBorder=super::window_decoration::RoundedBorderElement,
     RoundedTexture=super::window_decoration::RoundedTextureElement,
-    ClusterCore=crate::clusters::render::ClusterCoreElement,
-    ClusterIcon=crate::clusters::render::ClusterIconElement,
-    Node=super::node::NodeRenderElement,
-    NodeLabel=super::node::LabelRenderElement,
-    NodeTexture=super::node::NodeTextureElement,
-    DashedOutline=super::node::DashedOutlineElement,
+    UiCard=super::ui::LabelRenderElement,
+    UiCardCropped=CropRenderElement<super::ui::LabelRenderElement>,
+    UiTexture=super::ui::UiTextureElement,
+    DashedOutline=super::ui::DashedOutlineElement,
     UiText=super::text::UiTextElement,
     BackdropBlur=super::effects::backdrop_blur::BackdropBlurElement,
     Shadow=super::effects::shadow::ShadowElement,
@@ -92,8 +87,8 @@ render_elements! {
     >,
     ScreenshotPreview=smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement<GlesRenderer>,
     CaptureOverlay=super::overlays::capture::CaptureOverlayElement,
-    SourceChooser=super::overlays::source_chooser::SourceChooserElement,
     Border=SolidColorRenderElement,
+    Sliding=super::workspace_slide::SlidingElement,
     DisplayScaled=super::display_scale::DisplayScaledElement,
     Layer=WaylandSurfaceRenderElement<GlesRenderer>,
 }
@@ -143,15 +138,34 @@ fn omit_window_scene(scene: &mut LiveWindowScene) {
     omit_elements(&mut scene.popup_elements);
 }
 
-fn build_logical(
+/// Load the icons of the windows on this output while they are only windows, so
+/// Alt+Tab shows them at once instead of a moment late.
+fn preload_app_icons(
     renderer: &mut GlesRenderer,
     output: &Output,
-    primary_output: &Output,
-    output_geometry: Rectangle<i32, Logical>,
     request: &mut RenderRequest<'_>,
-    privacy: CapturePrivacy,
-) -> Result<Vec<SceneElement>, Box<dyn Error>> {
-    request.resources.node_renderer.poll_icons(renderer);
+) {
+    let name = output.name();
+    for record in request.desktop.windows.records() {
+        if record.shown()
+            && record.output == name
+            && let Some(app_id) = record.app_id.as_deref()
+        {
+            request
+                .resources
+                .ui_renderer
+                .request_app_icon(renderer, app_id);
+        }
+    }
+}
+
+/// Ready the renderers that windows draw with for a new scene.
+fn begin_desktop_scene(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    request: &mut RenderRequest<'_>,
+) {
+    request.resources.ui_renderer.poll_icons(renderer);
     request
         .resources
         .window_shaders
@@ -160,13 +174,25 @@ fn build_logical(
         .resources
         .backdrop_blur_renderer
         .begin_scene(&output.name());
-    request.resources.node_renderer.begin_scene(&output.name());
-    request
-        .resources
-        .cluster_renderer
-        .begin_scene(&output.name());
+    request.resources.ui_renderer.begin_scene(&output.name());
+    preload_app_icons(renderer, output, request);
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
+    request
+        .resources
+        .titlebar_renderer
+        .set_drawer_side(request.visuals.carry.side_on(&output.name()));
+}
+
+fn build_logical(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    primary_output: &Output,
+    output_geometry: Rectangle<i32, Logical>,
+    request: &mut RenderRequest<'_>,
+    privacy: CapturePrivacy,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    begin_desktop_scene(renderer, output, request);
     if request.desktop.session_lock.active() {
         let scale = Scale::from(output.current_scale().fractional_scale());
         let mut elements = request
@@ -189,8 +215,8 @@ fn build_logical(
         elements.push(SceneElement::Border(super::solid_color_element(
             request
                 .resources
-                .node_renderer
-                .slot_id(&output.name(), super::node::NodeSlot::SessionLockBackdrop),
+                .ui_renderer
+                .slot_id(&output.name(), super::ui::UiSlot::SessionLockBackdrop),
             Rectangle::from_size(backdrop_size),
             super::SESSION_LOCK_COLOR,
         )));
@@ -222,14 +248,7 @@ fn build_logical(
     }
     // These replacement scenes render cached previews that may have been
     // captured before a privacy rule was enabled. Fail closed during them.
-    if privacy.redact_cached_scene()
-        && (request.overlays.focus_cycle.is_active()
-            || request
-                .overlays
-                .cluster_composer
-                .target_output()
-                .is_some_and(|name| name == output.name()))
-    {
+    if privacy.redact_cached_scene() && request.overlays.focus_cycle.visible(&output.name()) {
         return Ok(vec![SceneElement::Border(super::solid_color_element(
             Id::new(),
             Rectangle::from_size(output_geometry.size.to_physical(1)),
@@ -246,104 +265,10 @@ fn build_logical(
         output,
         output_geometry,
         request.overlays.capture_overlay,
-        request.resources.node_renderer,
+        request.resources.ui_renderer,
         request.overlays.overlay_config,
         request.visuals.decorations,
     )?;
-    let mut bearings = super::overlays::bearings::elements(
-        renderer,
-        output,
-        output_geometry,
-        request.overlays.bearings,
-        request.desktop.nodes,
-        request.desktop.clusters,
-        request.desktop.fullscreen,
-        request.desktop.cameras,
-        request.visuals.blur,
-        request.resources.backdrop_blur_renderer,
-        request.resources.node_renderer,
-        request.resources.cluster_renderer,
-        request.resources.ui_text,
-        request.overlays.overlay_config,
-        request.visuals.decorations,
-        request.visuals.pins,
-        request.resources.pin_renderer,
-    )?;
-    append_overlay_shadows(
-        renderer,
-        output,
-        "bearings",
-        request.visuals.shadows.overlay,
-        request.resources.shadow_renderer,
-        &mut bearings,
-    )?;
-    elements.extend(bearings);
-    let mut cluster_creation = super::overlays::cluster_creation::elements(
-        &mut crate::render::draw::DrawContext {
-            renderer,
-            node: request.resources.node_renderer,
-            text: request.resources.ui_text,
-        },
-        request.resources.cluster_creation_overlay,
-        output,
-        output_geometry,
-        request.desktop.clusters.creation(),
-        request.cursor.cursor_position,
-        request
-            .overlays
-            .cluster_composer
-            .session()
-            .map_or(1.0, |session| {
-                session.naming_alpha(request.frame.target_presentation_time)
-            }),
-        request.overlays.overlay_config,
-        request.visuals.decorations,
-    )?;
-    append_compositor_overlay_blur(
-        renderer,
-        output,
-        OverlayEffectStyle {
-            output_size: output_geometry.size,
-            identity: "cluster-creation",
-            blur: request.visuals.blur,
-            shadow: request.visuals.shadows.overlay,
-        },
-        request.resources.backdrop_blur_renderer,
-        request.resources.shadow_renderer,
-        &mut cluster_creation,
-    )?;
-    elements.extend(cluster_creation);
-    // Cluster creation lays its candidates out over the live Field, which
-    // stays visible behind them; the real windows are hidden meanwhile.
-    let mut creation_tiles = cluster_composer_elements(
-        overview::OverviewScene {
-            renderer,
-            output,
-            output_geometry,
-            desktop: overview::OverviewDesktop::from_request(request),
-            draw: overview::OverviewRenderers {
-                node: request.resources.node_renderer,
-                cluster: request.resources.cluster_renderer,
-                titlebar: request.resources.titlebar_renderer,
-                decoration: request.resources.window_decoration_renderer,
-                text: request.resources.ui_text,
-                previews: request.resources.overlay_previews,
-            },
-            now: request.frame.target_presentation_time,
-        },
-        request.overlays.cluster_composer,
-        crate::shell::cluster_composer::ComposerStyle::default(),
-        request.overlays.overlay_config,
-    )?;
-    append_overlay_shadows(
-        renderer,
-        output,
-        "cluster-composer",
-        request.visuals.shadows.overlay,
-        request.resources.shadow_renderer,
-        &mut creation_tiles,
-    )?;
-    elements.extend(creation_tiles);
     elements.extend(layer_surface_scene_elements(
         renderer,
         output,
@@ -364,7 +289,8 @@ fn build_logical(
         output_geometry,
         FocusCycleRenderContext {
             state: request.overlays.focus_cycle,
-            nodes: request.desktop.nodes,
+            output: &output.name(),
+            windows: request.desktop.windows,
             overlay_config: request.overlays.overlay_config,
             decorations: request.visuals.decorations,
             font: request.visuals.font,
@@ -376,7 +302,7 @@ fn build_logical(
         crate::render::overlays::preview::OverlayPreviewRenderers {
             titlebar: request.resources.titlebar_renderer,
             decoration: request.resources.window_decoration_renderer,
-            node: request.resources.node_renderer,
+            ui: request.resources.ui_renderer,
             text: request.resources.ui_text,
         },
     )?;
@@ -394,23 +320,99 @@ fn build_logical(
         &mut focus_cycle,
     )?;
     elements.extend(focus_cycle);
+    // While windows are chosen, the drawer is part of that and in front.
+    let browsing = request
+        .overlays
+        .browse
+        .shade(&output.name(), request.frame.target_presentation_time)
+        .is_some();
+    let mut drawer = carry::carry_elements(
+        renderer,
+        output,
+        carry::CarryRenderContext {
+            state: request.overlays.carry,
+            config: request.visuals.carry,
+            browse: request.overlays.browse,
+            browse_config: request.visuals.browse,
+            windows: request.desktop.windows,
+            style: picture::PictureStyle {
+                window_rules: request.desktop.window_rules,
+                decorations: request.visuals.decorations,
+                font: request.visuals.font,
+                overlays: request.overlays.overlay_config,
+                fullscreen: request.desktop.fullscreen,
+                privacy,
+                radius: request.visuals.carry.radius,
+                border_width: request.visuals.carry.border_width,
+            },
+            shadow: request.visuals.shadows.overlay,
+            screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
+            now: request.frame.target_presentation_time,
+        },
+        crate::render::overlays::preview::OverlayPreviewRenderers {
+            titlebar: request.resources.titlebar_renderer,
+            decoration: request.resources.window_decoration_renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        request.resources.shadow_renderer,
+    )?;
+    if browsing {
+        elements.append(&mut drawer);
+    }
+    elements.extend(browse::browse_elements(
+        renderer,
+        output,
+        browse::BrowseRenderContext {
+            state: request.overlays.browse,
+            config: request.visuals.browse,
+            pins: request.visuals.pins,
+            windows: request.desktop.windows,
+            style: picture::PictureStyle {
+                window_rules: request.desktop.window_rules,
+                decorations: request.visuals.decorations,
+                font: request.visuals.font,
+                overlays: request.overlays.overlay_config,
+                fullscreen: request.desktop.fullscreen,
+                privacy,
+                radius: request.visuals.browse.radius,
+                border_width: request.visuals.browse.border_width,
+            },
+            shadow: request.visuals.shadows.overlay,
+            screen: Rectangle::from_size(output_geometry.size.to_physical(1)),
+            now: request.frame.target_presentation_time,
+        },
+        crate::render::overlays::preview::OverlayPreviewRenderers {
+            titlebar: request.resources.titlebar_renderer,
+            decoration: request.resources.window_decoration_renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        request.resources.shadow_renderer,
+        request.resources.pin_renderer,
+    )?);
+    elements.extend(tiling::tiling_elements(
+        &mut crate::render::draw::DrawContext {
+            renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        tiling::TilingRenderContext {
+            state: request.overlays.tiling,
+            config: request.visuals.tiling,
+            overlays: request.overlays.overlay_config,
+            decorations: request.visuals.decorations,
+            output: &output.name(),
+        },
+    )?);
     // Native XDG and X11 override-redirect popups use a desktop popup plane.
     // It sits in front of panels (`Layer::Top`) so menus are not clipped by a
     // status bar, while overlay surfaces and compositor UI remain authoritative.
     let popup_foreground_index = elements.len();
-    if !request.desktop.fullscreen.covers_top_matching(
+    if !request.desktop.fullscreen.covers_top(
         request.desktop.focused,
         output,
         request.frame.target_presentation_time,
-        |surface| {
-            crate::presentation::surface_workspace_is_active(
-                request.desktop.clusters,
-                request.desktop.nodes,
-                surface,
-                &output.name(),
-                request.frame.target_presentation_time,
-            )
-        },
     ) {
         elements.extend(layer_surface_scene_elements(
             renderer,
@@ -428,13 +430,42 @@ fn build_logical(
             request.resources.backdrop_blur_renderer,
         )?);
     }
-    // Cluster-exclusive windows live above every desktop-owned element but
-    // below the top layer retained by field maximize. The insertion happens
-    // after the complete desktop has been built so the target can be removed
-    // from its ordinary cluster stack without duplicating it.
-    let desktop_foreground_index = elements.len();
-
-    desktop::append(
+    if !browsing {
+        elements.append(&mut drawer);
+    }
+    if !request
+        .desktop
+        .fullscreen
+        .presents_immersive_on_output(output)
+        && let Some(sign) = crate::shell::pins::sign(
+            request.desktop.windows,
+            request.visuals.pins,
+            request.visuals.font.size,
+            output,
+            |record| {
+                request.desktop.window_animations.sign_strength(
+                    &record.surface,
+                    record.tucked,
+                    request.frame.target_presentation_time,
+                )
+            },
+        )
+    {
+        elements.extend(pins::sign_elements(
+            &mut crate::render::draw::DrawContext {
+                renderer,
+                ui: request.resources.ui_renderer,
+                text: request.resources.ui_text,
+            },
+            request.resources.pin_renderer,
+            &output.name(),
+            sign,
+            request.visuals.pins,
+            request.overlays.overlay_config,
+            request.visuals.decorations,
+        )?);
+    }
+    desktop::append_sliding(
         renderer,
         output,
         primary_output,
@@ -442,7 +473,6 @@ fn build_logical(
         request,
         desktop::DesktopPlacement {
             popup: popup_foreground_index,
-            desktop: desktop_foreground_index,
             privacy,
         },
         &mut elements,
@@ -548,14 +578,6 @@ fn prepend_pointer_elements(
         elements.splice(0..0, cursor.into_iter().map(SceneElement::Cursor));
     }
     Ok(())
-}
-
-fn cluster_float_is_above_exclusive(
-    cluster_floating: bool,
-    stack_index: usize,
-    exclusive_anchor: usize,
-) -> bool {
-    cluster_floating && stack_index > exclusive_anchor
 }
 
 struct BackgroundSceneRequest<'a> {

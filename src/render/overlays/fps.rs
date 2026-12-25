@@ -56,7 +56,7 @@ pub fn elements(
     _decorations: &halley_config::Decorations,
 ) -> Result<Vec<SceneElement>, Box<dyn Error>> {
     let label = fps_label(state.sample(output, now));
-    let mut visuals = resolve_visuals(overlay_config);
+    let mut visuals = resolve_visuals(overlay_config).informing();
     visuals.radius = FPS_CORNER_RADIUS;
     let Some(text_size) = ctx
         .text
@@ -77,7 +77,7 @@ pub fn elements(
     }
     let mut fill = visuals.fill;
     fill.a *= 0.88;
-    elements.push(SceneElement::NodeLabel(ctx.card(card, visuals, fill, 1.0)?));
+    elements.push(SceneElement::UiCard(ctx.card(card, visuals, fill, 1.0)?));
     Ok(elements)
 }
 

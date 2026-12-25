@@ -6,10 +6,11 @@ window. The border and client content share a concentric rounded shape:
 ```rune
 decorations:
   border:
-    size 3
-    radius 8
-    colour-focused "#f4f5f7"
-    colour-unfocused "#474d59"
+    size 2
+    radius 10
+    colour-focused "#e8773a"
+    colour-unfocused "#33363b"
+    colour-attention "#ff3b5c"
   end
 
   resize-using-border true
@@ -19,16 +20,25 @@ decorations:
     button-position "right"
     title-position "center"
     show-buttons true
+    show-carry-button true
     show-icons false
     show-title true
     # text-size 11
-    radius 8
+    radius 10
     height 32
 
-    colour-focused "#d65d26"
-    colour-unfocused "#474d59"
-    foreground-colour-focused "#101418"
-    foreground-colour-unfocused "#f4f5f7"
+    padding 8
+    icon-size 16
+    icon-gap 8
+    title-max-width 240
+    button-icon-size 16
+
+    colour-focused "#e8773a"
+    colour-unfocused "#24262a"
+    colour-attention "#ff3b5c"
+    foreground-colour-focused "#1b120c"
+    foreground-colour-unfocused "#9aa0a8"
+    foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
   end
@@ -39,6 +49,10 @@ end
 the client-content corner; the outer border radius is increased by `size`.
 Setting `radius` to `0` restores square corners. Setting `size` to `0` hides the
 border while retaining rounded client content.
+
+The `attention` colours are for a window whose app asks for attention, such as a
+chat with a new message. It keeps them until you focus it. Its picture in
+[Browse](browse.md) and in the [Carry](carry.md) drawer gets the border too.
 
 `resize-using-border` lets a managed window be resized by left-dragging its
 outer edge or corner. The pointer uses an eight-pixel minimum on-screen grab
@@ -61,15 +75,23 @@ When border resizing is disabled or unavailable, buttons retain their full
 hitboxes. The rest of the titlebar keeps its existing move and double-click
 behavior.
 
-Title text is ellipsized at 240 pixels, scaled with the window, or sooner when
-buttons and the application icon leave less room. A centered title group stays
+Title text is ellipsized at `title-max-width` (16 to 4096 pixels), scaled with
+the window, or sooner when buttons and the application icon leave less room. A centered title group stays
 at the titlebar's true geometric center; controls and the pin badge reduce its
 width symmetrically rather than displacing it.
 
-Buttons are ordered close/maximize/minimize on the left and
-minimize/maximize/close on the right. Hover and pressed colors tint both the
+Buttons are ordered close/maximize/carry on the left and carry/maximize/close on
+the right.
+There is no minimize button, because Halley has no minimized state. The arrow
+button picks the window up to [carry](carry.md) it and points to the side the
+drawer is on; `show-carry-button false` hides it. Hover and pressed colors tint both the
 button glyph and a translucent backplate. A field-maximized window uses the
 unmaximize glyph so the button reflects the action it will perform.
+
+`padding` (0 to 96) is the space between the title group and the buttons or the
+titlebar's end. `icon-size` (8 to 64) and `icon-gap` (0 to 96) set the
+application icon and its distance from the title, and `button-icon-size` (8 to
+64) the symbols on the buttons, which shrink to fit a low titlebar.
 
 `title-position` accepts `"left"`, `"center"`, or `"right"`. The application
 icon, when enabled, sits immediately before the title and follows it as one

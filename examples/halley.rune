@@ -7,7 +7,6 @@
 #
 #   halleyctl config edit     open this file in $VISUAL or $EDITOR
 #   halleyctl config verify   check it for mistakes
-#
 # Valid saves apply immediately. An invalid save is rejected and the last
 # valid configuration stays active. Halley never rewrites this file.
 
@@ -38,8 +37,8 @@ end
 # More: https://saltnpepper97.github.io/halley-site/wiki/config/decorations
 decorations:
   border:
-    colour-focused "#f4f5f7"
-    colour-unfocused "#474d59"
+    colour-focused "#e8773a"
+    colour-unfocused "#33363b"
   end
 
   titlebars:
@@ -54,36 +53,27 @@ font:
   size 11
 end
 
-# Optionally, windows left entirely off screen collapse into nodes after a
-# delay. Windows you can see never do. Mod+N collapses or restores a window
-# yourself.
-# More: https://saltnpepper97.github.io/halley-site/wiki/config/decay
-decay:
-  enabled false
-  delay-seconds 600
-end
-
 # More: https://saltnpepper97.github.io/halley-site/wiki/config/screenshot
 screenshot:
   directory "$env.HOME/Pictures/Screenshots"
 end
 
-# Halley animates opening, closing, fullscreen, arrange and nodes. Set
-# `enabled false` to switch every animation off at once.
+# Halley animates opening, closing, fullscreen and workspaces.
+# Set `enabled false` to switch every animation off at once.
 # More: https://saltnpepper97.github.io/halley-site/wiki/config/animations
 animations:
   enabled true
 
   window-open:
-    # "center-out", "fade", or "launch" (an arc from where it was launched).
-    type "center-out"
-    duration-ms 300
+    # "rise", "unfold", "center-out", "fade", or "launch" (from its launcher).
+    type "rise"
+    duration-ms 240
   end
 
   window-close:
-    # "shrink", "fade", or "retract".
-    type "shrink"
-    duration-ms 270
+    # "sink", "fold", "shrink", "fade", or "retract".
+    type "sink"
+    duration-ms 140
   end
 
   fullscreen:
@@ -93,9 +83,8 @@ animations:
   end
 end
 
-# Everything else keeps its default, documented at the link above:
-# wallpaper, effects (blur and shadows), overlays, field, node, clusters,
-# bearings, trail, physics, placement, rules, view and debug.
+# Everything else keeps its default, documented at the link above: wallpaper,
+# effects, overlays, field, tiling, workspaces, decay, rules, view and debug.
 
 # Bindings. This list replaces Halley's built-in bindings rather than adding
 # to them, so a binding removed here is unbound.
@@ -109,28 +98,19 @@ keybinds:
   "$var.mod+q" "close-focused"
   "$var.mod+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
-  "$var.mod+n" "toggle-state"
   "$var.mod+p" "toggle-focused-pin"
+  "$var.mod+shift+p" "toggle-pins-hidden"
   "$var.mod+shift+r" "reload"
 
-  # Launch. `default-terminal` opens the first terminal it finds; Lift is
-  # Halley's launcher, installed separately.
+  # Launch. Any other launcher works too: put its command in place of "fuzzel".
   "$var.mod+t" "default-terminal"
-  "$var.mod+d" "halley-lift"
+  "$var.mod+d" "fuzzel"
 
-  # Arrange the visible windows into a mosaic; press again to undo.
-  "$var.mod+a" "arrange-visible"
-
-  # Finding things: zoom-fit zooms out to show everything, Bearings points to
-  # what is off screen, Alt+Tab and the Trail walk recent windows.
+  # Zoom out to show everything, and go through recent windows.
   "$var.mod+o" "zoom-fit"
-  "$var.mod+z" "bearings-show"
-  "$var.mod+shift+z" "bearings-toggle"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   "$var.mod+h" "center-last-focused"
-  "$var.mod+comma" "trail-prev"
-  "$var.mod+period" "trail-next"
 
   # Focus the nearest window in a direction.
   "$var.mod+left" "focus-left"
@@ -138,43 +118,71 @@ keybinds:
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
 
-  # Focus the next monitor in a direction.
-  "$var.mod+shift+left" "monitor-focus left"
-  "$var.mod+shift+right" "monitor-focus right"
-  "$var.mod+shift+up" "monitor-focus up"
-  "$var.mod+shift+down" "monitor-focus down"
+  # Browse windows out of sight, or send a brought one back.
+  "$var.mod+b" "browse"
+  "$var.mod+shift+b" "bring-back"
 
-  # Resize the focused window on the Field, or swap tiles inside a cluster.
-  "$var.mod+ctrl+left" "cluster-tile-swap-left" with scope "tile"
-  "$var.mod+ctrl+right" "cluster-tile-swap-right" with scope "tile"
-  "$var.mod+ctrl+up" "cluster-tile-swap-up" with scope "tile"
-  "$var.mod+ctrl+down" "cluster-tile-swap-down" with scope "tile"
+  # Carry the focused window, put the last one down, or open the drawer.
+  "$var.mod+c" "carry"
+  "$var.mod+shift+c" "carry-drop"
+  "$var.mod+ctrl+c" "carry-drawer"
+
+  # Tile the windows you see, float or tile this one, drop it behind the tiles,
+  # and get it back. The rest are for tiles; elsewhere Mod+Shift+Arrow moves the
+  # window.
+  "$var.mod+g" "tiling"
+  "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+x" "drop-behind"
+  "$var.mod+shift+x" "fetch-behind"
+  "$var.mod+e" "tile-rotate"
+  "$var.mod+ctrl+r" "tile-even"
+  "$var.mod+shift+left" "tile-move left"
+  "$var.mod+shift+right" "tile-move right"
+  "$var.mod+shift+up" "tile-move up"
+  "$var.mod+shift+down" "tile-move down"
+
+  # Workspaces on this monitor. Shift sends the focused window there.
+  "$var.mod+1" "workspace-1"
+  "$var.mod+2" "workspace-2"
+  "$var.mod+3" "workspace-3"
+  "$var.mod+4" "workspace-4"
+  "$var.mod+5" "workspace-5"
+  "$var.mod+6" "workspace-6"
+  "$var.mod+7" "workspace-7"
+  "$var.mod+8" "workspace-8"
+  "$var.mod+9" "workspace-9"
+  "$var.mod+0" "workspace-10"
+  "$var.mod+shift+1" "move-to-workspace-1"
+  "$var.mod+shift+2" "move-to-workspace-2"
+  "$var.mod+shift+3" "move-to-workspace-3"
+  "$var.mod+shift+4" "move-to-workspace-4"
+  "$var.mod+shift+5" "move-to-workspace-5"
+  "$var.mod+shift+6" "move-to-workspace-6"
+  "$var.mod+shift+7" "move-to-workspace-7"
+  "$var.mod+shift+8" "move-to-workspace-8"
+  "$var.mod+shift+9" "move-to-workspace-9"
+  "$var.mod+shift+0" "move-to-workspace-10"
+
+  # Focus the next monitor in a direction.
+  "$var.mod+alt+left" "monitor-focus left"
+  "$var.mod+alt+right" "monitor-focus right"
+  "$var.mod+alt+up" "monitor-focus up"
+  "$var.mod+alt+down" "monitor-focus down"
+
+  # Move or resize the focused window on the Field.
+  "$var.mod+shift+left" "window-move left"
+  "$var.mod+shift+right" "window-move right"
+  "$var.mod+shift+up" "window-move up"
+  "$var.mod+shift+down" "window-move down"
   "$var.mod+ctrl+left" "resize-window-left" with scope "field"
   "$var.mod+ctrl+right" "resize-window-right" with scope "field"
   "$var.mod+ctrl+up" "resize-window-up" with scope "field"
   "$var.mod+ctrl+down" "resize-window-down" with scope "field"
 
-  # Clusters are optional named groups of windows. Make one, change its
-  # layout, float a member, or open one by slot (0 is slot 10).
-  "$var.mod+shift+c" "cluster-mode"
-  "$var.mod+l" "cluster-layout-cycle"
-  "$var.mod+v" "cluster-toggle-float"
-  "$var.mod+1" "cluster-slot-1"
-  "$var.mod+2" "cluster-slot-2"
-  "$var.mod+3" "cluster-slot-3"
-  "$var.mod+4" "cluster-slot-4"
-  "$var.mod+5" "cluster-slot-5"
-  "$var.mod+6" "cluster-slot-6"
-  "$var.mod+7" "cluster-slot-7"
-  "$var.mod+8" "cluster-slot-8"
-  "$var.mod+9" "cluster-slot-9"
-  "$var.mod+0" "cluster-slot-10"
-
   # Zoom the Field out, in, or back to normal.
   "$var.mod+minus" "zoom-out"
   "$var.mod+equal" "zoom-in"
-  "$var.mod+shift+0" "zoom-reset"
-
+  "$var.mod+ctrl+0" "zoom-reset"
   "Print" "screenshot"
 
   # Anything that is not a built-in action runs as a command.

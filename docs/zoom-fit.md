@@ -1,28 +1,29 @@
 # Zoom to fit
 
-`Mod+O` zooms out until you can see every window and node on each monitor.
+`Mod+O` zooms out until you can see every window on each monitor.
 Click the one you want and Halley zooms back in on it. Press `Mod+O` again, or
 Escape, to go back to where you were.
 
 ## Details
 
 Zoom to fit is the Field itself, zoomed out. Nothing moves and no separate
-screen opens: each monitor's camera eases out until all of its windows and
-collapsed nodes fit, with a small margin. Monitors that are showing a cluster
-are left alone. Cluster members stay in their cluster and are not included.
+screen opens: each monitor's camera eases out until all of its windows
+fit, with a small margin (`field.zoom-fit.margin`, 48 screen pixels).
 
 While zoomed out:
 
 - A plain click on a window zooms back in centred on it and focuses it.
-- A plain click on a collapsed node zooms back in and restores it.
 - A click on empty Field, `Mod+O` again, or Escape returns every monitor to the
   view it had before.
 - `Mod`-clicks and drags still work, so you can move windows around while you
   can see everything.
 - Panning or zooming by hand keeps the new view; Halley forgets the old one.
+- Only the [workspace](workspaces.md) each monitor shows takes part. Switching
+  to another one leaves zoom to fit on that monitor.
 
-Zoom to fit may zoom further out than ordinary zoom (`zoom.min`), down to 10%,
-because it is a quick look rather than a place to work. It never magnifies
+Zoom to fit may zoom further out than ordinary zoom (`field.zoom.min`), down to
+`field.zoom-fit.min` (`0.1`, which is 10%), because it is a quick look rather
+than a place to work. It never magnifies
 past 100%, so a few small windows are shown at their real size. It needs zoom
 to be enabled (`zoom.enabled true`, the default).
 

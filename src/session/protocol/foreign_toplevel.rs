@@ -1,9 +1,9 @@
 //! Foreign taskbar actions use the same model and presentation paths as keys,
 //! client requests and titlebar controls; no second window model is maintained.
-use halley_core::field::NodeId;
+use halley_core::field::WindowId;
 use smithay::input::Seat;
 use smithay::reexports::wayland_server::Resource;
-use smithay::utils::{IsAlive, SERIAL_COUNTER};
+use smithay::utils::IsAlive;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::foreign_toplevel_list::{
     ForeignToplevelListHandler, ForeignToplevelListState,
@@ -41,7 +41,7 @@ fn snapshots<D: SessionDriver>(session: &Session<D>) -> Vec<Snapshot> {
             })
         });
     session
-        .nodes
+        .windows
         .records()
         .filter(|record| {
             record.attached
@@ -62,7 +62,7 @@ fn snapshots<D: SessionDriver>(session: &Session<D>) -> Vec<Snapshot> {
                         role.app_id.clone().unwrap_or_default(),
                         role.parent
                             .as_ref()
-                            .and_then(|surface| session.nodes.id_for_surface(surface)),
+                            .and_then(|surface| session.windows.id_for_surface(surface)),
                     )
                 })
             } else {
@@ -73,7 +73,7 @@ fn snapshots<D: SessionDriver>(session: &Session<D>) -> Vec<Snapshot> {
                     .x11_surface()
                     .and_then(|s| s.is_transient_for())
                     .and_then(|xid| {
-                        session.nodes.records().find(|parent| {
+                        session.windows.records().find(|parent| {
                             parent.attached
                                 && parent
                                     .window
@@ -94,7 +94,6 @@ fn snapshots<D: SessionDriver>(session: &Session<D>) -> Vec<Snapshot> {
                 app_id,
                 activated: focus.as_ref() == Some(&record.surface)
                     && !session.session_lock.active(),
-                minimized: record.collapsed,
                 maximized: session.maximize.contains(&record.surface),
                 fullscreen: session.fullscreen.is_fullscreen_or_pending(&record.surface),
                 outputs: session
@@ -104,7 +103,7 @@ fn snapshots<D: SessionDriver>(session: &Session<D>) -> Vec<Snapshot> {
                     .filter(|o| o.name() == output)
                     .cloned()
                     .collect(),
-                parent: parent.map(NodeId::as_u64),
+                parent: parent.map(WindowId::as_u64),
             }
         })
         .collect()
@@ -138,9 +137,9 @@ impl<D: SessionDriver> Handler for Session<D> {
         if self.session_lock.active() || self.interactions.has_grab() {
             return;
         }
-        let id = NodeId::new(key);
+        let id = WindowId::new(key);
         let Some(record) = self
-            .nodes
+            .windows
             .record(id)
             .filter(|r| r.attached && r.window.alive())
             .cloned()
@@ -154,22 +153,12 @@ impl<D: SessionDriver> Handler for Session<D> {
                 {
                     return;
                 }
-                super::activate_node(self, id, false);
+                super::activate_window(self, id, false);
             }
             Action::Close => super::request_window_close(self, &record.window),
-            Action::Minimize(desired) => {
-                if record.collapsed == desired {
-                    return;
-                }
-                if desired {
-                    crate::nodes::collapse(self, id, SERIAL_COUNTER.next_serial());
-                } else {
-                    super::activate_node(self, id, false);
-                }
-            }
             Action::Maximize(desired) => {
                 if desired && !self.maximize.contains(&record.surface) {
-                    super::activate_node(self, id, false);
+                    super::activate_window(self, id, false);
                 }
                 super::set_surface_field_maximized(self, &record.surface, desired);
             }
@@ -179,9 +168,9 @@ impl<D: SessionDriver> Handler for Session<D> {
                     return;
                 }
                 if desired {
-                    super::activate_node(self, id, false);
+                    super::activate_window(self, id, false);
                 }
-                let Some(record) = self.nodes.record(id).filter(|r| !r.collapsed).cloned() else {
+                let Some(record) = self.windows.record(id).cloned() else {
                     return;
                 };
                 super::set_record_fullscreen(self, record, desired);

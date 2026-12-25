@@ -24,11 +24,11 @@ pub struct InteractionState {
     pub(super) screenshot_touches: SuppressedReleases<smithay::backend::input::TouchSlot>,
     pub(super) basics_touches: SuppressedReleases<smithay::backend::input::TouchSlot>,
     pub(crate) wheel_accumulator: WheelAccumulator,
-    pub(crate) field_arrange: super::arrange::ArrangeTransactions,
     pub(crate) zoom_fit: super::zoom_fit::ZoomFitState,
     pub(super) pointer_constraints: super::pointer::PointerConstraintLifecycle,
     pub(super) client_pointer_route: Option<super::pointer::ClientPointerRoute>,
     pub(crate) titlebar_hovered: Option<crate::titlebar::ButtonTarget>,
+    pub(super) monitor_crossing: super::monitor_crossing::MonitorCrossing,
     pub(crate) steam_close_pressed: Option<smithay::desktop::Window>,
     pub(crate) titlebar_pressed: Option<crate::titlebar::ButtonTarget>,
     pub(super) titlebar_last_click: Option<crate::titlebar::LastClick>,
@@ -39,15 +39,9 @@ impl InteractionState {
         &mut self,
         output: &str,
         delta: smithay::utils::Point<i32, smithay::utils::Logical>,
-        nodes: &crate::nodes::NodesState,
     ) {
         let owns_window = |window: &smithay::desktop::Window| {
             crate::wayland::window_output_name(window).as_deref() == Some(output)
-        };
-        let owns_node = |id| {
-            nodes
-                .record(id)
-                .is_some_and(|record| record.output == output)
         };
         let shift = |point: &mut halley_core::field::Vec2| {
             point.x += delta.x as f32;
@@ -61,15 +55,6 @@ impl InteractionState {
             Grab::MoveWindow {
                 window, last_world, ..
             } if owns_window(window) => shift(last_world),
-            Grab::PendingNode {
-                id, press_screen, ..
-            } if owns_node(*id) => *press_screen += delta.to_f64(),
-            Grab::MoveNode { id, last_world, .. } if owns_node(*id) => shift(last_world),
-            Grab::PendingClusterCore {
-                output: owner,
-                press_screen,
-                ..
-            } if owner == output => *press_screen += delta.to_f64(),
             Grab::ResizeWindow(resize) if owns_window(&resize.window) => {
                 resize.start_rect.loc += delta;
                 shift(&mut resize.start_cursor);
@@ -124,12 +109,12 @@ impl Default for InteractionState {
             screenshot_touches: SuppressedReleases::default(),
             basics_touches: SuppressedReleases::default(),
             wheel_accumulator: WheelAccumulator::default(),
-            field_arrange: super::arrange::ArrangeTransactions::default(),
             zoom_fit: super::zoom_fit::ZoomFitState::default(),
             pointer_constraints: super::pointer::PointerConstraintLifecycle::default(),
             client_pointer_route: None,
             titlebar_hovered: None,
             titlebar_pressed: None,
+            monitor_crossing: super::monitor_crossing::MonitorCrossing::default(),
             steam_close_pressed: None,
             titlebar_last_click: None,
         }

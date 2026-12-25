@@ -17,12 +17,12 @@ state do not share implementation files.
 - `presentation` owns camera transforms plus shared window and field-maximize
   presentation state used by rendering and input mapping.
 - `render` owns scene composition and dedicated persistent GPU resources for
-  backgrounds, effects, decorations, textures, text, nodes, and shell UI.
+  backgrounds, effects, decorations, textures, text, and shell UI.
 - `window` owns backend-neutral managed-window rules and initial routing.
   Wayland and XWayland supply identities and apply the resolved policy without
   maintaining separate rule engines.
-- `shell` owns renderer-independent overlay, bearings, focus-cycle, and cluster
-  creation state. Their GLES presentation lives below `render`.
+- `shell` owns renderer-independent overlay and focus-cycle state. Their GLES
+  presentation lives below `render`.
 - `capture` owns screenshot selection, a separate portal source-chooser state
   machine, pixel capture, and screencast buffers. Screenshot and portal chrome
   have independent render modules and share only capture icon assets.
@@ -37,18 +37,18 @@ state do not share implementation files.
   button, wheel, keyboard, and configured action handling live in separate
   modules. Button ownership and suppressed releases stay with the interaction
   that claimed the press; client grabs retain their forwarding path.
-  Field and cluster hit testing lives in `session::input::hit_test`; cluster
-  activation, creation, and bloom coordination live in `cluster_interaction`.
-- `session::cluster_runtime` reconciles cluster state with live surfaces and
-  outputs. `session::window_presentation` coordinates fullscreen and maximize
-  handoffs, while `session::node_controls` owns focused-node pin controls.
+  Field hit testing lives in `session::input::hit_test`.
+- `session::window_presentation` coordinates fullscreen and maximize
+  handoffs, `session::window_controls` finds the window a command means,
+  `session::pins` pins windows to their monitor and hides them, `session::placement` moves and resizes windows, and `session::reveal`
+  brings them into view. `window::records` is only the record of every managed window and
+  never depends on `session`.
   The `session/` source tree groups startup, onboarding, input, workspace,
   windows, display, capture, protocol, drivers, and diagnostics by their work.
   Pointer-grab transactions, frame timing, and Wayland global initialization
   live in their corresponding input, display, and protocol groups. Configuration
   source state owns its path, startup diagnostic, and reload handle.
-- Cluster activation, window presentation, and workspace dragging are grouped
-  in their respective `clusters` modules. Capture request setup lives in
+- Capture request setup lives in
   `capture::requests`; the Wayland output-control protocols are grouped under
   the `wayland/output/protocols` directory. Wayland capture, data transfer,
   desktop, input, output, session, and surface implementations each have their
@@ -59,7 +59,7 @@ state do not share implementation files.
 - `animation` owns pure timelines. Rendering consumes animation output but
   animation code does not know about GLES or backends.
 - `halley-cli` separates command parsing, help, response presentation,
-  configuration diagnostics, and IPC transport. Node parsing has its own
+  configuration diagnostics, and IPC transport. Window parsing has its own
   command module; the executable entry point only dispatches typed actions.
 
 One `RenderState` owns persistent GPU caches. A frame crosses the
@@ -84,8 +84,7 @@ startup owns launch environment and autostart state. Rendering uses a narrow
 closing-scene context and separates replacement scenes, live-window collection,
 stack ordering, desktop assembly, capture privacy, and shared overlays. Window
 rendering and input use the same explicit presentation context; capture geometry
-receives its inputs from a session adapter. Landmark physics is separate from
-node actions, and its body collection receives only the state it needs. The
+receives its inputs from a session adapter. The
 session coordinator and TTY drivers remain substantial integration points and
 warrant care when changing their responsibilities.
 

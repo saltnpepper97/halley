@@ -1,7 +1,7 @@
 //! The renderers compositor-drawn UI needs, borrowed together.
 //!
 //! Overlay cards, badges and dialogs all draw with the same three renderers:
-//! the GLES renderer, the node renderer that owns the card and label shaders,
+//! the GLES renderer, the window renderer that owns the card and label shaders,
 //! and the UI text renderer. Passing them as one value keeps signatures short
 //! and lets a fourth renderer be added in one place instead of at every call.
 
@@ -10,14 +10,17 @@ use std::error::Error;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Size};
 
-use super::node::{LabelRenderElement, NodeRenderer};
 use super::overlays::shell::{OverlayRgb, OverlayVisuals, card_element, label_card_element};
 use super::scene::SceneElement;
 use super::text::UiTextRenderer;
+use super::ui::{LabelRenderElement, UiRenderer};
+
+/// Space between the key hints and the edge of their card.
+const HINT_PADDING: (i32, i32) = (12, 6);
 
 pub(crate) struct DrawContext<'a> {
     pub renderer: &'a mut GlesRenderer,
-    pub node: &'a mut NodeRenderer,
+    pub ui: &'a mut UiRenderer,
     pub text: &'a mut UiTextRenderer,
 }
 
@@ -52,6 +55,37 @@ impl DrawContext<'_> {
         Ok(())
     }
 
+    /// The keys that work in a chooser, on a card so they can be read over the
+    /// dimmed desktop. `bottom` is the middle of the card's bottom edge.
+    pub fn push_hints(
+        &mut self,
+        elements: &mut Vec<SceneElement>,
+        bottom: Point<i32, Physical>,
+        hints: &str,
+        visuals: OverlayVisuals,
+        alpha: f32,
+    ) -> Result<(), Box<dyn Error>> {
+        let color = visuals.subtext.bytes();
+        let text = self.text_size(hints, color)?;
+        if text.w <= 0 {
+            return Ok(());
+        }
+        let (pad_x, pad_y) = HINT_PADDING;
+        let size: Size<i32, Physical> = (text.w + 2 * pad_x, text.h + 2 * pad_y).into();
+        let origin: Point<i32, Physical> = (bottom.x - size.w / 2, bottom.y - size.h).into();
+        let text_origin = (origin.x + pad_x, origin.y + pad_y).into();
+        self.push_text(elements, text_origin, hints, color, alpha)?;
+        elements.push(SceneElement::UiCard(label_card_element(
+            self.renderer,
+            self.ui,
+            Rectangle::new(origin, size),
+            visuals,
+            visuals.fill,
+            alpha,
+        )?));
+        Ok(())
+    }
+
     /// An overlay card in the shared overlay style; see [`card_element`].
     pub fn card(
         &mut self,
@@ -60,17 +94,6 @@ impl DrawContext<'_> {
         fill: OverlayRgb,
         alpha: f32,
     ) -> Result<LabelRenderElement, Box<dyn Error>> {
-        card_element(self.renderer, self.node, destination, visuals, fill, alpha)
-    }
-
-    /// A borderless caption or badge card; see [`label_card_element`].
-    pub fn label_card(
-        &mut self,
-        destination: Rectangle<i32, Physical>,
-        visuals: OverlayVisuals,
-        fill: OverlayRgb,
-        alpha: f32,
-    ) -> Result<LabelRenderElement, Box<dyn Error>> {
-        label_card_element(self.renderer, self.node, destination, visuals, fill, alpha)
+        card_element(self.renderer, self.ui, destination, visuals, fill, alpha)
     }
 }

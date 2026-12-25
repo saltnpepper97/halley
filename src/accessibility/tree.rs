@@ -136,8 +136,7 @@ fn snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
         state.announcement = session
             .shell
             .overlays
-            .accessibility_notification(crate::frame_clock::monotonic_now())
-            .map(str::to_owned);
+            .accessibility_notification(crate::frame_clock::monotonic_now());
     }
     state
 }
@@ -155,55 +154,6 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             announcement: None,
         };
     }
-    if let Some(name) = session.shell.overlays.cluster_delete_name() {
-        return Snapshot {
-            role: Role::AlertDialog,
-            label: format!(
-                "Delete {}? Its windows will return to the Field. Applications will remain open. Press Enter to delete or Escape to cancel.",
-                name.trim()
-            ),
-            focused: true,
-            identity: 0,
-            announcement: None,
-        };
-    }
-    if let Some(creation) = session.clusters.creation() {
-        let focused = session.shell.cluster_composer.focused();
-        let label = if creation.naming {
-            format!(
-                "Cluster name: {}. Type a name, press Enter to confirm or Escape to go back.",
-                creation.name_buffer
-            )
-        } else if let Some(id) = focused {
-            let title = session
-                .nodes
-                .record(id)
-                .map(|record| record.title.as_str())
-                .filter(|title| !title.is_empty())
-                .unwrap_or("Untitled window");
-            format!(
-                "Cluster composer, {title}, {}. {} selected. Use arrows to choose, Space to toggle, Enter to continue, Escape to cancel.",
-                if creation.selected.contains(&id) {
-                    "selected"
-                } else {
-                    "not selected"
-                },
-                creation.selected.len()
-            )
-        } else {
-            format!(
-                "Cluster composer, {} selected. Use arrows to choose windows, Space to toggle, Enter to continue, Escape to cancel.",
-                creation.selected.len()
-            )
-        };
-        return Snapshot {
-            role: Role::Group,
-            label,
-            focused: true,
-            identity: focused.map_or(0, |id| id.as_u64()),
-            announcement: None,
-        };
-    }
     if session.capture.is_active() {
         use crate::capture::source_chooser::SourcePhase;
         let (phase, selected, source) = session.capture.source_accessibility();
@@ -215,13 +165,13 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             },
             Some(SourcePhase::WindowPick) => match source {
                 Some(halley_ipc::CaptureSource::Window { window_id, .. }) => {
-                    let record = session.nodes.record(halley_core::field::NodeId::new(*window_id));
+                    let record = session.windows.record(halley_core::field::WindowId::new(*window_id));
                     let name = record.map(|record| record.title.as_str()).filter(|title| !title.is_empty()).unwrap_or("Untitled window");
                     format!("Share window {name}. Use arrow keys to choose, Enter to share, Escape to go back or cancel.")
                 }
                 _ => "Share window. Use arrow keys to choose, Enter to share, Escape to go back or cancel.".into(),
             },
-            None => session.capture.screenshot_accessibility(&session.nodes, &session.wayland.space),
+            None => session.capture.screenshot_accessibility(&session.windows, &session.wayland.space),
         };
         return Snapshot {
             role: Role::Group,
@@ -240,7 +190,7 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
             .focus_cycle
             .session()
             .and_then(|cycle| cycle.preview())
-            .and_then(|id| session.nodes.record(id))
+            .and_then(|id| session.windows.record(id))
             .map(|record| {
                 format!(
                     "Recent windows, {}",
@@ -262,6 +212,19 @@ fn overlay_snapshot<D: SessionDriver>(session: &Session<D>) -> Snapshot {
                 .session()
                 .and_then(|cycle| cycle.preview())
                 .map_or(0, |id| id.as_u64()),
+            announcement: None,
+        };
+    }
+    if session.shell.browse.is_open() {
+        return Snapshot {
+            role: Role::Group,
+            label: match session.shell.browse.selected_title() {
+                Some("") => "Browse windows, Untitled window".into(),
+                Some(title) => format!("Browse windows, {title}"),
+                None => "Browse windows, none found".into(),
+            },
+            focused: true,
+            identity: session.shell.browse.selected().map_or(0, |id| id.as_u64()),
             announcement: None,
         };
     }

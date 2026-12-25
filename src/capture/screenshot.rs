@@ -101,10 +101,6 @@ fn save_region_inner<D: SessionDriver>(
     }
     let primary = session.driver.primary_output().clone();
     let target_time = crate::frame_clock::monotonic_now();
-    let node_grab_active = matches!(
-        session.interactions.grab(),
-        crate::input::grab::Grab::PendingNode { .. } | crate::input::grab::Grab::MoveNode { .. }
-    );
 
     let driver = &mut session.driver;
     let cursor = &session.cursor;
@@ -117,10 +113,8 @@ fn save_region_inner<D: SessionDriver>(
     let window_animations = &session.window_animations;
     let fullscreen = &session.fullscreen;
     let maximize = &session.maximize;
-    let nodes = &session.nodes;
-    let clusters = &session.clusters;
+    let windows = &session.windows;
     let window_rules = &session.window_rules;
-    let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
     let overlay_config = &session.settings.overlays;
     let resources = &mut session.render;
@@ -150,12 +144,10 @@ fn save_region_inner<D: SessionDriver>(
                             window_animations,
                             fullscreen,
                             maximize,
-                            nodes,
-                            clusters,
+                            windows,
                             window_rules,
                             screencast: &session.capture.screencast,
                             layer_rules: &session.settings.layer_rules,
-                            node_grab_active,
                             titlebar_hovered: session.interactions.titlebar_hovered.as_ref(),
                             titlebar_pressed: session.interactions.titlebar_pressed.as_ref(),
                         },
@@ -168,15 +160,20 @@ fn save_region_inner<D: SessionDriver>(
                         },
                         overlays: OverlayContext {
                             capture_overlay: crate::capture::CaptureOverlay::None,
-                            bearings,
                             focus_cycle: &session.shell.focus_cycle,
-                            cluster_composer: &session.shell.cluster_composer,
+                            browse: &session.shell.browse,
+                            carry: &session.shell.carry,
+                            tiling: &session.shell.tiling,
                             overlays,
                             overlay_config,
                         },
                         visuals: VisualContext {
                             decorations,
                             pins: &session.settings.field.pins,
+                            decay: &session.settings.decay,
+                            browse: &session.settings.browse,
+                            carry: &session.settings.carry,
+                            tiling: &session.settings.tiling,
                             font: &session.settings.font,
                             debug: session.settings.debug,
                             blur,
@@ -285,7 +282,8 @@ pub(crate) fn capture_source_pixels<D: SessionDriver>(
             width,
             height,
         } => {
-            let window = resolve_source_window(&session.wayland.space, &session.nodes, *window_id)?;
+            let window =
+                resolve_source_window(&session.wayland.space, &session.windows, *window_id)?;
             validate_source_window_size(session, &window, *width, *height)?;
             if window.wl_surface().is_some_and(|surface| {
                 session
@@ -338,7 +336,8 @@ pub(crate) fn render_source_dmabuf<D: SessionDriver>(
             width,
             height,
         } => {
-            let window = resolve_source_window(&session.wayland.space, &session.nodes, *window_id)?;
+            let window =
+                resolve_source_window(&session.wayland.space, &session.windows, *window_id)?;
             validate_source_window_size(session, &window, *width, *height)?;
             if window.wl_surface().is_some_and(|surface| {
                 session
@@ -394,12 +393,31 @@ where
     if render::output_physical_size(&output) != (width, height).into() {
         return Err(io::Error::other("selected output size changed").into());
     }
+    let size = render::output_physical_size(&output);
+    with_render_request(session, show_cursor, |renderer, primary, request| {
+        let elements = render::scene::build_with_privacy(
+            renderer,
+            &output,
+            primary,
+            geometry,
+            request,
+            block_screencast,
+        )?;
+        consume(renderer, &elements, size)
+    })
+}
+
+/// Describe the current desktop to the renderer outside the frame loop.
+pub(crate) fn with_render_request<D, T>(
+    session: &mut Session<D>,
+    show_cursor: bool,
+    consume: impl FnOnce(&mut GlesRenderer, &Output, RenderRequest<'_>) -> T,
+) -> T
+where
+    D: SessionDriver,
+{
     let primary = session.driver.primary_output().clone();
     let target_time = crate::frame_clock::monotonic_now();
-    let node_grab_active = matches!(
-        session.interactions.grab(),
-        crate::input::grab::Grab::PendingNode { .. } | crate::input::grab::Grab::MoveNode { .. }
-    );
     let driver = &mut session.driver;
     let cursor = &session.cursor;
     let pointer_position = session.pointer.position();
@@ -411,75 +429,69 @@ where
     let window_animations = &session.window_animations;
     let fullscreen = &session.fullscreen;
     let maximize = &session.maximize;
-    let nodes = &session.nodes;
-    let clusters = &session.clusters;
+    let windows = &session.windows;
     let window_rules = &session.window_rules;
-    let bearings = &session.shell.bearings;
     let overlays = &session.shell.overlays;
     let overlay_config = &session.settings.overlays;
     let resources = &mut session.render;
     let session_lock = &session.session_lock;
     driver.with_renderer(|renderer| {
-        let elements = render::scene::build_with_privacy(
-            renderer,
-            &output,
-            &primary,
-            geometry,
-            RenderRequest {
-                frame: FrameContext {
-                    target_presentation_time: target_time,
-                    vrr_auto_eligible: false,
-                    force_full_repaint: false,
-                    clear: render::CLEAR_COLOR,
-                },
-                desktop: DesktopContext {
-                    fifo: &wayland.fifo,
-                    session_lock,
-                    space: &wayland.space,
-                    focused: wayland.focused_window.as_ref(),
-                    cameras,
-                    window_animations,
-                    fullscreen,
-                    maximize,
-                    nodes,
-                    clusters,
-                    window_rules,
-                    screencast: &session.capture.screencast,
-                    layer_rules: &session.settings.layer_rules,
-                    node_grab_active,
-                    titlebar_hovered: session.interactions.titlebar_hovered.as_ref(),
-                    titlebar_pressed: session.interactions.titlebar_pressed.as_ref(),
-                },
-                cursor: CursorContext {
-                    cursor,
-                    dnd_icon: show_cursor.then_some(wayland.dnd_icon.as_ref()).flatten(),
-                    cursor_position: pointer_position,
-                    show_cursor,
-                    cursor_override: None,
-                },
-                overlays: OverlayContext {
-                    capture_overlay: crate::capture::CaptureOverlay::None,
-                    bearings,
-                    focus_cycle: &session.shell.focus_cycle,
-                    cluster_composer: &session.shell.cluster_composer,
-                    overlays,
-                    overlay_config,
-                },
-                visuals: VisualContext {
-                    decorations,
-                    pins: &session.settings.field.pins,
-                    font: &session.settings.font,
-                    debug: session.settings.debug,
-                    blur,
-                    shadows,
-                    background: &session.settings.background,
-                    background_base: session.config_source.path().and_then(Path::parent),
-                },
-                resources: crate::render::resources::RenderResources::from(resources),
+        let request = RenderRequest {
+            frame: FrameContext {
+                target_presentation_time: target_time,
+                vrr_auto_eligible: false,
+                force_full_repaint: false,
+                clear: render::CLEAR_COLOR,
             },
-            block_screencast,
-        )?;
-        consume(renderer, &elements, render::output_physical_size(&output))
+            desktop: DesktopContext {
+                fifo: &wayland.fifo,
+                session_lock,
+                space: &wayland.space,
+                focused: wayland.focused_window.as_ref(),
+                cameras,
+                window_animations,
+                fullscreen,
+                maximize,
+                windows,
+                window_rules,
+                screencast: &session.capture.screencast,
+                layer_rules: &session.settings.layer_rules,
+                titlebar_hovered: session.interactions.titlebar_hovered.as_ref(),
+                titlebar_pressed: session.interactions.titlebar_pressed.as_ref(),
+            },
+            cursor: CursorContext {
+                cursor,
+                dnd_icon: show_cursor.then_some(wayland.dnd_icon.as_ref()).flatten(),
+                cursor_position: pointer_position,
+                show_cursor,
+                cursor_override: None,
+            },
+            overlays: OverlayContext {
+                capture_overlay: crate::capture::CaptureOverlay::None,
+                focus_cycle: &session.shell.focus_cycle,
+                browse: &session.shell.browse,
+                carry: &session.shell.carry,
+                tiling: &session.shell.tiling,
+                overlays,
+                overlay_config,
+            },
+            visuals: VisualContext {
+                decorations,
+                pins: &session.settings.field.pins,
+                decay: &session.settings.decay,
+                browse: &session.settings.browse,
+                carry: &session.settings.carry,
+                tiling: &session.settings.tiling,
+                font: &session.settings.font,
+                debug: session.settings.debug,
+                blur,
+                shadows,
+                background: &session.settings.background,
+                background_base: session.config_source.path().and_then(Path::parent),
+            },
+            resources: crate::render::resources::RenderResources::from(resources),
+        };
+        consume(renderer, &primary, request)
     })
 }
 
@@ -557,14 +569,14 @@ pub(crate) fn render_monitor_region_dmabuf<D: SessionDriver>(
 
 pub(crate) fn resolve_source_window(
     space: &smithay::desktop::Space<smithay::desktop::Window>,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     window_id: u64,
 ) -> Result<smithay::desktop::Window, Box<dyn Error>> {
     let window = space
         .elements()
         .find(|window| {
             window.wl_surface().is_some_and(|surface| {
-                nodes
+                windows
                     .id_for_surface(surface.as_ref())
                     .is_some_and(|id| id.as_u64() == window_id)
             })
@@ -654,7 +666,7 @@ where
             draw_border,
             &mut resources.titlebar_renderer,
             &mut resources.window_decoration_renderer,
-            &mut resources.node_renderer,
+            &mut resources.ui_renderer,
             &mut resources.ui_text,
         )?;
         let size = texture

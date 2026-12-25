@@ -17,8 +17,7 @@ use crate::session::{Session, SessionDriver};
 use crate::wayland::fullscreen::{ExternalConfigureResult, ExternalTransactionRequest};
 
 use super::lifecycle::{
-    CollapsedUnmap, MapAdmission, OpeningPlacement, collapsed_unmap, map_admission,
-    opening_placement_is_authoritative,
+    MapAdmission, OpeningPlacement, map_admission, opening_placement_is_authoritative,
 };
 use super::{
     OverrideRedirectPlacement, PendingOverrideRedirect, PendingWindow, SavedNormalSize,
@@ -36,7 +35,8 @@ use policy::*;
 pub(super) use presentation::restore_maximized_window;
 use presentation::*;
 pub(super) use presentation::{
-    configure_window, reconfigure_fullscreen, set_window_fullscreen, sync_position, sync_positions,
+    client_fullscreen, configure_window, reconfigure_fullscreen, set_window_fullscreen,
+    sync_position, sync_positions,
 };
 pub(super) use state::{ManagedStateRegistry, WindowState};
 
@@ -57,7 +57,7 @@ struct MaximizeFullscreen(Mutex<MaximizeFullscreenState>);
 
 fn window_for_surface(
     wayland: &crate::wayland::WaylandState,
-    nodes: &crate::nodes::NodesState,
+    windows: &crate::window::records::WindowRecords,
     surface: &X11Surface,
 ) -> Option<Window> {
     wayland
@@ -70,7 +70,7 @@ fn window_for_surface(
         })
         .cloned()
         .or_else(|| {
-            nodes
+            windows
                 .records()
                 .find(|record| {
                     record
@@ -82,11 +82,11 @@ fn window_for_surface(
         })
 }
 
-fn node_for_surface(
-    nodes: &crate::nodes::NodesState,
+fn window_id_for_surface(
+    windows: &crate::window::records::WindowRecords,
     surface: &X11Surface,
-) -> Option<halley_core::field::NodeId> {
-    nodes
+) -> Option<halley_core::field::WindowId> {
+    windows
         .records()
         .find(|record| {
             record
@@ -167,7 +167,7 @@ fn remember_normal_size<D: SessionDriver>(
         return;
     }
     if is_steam_main_window(surface)
-        && window_for_surface(&session.wayland, &session.nodes, surface)
+        && window_for_surface(&session.wayland, &session.windows, surface)
             .and_then(|window| crate::wayland::window_output_name(&window))
             .and_then(|name| output_named(&session.wayland, &name))
             .and_then(|output| session.wayland.space.output_geometry(&output))
@@ -238,9 +238,9 @@ pub(super) fn surface_associated<D: SessionDriver>(
     wl_surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
     surface: X11Surface,
 ) {
-    if let Some(window) = window_for_surface(&session.wayland, &session.nodes, &surface)
+    if let Some(window) = window_for_surface(&session.wayland, &session.windows, &surface)
         && let Some(previous) = session
-            .nodes
+            .windows
             .reassociate_window_surface(&window, &wl_surface)
     {
         session
@@ -260,10 +260,10 @@ pub(super) fn surface_associated<D: SessionDriver>(
         session.window_rules.track_window(&window);
         session.render.fullscreen_textures.remove(&previous);
         let restored_focus = session
-            .nodes
+            .windows
             .focused()
-            .and_then(|id| session.nodes.record(id))
-            .is_some_and(|record| record.window == window && !record.collapsed);
+            .and_then(|id| session.windows.record(id))
+            .is_some_and(|record| record.window == window);
         if session.wayland.focused_window.as_ref() == Some(&previous) || restored_focus {
             crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
         }
@@ -273,28 +273,13 @@ pub(super) fn surface_associated<D: SessionDriver>(
         );
         session.request_redraw();
     }
-    resume_opening_on_buffer(session, &wl_surface);
     consider_map(session, surface.window_id(), Some(&wl_surface));
-}
-
-fn resume_opening_on_buffer<D: SessionDriver>(
-    session: &mut Session<D>,
-    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-) {
-    if with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
-        && session
-            .window_animations
-            .opening_committed(surface, crate::frame_clock::monotonic_now())
-    {
-        session.request_redraw();
-    }
 }
 
 pub(super) fn handle_commit<D: SessionDriver>(
     session: &mut Session<D>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
 ) {
-    resume_opening_on_buffer(session, surface);
     let xid = session
         .xwayland
         .pending_windows
@@ -351,7 +336,7 @@ fn consider_map<D: SessionDriver>(
     });
     match map_admission(pending, associated.is_some(), has_buffer) {
         MapAdmission::Wait => {
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: mapping pending xid={xid} associated={} buffer={has_buffer}",
                 associated.is_some()
             );
@@ -370,11 +355,7 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     else {
         return;
     };
-    let startup_cluster = surface
-        .pid()
-        .and_then(|pid| session.startup_cluster_for_x11_pid(pid));
     let saved_maximize = maximize_restore(&surface);
-    let initially_iconic = session.xwayland.managed_states.state(xid) == WindowState::Iconic;
     let mut opening_size = OpeningPlacement::preferred_size(initial_size, window.geometry().size);
     let rule = session.window_rules.track_window(&window);
     if saved_maximize.is_none() && rule.initial_size != (None, None) {
@@ -511,29 +492,16 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 &session.settings.font,
             );
             if let Err(err) = surface.set_fullscreen(false) {
-                eventline::warn!("xwayland: failed to clear stale Steam fullscreen state: {err}");
+                tracing::warn!("xwayland: failed to clear stale Steam fullscreen state: {err}");
             }
             if let Err(err) = surface.set_maximized(false) {
-                eventline::warn!("xwayland: failed to clear stale Steam maximized state: {err}");
+                tracing::warn!("xwayland: failed to clear stale Steam maximized state: {err}");
             }
-            eventline::debug!(
+            tracing::debug!(
                 "xwayland: recovered Steam main window xid={xid} to {}x{}",
                 opening_size.w,
                 opening_size.h
             );
-        }
-    }
-
-    if let Some(cluster) = startup_cluster
-        && let Some(output_name) = session
-            .clusters
-            .metadata(cluster)
-            .map(|metadata| metadata.output.clone())
-        && let Some(target_output) = output_named(&session.wayland, &output_name)
-    {
-        output = target_output;
-        if let Some(geometry) = session.wayland.space.output_geometry(&output) {
-            location = geometry.loc;
         }
     }
 
@@ -553,14 +521,13 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         .space
         .output_geometry(&output)
         .and_then(|output_geometry| {
-            presentation::opening_target_bounds(session, &output, opening_geometry, false).map(
-                |target| {
+            presentation::opening_target_bounds(session, &output, &window, opening_geometry, false)
+                .map(|target| {
                     Rectangle::new(
                         output_geometry.loc + target.loc.to_logical(1),
                         opening_geometry.size,
                     )
-                },
-            )
+                })
         })
         .unwrap_or(opening_geometry);
     let presentation_configures =
@@ -570,17 +537,16 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         &surface,
         "admission-configure",
         format_args!(
-            "initial_size={initial_size:?} source={opening_geometry:?} x_root={opening_x_geometry:?} output={:?} saved_maximize={} presentation_configures={presentation_configures} rule_cluster={:?}",
+            "initial_size={initial_size:?} source={opening_geometry:?} x_root={opening_x_geometry:?} output={:?} saved_maximize={} presentation_configures={presentation_configures}",
             output.name(),
             saved_maximize.is_some(),
-            rule.cluster_participation,
         ),
     );
     // Fullscreen/maximize owns its initial configure. Sending the centered
     // windowed configure first lets games draw one intermediate centered frame
     // before the fullscreen configure is processed.
     if !presentation_configures && let Err(err) = surface.configure(opening_x_geometry) {
-        eventline::warn!("xwayland: failed to prepare opening geometry: {err}");
+        tracing::warn!("xwayland: failed to prepare opening geometry: {err}");
     }
     crate::wayland::set_window_output(&window, &output);
     session.xwayland.sync_frame_extents(
@@ -595,63 +561,33 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         .wayland
         .space
         .map_element(window.clone(), location, true);
+    let mut hidden = false;
     if let Some(wl_surface) = window.wl_surface() {
-        let first_map = session.nodes.id_for_surface(wl_surface.as_ref()).is_none();
-        session.nodes.register_mapped(
-            &session.wayland.space,
-            wl_surface.as_ref(),
-            session.start_time.elapsed().as_millis() as u64,
-        );
-        if let Some(id) = session.nodes.id_for_surface(wl_surface.as_ref()) {
-            let admitted_to_draft = crate::session::admit_cluster_draft_window(session, id);
-            let work_area = smithay::desktop::layer_map_for_output(&output).non_exclusive_zone();
-            let now = crate::frame_clock::monotonic_now();
-            let admitted_to_startup = !admitted_to_draft
-                && startup_cluster.is_some_and(|cluster| {
-                    session.clusters.admit_attributed_window(
-                        session.nodes.field_mut(),
-                        cluster,
-                        id,
-                        work_area,
-                        now,
-                    )
-                });
-            let admitted_to_active = !admitted_to_draft
-                && !admitted_to_startup
-                && session.clusters.admit_mapped_window(
-                    session.nodes.field_mut(),
-                    &output.name(),
-                    id,
-                    rule.cluster_participation,
-                    work_area,
-                    now,
-                );
-            if first_map
-                && !initially_iconic
-                && saved_maximize.is_none()
-                && !admitted_to_draft
-                && !admitted_to_startup
-            {
+        let destination =
+            crate::session::workspaces::destination(session, wl_surface.as_ref(), &window, &rule);
+        let first_map = session
+            .windows
+            .id_for_surface(wl_surface.as_ref())
+            .is_none();
+        session
+            .windows
+            .register_mapped(&session.wayland.space, wl_surface.as_ref());
+        if let Some(id) = session.windows.id_for_surface(wl_surface.as_ref()) {
+            hidden =
+                crate::session::workspaces::settle_new_window(session, id, &destination, first_map);
+            if first_map && saved_maximize.is_none() {
                 crate::session::apply_initial_window_presentation(
                     session,
                     wl_surface.as_ref(),
                     &rule,
                 );
             }
-            if admitted_to_startup || admitted_to_active {
-                session.request_redraw();
-            }
-            if !admitted_to_draft && !admitted_to_startup {
-                crate::nodes::displace_landmarks_for_new_window(session, id);
-            }
             crate::session::trace::x11_event(
                 session,
                 &surface,
                 "admitted",
                 format_args!(
-                    "node={id:?} cluster={:?} layout={:?} space_geometry={:?}",
-                    session.clusters.cluster_for_member(id),
-                    session.clusters.active_layout_for_member(id),
+                    "window={id:?} space_geometry={:?}",
                     session.wayland.space.element_geometry(&window),
                 ),
             );
@@ -667,24 +603,25 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
                 .map_or(initial_size, |restore| restore.geometry.size),
         ),
     );
-    let cluster_managed = window
+    if let Some(id) = window
         .wl_surface()
-        .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-        .is_some_and(|id| session.clusters.cluster_for_member(id).is_some());
-    if cluster_managed {
-        let quiet_until = session
-            .xwayland
-            .arm_client_geometry_guard(xid, crate::frame_clock::monotonic_now());
-        if let Some(id) = window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-        {
-            session.clusters.defer_surface_layout_until(id, quiet_until);
-        }
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+    {
+        crate::session::tiling::opened(session, id);
+    }
+    if hidden {
+        settle_on_hidden_workspace(
+            session,
+            &window,
+            &surface,
+            opening_x_geometry,
+            saved_maximize.is_some(),
+        );
+        return;
     }
     if saved_maximize.is_some() {
         if let Err(err) = surface.set_maximized(true) {
-            eventline::warn!("xwayland: failed to retain remapped maximized state: {err}");
+            tracing::warn!("xwayland: failed to retain remapped maximized state: {err}");
         }
         enter_fullscreen(session, &surface, FullscreenRequestOrigin::Maximize);
     } else if surface.is_fullscreen()
@@ -702,33 +639,21 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         // centered opening prevents monitor-sized remaps from becoming the
         // client's next remembered "normal" size (notably Steam).
         if let Err(err) = surface.set_maximized(false) {
-            eventline::warn!("xwayland: failed to suppress initial maximized state: {err}");
+            tracing::warn!("xwayland: failed to suppress initial maximized state: {err}");
         }
     }
     // Establish the final presentation target before starting the independent
     // window-open timeline. This mirrors Hyprland's target-then-animate model:
     // fullscreen owns X11 geometry, while opening owns only visual motion.
-    let started = !initially_iconic
-        && window.wl_surface().is_some_and(|wl_surface| {
-            crate::session::opening::start(
-                session,
-                wl_surface.into_owned(),
-                &output,
-                crate::frame_clock::monotonic_now(),
-            )
-        });
-    if initially_iconic {
-        let collapsed = window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| crate::nodes::collapse(session, id, SERIAL_COUNTER.next_serial()));
-        if !collapsed {
-            session
-                .xwayland
-                .transition_surface(&surface, WindowState::Normal);
-            crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
-        }
-    } else if !surface.is_override_redirect()
+    let started = window.wl_surface().is_some_and(|wl_surface| {
+        crate::session::opening::start(
+            session,
+            wl_surface.into_owned(),
+            &output,
+            crate::frame_clock::monotonic_now(),
+        )
+    });
+    if !surface.is_override_redirect()
         && rule
             .open_focused
             .unwrap_or(rule.open_on_output.is_none() || output == selected_output)
@@ -736,12 +661,36 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         crate::session::focus_window(session, &window, SERIAL_COUNTER.next_serial());
     }
     refresh_override_redirect_owners(session);
-    eventline::debug!(
+    tracing::debug!(
         "xwayland: mapping admitted xid={xid} fullscreen={} maximized={} animated={started}",
         surface.is_fullscreen(),
         surface.is_maximized()
     );
     session.request_redraw();
+}
+
+/// A window that opened on a hidden workspace waits there at its ordinary
+/// size. Fullscreen and maximize follow when the workspace shows.
+fn settle_on_hidden_workspace<D: SessionDriver>(
+    session: &mut Session<D>,
+    window: &Window,
+    surface: &X11Surface,
+    geometry: Rectangle<i32, Logical>,
+    maximize: bool,
+) {
+    if surface.is_fullscreen() {
+        presentation::defer_client_fullscreen(session, surface, true);
+    }
+    if maximize && let Some(wl_surface) = window.wl_surface() {
+        crate::session::parking::defer_maximized(session, wl_surface.as_ref(), true);
+    }
+    if let Err(err) = surface.configure(geometry) {
+        tracing::warn!("xwayland: failed to configure a window on a hidden workspace: {err}");
+    }
+    session
+        .xwayland
+        .transition_surface(surface, WindowState::Normal);
+    refresh_override_redirect_owners(session);
 }
 
 fn output_for_geometry<D: SessionDriver>(

@@ -361,19 +361,14 @@ mod tests {
                     stride: 1920 * 4,
                 },
             }),
-            Request::Node(crate::NodeRequest::Collapse {
-                selector: Some(crate::NodeSelector::Id(42)),
+            Request::Window(crate::WindowRequest::Close {
+                selector: Some(crate::WindowSelector::Id(42)),
                 output: Some("DP-1".to_string()),
             }),
-            Request::Node(crate::NodeRequest::Restore {
-                selector: Some(crate::NodeSelector::Latest),
+            Request::Window(crate::WindowRequest::Focus {
+                selector: Some(crate::WindowSelector::App("firefox".to_string())),
                 output: None,
             }),
-            Request::Node(crate::NodeRequest::Toggle {
-                selector: Some(crate::NodeSelector::App("firefox".to_string())),
-                output: None,
-            }),
-            Request::Bearings(crate::BearingsRequest::Toggle),
             Request::Quit,
             Request::ConfigPath,
             Request::Dpms {
@@ -381,10 +376,6 @@ mod tests {
                 output: Some("DP-1".to_string()),
             },
             Request::CaptureCapabilities,
-            Request::Trail(crate::TrailRequest::Goto {
-                target: crate::TrailTarget::Index(2),
-                output: Some("DP-1".to_string()),
-            }),
             Request::LocalCapture(crate::LocalCaptureRequest {
                 mode: crate::LocalCaptureMode::Window,
                 output: Some("DP-2".to_string()),
@@ -393,7 +384,7 @@ mod tests {
             Request::Capture(crate::CaptureRequest::Screen {
                 output: Some("DP-1".into()),
             }),
-            Request::Capture(crate::CaptureRequest::Window { node_id: 42 }),
+            Request::Capture(crate::CaptureRequest::Window { window_id: 42 }),
             Request::Capture(crate::CaptureRequest::Region {
                 output: Some("DP-2".into()),
                 rect: Some(crate::CaptureRect {
@@ -404,16 +395,20 @@ mod tests {
                 }),
             }),
             Request::CaptureWithOptions {
-                target: crate::CaptureRequest::Window { node_id: 42 },
+                target: crate::CaptureRequest::Window { window_id: 42 },
                 silent: true,
             },
             Request::CaptureWithOptions {
                 target: crate::CaptureRequest::Menu { output: None },
                 silent: false,
             },
-            Request::Control(crate::ControlRequest::TileSwap {
-                direction: crate::ControlDirection::Left,
-                output: None,
+            Request::Control(crate::ControlRequest::WindowTransfer(
+                crate::ControlDirection::Left,
+            )),
+            Request::Workspace(crate::WorkspaceRequest::Move {
+                target: 4.into(),
+                selector: Some(crate::WindowSelector::Latest),
+                output: Some("DP-1".into()),
             }),
         ] {
             let bytes = encode_request(&req).unwrap();
@@ -423,24 +418,24 @@ mod tests {
     }
 
     #[test]
-    fn distance_movement_is_appended_without_changing_legacy_node_encoding() {
-        let legacy = crate::NodeRequest::Move {
-            direction: crate::NodeMoveDirection::Left,
+    fn distance_movement_is_appended_without_changing_legacy_window_encoding() {
+        let legacy = crate::WindowRequest::Move {
+            direction: crate::WindowMoveDirection::Left,
             selector: None,
             output: None,
         };
         assert_eq!(encode(&legacy).unwrap(), [3, 0, 0, 0]);
-        let request = Request::Node(crate::NodeRequest::MoveBy {
-            direction: crate::NodeMoveDirection::Down,
+        let request = Request::Window(crate::WindowRequest::MoveBy {
+            direction: crate::WindowMoveDirection::Down,
             distance: 10,
-            selector: Some(crate::NodeSelector::Focused),
+            selector: Some(crate::WindowSelector::Focused),
             output: Some("DP-1".into()),
         });
-        let Request::Node(decoded) = decode_request(&encode_request(&request).unwrap()).unwrap()
+        let Request::Window(decoded) = decode_request(&encode_request(&request).unwrap()).unwrap()
         else {
-            panic!("not a node request")
+            panic!("not a window request")
         };
-        let Request::Node(expected) = request else {
+        let Request::Window(expected) = request else {
             unreachable!()
         };
         assert_eq!(decoded, expected);
@@ -449,26 +444,26 @@ mod tests {
     #[test]
     fn exact_movement_roundtrips_without_changing_distance_encoding() {
         assert_eq!(
-            encode(&crate::NodeRequest::MoveBy {
-                direction: crate::NodeMoveDirection::Right,
+            encode(&crate::WindowRequest::MoveBy {
+                direction: crate::WindowMoveDirection::Right,
                 distance: 10,
                 selector: None,
                 output: None,
             })
             .unwrap(),
-            [8, 1, 10, 0, 0]
+            [5, 1, 10, 0, 0]
         );
-        let request = Request::Node(crate::NodeRequest::MoveTo {
+        let request = Request::Window(crate::WindowRequest::MoveTo {
             x: -300,
             y: 200,
-            selector: Some(crate::NodeSelector::Id(17)),
+            selector: Some(crate::WindowSelector::Id(17)),
             output: Some("DP-2".into()),
         });
         let decoded = decode_request(&encode_request(&request).unwrap()).unwrap();
-        let Request::Node(expected) = request else {
+        let Request::Window(expected) = request else {
             unreachable!()
         };
-        assert!(matches!(decoded, Request::Node(actual) if actual == expected));
+        assert!(matches!(decoded, Request::Window(actual) if actual == expected));
     }
 
     #[test]
@@ -487,7 +482,7 @@ mod tests {
         let request = decode_request(&direct).unwrap();
         assert!(matches!(
             request,
-            Request::Capture(crate::CaptureRequest::Window { node_id: 42 })
+            Request::Capture(crate::CaptureRequest::Window { window_id: 42 })
         ));
         assert_eq!(encode_request(&request).unwrap(), direct);
     }
@@ -512,10 +507,6 @@ mod tests {
     #[test]
     fn responses_round_trip_through_postcard() {
         for (name, response) in [
-            (
-                "bearings_status",
-                Response::BearingsStatus(crate::BearingsStatusResponse { visible: true }),
-            ),
             (
                 "config_path_response",
                 Response::ConfigPath(Some("/home/test/.config/halley/halley.rune".to_string())),
@@ -637,5 +628,17 @@ mod truncated_descriptor_tests {
         write_frame_with_fds(&client, b"test", &[fd.as_raw_fd(); 8]).unwrap();
         assert!(read_frame_with_fds(&server, 1).is_err());
         assert_eq!(count(), 1, "received descriptors leaked on truncation");
+    }
+
+    /// A client of another version must still be told that the versions differ.
+    #[test]
+    fn version_negotiation_keeps_its_wire_position() {
+        let hello = Request::Hello(crate::HelloRequest { api_version: 1 });
+        assert_eq!(encode_request(&hello).unwrap(), [16, 1]);
+        let error = crate::Response::ApiError(crate::ServerError::new(
+            crate::ServerErrorKind::VersionMismatch,
+            "",
+        ));
+        assert_eq!(encode_response(&error).unwrap(), [17, 4, 0]);
     }
 }

@@ -66,7 +66,7 @@ impl KeyboardFocusTarget {
             if surface.demands_attention()
                 && let Err(err) = surface.set_demands_attention(false)
             {
-                eventline::warn!(
+                tracing::warn!(
                     "xwayland: failed to acknowledge attention xid={}: {err}",
                     surface.window_id()
                 );
@@ -195,6 +195,17 @@ impl<D: SessionDriver> KeyboardTarget<Session<D>> for KeyboardFocusTarget {
         if let Some(pending) = after {
             pending.send(session);
         }
+    }
+
+    fn key_repeat(
+        &self,
+        seat: &Seat<Session<D>>,
+        session: &mut Session<D>,
+        key: KeysymHandle<'_>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        self.target().key_repeat(seat, session, key, serial, time);
     }
 
     fn modifiers(

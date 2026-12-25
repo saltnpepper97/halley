@@ -3,16 +3,18 @@ use std::time::Duration;
 use halley_config::{WindowCloseAnimation, WindowCloseAnimationType};
 use smithay::utils::{Physical, Point, Rectangle};
 
-use super::motion::MotionSample;
+use super::motion::{MotionSample, MotionTimeline};
+use super::rise::Rise;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CloseVisual {
     pub(crate) scale: f64,
     pub(crate) alpha: f32,
     pub(crate) progress: f64,
-    /// Wall-clock 0..1. Close shaders use this; ease-in-out is only for CPU
-    /// shrink/fade/retract envelopes.
-    pub(crate) linear_progress: f64,
+    /// Custom shaders shape their own motion, so they get even time from 0 to 1.
+    /// Halley's own follow the curve.
+    pub(crate) shader_progress: f64,
+    sink: Option<Rise>,
     retract_sample: Option<MotionSample>,
 }
 
@@ -24,6 +26,7 @@ impl CloseVisual {
     ) -> Rectangle<i32, Physical> {
         self.retract_sample
             .map(|sample| super::launch::rect(bounds, origin, sample).round())
+            .or_else(|| Some(self.sink?.rect(bounds, 1.0 - self.progress).round()))
             .unwrap_or_else(|| super::scale_rect_from_center(bounds, bounds, self.scale))
     }
 
@@ -40,11 +43,11 @@ impl CloseVisual {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CloseTimeline {
-    started_at: Duration,
-    duration: Duration,
+    motion: MotionTimeline,
+    sink: Rise,
     animation_type: WindowCloseAnimationType,
     start_alpha: f32,
-    shader_pixels: bool,
+    custom_shader: bool,
 }
 
 impl CloseTimeline {
@@ -54,83 +57,81 @@ impl CloseTimeline {
         start_alpha: f32,
     ) -> Self {
         Self {
-            started_at,
-            duration: Duration::from_millis(u64::from(config.duration_ms)),
+            motion: MotionTimeline::new(config.motion, started_at),
+            sink: Rise::new(config.scale, config.distance),
             animation_type: config.animation_type,
             start_alpha: start_alpha.clamp(0.0, 1.0),
-            shader_pixels: config.custom_shader.is_some(),
+            custom_shader: config.custom_shader.is_some(),
         }
     }
 
     pub(crate) fn shader_pixels(self) -> bool {
-        self.shader_pixels
+        self.custom_shader || self.animation_type == WindowCloseAnimationType::Fold
     }
 
     pub(crate) fn visual_at(self, now: Duration) -> CloseVisual {
-        let linear_progress = if self.duration.is_zero() {
-            1.0
-        } else {
-            now.saturating_sub(self.started_at).as_secs_f64() / self.duration.as_secs_f64()
-        }
-        .clamp(0.0, 1.0);
-        let progress = ease_in_out_cubic(linear_progress);
+        let linear_progress = self.motion.linear_progress_at(now);
+        let progress = self.motion.value_at(now);
+        let gone = progress.clamp(0.0, 1.0);
+        let visual = CloseVisual {
+            scale: 1.0,
+            alpha: self.start_alpha,
+            progress,
+            shader_progress: if self.custom_shader {
+                linear_progress
+            } else {
+                gone
+            },
+            sink: None,
+            retract_sample: None,
+        };
         match self.animation_type {
             WindowCloseAnimationType::Shrink => CloseVisual {
-                scale: 1.0 - progress,
-                alpha: self.start_alpha,
-                progress,
-                linear_progress,
-                retract_sample: None,
+                scale: (1.0 - progress).max(0.0),
+                ..visual
             },
-            WindowCloseAnimationType::Fade => CloseVisual {
-                scale: 1.0,
-                alpha: self.start_alpha * (1.0 - progress) as f32,
-                progress,
-                linear_progress,
-                retract_sample: None,
+            // Folding only fades when its shader did not load.
+            WindowCloseAnimationType::Fade | WindowCloseAnimationType::Fold => CloseVisual {
+                alpha: self.start_alpha * (1.0 - gone) as f32,
+                ..visual
+            },
+            WindowCloseAnimationType::Sink => CloseVisual {
+                alpha: self.start_alpha * (1.0 - gone) as f32,
+                sink: Some(self.sink),
+                ..visual
             },
             WindowCloseAnimationType::Retract => {
                 let reverse_linear = 1.0 - linear_progress;
                 CloseVisual {
-                    scale: 1.0,
                     alpha: self.start_alpha * super::launch::alpha(reverse_linear),
-                    progress,
-                    linear_progress,
                     retract_sample: Some(MotionSample {
                         linear_progress: reverse_linear,
                         linear_velocity: 0.0,
                         value: 1.0 - progress,
                         velocity: 0.0,
                     }),
+                    ..visual
                 }
             }
         }
     }
 
     pub(crate) fn is_finished_at(self, now: Duration) -> bool {
-        now.saturating_sub(self.started_at) >= self.duration
-    }
-}
-
-fn ease_in_out_cubic(progress: f64) -> f64 {
-    let progress = progress.clamp(0.0, 1.0);
-    if progress < 0.5 {
-        4.0 * progress.powi(3)
-    } else {
-        1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0
+        self.motion.is_finished_at(now)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use halley_config::{AnimationCurve, AnimationMotion};
 
     fn config(animation_type: WindowCloseAnimationType) -> WindowCloseAnimation {
         WindowCloseAnimation {
             enabled: true,
             animation_type,
-            duration_ms: 200,
-            custom_shader: None,
+            motion: AnimationMotion::easing(200, AnimationCurve::EaseInOutCubic),
+            ..WindowCloseAnimation::default()
         }
     }
 
@@ -164,7 +165,7 @@ mod tests {
     #[test]
     fn zero_duration_finishes_immediately() {
         let mut config = config(WindowCloseAnimationType::Shrink);
-        config.duration_ms = 0;
+        config.motion = AnimationMotion::IMMEDIATE;
         let now = Duration::from_secs(1);
         let timeline = CloseTimeline::new(config, now, 1.0);
 
@@ -176,16 +177,14 @@ mod tests {
     fn shader_clock_is_linear_while_cpu_envelopes_stay_eased() {
         let timeline = CloseTimeline::new(
             WindowCloseAnimation {
-                enabled: true,
-                animation_type: WindowCloseAnimationType::Shrink,
-                duration_ms: 200,
                 custom_shader: Some("close.frag".into()),
+                ..config(WindowCloseAnimationType::Shrink)
             },
             Duration::from_secs(1),
             1.0,
         );
         let early = timeline.visual_at(Duration::from_millis(1050));
-        assert!((early.linear_progress - 0.25).abs() < 1e-9);
+        assert!((early.shader_progress - 0.25).abs() < 1e-9);
         assert!(
             early.progress < 0.1,
             "ease-in-out stays near zero at 25% time"
@@ -199,10 +198,8 @@ mod tests {
         let origin = Point::from((100.0, 100.0));
         let shrink = CloseTimeline::new(
             WindowCloseAnimation {
-                enabled: true,
-                animation_type: WindowCloseAnimationType::Shrink,
-                duration_ms: 200,
                 custom_shader: Some("close.frag".into()),
+                ..config(WindowCloseAnimationType::Shrink)
             },
             Duration::from_secs(1),
             1.0,
@@ -214,10 +211,8 @@ mod tests {
 
         let retract = CloseTimeline::new(
             WindowCloseAnimation {
-                enabled: true,
-                animation_type: WindowCloseAnimationType::Retract,
-                duration_ms: 200,
                 custom_shader: Some("close.frag".into()),
+                ..config(WindowCloseAnimationType::Retract)
             },
             Duration::from_secs(1),
             1.0,
@@ -227,5 +222,23 @@ mod tests {
         let end = retract.visual_at(Duration::from_millis(1200));
         assert_eq!(end.shader_geo(bounds, Some(origin)).size, bounds.size);
         assert_ne!(end.destination(bounds, Some(origin)).size, bounds.size);
+    }
+
+    #[test]
+    fn sinking_goes_down_and_fades_and_folding_follows_its_curve() {
+        let bounds = Rectangle::new((500, 300).into(), (800, 600).into());
+        let start = Duration::from_secs(1);
+        let sink = CloseTimeline::new(config(WindowCloseAnimationType::Sink), start, 1.0);
+        assert!(!sink.shader_pixels());
+        assert_eq!(sink.visual_at(start).destination(bounds, None), bounds);
+        let end = sink.visual_at(Duration::from_millis(1200));
+        let below = end.destination(bounds, None);
+        assert!(below.size.w < 800 && below.loc.y > 312, "{below:?}");
+        assert_eq!(end.alpha, 0.0);
+
+        let fold = CloseTimeline::new(config(WindowCloseAnimationType::Fold), start, 1.0);
+        assert!(fold.shader_pixels());
+        let early = fold.visual_at(Duration::from_millis(1050));
+        assert_eq!(early.shader_progress, early.progress);
     }
 }

@@ -1,3 +1,5 @@
+use halley_core::workspace::WorkspaceTarget;
+
 /// The base `mod` key a keybind chord is built on. Generic and physical-side
 /// variants are retained so `mod "lsuper"` remains distinct from `super`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,9 +44,9 @@ pub enum BindingScope {
     #[default]
     Global,
     Field,
-    Cluster,
+    /// While the focused window is a tile. Comes before the wider scopes when
+    /// a chord is bound in both.
     Tile,
-    Stack,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,21 +63,11 @@ pub enum Direction {
     Down,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrailDirection {
-    Previous,
-    Next,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MonitorTarget {
     Direction(Direction),
     Output(String),
 }
-
-/// Compatibility name retained for callers written before directional
-/// navigation expanded beyond cluster tiles.
-pub type ClusterDirection = Direction;
 
 /// What a keybind does. Grows alongside whatever `halley-wl` actually wires
 /// up next. `ZoomIn` exists to walk back a `ZoomOut` one step at a time, but
@@ -90,32 +82,58 @@ pub enum Action {
     CloseFocusedWindow,
     ToggleFullscreen,
     ToggleFieldMaximize,
-    ToggleState,
     ToggleFocusedPin,
+    /// Hide the pinned windows of a monitor, or show them again.
+    TogglePinsHidden,
     /// Zoom every Field monitor out to fit everything on it, or zoom back.
     ZoomFit,
-    BearingsShow,
-    BearingsToggle,
+    /// Turn the bounce of windows returning from Decay on or off until the
+    /// config is next loaded.
+    DecayBounceToggle,
+    /// Browse the windows out of sight, or stop.
+    Browse,
+    /// Send a brought window back where it came from.
+    BringBack,
+    /// Turn tiling on or off for the workspace on show.
+    Tiling,
+    /// Make the focused window float, or give it a tile.
+    TileToggle,
+    /// Put the focused window behind the tiles.
+    DropBehind,
+    /// Get the window back that went behind the tiles last.
+    FetchBehind,
+    /// Turn the split around the focused tile by a quarter.
+    TileRotate,
+    /// Give all tiles equal shares.
+    TileEven,
+    /// Trade places with the tile on a side, or take that whole side.
+    TileMove(Direction),
+    /// Pick up the focused window.
+    CarryPickUp,
+    /// Put down the window picked up last.
+    CarryDrop,
+    /// Put down everything carried on this monitor.
+    CarryScatter,
+    /// Open the drawer and select in it with the keyboard, or hide it.
+    CarryDrawer,
     FocusCycle(FocusCycleDirection),
-    Trail(TrailDirection),
     FocusDirection(Direction),
-    /// Move the focused or most-recent Field node by one placement step.
-    MoveNode(Direction),
+    /// Move the focused or most-recent Field window by one placement step.
+    MoveWindow(Direction),
     /// Move along the requested axis by up to a positive number of Field units.
-    MoveNodeBy {
+    MoveWindowBy {
         direction: Direction,
         distance: u32,
     },
     TransferWindow(Direction),
+    /// Show a workspace on the current monitor.
+    Workspace(WorkspaceTarget),
+    /// Send the focused window to a workspace on its own monitor.
+    MoveToWorkspace(WorkspaceTarget),
     PanField(Direction),
     /// Resize the focused Field window by one placement step. Left and up
     /// shrink; right and down grow.
     ResizeWindow(Direction),
-    /// Arrange the eligible windows visible on the active Field output into a
-    /// non-overlapping mosaic, or put them back if they are already arranged.
-    ArrangeVisible,
-    /// Put back the windows the last arrange moved.
-    UndoArrange,
     /// Begin an interactive compositor move for the window under the pointer,
     /// falling back to Field panning when the grab starts on empty background.
     PointerMoveWindow,
@@ -124,22 +142,14 @@ pub enum Action {
     /// Pan the Field from an empty-background pointer drag.
     PointerPanField,
     /// Pan the Field from a pointer drag that may begin anywhere on an output:
-    /// over windows, titlebars, and collapsed nodes as well as empty
-    /// background. It declines (and the press reaches the client) only while
-    /// fullscreen, Field maximize, or an open cluster workspace owns the
-    /// camera, over shell layers such as panels and overlays, and while a
+    /// over windows and titlebars as well as empty background. It declines (and the press reaches the client) only while
+    /// fullscreen or Field maximize owns the camera, over shell layers such as panels and overlays, and while a
     /// client holds a pointer lock or confinement.
     PointerPanFieldAlways,
     /// Keep a grabbed window on its output and pan that Field after dwelling
     /// against an edge.
     PointerDragPan,
     CenterLastFocused,
-    ClusterMode,
-    ClusterLayoutCycle,
-    ClusterToggleFloat,
-    ClusterSlot(u8),
-    ClusterTileFocus(Direction),
-    ClusterTileSwap(Direction),
     MonitorFocus(MonitorTarget),
     Reload,
     OpenTerminal,
@@ -160,14 +170,11 @@ impl Action {
         matches!(
             self,
             Self::FocusCycle(_)
-                | Self::Trail(_)
                 | Self::FocusDirection(_)
-                | Self::MoveNode(_)
-                | Self::MoveNodeBy { .. }
+                | Self::MoveWindow(_)
+                | Self::MoveWindowBy { .. }
                 | Self::PanField(_)
                 | Self::ResizeWindow(_)
-                | Self::ClusterTileFocus(_)
-                | Self::ClusterTileSwap(_)
                 | Self::MonitorFocus(_)
                 | Self::ZoomIn
                 | Self::ZoomOut
@@ -176,19 +183,16 @@ impl Action {
 
     pub fn default_scope(&self) -> BindingScope {
         match self {
-            Self::MoveNode(_)
-            | Self::MoveNodeBy { .. }
+            Self::MoveWindow(_)
+            | Self::MoveWindowBy { .. }
             | Self::TransferWindow(_)
             | Self::PanField(_)
             | Self::ResizeWindow(_)
-            | Self::ToggleFocusedPin
-            | Self::ArrangeVisible
-            | Self::UndoArrange => BindingScope::Field,
+            | Self::ToggleFocusedPin => BindingScope::Field,
             Self::PointerPanField | Self::PointerPanFieldAlways | Self::PointerDragPan => {
                 BindingScope::Field
             }
-            Self::ClusterLayoutCycle | Self::ClusterToggleFloat => BindingScope::Cluster,
-            Self::ClusterTileFocus(_) | Self::ClusterTileSwap(_) => BindingScope::Tile,
+            Self::TileRotate | Self::TileEven | Self::TileMove(_) => BindingScope::Tile,
             _ => BindingScope::Global,
         }
     }

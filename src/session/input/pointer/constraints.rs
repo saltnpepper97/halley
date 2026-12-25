@@ -234,14 +234,10 @@ fn owner_context<D: SessionDriver>(
     let presentation = WindowPresentation::for_surface(
         &session.wayland.space,
         &session.cameras,
-        Some(&session.clusters),
-        Some(&session.nodes),
         session.driver.primary_output(),
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
-        &session.settings.decorations,
-        &session.settings.font,
         surface,
         crate::frame_clock::monotonic_now(),
     )?;
@@ -484,7 +480,7 @@ fn deactivate_tracked<D: SessionDriver>(
         "constraint-deactivate",
         format_args!("kind={:?} reason={:?}", tracked.kind, reason),
     );
-    eventline::debug!(
+    tracing::debug!(
         "pointer-constraint: deactivate kind={:?} surface={:?} reason={:?}",
         tracked.kind,
         tracked.surface,
@@ -754,7 +750,7 @@ pub(super) fn reconcile<D: SessionDriver>(
     if let Some(preferred) = preferred
         && candidate.is_none()
     {
-        eventline::debug!(
+        tracing::debug!(
             "pointer-constraint: defer kind={:?} surface={:?} pointer_focus={:?}",
             descriptor(preferred, pointer).map(|constraint| constraint.kind),
             preferred,
@@ -903,7 +899,7 @@ pub(super) fn reconcile<D: SessionDriver>(
             session.interactions.pointer_constraints.suspended = None;
             return sent_motion;
         }
-        eventline::debug!(
+        tracing::debug!(
             "pointer-constraint: activate kind={:?} surface={:?}",
             constraint.kind,
             candidate

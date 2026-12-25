@@ -80,7 +80,6 @@ struct FullscreenWindow {
     native: Option<NativeFullscreenState>,
     native_pending: Option<NativePending>,
     restore_kind: FullscreenRestoreKind,
-    preserve_stack: bool,
     /// Temporarily releases output-camera/top-layer ownership while retaining
     /// the client's fullscreen protocol and geometry. Navigation pauses resume
     /// through direct activation.
@@ -88,6 +87,9 @@ struct FullscreenWindow {
     /// An ordinary app is exiting after explicit navigation. Keep its resize
     /// transition alive without retaining ownership of the output camera.
     navigation_released: bool,
+    /// The window is on a workspace that is not showing. It keeps its
+    /// fullscreen protocol and geometry but presents nowhere.
+    offstage: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -251,10 +253,10 @@ pub struct FullscreenManager {
     windows: HashMap<WlSurface, FullscreenWindow>,
 }
 
-#[derive(Default)]
-pub(crate) struct OutputReassignment {
-    pub retired_snapshots: Vec<WlSurface>,
-    pub external_configures: Vec<(Window, Rectangle<i32, Logical>)>,
+pub(crate) struct WindowReassignment {
+    /// Where the window belongs on the new output.
+    pub location: Point<i32, Logical>,
+    pub external_configure: Option<(Window, Rectangle<i32, Logical>)>,
 }
 
 impl FullscreenManager {
@@ -281,6 +283,7 @@ impl FullscreenManager {
                     && entry.origin != FullscreenOrigin::Maximize
                     && entry.desired
                     && !entry.presentation_paused
+                    && !entry.offstage
             })
             .map(|(surface, _)| surface.clone())
             .collect()
@@ -326,6 +329,20 @@ impl FullscreenManager {
         })
     }
 
+    /// Pause or resume a window whose workspace was hidden or shown. A
+    /// transition in progress is finished: nothing is left to look at.
+    pub(crate) fn set_offstage(&mut self, surface: &WlSurface, offstage: bool) {
+        let Some(entry) = self.windows.get_mut(surface) else {
+            return;
+        };
+        entry.offstage = offstage;
+        if entry.active == entry.desired && entry.external_pending.is_none() {
+            entry.transition = None;
+            entry.presented = entry.desired;
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) fn is_presentation_paused(&self, surface: &WlSurface) -> bool {
         self.windows
             .get(surface)
@@ -440,7 +457,6 @@ impl FullscreenManager {
         let visual_desired = entry.desired;
         let target_output = entry.target_output.clone();
         let restore = entry.restore.clone();
-        let preserve_stack = entry.preserve_stack;
         let retain_maximized = retains_maximized_protocol(entry);
         let committed = toplevel.with_committed_state(|state| {
             state.is_some_and(|state| {
@@ -511,12 +527,8 @@ impl FullscreenManager {
                 output_geometry.loc,
                 output_geometry.size,
             );
-            if preserve_stack {
-                wayland.space.relocate_element(&window, location);
-            } else {
-                wayland.space.map_element(window.clone(), location, true);
-                crate::window::enforce_dialog_stacking(wayland);
-            }
+            wayland.space.map_element(window.clone(), location, true);
+            crate::window::enforce_dialog_stacking(wayland);
         } else {
             let location = match restore.as_ref() {
                 Some(restore) if restore.output.as_deref() == Some(target_output.as_str()) => {
@@ -530,12 +542,8 @@ impl FullscreenManager {
                 ),
             };
             super::super::set_window_output(&window, &output);
-            if preserve_stack {
-                wayland.space.relocate_element(&window, location);
-            } else {
-                wayland.space.map_element(window.clone(), location, true);
-                crate::window::enforce_dialog_stacking(wayland);
-            }
+            wayland.space.map_element(window.clone(), location, true);
+            crate::window::enforce_dialog_stacking(wayland);
         }
 
         let entry = self.windows.get_mut(surface).expect("entry checked above");
@@ -577,83 +585,112 @@ impl FullscreenManager {
                 .is_none_or(|entry| entry.desired != fullscreen)
     }
 
-    /// The old output and its output-local animation endpoints are gone.
-    /// Keep protocol ownership, but move the transaction and its restore
+    /// Take a fullscreen window, or one on its way in or out, to another
+    /// output. The old output and its output-local animation endpoints are
+    /// gone. Keep protocol ownership, but move the transaction and its restore
     /// placement together before accepting any more client commits.
-    pub(crate) fn reassign_disabled_output(
+    pub(crate) fn reassign_window(
         &mut self,
-        wayland: &mut WaylandState,
+        wayland: &WaylandState,
         cameras: &OutputCameras,
-        disabled: &str,
-        fallback: &Output,
-    ) -> OutputReassignment {
-        let mut result = OutputReassignment::default();
-        let Some(target) = wayland.space.output_geometry(fallback) else {
-            return result;
-        };
-        let fallback_name = fallback.name();
-        let mut occupied = self.windows.values().any(|entry| {
-            entry_owns_output_presentation(entry) && entry_occupies_output(entry, &fallback_name)
+        window: &Window,
+        output: &Output,
+    ) -> Option<WindowReassignment> {
+        let surface = window.wl_surface()?.into_owned();
+        let target = wayland.space.output_geometry(output)?;
+        let name = output.name();
+        let occupied = self.windows.iter().any(|(other, entry)| {
+            other != &surface
+                && entry_owns_output_presentation(entry)
+                && entry_occupies_output(entry, &name)
         });
-        for (surface, entry) in &mut self.windows {
-            if entry.target_output != disabled {
-                continue;
-            }
-            let Some(window) = find_window(wayland, surface).cloned() else {
-                continue;
-            };
-            let windowed_size = entry
+        let entry = self.windows.get_mut(&surface)?;
+        let windowed_size = entry
+            .restore
+            .as_ref()
+            .map_or(window.geometry().size, |restore| restore.geometry.size);
+        let restore_location = crate::window::routing::centered_location_for_size(
+            wayland,
+            cameras,
+            output,
+            windowed_size,
+        );
+        reassign_fullscreen_entry(entry, &name, target.size, restore_location);
+        entry.presentation_paused |= occupied;
+        let (geometry, location) = if entry.desired {
+            (
+                target,
+                center_in_rect(window.geometry().size, target.loc, target.size),
+            )
+        } else {
+            let restored = entry
                 .restore
                 .as_ref()
-                .map_or(window.geometry().size, |restore| restore.geometry.size);
-            let restore_location = crate::window::routing::centered_location_for_size(
-                wayland,
-                cameras,
-                fallback,
-                windowed_size,
-            );
-            reassign_fullscreen_entry(entry, &fallback_name, target.size, restore_location);
-            entry.presentation_paused |= occupied;
-            occupied |= entry_owns_output_presentation(entry)
-                && entry_occupies_output(entry, &fallback_name);
-            super::super::set_window_output(&window, fallback);
-            let geometry = if entry.desired {
-                target
-            } else {
-                entry
-                    .restore
-                    .as_ref()
-                    .map_or(Rectangle::new(restore_location, windowed_size), |restore| {
-                        restore.geometry
-                    })
-            };
-            let location = if entry.desired {
-                center_in_rect(window.geometry().size, target.loc, target.size)
-            } else {
-                restore_location
-            };
-            wayland.space.relocate_element(&window, location);
-            if let Some(toplevel) = window.toplevel() {
-                toplevel.with_pending_state(|state| {
-                    configure_reassigned_native(entry, state, geometry.size, target.size);
+                .map_or(Rectangle::new(restore_location, windowed_size), |restore| {
+                    restore.geometry
                 });
-                if let Some(serial) = send_required_configure(toplevel)
-                    && entry.desired != entry.active
-                {
-                    entry.native_pending = Some(NativePending {
-                        serial,
-                        size_retry_at: None,
-                    });
-                }
-            } else {
-                // A cross-output move has no usable old animation endpoint.
-                // Supersede the old X11 geometry/buffer acknowledgement pair.
-                finish_external_transition(entry);
-                result.external_configures.push((window, geometry));
+            (restored, restore_location)
+        };
+        let mut external_configure = None;
+        if let Some(toplevel) = window.toplevel() {
+            toplevel.with_pending_state(|state| {
+                configure_reassigned_native(entry, state, geometry.size, target.size);
+            });
+            if let Some(serial) = send_required_configure(toplevel)
+                && entry.desired != entry.active
+            {
+                entry.native_pending = Some(NativePending {
+                    serial,
+                    size_retry_at: None,
+                });
             }
-            result.retired_snapshots.push(surface.clone());
+        } else {
+            // A cross-output move has no usable old animation endpoint.
+            // Supersede the old X11 geometry/buffer acknowledgement pair.
+            finish_external_transition(entry);
+            external_configure = Some((window.clone(), geometry));
         }
-        result
+        Some(WindowReassignment {
+            location,
+            external_configure,
+        })
+    }
+
+    /// Move the place a fullscreen window returns to.
+    pub(crate) fn translate_restore(&mut self, surface: &WlSurface, delta: Point<i32, Logical>) {
+        if let Some(entry) = self.windows.get_mut(surface) {
+            translate_entry_restore(entry, delta);
+        }
+    }
+
+    /// Only one window can fill a monitor. Pause every fullscreen window on it
+    /// except `keep`, as switching between them does.
+    pub(crate) fn keep_one_presenting(&mut self, output: &str, keep: &WlSurface) {
+        let owners = |entry: &FullscreenWindow| {
+            entry_owns_output_presentation(entry) && entry_occupies_output(entry, output)
+        };
+        let owned = self.windows.values().filter(|entry| owners(entry)).count();
+        if owned < 2 {
+            return;
+        }
+        // When the last focused window is not fullscreen, any one of them.
+        let keep = if self.windows.get(keep).is_some_and(owners) {
+            keep.clone()
+        } else {
+            let Some(first) = self
+                .windows
+                .iter()
+                .find_map(|(surface, entry)| owners(entry).then(|| surface.clone()))
+            else {
+                return;
+            };
+            first
+        };
+        for (surface, entry) in &mut self.windows {
+            if surface != &keep {
+                pause_entry_on_output(entry, output);
+            }
+        }
     }
 
     pub fn reconfigure_output(
@@ -700,16 +737,12 @@ impl FullscreenManager {
 
     pub(crate) fn translate_output(&mut self, output: &str, delta: Point<i32, Logical>) {
         for entry in self.windows.values_mut() {
-            if let Some(restore) = entry
+            if entry
                 .restore
-                .as_mut()
-                .filter(|restore| restore.output.as_deref() == Some(output))
+                .as_ref()
+                .is_some_and(|restore| restore.output.as_deref() == Some(output))
             {
-                restore.location += delta;
-                restore.geometry.loc += delta;
-                if let Some(rect) = entry.presentation_windowed.as_mut() {
-                    rect.loc += delta;
-                }
+                translate_entry_restore(entry, delta);
             }
             if entry.target_output == output
                 && let Some(pending) = entry.external_pending.as_mut()

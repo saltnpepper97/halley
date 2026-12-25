@@ -162,7 +162,7 @@ impl ShadowRenderer {
             Err(error) => {
                 self.resources = None;
                 self.failed_context = Some(context);
-                eventline::warn!(
+                tracing::warn!(
                     "shadow rendering unavailable; disabling shadows for this GL context: {error}"
                 );
                 Err(error)

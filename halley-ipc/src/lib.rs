@@ -14,19 +14,16 @@ pub use codec::{
     read_frame_with_fds, read_frame_with_fds_timeout, write_frame, write_frame_with_fds,
 };
 pub use types::{
-    ApiEvent, BearingsRequest, BearingsStatusResponse, CaptureBuffer, CaptureCapabilities,
-    CaptureFrameRequest, CaptureFrameResponse, CaptureRect, CaptureRequest, CaptureSource,
-    ClusterDraftAppLaunch, ClusterDraftRequest, ClusterDraftSource, ClusterDraftState, ClusterInfo,
-    ClusterLayoutKind, ClusterListResponse, ClusterOutputGroup, ClusterRequest, ClusterSummary,
-    ClusterTarget, ControlDirection, ControlRequest, CursorMetadata, CursorMode, DmabufFormat,
-    DmabufPlane, DpmsCommand, EventTopic, HALLEY_API_VERSION, HALLEY_IPC_VERSION, HelloRequest,
-    LocalCaptureMode, LocalCaptureRequest, ModeInfo, MonitorFocusTarget, NodeInfo, NodeKind,
-    NodeListResponse, NodeMoveDirection, NodeOutputGroup, NodeProtocolFamily, NodeRelationInfo,
-    NodeRequest, NodeRole, NodeSelector, NodeState, OutputInfo, OutputsResponse,
-    RegisterDmabufRequest, Request, Response, SOURCE_MONITOR, SOURCE_WINDOW, ScreenshotRequest,
-    ScreenshotResponse, ScreenshotTarget, ServerError, ServerErrorKind, ServerInfo,
-    SourceChooserRequest, SourceChooserResponse, StackCycleDirection, StateSnapshot,
-    SubscribeRequest, TrailEntryInfo, TrailListResponse, TrailRequest, TrailTarget, VersionInfo,
+    ApiEvent, CaptureBuffer, CaptureCapabilities, CaptureFrameRequest, CaptureFrameResponse,
+    CaptureRect, CaptureRequest, CaptureSource, ControlDirection, ControlRequest, CursorMetadata,
+    CursorMode, DmabufFormat, DmabufPlane, DpmsCommand, EventTopic, HALLEY_API_VERSION,
+    HALLEY_IPC_VERSION, HelloRequest, LocalCaptureMode, LocalCaptureRequest, ModeInfo,
+    MonitorFocusTarget, OutputInfo, OutputsResponse, RegisterDmabufRequest, Request, Response,
+    SOURCE_MONITOR, SOURCE_WINDOW, ScreenshotRequest, ScreenshotResponse, ScreenshotTarget,
+    ServerError, ServerErrorKind, ServerInfo, SourceChooserRequest, SourceChooserResponse,
+    StateSnapshot, SubscribeRequest, VersionInfo, WindowInfo, WindowKind, WindowListResponse,
+    WindowMoveDirection, WindowOutputGroup, WindowProtocolFamily, WindowRelationInfo,
+    WindowRequest, WindowRole, WindowSelector, WorkspaceInfo, WorkspaceRequest, WorkspaceTarget,
 };
 
 fn runtime_dir_from(base: impl AsRef<Path>) -> PathBuf {
@@ -115,13 +112,6 @@ impl Connection {
     pub fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.stream.set_write_timeout(timeout)
     }
-}
-
-/// Connects to the running compositor, sends one descriptor-free request,
-/// and returns the descriptor-free response used by `halleyctl`.
-pub fn send_request(req: &Request) -> Result<Response, CodecError> {
-    let path = default_socket_path()?;
-    send_request_to(&path, req)
 }
 
 pub fn send_request_to(path: &Path, req: &Request) -> Result<Response, CodecError> {

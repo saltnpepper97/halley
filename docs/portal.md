@@ -74,7 +74,9 @@ as `stride * height`; this matches the established wlr/Hyprland portal
 contract used by OBS.
 
 Capture is consumer-driven. A compositor frame is produced only when PipeWire
-requests a buffer, at the negotiated rate up to 60 frames per second. There is
+requests a buffer, at the rate the receiving app agrees to and at most the
+refresh rate of the shared monitor. A shared window uses the refresh rate of the
+fastest connected monitor, because it can move between them. There is
 no continuously refreshed full-output CPU cache or per-frame compositor
 connection.
 

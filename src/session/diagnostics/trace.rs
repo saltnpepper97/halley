@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use smithay::backend::renderer::utils::with_renderer_surface_state;
-use smithay::desktop::{Window, layer_map_for_output};
+use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::seat::WaylandFocus;
@@ -21,7 +21,7 @@ const MOTION_SAMPLE_INTERVAL: Duration = Duration::from_millis(50);
 /// Opt-in, bounded state-change tracing for one window identity.
 ///
 /// This is deliberately session-owned and inert unless `HALLEY_TRACE_WINDOW`
-/// is present. Debug-level eventline output goes to Halley's existing debug
+/// is present. Debug-level output goes to Halley's log
 /// file and does not alter compositor, XWM, or pointer-constraint policy.
 pub(super) struct WindowTrace {
     selector: Option<String>,
@@ -38,7 +38,7 @@ impl WindowTrace {
             .map(|value| value.to_string_lossy().trim().to_string())
             .filter(|value| !value.is_empty());
         if let Some(selector) = selector.as_deref() {
-            eventline::debug!("window-trace armed selector={selector:?} max_events={MAX_EVENTS}");
+            tracing::debug!("window-trace armed selector={selector:?} max_events={MAX_EVENTS}");
         }
         Self {
             selector,
@@ -131,7 +131,7 @@ impl WindowTrace {
         self.last_by_event.insert(key, details.clone());
         self.last_emitted_at.insert(key, now);
         self.emitted += 1;
-        eventline::debug!(
+        tracing::debug!(
             "window-trace seq={} selector={:?} xid={} event={} {}",
             self.emitted,
             self.selector.as_deref().unwrap_or_default(),
@@ -147,7 +147,7 @@ impl WindowTrace {
             return;
         }
         self.limit_reported = true;
-        eventline::debug!(
+        tracing::debug!(
             "window-trace stopped selector={:?} reason=event-limit max_events={MAX_EVENTS}",
             self.selector.as_deref().unwrap_or_default(),
         );
@@ -273,8 +273,8 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     let root = window.wl_surface()?.into_owned();
     let xid = x11.window_id();
     let now = crate::frame_clock::monotonic_now();
-    let node_id = session.nodes.id_for_surface(&root);
-    let record = node_id.and_then(|id| session.nodes.record(id));
+    let window_id = session.windows.id_for_surface(&root);
+    let record = window_id.and_then(|id| session.windows.record(id));
     let output_name = record
         .map(|record| record.output.clone())
         .or_else(|| crate::wayland::window_output_name(window))
@@ -287,26 +287,14 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
         .cloned()
         .unwrap_or_else(|| session.driver.primary_output().clone());
     let output_geometry = session.wayland.space.output_geometry(&output);
-    let work_area = layer_map_for_output(&output).non_exclusive_zone();
-    let cluster_id = node_id.and_then(|id| session.clusters.cluster_for_member(id));
-    let cluster_metadata = cluster_id.and_then(|id| session.clusters.metadata(id));
-    let cluster_target = node_id.map(|id| {
-        session
-            .clusters
-            .window_presentation(id, &output_name, work_area, None, now)
-    });
     let visual = crate::presentation::window::window_visual_state(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: Some(&session.clusters),
-            nodes: Some(&session.nodes),
             output: &output,
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,
             maximize: &session.maximize,
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
             now,
         },
         window,
@@ -314,13 +302,9 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     let presentation = crate::presentation::window::WindowPresentation::for_window(
         &session.wayland.space,
         &session.cameras,
-        Some(&session.clusters),
-        Some(&session.nodes),
         &session.window_animations,
         &session.fullscreen,
         &session.maximize,
-        &session.settings.decorations,
-        &session.settings.font,
         window,
         &output,
         now,
@@ -372,16 +356,10 @@ fn runtime_state<D: SessionDriver>(session: &Session<D>, window: &Window) -> Opt
     );
     let _ = write!(
         state,
-        "node={{id:{:?},record_geometry:{:?},collapsed:{:?},attached:{:?}}} cluster={{id:{:?},active:{:?},layout:{:?},metadata_layout:{:?},target:{:?}}} ",
-        node_id,
+        "window={{id:{:?},record_geometry:{:?},attached:{:?}}} ",
+        window_id,
         record.map(|record| record.geometry),
-        record.map(|record| record.collapsed),
         record.map(|record| record.attached),
-        cluster_id,
-        session.clusters.active_on(&output_name),
-        node_id.and_then(|id| session.clusters.active_layout_for_member(id)),
-        cluster_metadata.map(|metadata| metadata.layout),
-        cluster_target,
     );
     let _ = write!(
         state,

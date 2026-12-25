@@ -1,10 +1,14 @@
 pub(crate) mod closing;
 pub(crate) mod dialog;
 pub(crate) mod games;
+pub(crate) mod records;
 pub(crate) mod recovery;
 pub(crate) mod routing;
 pub(crate) mod rules;
 pub(crate) mod stacking;
+pub(crate) mod tilings;
+
+use std::collections::HashMap;
 
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -20,6 +24,19 @@ use crate::wayland::WaylandState;
 #[derive(Debug, Default)]
 pub struct ManagedWindowStack {
     order: Vec<WlSurface>,
+    /// The layers of windows that are not in front.
+    layers: HashMap<WlSurface, Layer>,
+}
+
+/// Raising a window only brings it to the front of its own layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Layer {
+    Behind,
+    Tile,
+    #[default]
+    Front,
+    /// Above everything else, also what covers the monitor.
+    Pinned,
 }
 
 fn raise_in_order<T: Eq>(order: &mut Vec<T>, item: T) {
@@ -32,7 +49,18 @@ impl ManagedWindowStack {
         raise_in_order(&mut self.order, surface);
     }
 
+    #[allow(clippy::mutable_key_type)]
+    pub fn layers(&self) -> &HashMap<WlSurface, Layer> {
+        &self.layers
+    }
+
+    /// A window that comes back later starts in front, whatever it was before.
+    pub(crate) fn leave_layer(&mut self, surface: &WlSurface) {
+        self.layers.remove(surface);
+    }
+
     pub fn remove(&mut self, surface: &WlSurface) {
+        self.layers.remove(surface);
         self.order.retain(|candidate| candidate != surface);
     }
 
@@ -92,32 +120,68 @@ pub fn raise_managed(wayland: &mut WaylandState, window: &Window) {
     enforce_dialog_stacking(wayland);
 }
 
-/// Raises a presentation group as one block without changing keyboard focus or
-/// client activation. `windows` must be in bottom-to-top order so their
-/// existing relative depth is preserved while non-members move underneath.
-pub fn raise_managed_group(wayland: &mut WaylandState, windows: &[Window]) {
-    for window in windows {
-        if !accepts_wm_focus(window) {
-            continue;
-        }
-        if let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) {
-            wayland.managed_windows.raise(surface);
-        }
+/// Put windows into layers. Those in front need no entry. Returns whether
+/// anything changed.
+#[allow(clippy::mutable_key_type)]
+pub(crate) fn set_layers(wayland: &mut WaylandState, layers: HashMap<WlSurface, Layer>) -> bool {
+    if wayland.managed_windows.layers == layers {
+        return false;
+    }
+    wayland.managed_windows.layers = layers;
+    enforce_dialog_stacking(wayland);
+    true
+}
+
+/// Put windows below every other one in their layer.
+pub(crate) fn lower(wayland: &mut WaylandState, lowered: &[WlSurface]) {
+    let is_lowered = |window: &Window| {
+        window
+            .wl_surface()
+            .is_some_and(|surface| lowered.contains(surface.as_ref()))
+    };
+    let others = wayland
+        .space
+        .elements()
+        .filter(|window| !is_lowered(window))
+        .cloned()
+        .collect::<Vec<_>>();
+    for window in &others {
         wayland.space.raise_element(window, false);
     }
+    wayland
+        .managed_windows
+        .order
+        .sort_by_key(|surface| !lowered.contains(surface));
     enforce_dialog_stacking(wayland);
 }
 
+/// Restore the constraints on the order: layers, then dialogs above their
+/// windows.
+#[allow(clippy::mutable_key_type)]
 pub(crate) fn enforce_dialog_stacking(wayland: &mut crate::wayland::WaylandState) -> bool {
     let mut windows = wayland.space.elements().cloned().collect::<Vec<_>>();
-    let changed = stacking::sort_above_parents(&wayland.space, &mut windows, |window| Some(window));
+    let layers = &wayland.managed_windows.layers;
+    let layer = |window: &Window| {
+        window
+            .wl_surface()
+            .and_then(|surface| layers.get(surface.as_ref()).copied())
+            .unwrap_or_default()
+    };
+    let mixed = !windows.is_sorted_by_key(layer);
+    if mixed {
+        windows.sort_by_key(layer);
+    }
+    let changed =
+        stacking::sort_above_parents(&wayland.space, &mut windows, |window| Some(window)) || mixed;
     if changed {
         // Raising in bottom-to-top order preserves locations and activation.
         for window in &windows {
             wayland.space.raise_element(window, false);
         }
     }
+    let layers = &wayland.managed_windows.layers;
     let mut managed = wayland.managed_windows.order.clone();
+    managed.sort_by_key(|surface| layers.get(surface).copied().unwrap_or_default());
     let parents = managed
         .iter()
         .map(|surface| {
@@ -130,15 +194,8 @@ pub(crate) fn enforce_dialog_stacking(wayland: &mut crate::wayland::WaylandState
             managed.iter().position(|s| s == surface.as_ref())
         })
         .collect::<Vec<_>>();
-    if parents
-        .iter()
-        .enumerate()
-        .any(|(i, parent)| parent.is_some_and(|p| p >= i))
-    {
-        let order = stacking::parent_order(&parents);
-        managed = order.into_iter().map(|i| managed[i].clone()).collect();
-        wayland.managed_windows.order = managed;
-    }
+    let order = stacking::parent_order(&parents);
+    wayland.managed_windows.order = order.into_iter().map(|i| managed[i].clone()).collect();
     changed
 }
 
@@ -221,17 +278,6 @@ mod tests {
 
         super::raise_in_order(&mut order, "existing-foreground");
         assert_eq!(order, ["maximize-target", "existing-foreground"]);
-    }
-
-    #[test]
-    fn arrangement_group_moves_above_non_members_without_reordering_itself() {
-        let mut order = vec!["arranged-back", "overlap", "arranged-front"];
-
-        for member in ["arranged-back", "arranged-front"] {
-            super::raise_in_order(&mut order, member);
-        }
-
-        assert_eq!(order, ["overlap", "arranged-back", "arranged-front"]);
     }
 }
 

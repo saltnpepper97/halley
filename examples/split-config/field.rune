@@ -11,7 +11,6 @@ field:
   end
 
   close-restore-focus true
-  close-restore-nodes false
   close-restore-pan "if-offscreen"
 
   zoom:
@@ -19,49 +18,5 @@ field:
     step 1.10
     min 0.35
     smooth-rate 12.5
-  end
-end
-
-# Contact motion for nodes and node/window displacement.
-physics:
-  enabled true
-  damping 0.45
-end
-
-placement:
-  landmarks:
-    strategy "nearest-free"
-    normal-blocker "relocate"
-  end
-end
-
-decay:
-  # Off by default. When enabled, only windows entirely off screen collapse.
-  enabled false
-  delay-seconds 600
-end
-
-trail:
-  history-length 32
-  wrap true
-end
-
-# Optional cluster workspaces; this does not create any startup clusters.
-clusters:
-  default-layout "stacking"
-  join-dwell-ms 2000
-  show-icons true
-  bloom-direction "clockwise"
-
-  tiling:
-    new-on-top false
-    gaps-inner 20.0
-    gaps-outer 20.0
-    max-stack 4
-    overflow-show-icons true
-  end
-
-  stacking:
-    max-visible 5
   end
 end

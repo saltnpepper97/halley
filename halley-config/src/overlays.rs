@@ -1,11 +1,11 @@
-use std::fmt;
+use rune_cfg::Value;
 
-use rune_cfg::RuneConfig;
-
-use crate::aliases::lookup;
+use crate::reader::{Reader, Setting};
 
 pub const DEFAULT_SUCCESS_DURATION_MS: u64 = 4_000;
 pub const DEFAULT_ERROR_DURATION_MS: u64 = 9_000;
+pub const DEFAULT_MESSAGE_DURATION_MS: u64 = 2_000;
+pub const DEFAULT_HINT_DURATION_MS: u64 = 7_000;
 pub const DEFAULT_ZOOM_INDICATOR_HOLD_DURATION_MS: u64 = 750;
 pub const DEFAULT_ZOOM_INDICATOR_FADE_DURATION_MS: u64 = 180;
 
@@ -34,6 +34,18 @@ pub enum SystemColorScheme {
 }
 
 impl OverlayColorMode {
+    /// A named mode or a hex colour.
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "system" => Some(Self::System),
+            "light" => Some(Self::Light),
+            "dark" => Some(Self::Dark),
+            text => crate::color::parse_hex(text)
+                .map(|crate::color::Rgba { r, g, b, a }| Self::Fixed { r, g, b, a }),
+        }
+    }
+
     fn resolved_for_system(self, scheme: SystemColorScheme) -> Self {
         if self != Self::System {
             return self;
@@ -63,6 +75,11 @@ pub struct Notifications {
     pub offset_y: i32,
     pub success_duration_ms: u64,
     pub error_duration_ms: u64,
+    /// For short answers in the middle of the monitor.
+    pub message_duration_ms: u64,
+    /// Whether Halley points out a feature, once, when it would help.
+    pub hints: bool,
+    pub hint_duration_ms: u64,
 }
 
 impl Default for Notifications {
@@ -73,6 +90,9 @@ impl Default for Notifications {
             offset_y: 0,
             success_duration_ms: DEFAULT_SUCCESS_DURATION_MS,
             error_duration_ms: DEFAULT_ERROR_DURATION_MS,
+            message_duration_ms: DEFAULT_MESSAGE_DURATION_MS,
+            hints: true,
+            hint_duration_ms: DEFAULT_HINT_DURATION_MS,
         }
     }
 }
@@ -112,14 +132,84 @@ impl Default for ZoomIndicator {
     }
 }
 
+/// The colours behind the `auto`, `light` and `dark` modes, shared by every
+/// part of Halley's own interface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub accent: [f32; 3],
+    pub error: [f32; 3],
+    pub light_background: [f32; 3],
+    pub light_text: [f32; 3],
+    pub dark_background: [f32; 3],
+    pub dark_text: [f32; 3],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            accent: rgb8(0xe8, 0x77, 0x3a),
+            error: rgb8(0xfb, 0x49, 0x34),
+            light_background: rgb8(0xeb, 0xf2, 0xfa),
+            light_text: rgb8(0x14, 0x1a, 0x1f),
+            dark_background: rgb8(0x26, 0x2e, 0x38),
+            dark_text: rgb8(0xf0, 0xf5, 0xfa),
+        }
+    }
+}
+
+/// What covers the desktop behind a dialog, the screenshot tools and Alt+Tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backdrop {
+    pub color: [f32; 3],
+    pub opacity: f32,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self {
+            color: rgb8(0x05, 0x08, 0x0d),
+            opacity: 0.62,
+        }
+    }
+}
+
+fn rgb8(r: u8, g: u8, b: u8) -> [f32; 3] {
+    [r, g, b].map(|channel| f32::from(channel) / 255.0)
+}
+
+/// Which of Halley's own cards have a border.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverlayBorders {
+    /// Those that wait for an answer, report an error or are selected.
+    #[default]
+    Meaningful,
+    Everywhere,
+    Never,
+}
+
+impl OverlayBorders {
+    fn read(value: &Value) -> Option<Self> {
+        match value {
+            Value::Bool(true) => Some(Self::Everywhere),
+            Value::Bool(false) => Some(Self::Never),
+            Value::String(text) if text.trim().eq_ignore_ascii_case("meaningful") => {
+                Some(Self::Meaningful)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Overlays {
+    pub palette: Palette,
+    pub backdrop: Backdrop,
     pub background_color: OverlayColorMode,
     pub text_color: OverlayColorMode,
     pub error_color: OverlayColorMode,
     pub border_color: OverlayColorMode,
     pub radius_px: i32,
-    pub borders: bool,
+    pub borders: OverlayBorders,
     pub border_size_px: i32,
     pub notifications: Notifications,
     pub zoom_indicator: ZoomIndicator,
@@ -128,22 +218,14 @@ pub struct Overlays {
 impl Default for Overlays {
     fn default() -> Self {
         Self {
+            palette: Palette::default(),
+            backdrop: Backdrop::default(),
             background_color: OverlayColorMode::Auto,
             text_color: OverlayColorMode::Auto,
-            error_color: OverlayColorMode::Fixed {
-                r: 0xfb as f32 / 255.0,
-                g: 0x49 as f32 / 255.0,
-                b: 0x34 as f32 / 255.0,
-                a: 1.0,
-            },
-            border_color: OverlayColorMode::Fixed {
-                r: 0xd6 as f32 / 255.0,
-                g: 0x5d as f32 / 255.0,
-                b: 0x26 as f32 / 255.0,
-                a: 1.0,
-            },
+            error_color: OverlayColorMode::Auto,
+            border_color: OverlayColorMode::Auto,
             radius_px: 8,
-            borders: true,
+            borders: OverlayBorders::default(),
             border_size_px: 3,
             notifications: Notifications::default(),
             zoom_indicator: ZoomIndicator::default(),
@@ -177,210 +259,168 @@ impl Overlays {
     }
 }
 
-#[derive(Debug)]
-pub enum OverlayParseError {
-    Rune(rune_cfg::RuneError),
-    InvalidValue { path: &'static str, value: String },
-    InvalidDuration { path: &'static str, value: u64 },
-}
-
-impl fmt::Display for OverlayParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Rune(error) => write!(f, "{error}"),
-            Self::InvalidValue { path, value } => {
-                write!(f, "invalid value {value:?} for {path}")
-            }
-            Self::InvalidDuration { path, value } => {
-                write!(f, "{path} must be greater than zero, got {value}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for OverlayParseError {}
-
-impl From<rune_cfg::RuneError> for OverlayParseError {
-    fn from(value: rune_cfg::RuneError) -> Self {
-        Self::Rune(value)
-    }
-}
-
-pub fn parse_overlays_checked(config: &RuneConfig) -> Result<Overlays, OverlayParseError> {
+pub(crate) fn parse_overlays(config: &Reader) -> Overlays {
     let defaults = Overlays::default();
-    let background_color = parse_color(
-        lookup::<String>(config, "overlays.background-colour")?,
-        "overlays.background-colour",
-        defaults.background_color,
-    )?;
-    let text_color = parse_color(
-        lookup::<String>(config, "overlays.text-colour")?,
-        "overlays.text-colour",
-        defaults.text_color,
-    )?;
-    let error_color = parse_color(
-        lookup::<String>(config, "overlays.error-colour")?,
-        "overlays.error-colour",
-        defaults.error_color,
-    )?;
-    let border_color = parse_color(
-        lookup::<String>(config, "overlays.border-colour")?,
-        "overlays.border-colour",
-        defaults.border_color,
-    )?;
-    let radius_px = lookup::<i32>(config, "overlays.radius")?
-        .unwrap_or(defaults.radius_px)
-        .clamp(0, 256);
-    let notification_position = parse_position(
-        lookup::<String>(config, "overlays.notifications.position")?,
-        "overlays.notifications.position",
-        defaults.notifications.position,
-    )?;
-    let zoom_indicator_position = parse_position(
-        lookup::<String>(config, "overlays.zoom-indicator.position")?,
-        "overlays.zoom-indicator.position",
-        defaults.zoom_indicator.position,
-    )?;
-    let zoom_indicator_hold_duration_ms =
-        lookup::<u64>(config, "overlays.zoom-indicator.hold-duration-ms")?
-            .unwrap_or(defaults.zoom_indicator.hold_duration_ms);
-    let zoom_indicator_fade_duration_ms =
-        lookup::<u64>(config, "overlays.zoom-indicator.fade-duration-ms")?
-            .unwrap_or(defaults.zoom_indicator.fade_duration_ms);
-    let zoom_indicator_text_color = parse_optional_color(
-        lookup::<String>(config, "overlays.zoom-indicator.text-colour")?,
-        "overlays.zoom-indicator.text-colour",
-    )?;
-    let zoom_indicator_background_color = parse_optional_color(
-        lookup::<String>(config, "overlays.zoom-indicator.background-colour")?,
-        "overlays.zoom-indicator.background-colour",
-    )?;
-    let zoom_indicator_border_color = parse_optional_color(
-        lookup::<String>(config, "overlays.zoom-indicator.border-colour")?,
-        "overlays.zoom-indicator.border-colour",
-    )?;
-    let success_duration_ms = lookup::<u64>(config, "overlays.notifications.success-duration-ms")?
-        .unwrap_or(defaults.notifications.success_duration_ms);
-    let error_duration_ms = lookup::<u64>(config, "overlays.notifications.error-duration-ms")?
-        .unwrap_or(defaults.notifications.error_duration_ms);
-    validate_duration(
-        "overlays.notifications.success-duration-ms",
-        success_duration_ms,
-    )?;
-    validate_duration(
-        "overlays.notifications.error-duration-ms",
-        error_duration_ms,
-    )?;
-    validate_duration(
-        "overlays.zoom-indicator.hold-duration-ms",
-        zoom_indicator_hold_duration_ms,
-    )?;
-    validate_duration(
-        "overlays.zoom-indicator.fade-duration-ms",
-        zoom_indicator_fade_duration_ms,
-    )?;
-
-    Ok(Overlays {
-        background_color,
-        text_color,
-        error_color,
-        border_color,
-        radius_px,
-        borders: lookup::<bool>(config, "overlays.borders")?.unwrap_or(defaults.borders),
-        border_size_px: lookup::<i32>(config, "overlays.border-size")?
-            .unwrap_or(defaults.border_size_px)
-            .clamp(0, 64),
-        notifications: Notifications {
-            position: notification_position,
-            offset_x: lookup::<i32>(config, "overlays.notifications.offset-x")?
-                .unwrap_or(defaults.notifications.offset_x),
-            offset_y: lookup::<i32>(config, "overlays.notifications.offset-y")?
-                .unwrap_or(defaults.notifications.offset_y),
-            success_duration_ms,
-            error_duration_ms,
+    Overlays {
+        palette: parse_palette(config, defaults.palette),
+        backdrop: Backdrop {
+            color: config.rgb("overlays.backdrop.colour", defaults.backdrop.color),
+            opacity: config.ranged(
+                "overlays.backdrop.opacity",
+                defaults.backdrop.opacity,
+                0.0..=1.0,
+            ),
         },
-        zoom_indicator: ZoomIndicator {
-            enabled: lookup::<bool>(config, "overlays.zoom-indicator.enabled")?
-                .unwrap_or(defaults.zoom_indicator.enabled),
-            position: zoom_indicator_position,
-            hold_duration_ms: zoom_indicator_hold_duration_ms,
-            fade_duration_ms: zoom_indicator_fade_duration_ms,
-            background: lookup::<bool>(config, "overlays.zoom-indicator.background")?
-                .unwrap_or(defaults.zoom_indicator.background),
-            text_size: lookup::<u64>(config, "overlays.zoom-indicator.text-size")?
-                .map(|size| size.clamp(6, 96) as u16),
-            text_color: zoom_indicator_text_color,
-            background_color: zoom_indicator_background_color,
-            border_color: zoom_indicator_border_color,
-            opacity: lookup::<f32>(config, "overlays.zoom-indicator.opacity")?
-                .filter(|value| value.is_finite())
-                .unwrap_or(defaults.zoom_indicator.opacity)
-                .clamp(0.0, 1.0),
-            borders: lookup::<bool>(config, "overlays.zoom-indicator.borders")?,
-            radius_px: lookup::<i32>(config, "overlays.zoom-indicator.radius")?
-                .map(|radius| radius.clamp(0, 256)),
-        },
-    })
-}
-
-fn parse_position(
-    raw: Option<String>,
-    path: &'static str,
-    default: NotificationPosition,
-) -> Result<NotificationPosition, OverlayParseError> {
-    match raw.as_deref().map(str::to_ascii_lowercase).as_deref() {
-        None => Ok(default),
-        Some("top-left") => Ok(NotificationPosition::TopLeft),
-        Some("top-center") => Ok(NotificationPosition::TopCenter),
-        Some("top-right") => Ok(NotificationPosition::TopRight),
-        Some("bottom-left") => Ok(NotificationPosition::BottomLeft),
-        Some("bottom-center") => Ok(NotificationPosition::BottomCenter),
-        Some("bottom-right") => Ok(NotificationPosition::BottomRight),
-        Some(value) => Err(OverlayParseError::InvalidValue {
-            path,
-            value: value.to_string(),
-        }),
+        background_color: color(config, "overlays.background-colour")
+            .unwrap_or(defaults.background_color),
+        text_color: color(config, "overlays.text-colour").unwrap_or(defaults.text_color),
+        error_color: color(config, "overlays.error-colour").unwrap_or(defaults.error_color),
+        border_color: color(config, "overlays.border-colour").unwrap_or(defaults.border_color),
+        radius_px: config.ranged("overlays.radius", defaults.radius_px, 0..=256),
+        borders: config
+            .checked(
+                "overlays.borders",
+                "\"meaningful\", true or false",
+                OverlayBorders::read,
+            )
+            .unwrap_or(defaults.borders),
+        border_size_px: config.ranged("overlays.border-size", defaults.border_size_px, 0..=64),
+        notifications: parse_notifications(config, defaults.notifications),
+        zoom_indicator: parse_zoom_indicator(config, defaults.zoom_indicator),
     }
 }
 
-fn parse_color(
-    raw: Option<String>,
-    path: &'static str,
-    default: OverlayColorMode,
-) -> Result<OverlayColorMode, OverlayParseError> {
-    let Some(raw) = raw else {
-        return Ok(default);
-    };
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "auto" => Ok(OverlayColorMode::Auto),
-        "system" => Ok(OverlayColorMode::System),
-        "light" => Ok(OverlayColorMode::Light),
-        "dark" => Ok(OverlayColorMode::Dark),
-        value => crate::color::parse_hex(value)
-            .map(|crate::color::Rgba { r, g, b, a }| OverlayColorMode::Fixed { r, g, b, a })
-            .ok_or(OverlayParseError::InvalidValue { path, value: raw }),
+fn parse_palette(config: &Reader, defaults: Palette) -> Palette {
+    let color = |name: &str, default| config.rgb(&format!("overlays.palette.{name}"), default);
+    Palette {
+        accent: color("accent", defaults.accent),
+        error: color("error", defaults.error),
+        light_background: color("light-background", defaults.light_background),
+        light_text: color("light-text", defaults.light_text),
+        dark_background: color("dark-background", defaults.dark_background),
+        dark_text: color("dark-text", defaults.dark_text),
     }
 }
 
-fn parse_optional_color(
-    raw: Option<String>,
-    path: &'static str,
-) -> Result<Option<OverlayColorMode>, OverlayParseError> {
-    raw.map(|raw| parse_color(Some(raw), path, OverlayColorMode::Auto))
-        .transpose()
+fn parse_notifications(config: &Reader, defaults: Notifications) -> Notifications {
+    Notifications {
+        position: position(config, "overlays.notifications.position", defaults.position),
+        offset_x: config.get("overlays.notifications.offset-x", defaults.offset_x),
+        offset_y: config.get("overlays.notifications.offset-y", defaults.offset_y),
+        success_duration_ms: duration(
+            config,
+            "overlays.notifications.success-duration-ms",
+            defaults.success_duration_ms,
+        ),
+        error_duration_ms: duration(
+            config,
+            "overlays.notifications.error-duration-ms",
+            defaults.error_duration_ms,
+        ),
+        message_duration_ms: duration(
+            config,
+            "overlays.notifications.message-duration-ms",
+            defaults.message_duration_ms,
+        ),
+        hints: config.get("overlays.notifications.hints", defaults.hints),
+        hint_duration_ms: duration(
+            config,
+            "overlays.notifications.hint-duration-ms",
+            defaults.hint_duration_ms,
+        ),
+    }
 }
 
-fn validate_duration(path: &'static str, value: u64) -> Result<(), OverlayParseError> {
-    if value == 0 {
-        Err(OverlayParseError::InvalidDuration { path, value })
-    } else {
-        Ok(())
+fn parse_zoom_indicator(config: &Reader, defaults: ZoomIndicator) -> ZoomIndicator {
+    ZoomIndicator {
+        enabled: config.get("overlays.zoom-indicator.enabled", defaults.enabled),
+        position: position(
+            config,
+            "overlays.zoom-indicator.position",
+            defaults.position,
+        ),
+        hold_duration_ms: duration(
+            config,
+            "overlays.zoom-indicator.hold-duration-ms",
+            defaults.hold_duration_ms,
+        ),
+        fade_duration_ms: duration(
+            config,
+            "overlays.zoom-indicator.fade-duration-ms",
+            defaults.fade_duration_ms,
+        ),
+        background: config.get("overlays.zoom-indicator.background", defaults.background),
+        text_size: config
+            .optional_ranged::<u32>("overlays.zoom-indicator.text-size", 6..=96)
+            .map(|size| size as u16),
+        text_color: color(config, "overlays.zoom-indicator.text-colour"),
+        background_color: color(config, "overlays.zoom-indicator.background-colour"),
+        border_color: color(config, "overlays.zoom-indicator.border-colour"),
+        opacity: config.ranged(
+            "overlays.zoom-indicator.opacity",
+            defaults.opacity,
+            0.0..=1.0,
+        ),
+        borders: config.optional("overlays.zoom-indicator.borders"),
+        radius_px: config.optional_ranged("overlays.zoom-indicator.radius", 0..=256),
     }
+}
+
+fn position(config: &Reader, key: &str, default: NotificationPosition) -> NotificationPosition {
+    config.choice(
+        key,
+        default,
+        &[
+            ("top-left", NotificationPosition::TopLeft),
+            ("top-center", NotificationPosition::TopCenter),
+            ("top-right", NotificationPosition::TopRight),
+            ("bottom-left", NotificationPosition::BottomLeft),
+            ("bottom-center", NotificationPosition::BottomCenter),
+            ("bottom-right", NotificationPosition::BottomRight),
+        ],
+    )
+}
+
+fn duration(config: &Reader, key: &str, default: u64) -> u64 {
+    config
+        .checked(key, "a whole number, 1 or more", |value| {
+            u64::read(value).filter(|duration| *duration > 0)
+        })
+        .unwrap_or(default)
+}
+
+fn color(config: &Reader, key: &str) -> Option<OverlayColorMode> {
+    config.parsed(
+        key,
+        "\"auto\", \"system\", \"light\", \"dark\" or a hex colour",
+        OverlayColorMode::parse,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
+
+    #[test]
+    fn borders_are_meaningful_everywhere_or_nowhere() {
+        let borders = |value: &str| {
+            let src = format!("overlays:\n  borders {value}\nend\n");
+            let config = RuneConfig::from_str(&src).unwrap();
+            let reader = reader(&config);
+            let borders = parse_overlays(&reader).borders;
+            (borders, reader.finish(None).errors.len())
+        };
+        assert_eq!(borders("true"), (OverlayBorders::Everywhere, 0));
+        assert_eq!(borders("false"), (OverlayBorders::Never, 0));
+        assert_eq!(borders("\"meaningful\""), (OverlayBorders::Meaningful, 0));
+        assert_eq!(borders("\"some\"").1, 1);
+        assert_eq!(Overlays::default().borders, OverlayBorders::Meaningful);
+    }
 
     #[test]
     fn parses_shared_style_and_notification_settings() {
@@ -419,10 +459,10 @@ end
 "##,
         )
         .unwrap();
-        let overlays = parse_overlays_checked(&config).unwrap();
+        let overlays = parse_overlays(&reader(&config));
 
         assert_eq!(overlays.radius_px, 12);
-        assert!(!overlays.borders);
+        assert_eq!(overlays.borders, OverlayBorders::Never);
         assert_eq!(overlays.border_size_px, 5);
         assert_eq!(
             overlays.notifications.position,

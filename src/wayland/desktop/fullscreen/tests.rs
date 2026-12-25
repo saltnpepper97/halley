@@ -28,9 +28,9 @@ fn test_entry(active: bool) -> FullscreenWindow {
             protocol_active: active,
         }),
         restore_kind: FullscreenRestoreKind::Windowed,
-        preserve_stack: false,
         presentation_paused: false,
         navigation_released: false,
+        offstage: false,
     }
 }
 fn entry_on_disabled_output() -> FullscreenWindow {

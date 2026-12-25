@@ -538,7 +538,7 @@ impl<D: SessionDriver> Dispatch<ZwlrOutputConfigurationV1, ConfigurationData, Se
                         }
                     }
                     Err(err) => {
-                        eventline::warn!("output management: configuration failed: {err}");
+                        tracing::warn!("output management: configuration failed: {err}");
                         configuration.failed();
                     }
                 }

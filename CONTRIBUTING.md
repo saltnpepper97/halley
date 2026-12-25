@@ -37,7 +37,7 @@ Please open an issue or discussion before spending major time on any of the foll
 - interaction model changes
 - animation model changes
 - window management policy changes
-- clustering/workspace behavior changes
+- workspace behavior changes
 - docking behavior changes
 - rendering pipeline changes
 - config format changes

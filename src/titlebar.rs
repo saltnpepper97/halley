@@ -5,26 +5,9 @@ use smithay::utils::Rectangle;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
-pub const MIN_CONTENT_HEIGHT: i32 = 24;
-pub const TITLE_VERTICAL_PADDING: i32 = 8;
-pub const TITLE_HORIZONTAL_PADDING: i32 = 8;
-pub const APP_ICON_SIZE: i32 = 16;
-pub const APP_ICON_GAP: i32 = 8;
-const TITLE_MAX_WIDTH: i32 = 240;
-pub const BUTTON_GLYPH_MAX: i32 = 16;
-pub const BUTTON_GLYPH_PADDING: i32 = 6;
-
-#[derive(Clone, Copy)]
-struct TitlebarExclusion {
-    app_id: &'static str,
-    title: &'static str,
-}
-
-// Clients that reach Halley as server-decorated despite owning their titlebar.
-const TITLEBAR_EXCLUSIONS: &[TitlebarExclusion] = &[TitlebarExclusion {
-    app_id: "com.danklinux.dms",
-    title: "Settings",
-}];
+/// Kept clear above and below a titlebar's contents, both sides together.
+const CONTENT_VERTICAL_PADDING: i32 = 8;
+const BUTTON_GLYPH_PADDING: i32 = 6;
 
 /// The client's decoration contract, independent of temporary fullscreen
 /// suppression of compositor chrome.
@@ -49,11 +32,7 @@ impl WindowChrome {
         decorations: &halley_config::Decorations,
         font: &halley_config::Font,
     ) -> Self {
-        let mut chrome = Self::from_mode(decoration_mode(window), decorations, font);
-        if titlebar_is_excluded(window) {
-            chrome.titlebar_height = None;
-        }
-        chrome
+        Self::from_mode(decoration_mode(window), decorations, font)
     }
 
     pub fn from_mode(
@@ -134,8 +113,9 @@ impl WindowChrome {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Control {
     Close,
-    Minimize,
     Maximize,
+    /// Pick the window up into the drawer.
+    Carry,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -174,6 +154,9 @@ pub struct DecorationLayout<K> {
     titlebar_center_x2: i32,
     pub border_width: i32,
     pub titlebar_height: i32,
+    icon_size: i32,
+    icon_gap: i32,
+    title_max_width: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -208,21 +191,19 @@ impl<K> DecorationLayout<K> {
         let outer = titlebar.merge(body_outer);
 
         let controls = control_geometry(titlebar, config);
-        let left_controls_width =
-            if config.show_buttons && config.button_position == TitlebarButtonPosition::Left {
-                titlebar_height * 3
-            } else {
-                0
-            };
-        let right_controls_width =
-            if config.show_buttons && config.button_position == TitlebarButtonPosition::Right {
-                titlebar_height * 3
-            } else {
-                0
-            };
-        let identity_x = titlebar.loc.x + left_controls_width + TITLE_HORIZONTAL_PADDING;
+        // One more slot than there are buttons keeps the title clear of them.
+        let controls_width = if controls.is_empty() {
+            0
+        } else {
+            titlebar_height * (controls.len() as i32 + 1)
+        };
+        let (left_controls_width, right_controls_width) = match config.button_position {
+            TitlebarButtonPosition::Left => (controls_width, 0),
+            TitlebarButtonPosition::Right => (0, controls_width),
+        };
+        let identity_x = titlebar.loc.x + left_controls_width + config.padding_px;
         let identity_right =
-            titlebar.loc.x + titlebar.size.w - right_controls_width - TITLE_HORIZONTAL_PADDING;
+            titlebar.loc.x + titlebar.size.w - right_controls_width - config.padding_px;
         let identity_area = Rectangle::new(
             (identity_x, titlebar.loc.y).into(),
             ((identity_right - identity_x).max(0), titlebar_height).into(),
@@ -242,6 +223,9 @@ impl<K> DecorationLayout<K> {
                 .saturating_add(titlebar.size.w),
             border_width,
             titlebar_height,
+            icon_size: config.icon_size_px,
+            icon_gap: config.icon_gap_px,
+            title_max_width: config.title_max_width_px,
         }
     }
 
@@ -265,10 +249,10 @@ impl<K> DecorationLayout<K> {
         let available = self.max_title_width_with_metrics(
             position,
             has_icon,
-            scaled_identity_metric(APP_ICON_SIZE, scale),
-            scaled_identity_metric(APP_ICON_GAP, scale),
+            scaled_identity_metric(self.icon_size, scale),
+            scaled_identity_metric(self.icon_gap, scale),
         );
-        available.min(scaled_identity_metric(TITLE_MAX_WIDTH, scale))
+        available.min(scaled_identity_metric(self.title_max_width, scale))
     }
 
     pub fn identity_layout_scaled(
@@ -282,8 +266,8 @@ impl<K> DecorationLayout<K> {
             position,
             title_size,
             has_icon,
-            scaled_identity_metric(APP_ICON_SIZE, scale),
-            scaled_identity_metric(APP_ICON_GAP, scale),
+            scaled_identity_metric(self.icon_size, scale),
+            scaled_identity_metric(self.icon_gap, scale),
         )
     }
 
@@ -404,10 +388,15 @@ fn control_geometry<K>(titlebar: Rectangle<i32, K>, config: &Titlebars) -> Vec<C
     if !config.show_buttons {
         return Vec::new();
     }
-    let controls = match config.button_position {
-        TitlebarButtonPosition::Left => [Control::Close, Control::Maximize, Control::Minimize],
-        TitlebarButtonPosition::Right => [Control::Minimize, Control::Maximize, Control::Close],
-    };
+    // From the outer edge inwards.
+    let mut controls = vec![Control::Close, Control::Maximize];
+    if config.show_carry_button {
+        controls.push(Control::Carry);
+    }
+    if config.button_position == TitlebarButtonPosition::Right {
+        controls.reverse();
+    }
+    let count = controls.len() as i32;
     controls
         .into_iter()
         .enumerate()
@@ -415,8 +404,7 @@ fn control_geometry<K>(titlebar: Rectangle<i32, K>, config: &Titlebars) -> Vec<C
             let x = match config.button_position {
                 TitlebarButtonPosition::Left => titlebar.loc.x + index as i32 * titlebar.size.h,
                 TitlebarButtonPosition::Right => {
-                    titlebar.loc.x + titlebar.size.w
-                        - (controls.len() as i32 - index as i32) * titlebar.size.h
+                    titlebar.loc.x + titlebar.size.w - (count - index as i32) * titlebar.size.h
                 }
             };
             ControlGeometry {
@@ -436,19 +424,23 @@ pub fn effective_text_size(config: &Titlebars, global_font_size_px: u16) -> u16 
 
 pub fn effective_height(config: &Titlebars, global_font_size_px: u16) -> i32 {
     let mut required = 1;
-    if config.show_buttons || config.show_icons {
-        required = required.max(MIN_CONTENT_HEIGHT);
+    if config.show_buttons {
+        required = required.max(config.button_icon_size_px + CONTENT_VERTICAL_PADDING);
+    }
+    if config.show_icons {
+        required = required.max(config.icon_size_px + CONTENT_VERTICAL_PADDING);
     }
     if config.show_title {
         let line_height =
             (f32::from(effective_text_size(config, global_font_size_px)) * 1.25).ceil() as i32;
-        required = required.max(line_height + TITLE_VERTICAL_PADDING);
+        required = required.max(line_height + CONTENT_VERTICAL_PADDING);
     }
     config.height_px.max(required).clamp(1, 96)
 }
 
-pub fn glyph_size(titlebar_height: i32) -> i32 {
-    BUTTON_GLYPH_MAX
+pub fn glyph_size(config: &Titlebars, titlebar_height: i32) -> i32 {
+    config
+        .button_icon_size_px
         .min(titlebar_height - BUTTON_GLYPH_PADDING * 2)
         .max(1)
 }
@@ -462,14 +454,14 @@ pub struct RenderedMetrics {
 
 /// Scale titlebar metrics from their native values as a unit. In particular,
 /// glyph padding belongs to the native titlebar: subtracting it after the
-/// titlebar has already been scaled makes controls collapse much faster than
+/// titlebar has already been scaled makes controls shrink much faster than
 /// their window while zooming out.
 pub fn rendered_metrics(config: &Titlebars, font_size_px: u16, scale: f32) -> RenderedMetrics {
     let native_height = effective_height(config, font_size_px);
     RenderedMetrics {
         height: crate::render::window_decoration::scaled_metric(native_height, scale),
         glyph_size: crate::render::window_decoration::scaled_metric(
-            glyph_size(native_height),
+            glyph_size(config, native_height),
             scale,
         ),
         radius: crate::render::window_decoration::scaled_metric(config.radius_px, scale),
@@ -494,17 +486,6 @@ pub fn decoration_mode(window: &Window) -> DecorationMode {
     } else {
         DecorationMode::ClientSide
     }
-}
-
-fn titlebar_is_excluded(window: &Window) -> bool {
-    let identity = crate::window::rules::identity(window);
-    titlebar_identity_is_excluded(identity.app_id.as_deref(), identity.title.as_deref())
-}
-
-fn titlebar_identity_is_excluded(app_id: Option<&str>, title: Option<&str>) -> bool {
-    TITLEBAR_EXCLUSIONS
-        .iter()
-        .any(|excluded| app_id == Some(excluded.app_id) && title == Some(excluded.title))
 }
 
 pub fn control_enabled(window: &Window, control: Control) -> bool {
@@ -532,6 +513,21 @@ pub fn client_rect_for_outer(
     font: &halley_config::Font,
 ) -> Rectangle<i32, smithay::utils::Logical> {
     WindowChrome::for_window(window, decorations, font).client_rect(outer)
+}
+
+/// A window with its titlebar but without its border.
+pub fn body_rect_for_client(
+    window: &Window,
+    client: Rectangle<i32, smithay::utils::Logical>,
+    decorations: &halley_config::Decorations,
+    font: &halley_config::Font,
+) -> Rectangle<i32, smithay::utils::Logical> {
+    let chrome = WindowChrome::for_window(window, decorations, font);
+    let titlebar = chrome.titlebar_height.unwrap_or(0);
+    Rectangle::new(
+        (client.loc.x, client.loc.y - titlebar).into(),
+        (client.size.w, client.size.h + titlebar).into(),
+    )
 }
 
 pub fn outer_rect_for_client(
@@ -607,22 +603,6 @@ mod tests {
     }
 
     #[test]
-    fn excludes_only_the_recorded_dms_settings_window_from_titlebars() {
-        assert!(titlebar_identity_is_excluded(
-            Some("com.danklinux.dms"),
-            Some("Settings")
-        ));
-        assert!(!titlebar_identity_is_excluded(
-            Some("com.danklinux.dms"),
-            Some("Inspector")
-        ));
-        assert!(!titlebar_identity_is_excluded(
-            Some("org.example.Settings"),
-            Some("Settings")
-        ));
-    }
-
-    #[test]
     fn chrome_outer_and_client_geometry_round_trip() {
         let decorations = halley_config::Decorations {
             border_width_px: 3,
@@ -661,7 +641,7 @@ mod tests {
         );
         assert_eq!(layout.controls[0].control, Control::Close);
         assert_eq!(layout.controls[1].control, Control::Maximize);
-        assert_eq!(layout.controls[2].control, Control::Minimize);
+        assert_eq!(layout.controls[2].control, Control::Carry);
         assert_eq!(layout.controls[0].rect.loc, Point::from((97, 68)));
         assert_eq!(layout.content.loc, Point::from((100, 100)));
     }
@@ -679,10 +659,18 @@ mod tests {
             &config,
         );
 
-        assert_eq!(layout.controls[2].control, Control::Close);
+        let controls = layout
+            .controls
+            .iter()
+            .map(|control| (control.control, control.rect.loc.x))
+            .collect::<Vec<_>>();
         assert_eq!(
-            layout.controls[2].rect,
-            Rectangle::new((268, 0).into(), (32, 32).into())
+            controls,
+            [
+                (Control::Carry, 204),
+                (Control::Maximize, 236),
+                (Control::Close, 268)
+            ]
         );
     }
 
@@ -702,6 +690,13 @@ mod tests {
         };
         assert_eq!(effective_height(&text_only, 40), 58);
         assert_eq!(effective_height(&text_only, 200), 96);
+
+        let large_icon = Titlebars {
+            show_icons: true,
+            icon_size_px: 40,
+            ..compact
+        };
+        assert_eq!(effective_height(&large_icon, 11), 48);
 
         let overridden = Titlebars {
             text_size_px: Some(18),
@@ -738,6 +733,7 @@ mod tests {
     fn narrow_titlebar_available_width_wins_over_title_cap() {
         let config = Titlebars {
             button_position: TitlebarButtonPosition::Right,
+            show_carry_button: false,
             ..Titlebars::default()
         };
         let layout = DecorationLayout::<Logical>::new(
@@ -807,7 +803,7 @@ mod tests {
             let identity = layout.identity_layout_scaled(position, Some((120, 18)), true, 1.0);
             let icon = identity.app_icon.expect("icon fits");
             let title = identity.title.expect("title fits");
-            assert_eq!(title.loc.x - (icon.loc.x + icon.size.w), APP_ICON_GAP);
+            assert_eq!(title.loc.x - (icon.loc.x + icon.size.w), config.icon_gap_px);
             assert!(identity.group.loc.x >= layout.identity_area.loc.x);
             assert!(
                 identity.group.loc.x + identity.group.size.w

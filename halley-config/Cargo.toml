@@ -1,6 +1,6 @@
 [package]
 name = "halley-config"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 description = "Configuration loading and parsing for the Halley Wayland compositor"
 authors.workspace = true
@@ -11,5 +11,6 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+halley-core = { version = "0.9.0", path = "../halley-core" }
 regex = "1"
 rune-cfg.workspace = true

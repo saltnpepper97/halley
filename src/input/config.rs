@@ -28,7 +28,7 @@ where
         Ok(_) => Ok(input.keyboard.clone()),
         Err(_) => {
             let fallback = halley_config::KeyboardConfig::default();
-            eventline::warn!(
+            tracing::warn!(
                 "input: failed to compile startup XKB layout {:?}; using {:?}",
                 input.keyboard.layout,
                 fallback.layout
@@ -57,7 +57,7 @@ where
             .set_xkb_config(session, xkb_config(&requested.keyboard))
             .is_err()
         {
-            eventline::warn!(
+            tracing::warn!(
                 "input: failed to compile XKB layout {:?}; keeping the last working keymap",
                 requested.keyboard.layout
             );

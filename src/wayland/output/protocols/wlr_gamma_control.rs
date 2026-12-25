@@ -105,7 +105,7 @@ fn finish_read<D: SessionDriver>(
     }
     let result = result.and_then(|ramp| session.driver.set_gamma(&output, Some(ramp)));
     if let Err(err) = result {
-        eventline::warn!("gamma control for {:?} failed: {err}", output.name());
+        tracing::warn!("gamma control for {:?} failed: {err}", output.name());
         control.failed();
         session
             .wayland
@@ -247,7 +247,7 @@ impl<D: SessionDriver> Dispatch<ZwlrGammaControlV1, ControlData, Session<D>> for
                 .controls
                 .remove(&output);
             if let Err(err) = session.driver.set_gamma(&output, None) {
-                eventline::warn!("failed to reset gamma for {:?}: {err}", output.name());
+                tracing::warn!("failed to reset gamma for {:?}: {err}", output.name());
             }
         }
     }

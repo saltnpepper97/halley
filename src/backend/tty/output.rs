@@ -5,10 +5,23 @@ use smithay::utils::Transform;
 #[derive(Clone, Copy)]
 pub(super) struct OutputTarget {
     pub mode: Mode,
-    pub offset: (i32, i32),
+    /// Where the config puts it; `None` when Halley chooses.
+    pub offset: Option<(i32, i32)>,
     pub transform: Transform,
     pub vrr: halley_config::Vrr,
     pub scale: f64,
+}
+
+impl OutputTarget {
+    /// What the layout needs to know to place this monitor.
+    pub(super) fn monitor(&self) -> crate::backend::output_layout::Monitor {
+        crate::backend::output_layout::Monitor::new(
+            self.offset,
+            drm_output_mode(&self.mode).size,
+            self.transform,
+            self.scale,
+        )
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -171,7 +184,7 @@ fn select_mode(
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            eventline::warn!(
+            tracing::warn!(
                 "output {name:?}: configured {}x{}{} not found on this connector; available modes: {available}",
                 width,
                 height,
@@ -200,7 +213,7 @@ pub(super) fn output_target(
 ) -> OutputTarget {
     OutputTarget {
         mode: select_mode(connector, configured),
-        offset: configured.map_or((0, 0), |config| (config.offset_x, config.offset_y)),
+        offset: configured.and_then(|config| config.offset),
         transform: configured.map_or(Transform::Normal, |config| {
             transform_from_degrees(config.transform)
         }),

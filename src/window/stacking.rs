@@ -70,7 +70,7 @@ pub(super) fn parent_order(parents: &[Option<usize>]) -> Vec<usize> {
 }
 
 /// Applies the same constraints after presentation-specific sorting. Entries
-/// without a live window (nodes, snapshots and cluster cores) stay independent.
+/// without a live window (snapshots) stay independent.
 pub(crate) fn sort_above_parents<T>(
     space: &Space<Window>,
     entries: &mut Vec<T>,

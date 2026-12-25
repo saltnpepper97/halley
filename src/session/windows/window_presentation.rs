@@ -13,7 +13,7 @@ pub(super) fn toggle_focused_fullscreen<D: SessionDriver>(
     set_record_fullscreen(session, record, entering);
 }
 
-/// Apply an opening-only rule after a window has acquired a node and output.
+/// Apply an opening-only rule after a window has its record and output.
 pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
     session: &mut Session<D>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -22,10 +22,9 @@ pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
     if rule.open_fullscreen {
         if !session.fullscreen.is_fullscreen_or_pending(surface)
             && let Some(record) = session
-                .nodes
+                .windows
                 .id_for_surface(surface)
-                .and_then(|id| session.nodes.record(id))
-                .filter(|record| !record.collapsed)
+                .and_then(|id| session.windows.record(id))
                 .cloned()
         {
             set_record_fullscreen(session, record, true);
@@ -37,7 +36,7 @@ pub(crate) fn apply_initial_window_presentation<D: SessionDriver>(
 
 pub(super) fn set_record_fullscreen<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
     entering: bool,
 ) {
     set_record_fullscreen_with_release(session, record, entering, false);
@@ -47,7 +46,7 @@ pub(super) fn set_record_fullscreen<D: SessionDriver>(
 /// distinct from Mod+F, which releases only compositor ownership.
 pub(crate) fn leave_fullscreen_for_navigation<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
 ) {
     let surface = record.surface.clone();
     set_record_fullscreen_with_release(session, record, false, true);
@@ -56,17 +55,23 @@ pub(crate) fn leave_fullscreen_for_navigation<D: SessionDriver>(
 
 pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
     entering: bool,
     release_all: bool,
 ) {
+    let want = crate::window::records::FullscreenWant {
+        entering,
+        by_client: false,
+    };
+    if parking::defer_fullscreen(session, &record.surface, want) {
+        return;
+    }
     let focused = record.surface;
     let window = record.window;
     let output_name =
         crate::wayland::window_output_name(&window).unwrap_or_else(|| record.output.clone());
     let now = crate::frame_clock::monotonic_now();
     cancel_grab_for_surface(session, &focused);
-    let cluster_restore = cluster_presentation_restore(session, &focused, now, entering);
     let entering_output_rect = entering
         .then(|| {
             session
@@ -93,14 +98,6 @@ pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
             )
         })
         .flatten();
-    if !entering && let Some(restore) = cluster_restore.as_ref() {
-        session.fullscreen.override_restore_from_cluster(
-            &focused,
-            restore.geometry,
-            restore.output.clone(),
-            restore.presentation_output,
-        );
-    }
     if let Some(toplevel) = window.toplevel() {
         if release_all
             || session
@@ -116,7 +113,7 @@ pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
                 )
             });
             if let Err(err) = capture {
-                eventline::warn!("fullscreen: failed to capture outgoing window texture: {err}");
+                tracing::warn!("fullscreen: failed to capture outgoing window texture: {err}");
             }
         }
         if entering {
@@ -141,14 +138,6 @@ pub(super) fn set_record_fullscreen_with_release<D: SessionDriver>(
             .fullscreen
             .override_presentation_output(&focused, presentation_output);
     }
-    if entering && let Some(restore) = cluster_restore {
-        session.fullscreen.override_restore_from_cluster(
-            &focused,
-            restore.geometry,
-            restore.output,
-            restore.presentation_output,
-        );
-    }
     if let Some(handoff) = field_handoff {
         handoff.apply(&mut session.fullscreen, &focused);
     }
@@ -161,13 +150,6 @@ pub(crate) struct FieldMaximizeFullscreenHandoff {
     restore_output_rect: Option<Rectangle<i32, smithay::utils::Physical>>,
     geometry: Rectangle<i32, Logical>,
     field_output_rect: Option<Rectangle<i32, smithay::utils::Physical>>,
-}
-
-pub(crate) fn presentation_workspace_for_surface<D: SessionDriver>(
-    session: &Session<D>,
-    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-) -> crate::presentation::PresentationWorkspace {
-    crate::presentation::workspace_for_surface(&session.clusters, &session.nodes, surface)
 }
 
 impl FieldMaximizeFullscreenHandoff {
@@ -201,7 +183,7 @@ pub(crate) fn prepare_field_maximize_fullscreen_handoff<D: SessionDriver>(
     fullscreen_output: &str,
     now: std::time::Duration,
 ) -> Option<FieldMaximizeFullscreenHandoff> {
-    let workspace = presentation_workspace_for_surface(session, surface);
+    let workspace = session.workspaces.showing(maximize_output);
     let same_surface = session.maximize.contains(surface);
     let field_output_rect = (same_surface && maximize_output == fullscreen_output)
         .then(|| {
@@ -248,85 +230,91 @@ pub(super) fn displace_fullscreen_on_output<D: SessionDriver>(
     output: &str,
     except: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
 ) {
-    let workspace = presentation_workspace_for_surface(session, except);
-    let occupants = session
-        .fullscreen
-        .occupants_on_output(output, except)
-        .into_iter()
-        .filter(|(surface, _)| presentation_workspace_for_surface(session, surface) == workspace)
-        .collect::<Vec<_>>();
+    let occupants = session.fullscreen.occupants_on_output(output, except);
     for (surface, origin) in occupants {
-        let restore = session.fullscreen.restore_location(&surface);
-        let window = session
-            .nodes
-            .id_for_surface(&surface)
-            .and_then(|id| session.nodes.record(id))
-            .map(|record| record.window.clone())
-            .or_else(|| {
-                session
-                    .wayland
-                    .space
-                    .elements()
-                    .find(|window| {
-                        window
-                            .wl_surface()
-                            .is_some_and(|candidate| candidate.as_ref() == &surface)
-                    })
-                    .cloned()
-            });
-        if let Some(window) = window {
-            if let Some(toplevel) = window.toplevel() {
-                session.fullscreen.unrequest(&session.wayland, toplevel);
-            } else if origin == crate::wayland::fullscreen::FullscreenOrigin::Maximize {
-                crate::xwayland::restore_maximized_window(session, &window);
-            } else {
-                crate::xwayland::set_window_fullscreen(session, &window, false);
-            }
-            if let Some((location, restore_output)) = restore {
-                if let Some(restore_output) = restore_output.as_deref().and_then(|name| {
-                    session
-                        .wayland
-                        .space
-                        .outputs()
-                        .find(|candidate| candidate.name() == name)
-                        .cloned()
-                }) {
-                    crate::wayland::set_window_output(&window, &restore_output);
-                }
-                session.wayland.space.relocate_element(&window, location);
-            }
-        }
-        session.fullscreen.remove(&surface);
-        session.render.fullscreen_textures.remove(&surface);
+        end_fullscreen_now(session, &surface, origin);
     }
 }
 
-pub(crate) fn forget_destroyed_cluster_member<D: SessionDriver>(
+/// Take a window out of fullscreen without a transition, back at the place it
+/// had before.
+fn end_fullscreen_now<D: SessionDriver>(
     session: &mut Session<D>,
-    id: halley_core::field::NodeId,
+    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+    origin: crate::wayland::fullscreen::FullscreenOrigin,
 ) {
-    let work_area = session
-        .nodes
-        .record(id)
-        .and_then(|record| {
+    let restore = session.fullscreen.restore_location(surface);
+    let window = session
+        .windows
+        .id_for_surface(surface)
+        .and_then(|id| session.windows.record(id))
+        .map(|record| record.window.clone())
+        .or_else(|| {
             session
                 .wayland
                 .space
-                .outputs()
-                .find(|output| output.name() == record.output)
-        })
-        .map(|output| smithay::desktop::layer_map_for_output(output).non_exclusive_zone());
-    if let Some(work_area) = work_area {
-        session.clusters.forget_destroyed_member_animated(
-            session.nodes.field_mut(),
-            id,
-            work_area,
-            crate::frame_clock::monotonic_now(),
-        );
-    } else {
+                .elements()
+                .find(|window| {
+                    window
+                        .wl_surface()
+                        .is_some_and(|candidate| candidate.as_ref() == surface)
+                })
+                .cloned()
+        });
+    if let Some(window) = window {
+        if let Some(toplevel) = window.toplevel() {
+            session.fullscreen.unrequest(&session.wayland, toplevel);
+        } else if origin == crate::wayland::fullscreen::FullscreenOrigin::Maximize {
+            crate::xwayland::restore_maximized_window(session, &window);
+        } else {
+            crate::xwayland::set_window_fullscreen(session, &window, false);
+        }
+        if let Some((location, restore_output)) = restore {
+            if let Some(restore_output) = restore_output.as_deref().and_then(|name| {
+                session
+                    .wayland
+                    .space
+                    .outputs()
+                    .find(|candidate| candidate.name() == name)
+                    .cloned()
+            }) {
+                crate::wayland::set_window_output(&window, &restore_output);
+            }
+            session.wayland.space.relocate_element(&window, location);
+            // On a hidden workspace its place is in its record.
+            if let Some(id) = session.windows.id_for_surface(surface)
+                && let Some(record) = session.windows.record(id)
+                && record.parked.is_some()
+            {
+                let output = restore_output.unwrap_or_else(|| record.output.clone());
+                session.windows.place_offstage(id, &output, location);
+            }
+        }
+    }
+    session.fullscreen.remove(surface);
+    session.render.fullscreen_textures.remove(surface);
+}
+
+/// Take a window out of fullscreen and maximized without a transition, for a
+/// caller that shows it leaving in its own way.
+pub(super) fn end_presentation_now<D: SessionDriver>(
+    session: &mut Session<D>,
+    record: &crate::window::records::WindowRecord,
+) {
+    if let Some(origin) = session.fullscreen.origin(&record.surface) {
+        end_fullscreen_now(session, &record.surface, origin);
+    }
+    if let Some(restore) = session.maximize.take_restore(&record.surface) {
+        session.render.fullscreen_textures.remove(&record.surface);
+        configure_field_geometry(session, &restore);
+        if record.parked.is_none() {
+            let _ = session.cameras.apply_field_maximize(&record.output, None);
+        }
+    }
+    if let Some(parked) = record.parked {
         session
-            .clusters
-            .forget_destroyed_member(session.nodes.field_mut(), id);
+            .cameras
+            .release_parked(&record.output, parked.workspace);
     }
 }
 
@@ -340,9 +328,9 @@ pub(super) fn toggle_focused_field_maximize<D: SessionDriver>(
     let _ = toggle_field_maximize(session, record);
 }
 
-/// Window actions follow the compositor's live client focus first. The node
+/// Window actions follow the compositor's live client focus first. The window
 /// focus is persistent by design and can lag briefly during hover transitions;
-/// using it first made maximize/fullscreen target an older cluster member.
+/// using it first made maximize/fullscreen target an older window.
 pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
     session: &mut Session<D>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -352,14 +340,16 @@ pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
     // double-click state request. Retire that pending move first so maximize
     // and unmaximize use the same transaction as the title-bar button.
     cancel_grab_for_surface(session, surface);
+    if parking::defer_maximized(session, surface, maximized) {
+        return false;
+    }
     if session.maximize.contains(surface) == maximized {
         return false;
     }
     let Some(record) = session
-        .nodes
+        .windows
         .id_for_surface(surface)
-        .and_then(|id| session.nodes.record(id))
-        .filter(|record| !record.collapsed)
+        .and_then(|id| session.windows.record(id))
         .cloned()
     else {
         return false;
@@ -369,7 +359,7 @@ pub(crate) fn set_surface_field_maximized<D: SessionDriver>(
 
 pub(super) fn toggle_field_maximize<D: SessionDriver>(
     session: &mut Session<D>,
-    record: crate::nodes::NodeRecord,
+    record: crate::window::records::WindowRecord,
 ) -> bool {
     let output_name =
         crate::wayland::window_output_name(&record.window).unwrap_or_else(|| record.output.clone());
@@ -408,13 +398,12 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
     if entering {
         session.cameras.cancel_queued_field_center(&output_name);
     }
-    let workspace = presentation_workspace_for_surface(session, &record.surface);
+    let workspace = session.workspaces.showing(&output_name);
     // A maximize entry owns the original windowed placement for its entire
     // lifetime, including an in-flight unmaximize/re-maximize reversal. The
     // live Space geometry is already the maximized configure by the time a
     // client requests unmaximize and must never replace this snapshot.
     let tracked_restore = session.maximize.restore(&record.surface);
-    let cluster_restore = cluster_presentation_restore(session, &record.surface, now, entering);
     let inherited_restore = session.fullscreen.restore_placement(&record.surface);
     let inherited_restore_output_rect = session
         .fullscreen
@@ -423,7 +412,6 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
         .as_ref()
         .map(|restore| restore.geometry)
         .or_else(|| inherited_restore.as_ref().map(|(geometry, _)| *geometry))
-        .or_else(|| cluster_restore.as_ref().map(|restore| restore.geometry))
         .or_else(|| session.wayland.space.element_geometry(&record.window))
     else {
         return false;
@@ -432,26 +420,17 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
         .as_ref()
         .map(|restore| restore.output.clone())
         .or_else(|| inherited_restore.and_then(|(_, output)| output))
-        .or_else(|| {
-            cluster_restore
-                .as_ref()
-                .map(|restore| restore.output.clone())
-        })
         .unwrap_or_else(|| output_name.clone());
 
     let handoff_from_fullscreen = session.fullscreen.has_presentation(&record.surface, now);
     let handoff_output_rect = handoff_from_fullscreen
         .then(|| presented_window_rect(session, &record.window, &target_output, now))
         .flatten();
-    let presentation_output = cluster_restore
-        .as_ref()
-        .and_then(|restore| restore.presentation_output)
-        .or(inherited_restore_output_rect)
-        .or_else(|| {
-            entering
-                .then(|| presented_window_rect(session, &record.window, &target_output, now))
-                .flatten()
-        });
+    let presentation_output = inherited_restore_output_rect.or_else(|| {
+        entering
+            .then(|| presented_window_rect(session, &record.window, &target_output, now))
+            .flatten()
+    });
     if session.maximize.animations_enabled() {
         let textures = &mut session.render.fullscreen_textures;
         let capture = session.driver.with_renderer(|renderer| {
@@ -462,7 +441,7 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
             )
         });
         if let Err(err) = capture {
-            eventline::warn!("maximize: failed to capture previous window texture: {err}");
+            tracing::warn!("maximize: failed to capture previous window texture: {err}");
         }
     }
     cancel_grab_for_surface(session, &record.surface);
@@ -546,69 +525,6 @@ pub(super) fn toggle_field_maximize<D: SessionDriver>(
     true
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct ClusterPresentationRestore {
-    pub(crate) geometry: Rectangle<i32, Logical>,
-    pub(crate) output: String,
-    pub(crate) presentation_output: Option<Rectangle<i32, smithay::utils::Physical>>,
-}
-
-pub(crate) fn cluster_presentation_restore<D: SessionDriver>(
-    session: &Session<D>,
-    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-    now: std::time::Duration,
-    entering: bool,
-) -> Option<ClusterPresentationRestore> {
-    let id = session.nodes.id_for_surface(surface)?;
-    let cluster = session.clusters.cluster_for_member(id)?;
-    let metadata = session.clusters.metadata(cluster)?;
-    (session.clusters.active_on(&metadata.output) == Some(cluster)).then_some(())?;
-    let output = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == metadata.output)?;
-    let output_geometry = session.wayland.space.output_geometry(output)?;
-    let work_area = smithay::desktop::layer_map_for_output(output).non_exclusive_zone();
-    let target = session.clusters.workspace_surface_target_for(
-        id,
-        &metadata.output,
-        work_area,
-        output_geometry,
-    )?;
-    let window = session.nodes.record(id)?.window.clone();
-    let geometry = if session.clusters.member_layout(id)
-        == Some(halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Tiling)
-    {
-        crate::titlebar::client_rect_for_outer(
-            &window,
-            target.geometry,
-            &session.settings.decorations,
-            &session.settings.font,
-        )
-    } else {
-        target.geometry
-    };
-    let tiled = Rectangle::new(
-        (geometry.loc - output_geometry.loc).to_physical(1),
-        geometry.size.to_physical(1),
-    );
-    // Entry must start at the member's live, possibly animated tile. Exit
-    // must finish at the latest layout target rather than reusing the current
-    // fullscreen/maximized rectangle as its windowed endpoint.
-    let presented = Some(
-        entering
-            .then(|| presented_window_rect(session, &window, output, now))
-            .flatten()
-            .unwrap_or(tiled),
-    );
-    Some(ClusterPresentationRestore {
-        geometry,
-        output: metadata.output.clone(),
-        presentation_output: presented,
-    })
-}
-
 pub(crate) fn presented_window_rect<D: SessionDriver>(
     session: &Session<D>,
     window: &smithay::desktop::Window,
@@ -619,19 +535,15 @@ pub(crate) fn presented_window_rect<D: SessionDriver>(
         crate::presentation::window::WindowVisualContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: Some(&session.clusters),
-            nodes: Some(&session.nodes),
             output,
             window_animations: &session.window_animations,
             fullscreen: &session.fullscreen,
             maximize: &session.maximize,
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
             now,
         },
         window,
     )
-    .map(|visual| visual.animated_rect)
+    .map(|visual| visual.resting_rect)
 }
 
 pub(crate) fn configure_field_geometry<D: SessionDriver>(
@@ -639,9 +551,9 @@ pub(crate) fn configure_field_geometry<D: SessionDriver>(
     request: &crate::presentation::maximize::FieldRestore,
 ) {
     let Some(window) = session
-        .nodes
+        .windows
         .id_for_surface(&request.surface)
-        .and_then(|id| session.nodes.record(id))
+        .and_then(|id| session.windows.record(id))
         .map(|record| record.window.clone())
     else {
         return;
@@ -659,6 +571,21 @@ pub(crate) fn configure_field_geometry<D: SessionDriver>(
         .wayland
         .space
         .relocate_element(&window, request.geometry.loc);
+    // A window on a hidden workspace keeps its place in its record instead.
+    if let Some(id) = session
+        .windows
+        .id_for_surface(&request.surface)
+        .filter(|id| {
+            session
+                .windows
+                .record(*id)
+                .is_some_and(|record| record.parked.is_some())
+        })
+    {
+        session
+            .windows
+            .place_offstage(id, &request.output, request.geometry.loc);
+    }
     if let Some(toplevel) = window.toplevel() {
         let maximized = session.maximize.contains(&request.surface);
         toplevel.with_pending_state(|pending| {

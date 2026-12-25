@@ -4,20 +4,10 @@ use std::fmt;
 use rune_cfg::RuneConfig;
 use rune_cfg::ast::{ObjectItem, Value};
 
-/// Commands launched as part of the compositor session lifecycle.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StartupCluster {
-    pub name: String,
-    pub members: Vec<String>,
-    pub layout: Option<crate::ClusterLayout>,
-    pub output: Option<String>,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Autostart {
     pub once: Vec<String>,
     pub on_reload: Vec<String>,
-    pub clusters: Vec<StartupCluster>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +20,12 @@ impl fmt::Display for LaunchConfigError {
 }
 
 impl std::error::Error for LaunchConfigError {}
+
+impl From<LaunchConfigError> for crate::problem::Problem {
+    fn from(error: LaunchConfigError) -> Self {
+        Self::found_in_message(error.0)
+    }
+}
 
 /// Parses optional environment overrides for applications launched by Halley.
 ///
@@ -62,7 +58,6 @@ pub fn parse_autostart(config: &RuneConfig) -> Result<Autostart, LaunchConfigErr
         return Ok(Autostart::default());
     };
     let mut autostart = Autostart::default();
-    let mut cluster_counts = BTreeMap::<Option<String>, usize>::new();
     for item in fields {
         let ObjectItem::Assign(directive, value) = item else {
             continue;
@@ -84,23 +79,8 @@ pub fn parse_autostart(config: &RuneConfig) -> Result<Autostart, LaunchConfigErr
                     autostart.on_reload.push(command.to_string());
                 }
             }
-            "cluster" => {
-                let Value::Object(fields) = value else {
-                    return Err(LaunchConfigError(
-                        "autostart.cluster must be a block".to_string(),
-                    ));
-                };
-                let cluster = parse_startup_cluster(&fields)?;
-                let count = cluster_counts.entry(cluster.output.clone()).or_default();
-                *count += 1;
-                if *count > 10 {
-                    let output = cluster.output.as_deref().unwrap_or("the primary output");
-                    return Err(LaunchConfigError(format!(
-                        "autostart configures more than 10 clusters for {output}"
-                    )));
-                }
-                autostart.clusters.push(cluster);
-            }
+            // Retired: a startup cluster is ignored and starts nothing.
+            "cluster" => {}
             _ => {
                 return Err(LaunchConfigError(format!(
                     "autostart: unsupported directive {directive:?}"
@@ -109,104 +89,6 @@ pub fn parse_autostart(config: &RuneConfig) -> Result<Autostart, LaunchConfigErr
         }
     }
     Ok(autostart)
-}
-
-fn parse_startup_cluster(fields: &[ObjectItem]) -> Result<StartupCluster, LaunchConfigError> {
-    let mut name = None;
-    let mut members = None;
-    let mut layout = None;
-    let mut output = None;
-    for item in fields {
-        let ObjectItem::Assign(key, value) = item else {
-            return Err(LaunchConfigError(
-                "conditionals are not supported inside autostart.cluster".to_string(),
-            ));
-        };
-        match key.as_str() {
-            "name" => {
-                let Value::String(value) = value else {
-                    return Err(LaunchConfigError(
-                        "autostart.cluster.name must be a string".to_string(),
-                    ));
-                };
-                let value = value.trim();
-                if value.is_empty() {
-                    return Err(LaunchConfigError(
-                        "autostart.cluster.name must not be empty".to_string(),
-                    ));
-                }
-                name = Some(value.to_string());
-            }
-            "members" => {
-                let Value::Array(values) = value else {
-                    return Err(LaunchConfigError(
-                        "autostart.cluster.members must be an array of command strings".to_string(),
-                    ));
-                };
-                let mut commands = Vec::with_capacity(values.len());
-                for value in values {
-                    let Value::String(command) = value else {
-                        return Err(LaunchConfigError(
-                            "autostart.cluster.members accepts only command strings".to_string(),
-                        ));
-                    };
-                    let command = command.trim();
-                    if command.is_empty() {
-                        return Err(LaunchConfigError(
-                            "autostart.cluster.members commands must not be empty".to_string(),
-                        ));
-                    }
-                    commands.push(command.to_string());
-                }
-                members = Some(commands);
-            }
-            "layout" => {
-                let Value::String(value) = value else {
-                    return Err(LaunchConfigError(
-                        r#"autostart.cluster.layout must be "tiling" or "stacking""#.to_string(),
-                    ));
-                };
-                layout = Some(match value.trim() {
-                    "tiling" => crate::ClusterLayout::Tiling,
-                    "stacking" => crate::ClusterLayout::Stacking,
-                    _ => {
-                        return Err(LaunchConfigError(
-                            r#"autostart.cluster.layout must be "tiling" or "stacking""#
-                                .to_string(),
-                        ));
-                    }
-                });
-            }
-            "output" => {
-                let Value::String(value) = value else {
-                    return Err(LaunchConfigError(
-                        "autostart.cluster.output must be a non-empty string".to_string(),
-                    ));
-                };
-                let value = value.trim();
-                if value.is_empty() {
-                    return Err(LaunchConfigError(
-                        "autostart.cluster.output must be a non-empty string".to_string(),
-                    ));
-                }
-                output = Some(value.to_string());
-            }
-            _ => {
-                return Err(LaunchConfigError(format!(
-                    "autostart.cluster: unsupported field {key:?}"
-                )));
-            }
-        }
-    }
-    Ok(StartupCluster {
-        name: name
-            .ok_or_else(|| LaunchConfigError("autostart.cluster requires name".to_string()))?,
-        members: members.ok_or_else(|| {
-            LaunchConfigError("autostart.cluster requires members array".to_string())
-        })?,
-        layout,
-        output,
-    })
 }
 
 fn section(config: &RuneConfig, name: &str) -> Result<Option<Vec<ObjectItem>>, LaunchConfigError> {
@@ -275,36 +157,22 @@ end
     }
 
     #[test]
-    fn startup_clusters_parse_compact_command_arrays() {
+    fn startup_clusters_are_retired_and_start_nothing() {
         let autostart = parse_autostart(&parse(
             r#"
 autostart:
   cluster:
     name "Development"
     members ["foot" "firefox --new-window"]
-  end
-  cluster:
-    name "Scratch"
-    members []
     layout "stacking"
-    output "DP-2"
   end
+  once "waybar"
 end
 "#,
         ))
         .unwrap();
 
-        assert_eq!(autostart.clusters.len(), 2);
-        assert_eq!(
-            autostart.clusters[0].members,
-            ["foot", "firefox --new-window"]
-        );
-        assert_eq!(autostart.clusters[0].layout, None);
-        assert!(autostart.clusters[1].members.is_empty());
-        assert_eq!(
-            autostart.clusters[1].layout,
-            Some(crate::ClusterLayout::Stacking)
-        );
-        assert_eq!(autostart.clusters[1].output.as_deref(), Some("DP-2"));
+        assert_eq!(autostart.once, ["waybar"]);
+        assert!(autostart.on_reload.is_empty());
     }
 }

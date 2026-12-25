@@ -10,10 +10,18 @@ use smithay::utils::{Physical, Point, Rectangle};
 const MAX_OVERSHOOT_SCALE: f64 = 1.08;
 
 pub(crate) mod close;
+mod decay;
+mod fade;
+mod glide;
 mod launch;
 mod motion;
 mod movement;
+mod rise;
 
+pub(crate) use decay::scale_in_frame;
+pub use decay::{DecayReturn, DecayTarget, DecayVisual};
+pub(crate) use fade::{Way, way_out};
+pub(crate) use glide::{RectGlide, motion, scaled};
 pub(crate) use motion::MotionTimeline;
 
 #[derive(Clone, Copy, Debug)]
@@ -21,16 +29,17 @@ struct WindowOpenTimeline {
     motion: MotionTimeline,
     motion_config: AnimationMotion,
     animation_type: WindowOpenAnimationType,
+    rise: rise::Rise,
     launch_origin: Option<Point<f64, Physical>>,
     geometry: Option<RectTransition>,
     shader_pixels: bool,
     random_seed: f32,
-    waiting_since: Option<Duration>,
+    /// Something else moves the window now, so only the fade goes on.
+    in_hand: bool,
 }
 
 impl WindowOpenTimeline {
     fn visual_at(self, now: Duration, bounds: Rectangle<i32, Physical>) -> WindowOpenVisual {
-        let now = self.waiting_since.unwrap_or(now);
         let sample = self.motion.sample_at(now);
         let raw_progress = sample.value;
         let progress = raw_progress.clamp(0.0, 1.0);
@@ -44,11 +53,18 @@ impl WindowOpenTimeline {
                 }
                 WindowOpenAnimationType::Fade => (1.0, progress.clamp(0.0, 1.0) as f32),
                 WindowOpenAnimationType::Launch => (1.0, launch::alpha(sample.linear_progress)),
+                WindowOpenAnimationType::Rise => (1.0, rise::alpha(self.motion_config, sample)),
+                // Its shader did not load.
+                WindowOpenAnimationType::Unfold => (1.0, 1.0),
             }
         };
         let destination = self
             .geometry
             .map(|geometry| geometry.rect_at(now).round())
+            .or_else(|| {
+                let rises = self.animation_type == WindowOpenAnimationType::Rise && !shader_pixels;
+                rises.then(|| self.rise.rect(bounds, raw_progress).round())
+            })
             .or_else(|| {
                 let traveling = self.animation_type == WindowOpenAnimationType::Launch
                     && !self.motion.is_finished_at(now);
@@ -60,6 +76,11 @@ impl WindowOpenTimeline {
                     }
                 })
             });
+        let (scale, destination) = if self.in_hand {
+            (1.0, None)
+        } else {
+            (scale, destination)
+        };
         WindowOpenVisual {
             scale,
             alpha,
@@ -72,8 +93,7 @@ impl WindowOpenTimeline {
     }
 
     fn is_finished_at(self, now: Duration) -> bool {
-        self.waiting_since.is_none()
-            && self.motion.is_finished_at(now)
+        self.motion.is_finished_at(now)
             && self
                 .geometry
                 .is_none_or(|geometry| geometry.is_finished_at(now))
@@ -102,6 +122,13 @@ impl WindowOpenTimeline {
                     )
                 }
             }
+            None if self.animation_type == WindowOpenAnimationType::Rise && !self.shader_pixels => {
+                (
+                    self.rise.rect(current_bounds, self.motion.value_at(now)),
+                    self.rise
+                        .velocity(current_bounds, self.motion.velocity_at(now)),
+                )
+            }
             None => {
                 let scale = self.scale_at(now);
                 let scale_velocity = self.scale_velocity_at(now);
@@ -127,8 +154,7 @@ impl WindowOpenTimeline {
         let motion = self.motion.value_at(now).clamp(0.0, MAX_OVERSHOOT_SCALE);
         match self.animation_type {
             WindowOpenAnimationType::CenterOut => motion,
-            WindowOpenAnimationType::Fade => 1.0,
-            WindowOpenAnimationType::Launch => 1.0,
+            _ => 1.0,
         }
     }
 
@@ -143,7 +169,7 @@ impl WindowOpenTimeline {
         let velocity = self.motion.velocity_at(now);
         match self.animation_type {
             WindowOpenAnimationType::CenterOut => velocity,
-            WindowOpenAnimationType::Fade | WindowOpenAnimationType::Launch => 0.0,
+            _ => 0.0,
         }
     }
 }
@@ -253,15 +279,6 @@ impl RectTransition {
         }
     }
 
-    /// Fraction of the distance every axis has actually travelled, following
-    /// the configured curve rather than wall-clock time.
-    fn completion_at(self, now: Duration) -> f64 {
-        [self.x, self.y, self.width, self.height]
-            .into_iter()
-            .map(|timeline| timeline.completion_at(now))
-            .fold(1.0, f64::min)
-    }
-
     fn is_finished_at(self, now: Duration) -> bool {
         self.x.is_finished_at(now)
             && self.y.is_finished_at(now)
@@ -327,54 +344,24 @@ impl WindowOpenVisual {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct ArrangeTimeline {
-    geometry: RectTransition,
-}
-
-impl ArrangeTimeline {
-    fn between(
-        motion: AnimationMotion,
-        now: Duration,
-        start: Rectangle<i32, Physical>,
-        target: Rectangle<i32, Physical>,
-        velocity: VisualRect,
-    ) -> Self {
-        Self {
-            geometry: RectTransition::between(
-                motion,
-                now,
-                VisualRect::from(start),
-                VisualRect::from(target),
-                velocity,
-            ),
-        }
-    }
-
-    fn rect_at(self, now: Duration) -> Rectangle<i32, Physical> {
-        self.geometry.rect_at(now).round()
-    }
-
-    fn velocity_at(self, now: Duration) -> VisualRect {
-        self.geometry.velocity_at(now)
-    }
-
-    /// Eased so texture blends advance with the visible motion; a linear
-    /// clock changed the content before the frame had visibly moved.
-    fn completion_at(self, now: Duration) -> f64 {
-        self.geometry.completion_at(now)
-    }
-
-    fn is_finished_at(self, now: Duration) -> bool {
-        self.geometry.is_finished_at(now)
-    }
+/// A window that shrinks and fades out as another one covers the monitor.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StepBack {
+    /// It follows the motion of this window, so the two are never apart.
+    pub cover: WlSurface,
+    /// Its size once it is gone.
+    pub scale: f64,
 }
 
 pub struct WindowAnimations {
     config: Animations,
     opening: HashMap<WlSurface, WindowOpenTimeline>,
-    arranging: HashMap<WlSurface, ArrangeTimeline>,
     moving: HashMap<WlSurface, movement::MoveTimeline>,
+    decaying: HashMap<WlSurface, decay::DecayTimeline>,
+    landing: HashMap<WlSurface, glide::Landing>,
+    /// Windows that step back for one that covers their monitor.
+    stepping_back: HashMap<String, HashMap<WlSurface, StepBack>>,
+    fading: HashMap<WlSurface, fade::Fade>,
 }
 
 impl WindowAnimations {
@@ -382,9 +369,26 @@ impl WindowAnimations {
         Self {
             config,
             opening: HashMap::new(),
-            arranging: HashMap::new(),
             moving: HashMap::new(),
+            decaying: HashMap::new(),
+            landing: HashMap::new(),
+            stepping_back: HashMap::new(),
+            fading: HashMap::new(),
         }
+    }
+
+    #[allow(clippy::mutable_key_type)]
+    pub(crate) fn step_back(&mut self, output: &str, windows: HashMap<WlSurface, StepBack>) {
+        if windows.is_empty() {
+            self.stepping_back.remove(output);
+        } else {
+            self.stepping_back.insert(output.to_string(), windows);
+        }
+    }
+
+    pub(crate) fn stepping_back(&self, surface: &WlSurface) -> Option<&StepBack> {
+        let mut monitors = self.stepping_back.values();
+        monitors.find_map(|windows| windows.get(surface))
     }
 
     pub fn start(&mut self, surface: WlSurface, now: Duration) -> bool {
@@ -409,31 +413,14 @@ impl WindowAnimations {
             motion: MotionTimeline::new(config.motion, now),
             motion_config: config.motion,
             animation_type: config.animation_type,
+            rise: rise::Rise::new(config.scale, config.distance),
             launch_origin,
             geometry: None,
-            shader_pixels: config.custom_shader.is_some(),
+            shader_pixels: config.custom_shader.is_some()
+                || config.animation_type == WindowOpenAnimationType::Unfold,
             random_seed: animation_seed(),
-            waiting_since: None,
+            in_hand: false,
         });
-        true
-    }
-
-    /// A restored X11 frame may replace its surface and arrive after the
-    /// shortcut. Keep the initial visual until that surface has pixels.
-    pub(crate) fn defer_opening_until_commit(&mut self, surface: &WlSurface, now: Duration) {
-        if let Some(timeline) = self.opening.get_mut(surface) {
-            timeline.waiting_since = Some(now);
-        }
-    }
-
-    pub(crate) fn opening_committed(&mut self, surface: &WlSurface, now: Duration) -> bool {
-        let Some(timeline) = self.opening.get_mut(surface) else {
-            return false;
-        };
-        if timeline.waiting_since.take().is_none() {
-            return false;
-        }
-        timeline.motion = MotionTimeline::new(timeline.motion_config, now);
         true
     }
 
@@ -451,74 +438,8 @@ impl WindowAnimations {
         let Some(timeline) = self.opening.get_mut(surface) else {
             return false;
         };
-        if timeline.waiting_since.is_some() {
-            return false;
-        }
         timeline.retarget(now, current_bounds, target_bounds);
         true
-    }
-
-    /// Starts or reverses one compositor-owned Field arrangement.
-    ///
-    /// An in-flight transition contributes its current velocity so rapid
-    /// toggle reversals remain continuous instead of restarting from rest.
-    pub fn arrange(
-        &mut self,
-        surface: WlSurface,
-        now: Duration,
-        current_bounds: Rectangle<i32, Physical>,
-        target_bounds: Rectangle<i32, Physical>,
-    ) -> bool {
-        self.moving.remove(&surface);
-        let config = self.config.arrange;
-        if !self.config.enabled || !config.enabled || current_bounds == target_bounds {
-            self.arranging.remove(&surface);
-            return false;
-        }
-        let velocity = self
-            .arranging
-            .get(&surface)
-            .filter(|timeline| !timeline.is_finished_at(now))
-            .map_or(
-                VisualRect {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 0.0,
-                    height: 0.0,
-                },
-                |timeline| timeline.velocity_at(now),
-            );
-        self.arranging.insert(
-            surface,
-            ArrangeTimeline::between(config.motion, now, current_bounds, target_bounds, velocity),
-        );
-        true
-    }
-
-    pub fn arrange_visual(
-        &self,
-        surface: &WlSurface,
-        now: Duration,
-    ) -> Option<Rectangle<i32, Physical>> {
-        self.arranging
-            .get(surface)
-            .map(|timeline| timeline.rect_at(now))
-    }
-
-    pub fn arrange_completion(&self, surface: &WlSurface, now: Duration) -> Option<f64> {
-        self.arranging
-            .get(surface)
-            .map(|timeline| timeline.completion_at(now))
-    }
-
-    pub fn is_arranging(&self, surface: &WlSurface, now: Duration) -> bool {
-        self.arranging
-            .get(surface)
-            .is_some_and(|timeline| !timeline.is_finished_at(now))
-    }
-
-    pub fn has_arrange_timeline(&self, surface: &WlSurface) -> bool {
-        self.arranging.contains_key(surface)
     }
 
     /// Updates policy for future windows without disturbing animations
@@ -539,36 +460,47 @@ impl WindowAnimations {
     }
 
     pub fn is_opening(&self, surface: &WlSurface, now: Duration) -> bool {
-        self.opening.get(surface).is_some_and(|timeline| {
-            timeline.waiting_since.is_none() && !timeline.is_finished_at(now)
-        })
+        self.opening
+            .get(surface)
+            .is_some_and(|timeline| !timeline.is_finished_at(now))
     }
 
     pub fn is_animating(&self, surface: &WlSurface, now: Duration) -> bool {
         self.is_opening(surface, now)
-            || self.is_arranging(surface, now)
             || self.is_moving(surface, now)
+            || self
+                .landing
+                .get(surface)
+                .is_some_and(|landing| !landing.finished(now))
     }
 
     pub fn remove(&mut self, surface: &WlSurface) {
         self.moving.remove(surface);
         self.opening.remove(surface);
-        self.arranging.remove(surface);
+        self.decaying.remove(surface);
+        self.landing.remove(surface);
+        for windows in self.stepping_back.values_mut() {
+            windows.remove(surface);
+        }
+        self.fading.remove(surface);
     }
 
-    /// Retires finished timelines and reports whether an arrangement was
-    /// removed. Arrangement snapshots are rendered through the endpoint frame;
-    /// callers need this signal to schedule one more frame from the live client
-    /// geometry after that presentation state is dropped.
+    /// Retires finished timelines and reports whether a movement, a landing
+    /// or a return from Decay was removed.
+    /// Callers need this signal to schedule one more frame from the live
+    /// client geometry after that presentation state is dropped.
     pub fn cleanup(&mut self, now: Duration) -> bool {
         self.opening
             .retain(|_, timeline| !timeline.is_finished_at(now));
         let moving_before = self.moving.len();
         self.moving.retain(|_, timeline| !timeline.finished(now));
-        let arranging_before = self.arranging.len();
-        self.arranging
-            .retain(|_, timeline| !timeline.is_finished_at(now));
-        self.arranging.len() != arranging_before || self.moving.len() != moving_before
+        let decaying_before = self.decaying.len();
+        self.decaying.retain(|_, timeline| !timeline.finished(now));
+        let landing_before = self.landing.len();
+        self.landing.retain(|_, landing| !landing.finished(now));
+        self.moving.len() != moving_before
+            || self.decaying.len() != decaying_before
+            || self.landing.len() != landing_before
     }
 }
 
@@ -666,12 +598,50 @@ mod tests {
             motion: MotionTimeline::new(motion_config, Duration::from_secs(1)),
             motion_config,
             animation_type,
+            rise: rise::Rise::new(0.9, 20),
             launch_origin: None,
             geometry: None,
             shader_pixels: false,
             random_seed: 0.0,
-            waiting_since: None,
+            in_hand: false,
         }
+    }
+
+    #[test]
+    fn a_window_taken_in_hand_while_opening_only_goes_on_fading() {
+        for animation_type in [
+            WindowOpenAnimationType::Rise,
+            WindowOpenAnimationType::CenterOut,
+            WindowOpenAnimationType::Launch,
+            WindowOpenAnimationType::Fade,
+        ] {
+            let mut opening = timeline(animation_type, AnimationCurve::Linear);
+            let now = Duration::from_millis(1100);
+            let before = opening.visual_at(now, rect(400, 200));
+            opening.in_hand = true;
+            let after = opening.visual_at(now, rect(400, 200));
+            assert_eq!(after.alpha(), before.alpha());
+            let place = rect(400, 200);
+            assert_eq!(after.transform_rect(place, place), place);
+        }
+    }
+
+    #[test]
+    fn a_rising_window_that_moves_goes_on_from_where_it_is() {
+        let mut rising = timeline(WindowOpenAnimationType::Rise, AnimationCurve::Linear);
+        let bounds = rect(400, 200);
+        let half = Duration::from_millis(1150);
+        let seen = rising
+            .visual_at(half, bounds)
+            .transform_rect(bounds, bounds);
+        assert_eq!(seen, Rectangle::new((10, 15).into(), (380, 190).into()));
+        let target = Rectangle::new((1000, 0).into(), (800, 600).into());
+        rising.retarget(half, bounds, target);
+        let same = rising.visual_at(half, target);
+        assert_eq!(same.transform_rect(target, target), seen);
+        let end = rising.visual_at(Duration::from_secs(3), target);
+        assert_eq!(end.transform_rect(target, target), target);
+        assert_eq!(end.alpha(), 1.0);
     }
 
     fn launch_timeline(origin: Point<f64, Physical>) -> WindowOpenTimeline {
@@ -729,42 +699,14 @@ mod tests {
         };
         let mut animations = WindowAnimations::new(config);
         let requested = Duration::from_secs(1);
-        let ready = Duration::from_secs(10);
         let bounds = rect(800, 600);
         let origin = Some(Point::from((150.0, 200.0)));
         assert!(animations.start_with_origin(previous.clone(), requested, origin));
-        animations.defer_opening_until_commit(&previous, requested);
-        animations.cleanup(ready);
-        assert_eq!(
-            animations
-                .visual(&previous, ready, bounds)
-                .unwrap()
-                .progress(),
-            0.0
-        );
-        assert!(
-            !animations.is_animating(&previous, ready),
-            "waiting for a client must not spin frames"
-        );
-        assert!(!animations.retarget(&previous, ready, bounds, rect(1000, 800)));
-
         animations.reassociate_opening(&previous, &restored);
-        assert!(animations.visual(&previous, ready, bounds).is_none());
+        assert!(animations.visual(&previous, requested, bounds).is_none());
         assert_eq!(animations.opening[&restored].launch_origin, origin);
-        assert!(animations.opening_committed(&restored, ready));
-        assert!(animations.is_opening(&restored, ready));
-        assert_eq!(
-            animations
-                .visual(&restored, ready, bounds)
-                .unwrap()
-                .progress(),
-            0.0
-        );
-        let middle = ready + Duration::from_millis(150);
-        assert!(
-            !animations.opening_committed(&restored, middle),
-            "later commits must not restart the animation"
-        );
+        assert!(animations.is_opening(&restored, requested));
+        let middle = requested + Duration::from_millis(150);
         assert_eq!(
             animations
                 .visual(&restored, middle, bounds)
@@ -775,13 +717,7 @@ mod tests {
         animations.reassociate_opening(&restored, &restored);
         assert!(animations.is_opening(&restored, middle));
 
-        // Collapsing again cancels the restore, including one still waiting
-        // for a buffer, so another restore can start a fresh timeline.
         animations.remove(&restored);
-        assert!(animations.start(restored.clone(), middle));
-        animations.defer_opening_until_commit(&restored, middle);
-        animations.remove(&restored);
-        assert!(!animations.opening_committed(&restored, ready + Duration::from_secs(1)));
         assert!(animations.start(restored.clone(), middle));
         animations.cleanup(middle + Duration::from_millis(300));
         assert!(
@@ -909,63 +845,6 @@ mod tests {
         animation.retarget(now, windowed, fullscreen);
 
         assert_eq!(animation.visual_at(now, fullscreen).alpha(), alpha);
-    }
-
-    #[test]
-    fn arrange_timeline_interpolates_position_and_size() {
-        let motion = AnimationMotion::Easing(EasingMotion {
-            duration_ms: 300,
-            curve: AnimationCurve::Linear,
-        });
-        let start = Rectangle::new((100, 50).into(), (800, 600).into());
-        let target = Rectangle::new((0, 0).into(), (1200, 900).into());
-        let zero = VisualRect {
-            x: 0.0,
-            y: 0.0,
-            width: 0.0,
-            height: 0.0,
-        };
-        let timeline = ArrangeTimeline::between(motion, Duration::ZERO, start, target, zero);
-
-        assert_eq!(timeline.rect_at(Duration::ZERO), start);
-        assert_eq!(
-            timeline.rect_at(Duration::from_millis(150)),
-            Rectangle::new((50, 25).into(), (1000, 750).into())
-        );
-        assert_eq!(timeline.rect_at(Duration::from_millis(300)), target);
-        assert!(timeline.is_finished_at(Duration::from_millis(300)));
-    }
-
-    #[test]
-    fn arrange_reversal_starts_at_the_live_intermediate_rect() {
-        let motion = AnimationMotion::Easing(EasingMotion {
-            duration_ms: 300,
-            curve: AnimationCurve::EaseInOutCubic,
-        });
-        let start = Rectangle::new((100, 50).into(), (800, 600).into());
-        let target = Rectangle::new((0, 0).into(), (1200, 900).into());
-        let zero = VisualRect {
-            x: 0.0,
-            y: 0.0,
-            width: 0.0,
-            height: 0.0,
-        };
-        let forward = ArrangeTimeline::between(motion, Duration::ZERO, start, target, zero);
-        let reversed_at = Duration::from_millis(120);
-        let current = forward.rect_at(reversed_at);
-        let reversed = ArrangeTimeline::between(
-            motion,
-            reversed_at,
-            current,
-            start,
-            forward.velocity_at(reversed_at),
-        );
-
-        assert_eq!(reversed.rect_at(reversed_at), current);
-        assert_eq!(
-            reversed.rect_at(reversed_at + Duration::from_millis(300)),
-            start
-        );
     }
 
     #[test]

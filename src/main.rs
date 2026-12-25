@@ -6,7 +6,6 @@ mod appearance;
 mod autostart_log;
 mod backend;
 mod capture;
-mod clusters;
 mod config;
 mod cursor;
 mod frame_clock;
@@ -15,13 +14,12 @@ mod ime_policy;
 mod input;
 mod ipc;
 mod logging;
-mod nodes;
 mod presentation;
 mod render;
+mod rotating_log;
 mod session;
 mod shell;
 mod titlebar;
-mod trail;
 #[path = "wayland/dispatch.rs"]
 mod upstream_protocols;
 mod wayland;
@@ -79,7 +77,6 @@ fn main() {
         session::environment::prepare_session();
         session::tty::run(args.config_path);
     }
-    logging::flush();
 }
 
 #[derive(Default)]

@@ -25,11 +25,6 @@ fn native_alt_tab_preserves_visible_presentations_and_reveals_offscreen_targets(
     for visibility in ["visible", "partial", "outside"] {
         scenario(false, true, "client", visibility);
     }
-    for owner in ["client", "maximize"] {
-        for visibility in ["collapsed-visible", "collapsed-partial"] {
-            scenario(false, false, owner, visibility);
-        }
-    }
 }
 
 #[test]
@@ -97,22 +92,14 @@ fn scenario_with_animations(x11: bool, game: bool, owner: &str, visibility: &str
         native = Some((queue, state));
         None
     };
-    let source = fixture.node("Visibility owner");
+    let source = fixture.window("Visibility owner");
     let (_target_queue, _target_state) = native_window_named(
         &fixture,
         "Visibility target",
         "halley.test.visibility.target",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let target = fixture.node("Visibility target");
-    let collapsed = visibility.starts_with("collapsed-");
-    let visibility = visibility.strip_prefix("collapsed-").unwrap_or(visibility);
-    if collapsed {
-        fixture.ack(Request::Node(NodeRequest::Collapse {
-            selector: Some(NodeSelector::Id(target.id)),
-            output: None,
-        }));
-    }
+    let target = fixture.window("Visibility target");
     assert_eq!(source.output, target.output);
     request_native_focus(&mut fixture, source.id);
     if let Some((connection, source)) = &xsource {
@@ -208,16 +195,10 @@ fn scenario_with_animations(x11: bool, game: bool, owner: &str, visibility: &str
         "outside" => viewport[0] + viewport[2] + 80,
         _ => unreachable!(),
     };
-    fixture.ack(Request::Node(NodeRequest::MoveTo {
-        x: x + if collapsed { target_width / 2 } else { 0 },
-        y: viewport[1]
-            + 120
-            + if collapsed {
-                target.height as i32 / 2
-            } else {
-                0
-            },
-        selector: Some(NodeSelector::Id(target.id)),
+    fixture.ack(Request::Window(WindowRequest::MoveTo {
+        x,
+        y: viewport[1] + 120,
+        selector: Some(WindowSelector::Id(target.id)),
         output: None,
     }));
     let target_before = window(&input, target.id);
@@ -259,12 +240,10 @@ fn scenario_with_animations(x11: bool, game: bool, owner: &str, visibility: &str
                 current["view"], before["view"],
                 "visible target moved the camera"
             );
-            if !collapsed {
-                assert_eq!(
-                    selected["rect"], target_before["rect"],
-                    "visible target was centered"
-                );
-            }
+            assert_eq!(
+                selected["rect"], target_before["rect"],
+                "visible target was centered"
+            );
         }
         Some(())
     });

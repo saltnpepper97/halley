@@ -9,7 +9,6 @@ Three GitHub Actions workflows run on pull requests and manual dispatch:
 Pull request updates start one set of workflows; direct branch pushes do not.
 A branch without a pull request can be checked with manual dispatch. Each
 job uses a fresh GitHub-hosted VM.
-The Ubuntu jobs use 26.04 because the pinned Smithay needs libdisplay-info 0.3.
 
 The checks cover:
 
@@ -24,10 +23,10 @@ The checks cover:
   desktop feature set.
 - `nix flake check` on native x86_64 and aarch64 runners, including the package,
   its workspace tests, installed resources and NixOS module assertions.
-- Thirteen nested Wayland regressions covering Steam close response and recovery,
-  collapsed-window closure, disconnect cleanup, dialog focus and stacking,
-  offscreen pointer capture, fullscreen repainting and geometry, and
-  minimize/remap, plus touchpad scroll framing. They run sequentially under
+- Eleven nested Wayland regressions covering Steam close response and recovery,
+  disconnect cleanup, dialog focus and stacking,
+  offscreen pointer capture, fullscreen repainting and geometry,
+  refused minimize requests, workspaces, plus touchpad scroll framing. They run sequentially under
   headless Weston and Mesa llvmpipe, on a private D-Bus session, without a
   physical display or GPU.
 
@@ -185,19 +184,6 @@ client colours continue appearing in output captures. Host input remains
 isolated. Actual Minecraft capture and native DRM behaviour require separate
 testing in the installed compositor.
 
-## Bearings restore
-
-```sh
-HALLEY_TEST_WINIT_SERVER=/absolute/path/to/the/reported/executable \
-  cargo test --locked --test xwayland_disconnect bearings_restore \
-  -- --ignored --test-threads=1
-```
-
-Build the private server as described above. The test moves a real client off
-screen, collapses it, and clicks its Bearings chip through the production
-pointer handler with `node.click-collapsed-pan "never"`. One click must restore
-the window and bring it into view.
-
 ## X11 fullscreen video-mode changes
 
 ```sh
@@ -216,8 +202,8 @@ Game rules and ordinary-app controls cover:
 - Mod+F clears the fullscreen protocol state and restores the client's windowed
   size. Later client mode requests remain authoritative, without a persistent
   compositor override or a separate scaled-buffer window mode.
-- Ordinary windowed game frames, titlebar close, and minimize/restore through
-  client unmap/remap cycles.
+- Ordinary windowed game frames, titlebar close, and refused minimize
+  requests.
 - Windowed-size requests sent immediately with fullscreen exit.
 - Cross-monitor hover or Alt+Tab focus followed by a game fullscreen-exit
   request, selected-monitor bookkeeping without physical mouse movement,
@@ -242,7 +228,7 @@ retaining client/compositor/overlapping fullscreen and maximize. Partial and
 fully offscreen targets must be revealed, releasing ordinary presentation or
 parking fullscreen games. Checks cover protocol state, camera state, client
 bounds, preview cancellation and captured foreground pixels. Ordinary Field
-targets, collapsed-window restoration, and animated fullscreen/maximize exits
+targets and animated fullscreen/maximize exits
 are covered too. A camera regression verifies queued reveals wait for maximize
 exit and preserve the restored zoom. The canonical intended behavior is
 documented in the [Alt+Tab visibility policy](alt-tab.md#alttab-visibility-and-presentation-policy).
@@ -268,29 +254,6 @@ redundant `unset_fullscreen`, both after a resize commit and while a newer
 resize configure is still unacknowledged, and verifies that maximize is
 preserved. Neither request may replace the current size with the client's
 unconstrained preferred size.
-
-## Fullscreen and maximize landmark stability
-
-```sh
-cargo test --locked --test xwayland_disconnect landmark_presentation \
-  -- --ignored --test-threads=1
-```
-
-These tests require a Wayland desktop and XWayland. Twelve scenarios place a
-collapsed node near a real protocol window, then verify its Field position
-through fullscreen or maximize entry, repeated surface commits, and exit.
-Coverage includes native client/compositor/overlapping fullscreen ownership,
-maximize, game rules, and X11 EWMH fullscreen/maximize with ordinary and Steam
-game classes. Native compositor fullscreen and maximize also delay the restored
-buffer after acknowledging the exit configure. Node placement commands remain
-usable underneath the presentation, and normal Field client resizing must
-still displace the nearby landmark after every scenario.
-
-Captured pixels must also show the opaque fullscreen/maximize client covering
-the node, including when the node's remembered stack slot exceeds the remaining
-live window slots. Native cases send a real client pointer-warp request into
-the covered marker area and verify the client receives the requested position
-without losing pointer focus.
 
 ## Keyboard lock indicators
 

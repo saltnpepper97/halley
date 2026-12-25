@@ -5,32 +5,21 @@ enum KeyboardOutcome {
     ExitConfirm,
     ExitCancel,
     ExitIntercept,
-    ClusterDeleteConfirm,
-    ClusterDeleteCancel,
-    ClusterDeleteIntercept,
     AccessibilityIntercept,
     ZoomFitLeave,
     FocusCycleCancel,
     FocusCycleIntercept,
+    Browse(crate::session::browse::Key),
+    BrowseIntercept,
+    Carry(crate::session::carry::SelectKey),
+    CarryIntercept,
     CaptureAccept,
     CaptureCancel,
     CapturePrevious,
     CaptureNext,
     CaptureAdjustRegion(i32, i32, bool),
     CaptureIntercept,
-    BearingsRelease,
-    ClusterAccept,
-    ClusterCancel,
-    ClusterBackspace,
-    ClusterDelete,
-    ClusterMoveLeft,
-    ClusterMoveRight,
-    ClusterComposerToggle,
-    ClusterComposerMove(crate::shell::cluster_composer::Direction),
-    ClusterCharacter(char),
-    ClusterIntercept,
     BasicsDismiss,
-    EmptyClusterCancel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,11 +80,8 @@ pub(super) fn handle<D, B>(
     let state = key_event.state();
     session.keyboard.side_modifiers.update(keycode, state);
     let time = key_event.time();
-    super::super::empty_cluster::sync(session, crate::frame_clock::monotonic_now());
     if state == KeyState::Released {
-        session.shell.overlays.empty_cluster.release(keycode.raw());
         session.key_repeat.release(keycode);
-        session.clusters.stop_name_repeat(keycode.raw());
     } else {
         session.key_repeat.cancel();
     }
@@ -119,8 +105,8 @@ pub(super) fn handle<D, B>(
     };
     let keyboard = session.keyboard_handle();
     let bindings_enabled = bindings_enabled(session);
-    let mut forwarded_non_modifier_press = false;
     session.keyboard.delivery.begin();
+    let mut is_modifier = false;
     let action = keyboard.input::<KeyboardOutcome, _>(
         session,
         keycode,
@@ -128,6 +114,7 @@ pub(super) fn handle<D, B>(
         SERIAL_COUNTER.next_serial(),
         time,
         |data, modifiers, handle| {
+            is_modifier = handle.modified_sym().is_modifier_key();
             if data.shell.overlays.exit_modal_active() {
                 if state == KeyState::Released {
                     return if release_is_suppressed {
@@ -144,26 +131,8 @@ pub(super) fn handle<D, B>(
                     _ => FilterResult::Intercept(KeyboardOutcome::ExitIntercept),
                 };
             }
-            if data.shell.overlays.cluster_delete_modal_active() {
-                if state == KeyState::Released {
-                    return if release_is_suppressed {
-                        FilterResult::Intercept(KeyboardOutcome::ClusterDeleteIntercept)
-                    } else {
-                        FilterResult::Forward
-                    };
-                }
-                return match handle.raw_latin_sym_or_raw_current_sym() {
-                    Some(Keysym::Return | Keysym::KP_Enter) => {
-                        FilterResult::Intercept(KeyboardOutcome::ClusterDeleteConfirm)
-                    }
-                    Some(Keysym::Escape) => {
-                        FilterResult::Intercept(KeyboardOutcome::ClusterDeleteCancel)
-                    }
-                    _ => FilterResult::Intercept(KeyboardOutcome::ClusterDeleteIntercept),
-                };
-            }
-            // Orca's grabbed keys must not also drive compositor overlays or
-            // enter text into Cluster Composer. Confirmation dialogs remain
+            // Orca's grabbed keys must not also drive compositor overlays.
+            // Confirmation dialogs remain
             // above this path so their protected input policy is unchanged.
             if accessibility == crate::accessibility::KeyboardDisposition::Intercept {
                 return FilterResult::Intercept(KeyboardOutcome::AccessibilityIntercept);
@@ -178,63 +147,6 @@ pub(super) fn handle<D, B>(
             ) == BasicsKeyRouting::Dismiss
             {
                 return FilterResult::Intercept(KeyboardOutcome::BasicsDismiss);
-            }
-            if data.clusters.accepts_modal_input() {
-                if state == KeyState::Released {
-                    return if release_is_suppressed {
-                        FilterResult::Intercept(KeyboardOutcome::ClusterIntercept)
-                    } else {
-                        FilterResult::Forward
-                    };
-                }
-                if data.shell.cluster_composer.is_active()
-                    && !data.shell.cluster_composer.accepts_input()
-                {
-                    return FilterResult::Intercept(KeyboardOutcome::ClusterIntercept);
-                }
-                let sym = handle.modified_sym();
-                let composer_selection = data.shell.cluster_composer.accepts_input()
-                    && data
-                        .clusters
-                        .creation()
-                        .is_some_and(|creation| !creation.naming);
-                let outcome = if composer_selection {
-                    match sym {
-                        Keysym::Escape => KeyboardOutcome::ClusterCancel,
-                        Keysym::Return | Keysym::KP_Enter => KeyboardOutcome::ClusterAccept,
-                        Keysym::space => KeyboardOutcome::ClusterComposerToggle,
-                        Keysym::Left => KeyboardOutcome::ClusterComposerMove(
-                            crate::shell::cluster_composer::Direction::Left,
-                        ),
-                        Keysym::Right => KeyboardOutcome::ClusterComposerMove(
-                            crate::shell::cluster_composer::Direction::Right,
-                        ),
-                        Keysym::Up => KeyboardOutcome::ClusterComposerMove(
-                            crate::shell::cluster_composer::Direction::Up,
-                        ),
-                        Keysym::Down => KeyboardOutcome::ClusterComposerMove(
-                            crate::shell::cluster_composer::Direction::Down,
-                        ),
-                        _ => KeyboardOutcome::ClusterIntercept,
-                    }
-                } else {
-                    match sym {
-                        Keysym::Escape => KeyboardOutcome::ClusterCancel,
-                        Keysym::Return | Keysym::KP_Enter => KeyboardOutcome::ClusterAccept,
-                        Keysym::BackSpace => KeyboardOutcome::ClusterBackspace,
-                        Keysym::Delete => KeyboardOutcome::ClusterDelete,
-                        Keysym::Left => KeyboardOutcome::ClusterMoveLeft,
-                        Keysym::Right => KeyboardOutcome::ClusterMoveRight,
-                        _ => sym
-                            .key_char()
-                            .map(KeyboardOutcome::ClusterCharacter)
-                            .unwrap_or(KeyboardOutcome::ClusterIntercept),
-                    }
-                };
-                return FilterResult::Intercept(outcome);
-            }
-            if state == KeyState::Released && data.shell.bearings.is_show_key_held(keycode.raw()) {
-                return FilterResult::Intercept(KeyboardOutcome::BearingsRelease);
             }
             if state == KeyState::Pressed
                 && handle.raw_latin_sym_or_raw_current_sym() == Some(Keysym::Escape)
@@ -266,7 +178,11 @@ pub(super) fn handle<D, B>(
                 }
                 return FilterResult::Intercept(KeyboardOutcome::FocusCycleIntercept);
             }
-            match modal_key_routing(data.capture.is_active(), state, release_is_suppressed) {
+            match modal_key_routing(
+                data.capture.is_active() || data.shell.browse.is_open(),
+                state,
+                release_is_suppressed,
+            ) {
                 ModalKeyRouting::SuppressRelease => {
                     return FilterResult::Intercept(KeyboardOutcome::CaptureIntercept);
                 }
@@ -313,17 +229,46 @@ pub(super) fn handle<D, B>(
             if state != KeyState::Pressed {
                 return FilterResult::Forward;
             }
-            let sym = handle.raw_latin_sym_or_raw_current_sym();
-            let non_modifier = sym.is_some_and(|sym| !is_modifier_keysym(sym));
-            if !bindings_enabled {
-                forwarded_non_modifier_press = non_modifier;
-                return FilterResult::Forward;
+            if data.shell.browse.is_open() {
+                let sym = handle.raw_latin_sym_or_raw_current_sym();
+                let toggled = match_keyboard_binding(
+                    &data.keyboard.binds,
+                    modifiers,
+                    data.keyboard.side_modifiers,
+                    crate::input::BindingContext::default(),
+                    sym,
+                    keycode,
+                )
+                .filter(|bind| bind.action == halley_config::Action::Browse);
+                if let Some(bind) = toggled {
+                    return FilterResult::Intercept(KeyboardOutcome::Action(bind.clone()));
+                }
+                let key = super::browse::key(
+                    sym,
+                    handle.modified_sym().key_char(),
+                    modifiers.shift,
+                    modifiers.ctrl,
+                    modifiers.alt || modifiers.logo,
+                );
+                return FilterResult::Intercept(
+                    key.map_or(KeyboardOutcome::BrowseIntercept, KeyboardOutcome::Browse),
+                );
             }
-            if state == KeyState::Pressed
-                && sym == Some(Keysym::Escape)
-                && data.shell.overlays.empty_cluster.accepts_input()
+            let sym = handle.raw_latin_sym_or_raw_current_sym();
+            // A launcher or another panel in use gets its keys.
+            let selecting =
+                data.shell.carry.selecting.is_some() && data.wayland.focused_layer.is_none();
+            if selecting
+                && let Some(key) = super::carry::select_key(
+                    sym,
+                    modifiers.shift,
+                    modifiers.ctrl || modifiers.alt || modifiers.logo,
+                )
             {
-                return FilterResult::Intercept(KeyboardOutcome::EmptyClusterCancel);
+                return FilterResult::Intercept(KeyboardOutcome::Carry(key));
+            }
+            if !bindings_enabled {
+                return FilterResult::Forward;
             }
             let context = super::keyboard_binding_context(data);
             match match_keyboard_binding(
@@ -335,16 +280,17 @@ pub(super) fn handle<D, B>(
                 keycode,
             ) {
                 Some(bind) => FilterResult::Intercept(KeyboardOutcome::Action(bind.clone())),
-                None => {
-                    forwarded_non_modifier_press = non_modifier;
-                    FilterResult::Forward
+                None if selecting && !is_modifier => {
+                    FilterResult::Intercept(KeyboardOutcome::CarryIntercept)
                 }
+                None => FilterResult::Forward,
             }
         },
     );
     crate::input::keyboard_delivery::finish(session);
-    if forwarded_non_modifier_press {
-        close_blooms_for_typing_away(session);
+    // Only keys that reached an application show that it is being worked in.
+    if action.is_none() && state == KeyState::Pressed && !is_modifier {
+        super::super::decay::key_typed(session, crate::frame_clock::monotonic_now());
     }
     let pointer_output = session
         .wayland
@@ -367,208 +313,25 @@ pub(super) fn handle<D, B>(
                 session.interactions.suppressed_keys.suppress(keycode);
             }
         }
-        Some(KeyboardOutcome::ClusterDeleteConfirm) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            session.confirm_cluster_dissolution();
-        }
-        Some(KeyboardOutcome::ClusterDeleteCancel) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            session.cancel_cluster_dissolution();
-        }
-        Some(KeyboardOutcome::ClusterDeleteIntercept) => {
-            if state == KeyState::Pressed {
-                session.interactions.suppressed_keys.suppress(keycode);
-            }
-        }
-        Some(KeyboardOutcome::EmptyClusterCancel) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            if session.shell.overlays.empty_cluster.cancel() {
-                session.request_redraw();
-            }
-        }
         Some(KeyboardOutcome::BasicsDismiss) => {
             session.interactions.suppressed_keys.suppress(keycode);
             session.dismiss_basics_card();
         }
         Some(KeyboardOutcome::Action(bind)) => {
             session.interactions.suppressed_keys.suppress(keycode);
-            close_blooms_for_keybind(session, pointer_output.as_deref());
             actions::dispatch(
                 session,
                 bind.action.clone(),
                 socket_name,
                 pointer_output.as_deref(),
-                Some(keycode.raw()),
                 actions::DispatchOrigin::Keyboard,
             );
             session.key_repeat.start(
                 keycode,
-                bind,
+                super::repeat::Held::Bind(bind),
                 session.settings.input.repeat_delay,
                 session.settings.input.repeat_rate,
             );
-        }
-        Some(KeyboardOutcome::BearingsRelease) => {
-            if session.shell.bearings.release_show_key(keycode.raw()) {
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterCancel) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            let draft_id = session.clusters.creation_draft_id();
-            let naming = session
-                .clusters
-                .creation()
-                .is_some_and(|creation| creation.naming);
-            if session.shell.cluster_composer.is_active()
-                && !session.shell.cluster_composer.accepts_input()
-            {
-                // Commit, endpoint hold, and reveal are atomic modal phases.
-            } else if session.shell.cluster_composer.accepts_input() && !naming {
-                session.shell.cluster_composer.close(
-                    crate::shell::cluster_composer::ComposerStyle::default(),
-                    crate::frame_clock::monotonic_now(),
-                );
-                session.request_redraw();
-            } else if session.clusters.back_or_cancel_creation() {
-                session
-                    .cursor
-                    .set_override(crate::cursor::OverrideSource::Modal, None);
-                session.request_redraw();
-                if session.clusters.creation().is_none()
-                    && let Some(draft_id) = draft_id
-                {
-                    crate::ipc::publish_cluster_draft(
-                        session,
-                        draft_id,
-                        halley_ipc::ClusterDraftState::Cancelled,
-                        None,
-                    );
-                }
-            }
-        }
-        Some(KeyboardOutcome::ClusterAccept) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            if session
-                .clusters
-                .creation()
-                .is_some_and(|creation| creation.naming)
-            {
-                if session.shell.cluster_composer.is_active() {
-                    begin_cluster_commit(session);
-                } else {
-                    finish_cluster_creation(session);
-                }
-            } else if !session.clusters.begin_naming()
-                && let Some(output) = session
-                    .clusters
-                    .creation()
-                    .map(|creation| creation.output.clone())
-            {
-                session.shell.overlays.show_error(
-                    output,
-                    "Not enough selections\nSelect at least one window",
-                    3_000,
-                    crate::frame_clock::monotonic_now(),
-                );
-            }
-            session.request_redraw();
-        }
-        Some(KeyboardOutcome::ClusterBackspace) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            let input = crate::clusters::NameInput::Backspace;
-            if session.clusters.edit_name(input) {
-                session.clusters.start_name_repeat(
-                    keycode.raw(),
-                    input,
-                    crate::frame_clock::monotonic_now(),
-                    session.settings.input.repeat_delay,
-                    session.settings.input.repeat_rate,
-                );
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterDelete) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            let input = crate::clusters::NameInput::Delete;
-            if session.clusters.edit_name(input) {
-                session.clusters.start_name_repeat(
-                    keycode.raw(),
-                    input,
-                    crate::frame_clock::monotonic_now(),
-                    session.settings.input.repeat_delay,
-                    session.settings.input.repeat_rate,
-                );
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterComposerToggle) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            if let (Some(id), Some(output)) = (
-                session.shell.cluster_composer.focused(),
-                session
-                    .shell
-                    .cluster_composer
-                    .target_output()
-                    .map(str::to_string),
-            ) && session.clusters.toggle_creation_member(id, &output)
-            {
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterComposerMove(direction)) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            if session.shell.cluster_composer.move_focus(direction) {
-                session.cursor_policy.keyboard_navigation();
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterMoveLeft) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            let input = crate::clusters::NameInput::MoveLeft;
-            if session.clusters.edit_name(input) {
-                session.clusters.start_name_repeat(
-                    keycode.raw(),
-                    input,
-                    crate::frame_clock::monotonic_now(),
-                    session.settings.input.repeat_delay,
-                    session.settings.input.repeat_rate,
-                );
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterMoveRight) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            let input = crate::clusters::NameInput::MoveRight;
-            if session.clusters.edit_name(input) {
-                session.clusters.start_name_repeat(
-                    keycode.raw(),
-                    input,
-                    crate::frame_clock::monotonic_now(),
-                    session.settings.input.repeat_delay,
-                    session.settings.input.repeat_rate,
-                );
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterCharacter(ch)) => {
-            session.interactions.suppressed_keys.suppress(keycode);
-            let input = crate::clusters::NameInput::Character(ch);
-            if session.clusters.edit_name(input) {
-                session.clusters.start_name_repeat(
-                    keycode.raw(),
-                    input,
-                    crate::frame_clock::monotonic_now(),
-                    session.settings.input.repeat_delay,
-                    session.settings.input.repeat_rate,
-                );
-                session.request_redraw();
-            }
-        }
-        Some(KeyboardOutcome::ClusterIntercept) => {
-            if state == KeyState::Pressed {
-                session.interactions.suppressed_keys.suppress(keycode);
-            }
         }
         Some(KeyboardOutcome::AccessibilityIntercept) => {}
         Some(KeyboardOutcome::ZoomFitLeave) => {
@@ -583,6 +346,27 @@ pub(super) fn handle<D, B>(
             if state == KeyState::Pressed {
                 session.interactions.suppressed_keys.suppress(keycode);
             }
+        }
+        Some(KeyboardOutcome::Browse(key)) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+            let modifiers = session.keyboard_handle().modifier_state();
+            session.key_repeat.start(
+                keycode,
+                super::repeat::Held::Browse(key.clone(), (modifiers.shift, modifiers.ctrl)),
+                session.settings.input.repeat_delay,
+                session.settings.input.repeat_rate,
+            );
+            crate::session::browse::key(session, key);
+        }
+        Some(KeyboardOutcome::BrowseIntercept) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+        }
+        Some(KeyboardOutcome::Carry(key)) => {
+            session.interactions.suppressed_keys.suppress(keycode);
+            crate::session::carry::select_key(session, key);
+        }
+        Some(KeyboardOutcome::CarryIntercept) => {
+            session.interactions.suppressed_keys.suppress(keycode);
         }
         Some(KeyboardOutcome::CaptureAccept) => {
             if session.capture.menu_is_active() {

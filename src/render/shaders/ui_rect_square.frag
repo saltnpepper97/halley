@@ -4,7 +4,7 @@ precision highp float;
 varying vec2 v_coords;
 uniform sampler2D tex;
 uniform float alpha;
-uniform vec4 node_color;
+uniform vec4 ui_color;
 uniform vec4 fill_color;
 uniform vec2 rect_size;
 uniform vec2 inner_rect_size;
@@ -36,5 +36,5 @@ void main() {
         ? sdf_alpha(rect_sdf(p - inner_center, inner_size))
         : outer_alpha;
     float border_alpha = max(outer_alpha - inner_alpha, 0.0);
-    gl_FragColor = (fill_color * inner_alpha + node_color * border_alpha) * alpha;
+    gl_FragColor = (fill_color * inner_alpha + ui_color * border_alpha) * alpha;
 }

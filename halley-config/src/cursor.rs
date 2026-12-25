@@ -1,4 +1,4 @@
-use rune_cfg::RuneConfig;
+use crate::reader::Reader;
 
 const DEFAULT_SIZE: u8 = 24;
 const DEFAULT_HIDE_AFTER_MS: u32 = 2_000;
@@ -32,39 +32,34 @@ impl Default for Cursor {
     }
 }
 
-pub fn parse_cursor(config: &RuneConfig) -> Cursor {
+pub(crate) fn parse_cursor(config: &Reader) -> Cursor {
     let defaults = Cursor::default();
-    let theme = config.get_or("cursor.theme", defaults.theme.clone());
-    let theme = if theme.trim().is_empty() {
-        defaults.theme
-    } else {
-        theme
-    };
-    let size = match config.get_or("cursor.size", defaults.size) {
+    let theme = config
+        .optional::<String>("cursor.theme")
+        .filter(|theme| !theme.trim().is_empty())
+        .unwrap_or(defaults.theme);
+    // 0 asks for the default size.
+    let size = match config.ranged("cursor.size", u32::from(defaults.size), 0..=255) {
         0 => defaults.size,
-        size => size,
+        size => size as u8,
     };
-    let hide_after_ms = match config.get_or(
-        "cursor.hide-after-ms",
-        defaults
-            .hide_after_ms
-            .expect("the built-in inactivity timeout is enabled"),
-    ) {
-        0 => None,
-        timeout => Some(timeout),
+    let hide_after_ms = match config.optional("cursor.hide-after-ms") {
+        None => defaults.hide_after_ms,
+        Some(0) => None,
+        timeout => timeout,
     };
 
     Cursor {
         theme,
         size,
-        disable_hardware_cursor: config.get_or(
+        disable_hardware_cursor: config.get(
             "cursor.disable-hardware-cursor",
             defaults.disable_hardware_cursor,
         ),
-        hide_when_typing: config.get_or("cursor.hide-when-typing", defaults.hide_when_typing),
+        hide_when_typing: config.get("cursor.hide-when-typing", defaults.hide_when_typing),
         hide_on_keyboard_nav: config
-            .get_or("cursor.hide-on-keyboard-nav", defaults.hide_on_keyboard_nav),
-        hide_on_touch: config.get_or("cursor.hide-on-touch", defaults.hide_on_touch),
+            .get("cursor.hide-on-keyboard-nav", defaults.hide_on_keyboard_nav),
+        hide_on_touch: config.get("cursor.hide-on-touch", defaults.hide_on_touch),
         hide_after_ms,
     }
 }
@@ -72,6 +67,11 @@ pub fn parse_cursor(config: &RuneConfig) -> Cursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune_cfg::RuneConfig;
+
+    fn reader(config: &RuneConfig) -> Reader {
+        Reader::new(config).unwrap()
+    }
 
     #[test]
     fn parses_cursor_section() {
@@ -91,7 +91,7 @@ end
         .expect("valid Rune config");
 
         assert_eq!(
-            parse_cursor(&config),
+            parse_cursor(&reader(&config)),
             Cursor {
                 theme: "Breeze".to_string(),
                 size: 32,

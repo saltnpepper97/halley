@@ -18,13 +18,9 @@ use super::super::WaylandState;
 #[derive(Clone, Copy)]
 pub struct UnconstrainContext<'a> {
     pub cameras: &'a OutputCameras,
-    pub clusters: &'a crate::clusters::ClusterSystem,
-    pub nodes: &'a crate::nodes::NodesState,
     pub window_animations: &'a crate::animation::WindowAnimations,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
-    pub decorations: &'a halley_config::Decorations,
-    pub font: &'a halley_config::Font,
     pub now: std::time::Duration,
 }
 
@@ -32,7 +28,7 @@ pub fn track(wayland: &mut WaylandState, context: UnconstrainContext<'_>, surfac
     let popup = PopupKind::Xdg(surface);
     unconstrain(wayland, context, &popup);
     if let Err(err) = wayland.popup_manager.track_popup(popup) {
-        eventline::warn!("xdg-shell: failed to track popup: {err}");
+        tracing::warn!("xdg-shell: failed to track popup: {err}");
     }
 }
 
@@ -90,7 +86,7 @@ pub fn update_reactive_for_window(
         }
         unconstrain(wayland, context, &popup);
         if let Err(err) = surface.send_pending_configure() {
-            eventline::warn!("xdg-shell: failed to reconfigure reactive popup: {err}");
+            tracing::warn!("xdg-shell: failed to reconfigure reactive popup: {err}");
         }
     }
 }
@@ -129,20 +125,16 @@ fn unconstrain(wayland: &WaylandState, context: UnconstrainContext<'_>, popup: &
         let target = WindowPresentation::for_window(
             &wayland.space,
             context.cameras,
-            Some(context.clusters),
-            Some(context.nodes),
             context.window_animations,
             context.fullscreen,
             context.maximize,
-            context.decorations,
-            context.font,
             window,
             output,
             context.now,
         )
         .map(|presentation| presentation.popup_constraint_target(output_geometry, popup_coords))
         .or_else(|| {
-            let view = context.cameras.view(&output.name())?;
+            let view = context.cameras.view_of(&output.name(), window)?;
             let mut target = crate::presentation::camera::world_viewport(view, output_geometry);
             target.loc -= window_geometry.loc;
             target.loc -= popup_coords;
@@ -202,7 +194,7 @@ where
     match manager.grab_popup(root, popup, seat, serial) {
         Ok(grab) => Some(grab),
         Err(err) => {
-            eventline::warn!("xdg-shell: rejected popup grab: {err}");
+            tracing::warn!("xdg-shell: rejected popup grab: {err}");
             None
         }
     }

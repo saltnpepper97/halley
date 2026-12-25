@@ -1,0 +1,615 @@
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::renderer::element::texture::TextureRenderElement;
+use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, UnderlyingStorage};
+use smithay::backend::renderer::gles::{
+    GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
+    UniformType,
+};
+use smithay::backend::renderer::utils::{CommitCounter, OpaqueRegions};
+use smithay::backend::renderer::{ContextId, ImportMem, Renderer, Texture};
+use smithay::utils::user_data::UserDataMap;
+use smithay::utils::{Buffer, Logical, Physical, Rectangle, Scale, Size, Transform};
+use std::collections::HashMap;
+use std::error::Error;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+const LABEL_SQUARE: &str = include_str!("shaders/ui_rect_square.frag");
+const LABEL_ROUNDED: &str = include_str!("shaders/ui_rect_rounded.frag");
+const DASHED_OUTLINE: &str = include_str!("shaders/dashed_outline.frag");
+
+/// Logical slots owned by [`UiRenderer`] that need a stable render-element
+/// identity. See [`crate::render::ids`] for why this matters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UiSlot {
+    OverlayCard(u32),
+    AppIcon(u32),
+    SessionLockBackdrop,
+    FocusCycleBackdrop,
+    BrowseBackdrop,
+    ShellBackdrop,
+    SourceChooserBackdrop,
+    /// One of the four dimmed regions around the capture selection.
+    PickerDim(u8),
+    PickerOutline,
+    /// One of the four corner grips, indexed clockwise from the top left.
+    PickerHandle(u8),
+    PickerBackdrop,
+}
+
+fn overlay_card_metrics(
+    size: Size<i32, Physical>,
+    requested_content_radius: f32,
+    requested_border_px: f32,
+) -> super::window_decoration::Metrics {
+    let border_px = requested_border_px
+        .max(0.0)
+        .min(size.w.min(size.h).max(0) as f32 * 0.5);
+    let max_content_radius = (size.w.min(size.h).max(0) as f32 * 0.5 - border_px).max(0.0);
+    super::window_decoration::metrics(
+        requested_content_radius.max(0.0).min(max_content_radius),
+        border_px,
+    )
+}
+
+fn finish_commit(hasher: DefaultHasher) -> CommitCounter {
+    CommitCounter::from(hasher.finish() as usize)
+}
+
+fn hash_floats(values: impl IntoIterator<Item = f32>, hasher: &mut DefaultHasher) {
+    for value in values {
+        value.to_bits().hash(hasher);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn label_commit(
+    rounded: bool,
+    fill: (f32, f32, f32, f32),
+    border: (f32, f32, f32, f32),
+    destination: Rectangle<i32, Physical>,
+    corner_radius: f32,
+    inner_offset: f32,
+    inner_corner_radius: f32,
+    border_px: f32,
+) -> CommitCounter {
+    let mut hasher = DefaultHasher::new();
+    rounded.hash(&mut hasher);
+    destination.size.w.hash(&mut hasher);
+    destination.size.h.hash(&mut hasher);
+    hash_floats(
+        [
+            fill.0,
+            fill.1,
+            fill.2,
+            fill.3,
+            border.0,
+            border.1,
+            border.2,
+            border.3,
+            corner_radius,
+            inner_offset,
+            inner_corner_radius,
+            border_px,
+        ],
+        &mut hasher,
+    );
+    finish_commit(hasher)
+}
+
+fn dashed_outline_commit(
+    destination: Rectangle<i32, Physical>,
+    color: (f32, f32, f32, f32),
+    thickness: f32,
+    dash: (f32, f32),
+) -> CommitCounter {
+    let mut hasher = DefaultHasher::new();
+    destination.size.w.hash(&mut hasher);
+    destination.size.h.hash(&mut hasher);
+    hash_floats(
+        [
+            color.0, color.1, color.2, color.3, thickness, dash.0, dash.1,
+        ],
+        &mut hasher,
+    );
+    finish_commit(hasher)
+}
+
+fn string_commit(value: &str) -> CommitCounter {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    finish_commit(hasher)
+}
+
+struct Resources {
+    context: ContextId<GlesTexture>,
+    texture: GlesTexture,
+    label_square: GlesTexProgram,
+    label_rounded: GlesTexProgram,
+    dashed_outline: GlesTexProgram,
+}
+
+#[derive(Default)]
+pub struct UiRenderer {
+    resources: Option<Resources>,
+    icons: super::app_icon::AppIconCache,
+    ids: super::ids::OutputElementIds<UiSlot>,
+    active_output: String,
+    occurrences: HashMap<u8, u32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct OverlayCardStyle {
+    pub content_radius: f32,
+    pub fill: (f32, f32, f32, f32),
+    pub border: (f32, f32, f32, f32),
+    pub border_px: f32,
+    pub alpha: f32,
+}
+
+#[derive(Debug)]
+pub struct LabelRenderElement {
+    base: TextureRenderElement<GlesTexture>,
+    texture: GlesTexture,
+    program: GlesTexProgram,
+    fill: (f32, f32, f32, f32),
+    border: (f32, f32, f32, f32),
+    size: (f32, f32),
+    corner_radius: f32,
+    inner_offset: f32,
+    inner_corner_radius: f32,
+    border_px: f32,
+    commit: CommitCounter,
+}
+
+impl LabelRenderElement {
+    pub fn corner_radius(&self) -> f32 {
+        self.corner_radius
+    }
+}
+
+#[derive(Debug)]
+pub struct UiTextureElement {
+    base: TextureRenderElement<GlesTexture>,
+    commit: CommitCounter,
+}
+
+#[derive(Debug)]
+pub struct DashedOutlineElement {
+    base: TextureRenderElement<GlesTexture>,
+    texture: GlesTexture,
+    program: GlesTexProgram,
+    color: (f32, f32, f32, f32),
+    size: (f32, f32),
+    thickness: f32,
+    dash_period: f32,
+    dash_length: f32,
+    commit: CommitCounter,
+}
+
+impl Element for DashedOutlineElement {
+    fn id(&self) -> &Id {
+        self.base.id()
+    }
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.base.geometry(scale)
+    }
+    fn transform(&self) -> Transform {
+        self.base.transform()
+    }
+    fn src(&self) -> Rectangle<f64, Buffer> {
+        self.base.src()
+    }
+    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        OpaqueRegions::default()
+    }
+    fn alpha(&self) -> f32 {
+        self.base.alpha()
+    }
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl RenderElement<GlesRenderer> for DashedOutlineElement {
+    fn draw(
+        &self,
+        frame: &mut GlesFrame<'_, '_>,
+        src: Rectangle<f64, Buffer>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        _cache: Option<&UserDataMap>,
+    ) -> Result<(), GlesError> {
+        frame.render_texture_from_to(
+            &self.texture,
+            src,
+            dst,
+            damage,
+            opaque_regions,
+            Transform::Normal,
+            self.base.alpha(),
+            Some(&self.program),
+            &[
+                Uniform::new("outline_color", self.color),
+                Uniform::new("rect_size", self.size),
+                Uniform::new("thickness", self.thickness),
+                Uniform::new("dash_period", self.dash_period),
+                Uniform::new("dash_length", self.dash_length),
+            ],
+        )
+    }
+
+    fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        None
+    }
+}
+
+impl UiRenderer {
+    fn dynamic_id(&mut self, kind: u8) -> Id {
+        let occurrence = self.occurrences.entry(kind).or_default();
+        let index = *occurrence;
+        *occurrence = occurrence.wrapping_add(1);
+        let slot = match kind {
+            0 => UiSlot::OverlayCard(index),
+            1 => UiSlot::AppIcon(index),
+            _ => unreachable!("unknown window render slot kind"),
+        };
+        self.ids.for_output(&self.active_output).id(slot)
+    }
+
+    pub fn has_pending_icons(&self) -> bool {
+        self.icons.has_pending()
+    }
+
+    /// Per-frame icon-cache maintenance, independent of whether any icon is
+    /// drawn this frame. See [`AppIconCache::poll`].
+    ///
+    /// [`AppIconCache::poll`]: super::app_icon::AppIconCache::poll
+    pub fn poll_icons(&mut self, renderer: &mut GlesRenderer) {
+        self.icons.poll(renderer);
+    }
+
+    pub fn overlay_card_element(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        destination: Rectangle<i32, Physical>,
+        style: OverlayCardStyle,
+    ) -> Result<LabelRenderElement, Box<dyn Error>> {
+        let id = self.dynamic_id(0);
+        self.ensure_resources(renderer)?;
+        let resources = self.resources.as_ref().expect("ensured above");
+        let metrics = overlay_card_metrics(destination.size, style.content_radius, style.border_px);
+        let program = if metrics.content_radius > 0.0 {
+            resources.label_rounded.clone()
+        } else {
+            resources.label_square.clone()
+        };
+        let source = Rectangle::<f64, Logical>::new(
+            (0.0, 0.0).into(),
+            (
+                resources.texture.size().w as f64,
+                resources.texture.size().h as f64,
+            )
+                .into(),
+        );
+        let base = TextureRenderElement::from_static_texture(
+            id,
+            resources.context.clone(),
+            destination.loc.to_f64(),
+            resources.texture.clone(),
+            1,
+            Transform::Normal,
+            Some(style.alpha.clamp(0.0, 1.0)),
+            Some(source),
+            Some(destination.size.to_logical(1)),
+            None,
+            Kind::Unspecified,
+        );
+        Ok(LabelRenderElement {
+            base,
+            texture: resources.texture.clone(),
+            program,
+            fill: style.fill,
+            border: style.border,
+            size: (destination.size.w as f32, destination.size.h as f32),
+            corner_radius: metrics.outer_radius,
+            inner_offset: metrics.inner_offset,
+            inner_corner_radius: metrics.inner_radius,
+            border_px: metrics.border_width,
+            commit: label_commit(
+                metrics.content_radius > 0.0,
+                style.fill,
+                style.border,
+                destination,
+                metrics.outer_radius,
+                metrics.inner_offset,
+                metrics.inner_radius,
+                metrics.border_width,
+            ),
+        })
+    }
+
+    pub fn app_icon_element(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        app_id: &str,
+        destination: Rectangle<i32, Physical>,
+        alpha: f32,
+    ) -> Option<UiTextureElement> {
+        let id = self.dynamic_id(1);
+        self.icons
+            .element(renderer, id, app_id, destination, alpha.clamp(0.0, 1.0))
+            .map(|base| UiTextureElement {
+                base,
+                commit: string_commit(app_id),
+            })
+    }
+
+    pub fn request_app_icon(&mut self, renderer: &mut GlesRenderer, app_id: &str) {
+        self.icons.request(renderer, app_id);
+    }
+
+    /// Advances this renderer's stable-identity generation for `output`, so
+    /// slots that stop being drawn are eventually released.
+    pub fn begin_scene(&mut self, output: &str) {
+        self.active_output.clear();
+        self.active_output.push_str(output);
+        self.occurrences.clear();
+        self.ids.advance(output);
+    }
+
+    /// Stable render-element identity for one of this renderer's slots.
+    ///
+    /// Exposed so callers that build plain [`SolidColorRenderElement`]s can
+    /// still keep a frame-to-frame identity instead of minting a new `Id`.
+    ///
+    /// [`SolidColorRenderElement`]: smithay::backend::renderer::element::solid::SolidColorRenderElement
+    pub fn slot_id(&mut self, output: &str, slot: UiSlot) -> Id {
+        self.ids.for_output(output).id(slot)
+    }
+
+    pub fn active_slot_id(&mut self, slot: UiSlot) -> Id {
+        self.ids.for_output(&self.active_output).id(slot)
+    }
+
+    /// A dashed (or, with `dash_length >= dash_period`, solid) rectangular
+    /// outline drawn inside `destination` by one shader element.
+    #[allow(clippy::too_many_arguments)]
+    pub fn dashed_outline_element(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        output: &str,
+        slot: UiSlot,
+        destination: Rectangle<i32, Physical>,
+        rgba: (f32, f32, f32, f32),
+        thickness: f32,
+        dash: (f32, f32),
+    ) -> Result<DashedOutlineElement, Box<dyn Error>> {
+        self.ensure_resources(renderer)?;
+        let id = self.ids.for_output(output).id(slot);
+        let resources = self.resources.as_ref().expect("ensured above");
+        let source = Rectangle::<f64, Logical>::new(
+            (0.0, 0.0).into(),
+            (
+                resources.texture.size().w as f64,
+                resources.texture.size().h as f64,
+            )
+                .into(),
+        );
+        let base = TextureRenderElement::from_static_texture(
+            id,
+            resources.context.clone(),
+            destination.loc.to_f64(),
+            resources.texture.clone(),
+            1,
+            Transform::Normal,
+            Some(rgba.3.clamp(0.0, 1.0)),
+            Some(source),
+            Some(destination.size.to_logical(1)),
+            None,
+            Kind::Unspecified,
+        );
+        Ok(DashedOutlineElement {
+            base,
+            texture: resources.texture.clone(),
+            program: resources.dashed_outline.clone(),
+            color: (rgba.0, rgba.1, rgba.2, 1.0),
+            size: (destination.size.w as f32, destination.size.h as f32),
+            thickness,
+            dash_period: dash.0,
+            dash_length: dash.1,
+            commit: dashed_outline_commit(destination, rgba, thickness, dash),
+        })
+    }
+
+    fn ensure_resources(&mut self, renderer: &mut GlesRenderer) -> Result<(), Box<dyn Error>> {
+        let context = renderer.context_id();
+        if self
+            .resources
+            .as_ref()
+            .is_some_and(|resources| resources.context == context)
+        {
+            return Ok(());
+        }
+        let texture =
+            renderer.import_memory(&[255_u8; 4 * 4 * 4], Fourcc::Abgr8888, (4, 4).into(), false)?;
+        let label_uniforms = [
+            UniformName::new("ui_color", UniformType::_4f),
+            UniformName::new("fill_color", UniformType::_4f),
+            UniformName::new("rect_size", UniformType::_2f),
+            UniformName::new("inner_rect_size", UniformType::_2f),
+            UniformName::new("inner_rect_offset", UniformType::_2f),
+            UniformName::new("corner_radius", UniformType::_1f),
+            UniformName::new("inner_corner_radius", UniformType::_1f),
+            UniformName::new("border_px", UniformType::_1f),
+        ];
+        let label_square = renderer.compile_custom_texture_shader(LABEL_SQUARE, &label_uniforms)?;
+        let label_rounded =
+            renderer.compile_custom_texture_shader(LABEL_ROUNDED, &label_uniforms)?;
+        let dashed_outline = renderer.compile_custom_texture_shader(
+            DASHED_OUTLINE,
+            &[
+                UniformName::new("outline_color", UniformType::_4f),
+                UniformName::new("rect_size", UniformType::_2f),
+                UniformName::new("thickness", UniformType::_1f),
+                UniformName::new("dash_period", UniformType::_1f),
+                UniformName::new("dash_length", UniformType::_1f),
+            ],
+        )?;
+        self.resources = Some(Resources {
+            context,
+            texture,
+            label_square,
+            label_rounded,
+            dashed_outline,
+        });
+        Ok(())
+    }
+}
+
+impl Element for UiTextureElement {
+    fn id(&self) -> &Id {
+        self.base.id()
+    }
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.base.geometry(scale)
+    }
+    fn transform(&self) -> Transform {
+        self.base.transform()
+    }
+    fn src(&self) -> Rectangle<f64, Buffer> {
+        self.base.src()
+    }
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        self.base.opaque_regions(scale)
+    }
+    fn alpha(&self) -> f32 {
+        self.base.alpha()
+    }
+    fn kind(&self) -> Kind {
+        self.base.kind()
+    }
+}
+
+impl RenderElement<GlesRenderer> for UiTextureElement {
+    fn draw(
+        &self,
+        frame: &mut GlesFrame<'_, '_>,
+        src: Rectangle<f64, Buffer>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&UserDataMap>,
+    ) -> Result<(), GlesError> {
+        <TextureRenderElement<GlesTexture> as RenderElement<GlesRenderer>>::draw(
+            &self.base,
+            frame,
+            src,
+            dst,
+            damage,
+            opaque_regions,
+            cache,
+        )
+    }
+
+    fn underlying_storage(&self, renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        <TextureRenderElement<GlesTexture> as RenderElement<GlesRenderer>>::underlying_storage(
+            &self.base, renderer,
+        )
+    }
+}
+
+impl Element for LabelRenderElement {
+    fn id(&self) -> &Id {
+        self.base.id()
+    }
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.base.geometry(scale)
+    }
+    fn transform(&self) -> Transform {
+        self.base.transform()
+    }
+    fn src(&self) -> Rectangle<f64, Buffer> {
+        self.base.src()
+    }
+    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        OpaqueRegions::default()
+    }
+    fn alpha(&self) -> f32 {
+        self.base.alpha()
+    }
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl RenderElement<GlesRenderer> for LabelRenderElement {
+    fn draw(
+        &self,
+        frame: &mut GlesFrame<'_, '_>,
+        src: Rectangle<f64, Buffer>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        _cache: Option<&UserDataMap>,
+    ) -> Result<(), GlesError> {
+        frame.render_texture_from_to(
+            &self.texture,
+            src,
+            dst,
+            damage,
+            opaque_regions,
+            Transform::Normal,
+            self.base.alpha(),
+            Some(&self.program),
+            &[
+                Uniform::new("ui_color", self.border),
+                Uniform::new("fill_color", self.fill),
+                Uniform::new("rect_size", self.size),
+                Uniform::new(
+                    "inner_rect_size",
+                    (
+                        (self.size.0 - self.inner_offset * 2.0).max(1.0),
+                        (self.size.1 - self.inner_offset * 2.0).max(1.0),
+                    ),
+                ),
+                Uniform::new("inner_rect_offset", (self.inner_offset, self.inner_offset)),
+                Uniform::new("corner_radius", self.corner_radius),
+                Uniform::new("inner_corner_radius", self.inner_corner_radius),
+                Uniform::new("border_px", self.border_px),
+            ],
+        )
+    }
+
+    fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn animated_outline_commits_follow_geometry_and_phase_inputs() {
+        let rect = Rectangle::new((0, 0).into(), (300, 180).into());
+        let color = (0.8, 0.4, 0.2, 1.0);
+        assert_eq!(
+            dashed_outline_commit(rect, color, 2.0, (16.0, 10.0)),
+            dashed_outline_commit(rect, color, 2.0, (16.0, 10.0))
+        );
+        assert_ne!(
+            dashed_outline_commit(rect, color, 2.0, (16.0, 10.0)),
+            dashed_outline_commit(rect, color, 3.0, (16.0, 10.0))
+        );
+    }
+}

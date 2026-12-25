@@ -7,6 +7,8 @@ mod environment {
         include!("support/startup_environment_unit_tests.rs");
     }
 }
+#[path = "support/log_records.rs"]
+mod log_records;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

@@ -12,8 +12,6 @@ mod autostart_log;
 mod backend;
 #[path = "../../src/capture/mod.rs"]
 mod capture;
-#[path = "../../src/clusters/mod.rs"]
-mod clusters;
 #[path = "../../src/config.rs"]
 mod config;
 #[path = "../../src/cursor/mod.rs"]
@@ -30,20 +28,18 @@ mod input;
 mod ipc;
 #[path = "../../src/logging.rs"]
 mod logging;
-#[path = "../../src/nodes/mod.rs"]
-mod nodes;
 #[path = "../../src/presentation/mod.rs"]
 mod presentation;
 #[path = "../../src/render/mod.rs"]
 mod render;
+#[path = "../../src/rotating_log.rs"]
+mod rotating_log;
 #[path = "../../src/session/mod.rs"]
 mod session;
 #[path = "../../src/shell/mod.rs"]
 mod shell;
 #[path = "../../src/titlebar.rs"]
 mod titlebar;
-#[path = "../../src/trail.rs"]
-mod trail;
 #[path = "../../src/wayland/dispatch.rs"]
 mod upstream_protocols;
 #[path = "../../src/wayland/mod.rs"]

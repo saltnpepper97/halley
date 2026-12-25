@@ -22,6 +22,8 @@ pub struct State<D: SessionDriver> {
 }
 
 impl<D: SessionDriver> State<D> {
+    pub(crate) fn forget_opening_placement(&mut self, _window: &Window) {}
+
     pub(crate) fn translate_window(
         &mut self,
         _window: &Window,
@@ -44,8 +46,6 @@ impl<D: SessionDriver> State<D> {
     pub(crate) fn arm_shortcut_close_timeout(&self, _window: Window, _generation: u64) -> bool {
         false
     }
-
-    pub(crate) fn cancel_close_request(&mut self, _window: &Window) {}
 
     pub fn display_name(&self) -> Option<OsString> {
         None
@@ -78,20 +78,6 @@ impl<D: SessionDriver> State<D> {
     pub fn sync_stacking_order(&mut self, _space: &Space<Window>) {}
 
     pub fn configure_key_repeat(&self, _delay: i32, _rate: i32) {}
-
-    pub fn set_window_iconic(&mut self, _window: &Window) {}
-
-    pub fn set_window_normal(&mut self, _window: &Window) {}
-
-    pub(crate) fn note_close_requested(&mut self, _window: &Window) {}
-
-    pub(crate) fn client_geometry_guarded_for_window(
-        &self,
-        _window: &Window,
-        _now: std::time::Duration,
-    ) -> bool {
-        false
-    }
 }
 
 pub fn start<D>(
@@ -119,6 +105,21 @@ pub fn configure_window<D: SessionDriver>(
     _window: &Window,
     _geometry: Rectangle<i32, Logical>,
 ) {
+}
+
+pub fn client_fullscreen<D: SessionDriver>(
+    _session: &mut Session<D>,
+    _window: &Window,
+    _fullscreen: bool,
+) {
+}
+
+pub fn window_xid(_window: &Window) -> Option<u32> {
+    None
+}
+
+pub fn is_mapped(_window: &Window) -> bool {
+    false
 }
 
 pub fn sync_position<D: SessionDriver>(_session: &Session<D>, _window: &Window) -> bool {
@@ -206,8 +207,6 @@ pub fn is_transient(_window: &Window) -> bool {
 pub fn metadata(_window: &Window) -> Option<(String, String)> {
     None
 }
-
-pub fn set_hidden(_window: &Window, _hidden: bool) {}
 
 pub fn set_maximized(_window: &Window, _maximized: bool) {}
 

@@ -1,9 +1,6 @@
 //! Pointer-driven window movement and resize transactions.
 
-use super::{
-    Session, SessionDriver, configure_field_geometry, focus, node_user_pinned, pointer,
-    reconcile_cluster_surfaces,
-};
+use super::{Session, SessionDriver, configure_field_geometry, focus, pointer};
 use smithay::utils::Rectangle;
 use smithay::wayland::seat::WaylandFocus;
 
@@ -16,6 +13,7 @@ pub(crate) fn settle_window_movement<D: SessionDriver>(
     let Some(surface) = window.wl_surface() else {
         return;
     };
+    crate::session::resizing::let_go(session, surface.as_ref());
     let Some(current) = session.wayland.space.element_geometry(window) else {
         return;
     };
@@ -45,22 +43,27 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
     if surface
         .as_ref()
         .is_some_and(|surface| session.maximize.contains(surface.as_ref()))
-        || surface
-            .as_ref()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| session.clusters.active_layout_for_member(id).is_some())
-        || surface
-            .as_ref()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| node_user_pinned(session, id))
     {
         return false;
     }
+    let tile = surface
+        .as_ref()
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()))
+        .and_then(|id| crate::session::tiling::drag::resize(session, id, handle));
+    let handle = match &tile {
+        // One tile on its own has no gap to move.
+        Some(tile) => match crate::session::tiling::drag::handle(tile) {
+            Some(handle) => handle,
+            None => return false,
+        },
+        None => handle,
+    };
     settle_window_movement(session, window);
     let Some(start_rect) = session.wayland.space.element_geometry(window) else {
         return false;
     };
     focus::focus_window_from_pointer(session, window, serial);
+    let is_tile = tile.is_some();
     session
         .interactions
         .begin_grab(crate::input::grab::Grab::ResizeWindow(
@@ -81,16 +84,21 @@ pub(crate) fn begin_window_resize<D: SessionDriver>(
                     y: start_rect.size.h as f32,
                 },
                 last_smooth_tick: crate::frame_clock::monotonic_now(),
+                tile,
             },
         ));
+    // Tiling puts its windows in place itself.
     session.interactions.resize_anchor =
-        window.toplevel().map(|_| crate::input::grab::ResizeAnchor {
-            window: window.clone(),
-            handle,
-            phase: crate::input::grab::ResizePhase::Ongoing,
-            last_configure: None,
-            last_size: start_rect.size,
-        });
+        window
+            .toplevel()
+            .filter(|_| !is_tile)
+            .map(|_| crate::input::grab::ResizeAnchor {
+                window: window.clone(),
+                handle,
+                phase: crate::input::grab::ResizePhase::Ongoing,
+                last_configure: None,
+                last_size: start_rect.size,
+            });
     session.cursor.set_override(
         crate::cursor::OverrideSource::Grab,
         Some(handle.cursor_icon()),
@@ -167,10 +175,6 @@ fn begin_pending_pointer_move<D: SessionDriver>(
 ) -> bool {
     if session.interactions.has_grab()
         || !crate::window::accepts_compositor_grab(window)
-        || window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| node_user_pinned(session, id))
         || window.wl_surface().is_some_and(|surface| {
             session
                 .fullscreen
@@ -262,11 +266,9 @@ fn begin_pointer_move_active<D: SessionDriver>(
     pending: Option<crate::input::grab::PendingWindowMove>,
     edge_pan_requested: bool,
 ) -> bool {
+    // The view cannot follow a window that belongs to the monitor.
+    let edge_pan_requested = edge_pan_requested && !crate::wayland::window_pinned(window);
     if !crate::window::accepts_compositor_grab(window)
-        || window
-            .wl_surface()
-            .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()))
-            .is_some_and(|id| node_user_pinned(session, id))
         || window.wl_surface().is_some_and(|surface| {
             session
                 .fullscreen
@@ -324,7 +326,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
     let Some(output_geometry) = session.wayland.space.output_geometry(&output) else {
         return false;
     };
-    let Some(camera) = session.cameras.get(&output_name) else {
+    let Some(camera) = session.cameras.camera_of(&output_name, window) else {
         return false;
     };
     if edge_pan_requested && was_maximized {
@@ -332,10 +334,10 @@ fn begin_pointer_move_active<D: SessionDriver>(
     }
     let pointer_position = session.pointer.position();
     let pointer_world =
-        crate::input::grab::screen_to_world_on_output(pointer_position, camera, output_geometry);
+        crate::input::grab::screen_to_world_on_output(pointer_position, &camera, output_geometry);
     let press_world = crate::input::grab::screen_to_world_on_output(
         (press_screen.x, press_screen.y),
-        camera,
+        &camera,
         output_geometry,
     );
     let world = halley_core::field::Vec2 {
@@ -356,37 +358,7 @@ fn begin_pointer_move_active<D: SessionDriver>(
 
     let id = window
         .wl_surface()
-        .and_then(|surface| session.nodes.id_for_surface(surface.as_ref()));
-    let mut cluster_drag = id.and_then(|id| {
-        let cluster_id = session.clusters.cluster_for_member(id)?;
-        let metadata = session.clusters.metadata(cluster_id)?;
-        let floating = session.clusters.is_member_floating(id);
-        (session.clusters.active_on(&metadata.output) == Some(cluster_id)
-            && (floating || metadata.output == output_name))
-            .then(|| {
-                let kind = if floating {
-                    crate::input::grab::ClusterWindowDragKind::Floating
-                } else {
-                    crate::input::grab::ClusterWindowDragKind::Layout(metadata.layout)
-                };
-                crate::input::grab::ClusterWindowDrag {
-                    cluster_id,
-                    output: metadata.output.clone(),
-                    kind,
-                    on_origin_output: metadata.output == output_name,
-                }
-            })
-    });
-    if cluster_drag.as_ref().is_some_and(|drag| {
-        matches!(
-            drag.kind,
-            crate::input::grab::ClusterWindowDragKind::Layout(
-                halley_core::cluster::layout::ClusterWorkspaceLayoutKind::Stacking
-            )
-        ) && id != session.clusters.first_member(drag.cluster_id)
-    }) {
-        return false;
-    }
+        .and_then(|surface| session.windows.id_for_surface(surface.as_ref()));
     if edge_pan_requested {
         let output_right = output_geometry.loc.x + output_geometry.size.w;
         let output_bottom = output_geometry.loc.y + output_geometry.size.h;
@@ -396,39 +368,13 @@ fn begin_pointer_move_active<D: SessionDriver>(
             && visual_geometry.loc.y >= output_geometry.loc.y
             && visual_right <= output_right
             && visual_bottom <= output_bottom;
-        if id.is_none()
-            || cluster_drag.is_some()
-            || !fully_visible
-            || session.clusters.active_on(&output_name).is_some()
-        {
+        if id.is_none() || !fully_visible {
             return false;
         }
     }
     focus::focus_window_from_pointer(session, window, serial);
 
-    let mut cluster_grab_location = None;
-    let mut cluster_drag_rect = None;
-    let anchor = if cluster_drag.is_some() {
-        let offset = crate::input::grab::screen_grip_offset(
-            (press_screen.x, press_screen.y),
-            visual_geometry.loc,
-        );
-        cluster_drag_rect = Some(Rectangle::new(
-            visual_geometry.loc - output_geometry.loc,
-            visual_geometry.size,
-        ));
-        let camera = session
-            .cameras
-            .get(&output_name)
-            .expect("the pointer output camera was validated above");
-        cluster_grab_location = Some(crate::input::grab::world_location_from_screen_grip(
-            pointer_position,
-            offset,
-            camera,
-            output_geometry,
-        ));
-        crate::input::grab::WindowGrabAnchor::Screen(offset)
-    } else if was_maximized {
+    let anchor = if was_maximized {
         let source = restore
             .as_ref()
             .map(|restore| restore.geometry)
@@ -440,12 +386,12 @@ fn begin_pointer_move_active<D: SessionDriver>(
         let ratio_y = ((press_screen.y - f64::from(visual_geometry.loc.y))
             / f64::from(visual_geometry.size.h.max(1)))
         .clamp(0.0, 1.0);
-        crate::input::grab::WindowGrabAnchor::Source(halley_core::field::Vec2 {
+        crate::input::grab::WindowGrabAnchor(halley_core::field::Vec2 {
             x: -(source.size.w as f32 * ratio_x as f32),
             y: -(source.size.h as f32 * ratio_y as f32),
         })
     } else {
-        crate::input::grab::WindowGrabAnchor::Source(halley_core::field::Vec2 {
+        crate::input::grab::WindowGrabAnchor(halley_core::field::Vec2 {
             x: window_location.x as f32 - press_world.x,
             y: window_location.y as f32 - press_world.y,
         })
@@ -465,40 +411,15 @@ fn begin_pointer_move_active<D: SessionDriver>(
         }
     }
 
-    if let (Some(id), Some(location), Some(drag)) =
-        (id, cluster_grab_location, cluster_drag.as_mut())
-    {
-        let Some(rect) = cluster_drag_rect else {
-            return false;
-        };
-        let began = match drag.kind {
-            crate::input::grab::ClusterWindowDragKind::Layout(_) => session
-                .clusters
-                .begin_workspace_drag(&drag.output, id, rect),
-            crate::input::grab::ClusterWindowDragKind::Floating => session
-                .clusters
-                .begin_floating_member_drag(&drag.output, &output_name, id, rect),
-        };
-        if !began {
-            return false;
-        }
-        reconcile_cluster_surfaces(session, &output_name);
-        session.wayland.space.relocate_element(window, location);
-        crate::window::raise_managed(&mut session.wayland, window);
-        session.xwayland.raise_window(window);
-    } else if let Some(id) = id {
-        let _ = session.clusters.begin_field_drag(id);
+    if id.is_some() {
         crate::window::raise_managed(&mut session.wayland, window);
         session.xwayland.raise_window(window);
     }
 
-    if let Some(id) = id {
-        session.nodes.clear_direct_motion(id);
-    }
     let drag_size = restore.as_ref().map(|restore| restore.geometry.size);
     let center = drag_size
         .and_then(|size| {
-            let camera = session.cameras.get(&output_name)?;
+            let camera = &session.cameras.camera_of(&output_name, window)?;
             let location = anchor.world_location(pointer_position, camera, output_geometry);
             Some(halley_core::field::Vec2 {
                 x: location.x as f32 + size.w as f32 * 0.5,
@@ -521,12 +442,11 @@ fn begin_pointer_move_active<D: SessionDriver>(
         .begin_grab(crate::input::grab::Grab::MoveWindow {
             id,
             window: window.clone(),
-            cluster_drag,
             drag_size,
             button,
             client_owned,
             anchor,
-            edge_pan: edge_pan_requested.then(|| {
+            edge_pan: (edge_pan_requested && session.settings.field.edge_pan.enabled).then(|| {
                 crate::input::grab::WindowEdgePan::new(
                     output_name.clone(),
                     crate::frame_clock::monotonic_now(),

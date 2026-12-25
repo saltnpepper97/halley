@@ -1,13 +1,8 @@
 pub(crate) mod basics;
-pub(crate) mod bearings;
 pub(crate) mod capture;
-mod capture_assets;
-pub(crate) mod cluster_bloom;
-pub(crate) mod cluster_creation;
-pub(crate) mod cluster_overflow;
 pub(crate) mod fps;
+pub(crate) mod icons;
 pub mod preview;
 pub mod shell;
-pub(crate) mod source_chooser;
 
 pub(crate) mod screenshot;

@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 /// the end of `Request`/`Response` silently breaks wire-compatibility with
 /// a differently-versioned build - worth remembering as this grows, not
 /// solved here (this first pass has nothing to negotiate against yet).
-pub const HALLEY_IPC_VERSION: u32 = 28;
-pub const HALLEY_API_VERSION: u32 = 1;
+pub const HALLEY_IPC_VERSION: u32 = 29;
+pub const HALLEY_API_VERSION: u32 = 2;
 
 /// A request from `halleyctl`, the portal backend, or another local client.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -28,31 +28,32 @@ pub enum Request {
         buffer_id: u64,
     },
     CaptureFrame(CaptureFrameRequest),
-    Node(NodeRequest),
-    Bearings(BearingsRequest),
+    Window(WindowRequest),
+    Workspace(WorkspaceRequest),
     Quit,
     ConfigPath,
     Dpms {
         command: DpmsCommand,
         output: Option<String>,
     },
-    Cluster(ClusterRequest),
+    BeginWindowCast {
+        window_id: u64,
+    },
     CaptureCapabilities,
-    /// Negotiate the external SDK contract before issuing API requests.
+    /// Negotiate the external SDK contract before issuing API requests. Its
+    /// position must never change, so a client of any version can be answered.
     Hello(HelloRequest),
     /// Turn this connection into a dedicated event stream.
     Subscribe(SubscribeRequest),
     ConfigReload,
-    Trail(TrailRequest),
+    /// Free position, kept so the ones below do not move.
+    Unused,
     LocalCapture(LocalCaptureRequest),
     Control(ControlRequest),
     Capture(CaptureRequest),
     CaptureWithOptions {
         target: CaptureRequest,
         silent: bool,
-    },
-    BeginWindowCast {
-        window_id: u64,
     },
 }
 
@@ -66,19 +67,19 @@ pub enum Response {
     Frame(CaptureFrameResponse),
     Ack,
     Error(String),
-    NodeList(NodeListResponse),
-    NodeInfo(NodeInfo),
-    BearingsStatus(BearingsStatusResponse),
+    WindowList(WindowListResponse),
+    WindowInfo(WindowInfo),
+    Workspaces(Vec<WorkspaceInfo>),
     ConfigPath(Option<String>),
-    ClusterList(ClusterListResponse),
-    ClusterInfo(ClusterInfo),
+    /// Free positions, kept so the ones below do not move.
+    Unused,
+    AlsoUnused,
     CaptureCapabilities(CaptureCapabilities),
     Hello(ServerInfo),
     Subscribed(StateSnapshot),
     Event(ApiEvent),
+    /// Answers a mismatched `Hello`, so its position must never change either.
     ApiError(ServerError),
-    ClusterDraftStarted { id: u64 },
-    TrailList(TrailListResponse),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,10 +124,10 @@ pub struct ServerInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventTopic {
     Outputs,
-    Nodes,
-    NodeGeometry,
-    Clusters,
+    Windows,
+    WindowGeometry,
     Config,
+    Workspaces,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,8 +140,8 @@ pub struct SubscribeRequest {
 pub struct StateSnapshot {
     pub sequence: u64,
     pub outputs: Vec<OutputInfo>,
-    pub nodes: Vec<NodeInfo>,
-    pub clusters: Vec<ClusterSummary>,
+    pub windows: Vec<WindowInfo>,
+    pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<String>,
 }
 
@@ -158,15 +159,15 @@ pub enum ApiEvent {
         sequence: u64,
         name: String,
     },
-    NodeAdded {
+    WindowAdded {
         sequence: u64,
-        node: NodeInfo,
+        window: WindowInfo,
     },
-    NodeChanged {
+    WindowChanged {
         sequence: u64,
-        node: NodeInfo,
+        window: WindowInfo,
     },
-    NodeGeometryChanged {
+    WindowGeometryChanged {
         sequence: u64,
         id: u64,
         pos_x: f32,
@@ -174,19 +175,7 @@ pub enum ApiEvent {
         width: f32,
         height: f32,
     },
-    NodeRemoved {
-        sequence: u64,
-        id: u64,
-    },
-    ClusterAdded {
-        sequence: u64,
-        cluster: ClusterSummary,
-    },
-    ClusterChanged {
-        sequence: u64,
-        cluster: ClusterSummary,
-    },
-    ClusterRemoved {
+    WindowRemoved {
         sequence: u64,
         id: u64,
     },
@@ -194,11 +183,11 @@ pub enum ApiEvent {
         sequence: u64,
         accepted: bool,
     },
-    ClusterDraftChanged {
+    /// Every workspace after a switch, or after a window came, went, or asked
+    /// for attention.
+    WorkspacesChanged {
         sequence: u64,
-        id: u64,
-        state: ClusterDraftState,
-        message: Option<String>,
+        workspaces: Vec<WorkspaceInfo>,
     },
 }
 
@@ -208,15 +197,12 @@ impl ApiEvent {
             Self::OutputAdded { sequence, .. }
             | Self::OutputChanged { sequence, .. }
             | Self::OutputRemoved { sequence, .. }
-            | Self::NodeAdded { sequence, .. }
-            | Self::NodeChanged { sequence, .. }
-            | Self::NodeGeometryChanged { sequence, .. }
-            | Self::NodeRemoved { sequence, .. }
-            | Self::ClusterAdded { sequence, .. }
-            | Self::ClusterChanged { sequence, .. }
-            | Self::ClusterRemoved { sequence, .. }
+            | Self::WindowAdded { sequence, .. }
+            | Self::WindowChanged { sequence, .. }
+            | Self::WindowGeometryChanged { sequence, .. }
+            | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
-            | Self::ClusterDraftChanged { sequence, .. } => *sequence,
+            | Self::WorkspacesChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -234,115 +220,6 @@ pub struct CaptureCapabilities {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ClusterLayoutKind {
-    Tiling,
-    Stacking,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterTarget {
-    Current,
-    Id(u64),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterRequest {
-    List {
-        output: Option<String>,
-    },
-    Inspect {
-        target: ClusterTarget,
-        output: Option<String>,
-    },
-    LayoutCycle {
-        output: Option<String>,
-    },
-    Slot {
-        slot: u8,
-        output: Option<String>,
-    },
-    Open {
-        target: ClusterTarget,
-        output: Option<String>,
-    },
-    OpenFinalizeDraft {
-        draft: ClusterDraftRequest,
-        output: Option<String>,
-    },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterDraftSource {
-    /// Retired launcher-specific source. Preserve discriminant 0 for old clients.
-    #[deprecated(note = "legacy wire slot; SDK consumers use External")]
-    HalleyLift,
-    External,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClusterDraftState {
-    Started,
-    AwaitingName,
-    Launching,
-    Completed,
-    Cancelled,
-    Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterDraftAppLaunch {
-    pub app_id: String,
-    pub command: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterDraftRequest {
-    pub name_hint: Option<String>,
-    pub app_launches: Vec<ClusterDraftAppLaunch>,
-    pub running_node_ids: Vec<u64>,
-    pub source: ClusterDraftSource,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterSummary {
-    pub id: u64,
-    pub slot: Option<u8>,
-    pub name: String,
-    pub output: String,
-    pub layout: ClusterLayoutKind,
-    pub member_count: usize,
-    pub active: bool,
-    pub focused: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterOutputGroup {
-    pub output: String,
-    pub clusters: Vec<ClusterSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClusterListResponse {
-    pub outputs: Vec<ClusterOutputGroup>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ClusterInfo {
-    pub summary: ClusterSummary,
-    pub core_node_id: Option<u64>,
-    pub members: Vec<NodeInfo>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BearingsRequest {
-    Show,
-    Hide,
-    Toggle,
-    Status,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DpmsCommand {
     Off,
     On,
@@ -350,12 +227,7 @@ pub enum DpmsCommand {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BearingsStatusResponse {
-    pub visible: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeMoveDirection {
+pub enum WindowMoveDirection {
     Left,
     Right,
     Up,
@@ -363,7 +235,7 @@ pub enum NodeMoveDirection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeSelector {
+pub enum WindowSelector {
     Focused,
     Latest,
     Id(u64),
@@ -372,75 +244,52 @@ pub enum NodeSelector {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeRequest {
+pub enum WindowRequest {
     List {
         output: Option<String>,
     },
     Info {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Focus {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Move {
-        direction: NodeMoveDirection,
-        selector: Option<NodeSelector>,
+        direction: WindowMoveDirection,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
     Close {
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
-    Collapse {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    Restore {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    Toggle {
-        selector: Option<NodeSelector>,
-        output: Option<String>,
-    },
-    /// Directional movement that stops at the first obstacle. Appended to
-    /// preserve the encoding of existing node requests.
+    /// Directional movement by a chosen distance.
     MoveBy {
-        direction: NodeMoveDirection,
+        direction: WindowMoveDirection,
         distance: u32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
-    /// Exact Field placement. Appended for existing request compatibility.
+    /// Exact Field placement of the client's top-left corner.
     MoveTo {
         x: i32,
         y: i32,
-        selector: Option<NodeSelector>,
+        selector: Option<WindowSelector>,
         output: Option<String>,
     },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeKind {
+pub enum WindowKind {
     Surface,
-    Core,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeState {
-    Active,
-    Drifting,
-    Node,
-    Core,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum NodeRole {
+pub enum WindowRole {
     NormalToplevel,
     Dialog,
     Popup,
@@ -449,7 +298,7 @@ pub enum NodeRole {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeProtocolFamily {
+pub enum WindowProtocolFamily {
     XdgToplevel,
     XdgPopup,
     Xwayland,
@@ -457,28 +306,32 @@ pub enum NodeProtocolFamily {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NodeRelationInfo {
-    pub node_id: Option<u64>,
+pub struct WindowRelationInfo {
+    pub window_id: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeInfo {
+pub struct WindowInfo {
     pub id: u64,
     pub title: String,
     pub app_id: Option<String>,
     pub output: Option<String>,
-    pub kind: NodeKind,
-    pub state: NodeState,
+    /// The number of its workspace on that output.
+    pub workspace: u8,
+    pub kind: WindowKind,
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,
     pub pinned: bool,
-    pub role: NodeRole,
-    pub protocol_family: NodeProtocolFamily,
+    pub role: WindowRole,
+    pub protocol_family: WindowProtocolFamily,
     pub modal: bool,
-    pub parent: Option<NodeRelationInfo>,
-    pub transient_for: Option<NodeRelationInfo>,
+    pub parent: Option<WindowRelationInfo>,
+    pub transient_for: Option<WindowRelationInfo>,
     pub child_popup_count: usize,
+    /// Whether it is a tile.
+    #[serde(default)]
+    pub tiled: bool,
     pub pos_x: f32,
     pub pos_y: f32,
     pub width: f32,
@@ -486,51 +339,14 @@ pub struct NodeInfo {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeOutputGroup {
+pub struct WindowOutputGroup {
     pub output: String,
-    pub nodes: Vec<NodeInfo>,
+    pub windows: Vec<WindowInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NodeListResponse {
-    pub outputs: Vec<NodeOutputGroup>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TrailRequest {
-    Previous {
-        output: Option<String>,
-    },
-    Next {
-        output: Option<String>,
-    },
-    List {
-        output: Option<String>,
-    },
-    Goto {
-        target: TrailTarget,
-        output: Option<String>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TrailTarget {
-    Index(usize),
-    Selector(NodeSelector),
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TrailEntryInfo {
-    pub index: usize,
-    pub cursor: bool,
-    pub node: NodeInfo,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TrailListResponse {
-    pub output: String,
-    pub cursor_index: Option<usize>,
-    pub entries: Vec<TrailEntryInfo>,
+pub struct WindowListResponse {
+    pub outputs: Vec<WindowOutputGroup>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -566,7 +382,7 @@ pub enum CaptureRequest {
         output: Option<String>,
     },
     Window {
-        node_id: u64,
+        window_id: u64,
     },
     Region {
         output: Option<String>,
@@ -582,12 +398,6 @@ pub enum ControlDirection {
     Down,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StackCycleDirection {
-    Forward,
-    Backward,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MonitorFocusTarget {
     Direction(ControlDirection),
@@ -597,24 +407,57 @@ pub enum MonitorFocusTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ControlRequest {
     MonitorFocus(MonitorFocusTarget),
-    StackCycle {
-        direction: StackCycleDirection,
-        output: Option<String>,
-    },
-    TileFocus {
-        direction: ControlDirection,
-        output: Option<String>,
-    },
-    TileSwap {
-        direction: ControlDirection,
-        output: Option<String>,
-    },
     WindowTransfer(ControlDirection),
     PanField(ControlDirection),
     /// Show the one-time Halley basics card again. Manual reopening is always
     /// allowed, independent of whether the first-run card was already
     /// dismissed.
     ShowBasics,
+}
+
+/// A workspace of an output, by its number from 1 or by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkspaceTarget {
+    Number(u8),
+    Name(String),
+}
+
+impl From<u8> for WorkspaceTarget {
+    fn from(number: u8) -> Self {
+        Self::Number(number)
+    }
+}
+
+/// Workspaces are numbered from 1 on each output. Without an output, a
+/// request means the selected one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkspaceRequest {
+    List {
+        output: Option<String>,
+    },
+    Switch {
+        target: WorkspaceTarget,
+        output: Option<String>,
+    },
+    /// Move a window to a workspace of the output it is on.
+    Move {
+        target: WorkspaceTarget,
+        selector: Option<WindowSelector>,
+        output: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceInfo {
+    pub output: String,
+    pub number: u8,
+    /// Its name in the config, if it has one.
+    pub name: Option<String>,
+    /// Whether its output shows it now.
+    pub showing: bool,
+    pub windows: usize,
+    /// An app on it asked for attention while it was hidden.
+    pub urgent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

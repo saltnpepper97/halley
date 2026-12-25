@@ -34,7 +34,6 @@ pub fn tick(
     // high-refresh cameras faster than real time and moves duplicate samples.
     let dt = dt.clamp(0.0, 1.0 / 20.0);
     let tuning = CameraTickTuning {
-        physics_enabled: true,
         zoom_enabled: zoom.enabled,
         zoom_smooth: true,
         smooth_rate: zoom.smooth_rate,

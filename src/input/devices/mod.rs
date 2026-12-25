@@ -55,7 +55,7 @@ impl PhysicalInputDevices {
         let touch_capable = device.has_capability(DeviceCapability::Touch);
         let defaults = DeviceDefaults::read(&device);
         apply(&mut device, kind, &defaults, input);
-        eventline::debug!("input: managing {:?} {:?}", kind, device.name().as_ref());
+        tracing::debug!("input: managing {:?} {:?}", kind, device.name().as_ref());
         let first_touch = touch_capable && self.touch_count == 0;
         self.touch_count += usize::from(touch_capable);
         self.devices.push(ManagedDevice {

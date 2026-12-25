@@ -1,30 +1,45 @@
 # Field behavior and maximize
 
 The Field is where the normal Halley workflow happens: launch freely, position
-windows so they overlap naturally, arrange the visible Field with `Mod+A` when
-it gets messy, collapse finished work intentionally with `Mod+N` into clickable
-nodes, and retrieve it spatially — one step with directional focus, recently with
-`Alt+Tab`, offscreen with Bearings, all at once with zoom to fit, and by name
-with Halley Lift. Clusters are the optional later step rather than the starting
-point. [Keybind triggers and actions](keybinds.md) owns the action reference and
-the README opens with the same loop; this document owns the shared spatial
-policy.
+windows so they overlap naturally, and retrieve them spatially — one step with
+directional focus, recently with `Alt+Tab`, and all at once with zoom to fit.
+[Keybind triggers and actions](keybinds.md) owns the action reference and the README opens with the
+same loop; this document owns the shared spatial policy.
 
-The `field:` section owns the shared spatial policy for window clearance,
-camera zoom, close succession, and Halley's field-maximized state:
+Each monitor has numbered [workspaces](workspaces.md), and each workspace is a
+separate Field with its own windows, position and zoom.
+
+The `field:` section owns the shared spatial policy for the maximize
+inset, camera zoom, close succession, and Halley's field-maximized state:
 
 ```rune
 field:
   gap 20.0
+  move-step 80
+  resize-step 80
+  min-window-width 96
+  min-window-height 72
   close-restore-focus true
-  close-restore-nodes false
   close-restore-pan "if-offscreen"
+
+  edge-pan:
+    enabled true
+    delay-ms 450
+    speed 240.0
+  end
+
+  zoom-fit:
+    margin 48.0
+    min 0.1
+  end
 
   pins:
     corner "top-right"
-    colour "#d65d26"
+    colour "#e8773a"
     background-colour "auto"
     size 1.0
+    hidden-corner "bottom-left"
+    hidden-margin 12
   end
 
   zoom:
@@ -36,41 +51,61 @@ field:
 end
 ```
 
-`gap` is measured in logical output pixels. It is both the inset between a
-field-maximized window border and the usable monitor work area and the
-clearance reserved between collapsed landmarks and active windows. Active
-windows can still overlap each other.
+`gap` is measured in logical output pixels. It is the inset between a
+field-maximized window border and the usable monitor work area. Windows on the
+Field can overlap each other freely.
 
-Fullscreen and maximized windows are temporary presentations outside the Field
-collision policy. Entering either leaves nearby collapsed nodes and cluster
-cores in place, including while the client is completing a presentation handoff.
-Landmarks render underneath the presenting window and do not intercept input
-where it covers them; they retain their saved Field stack depth after exit.
-This applies to client-requested fullscreen (such as browser video), compositor
-fullscreen, and games. Normal Field window movement and resizing still reserve
-landmark clearance.
+`move-step` and `resize-step` are how far one `window-move` or
+`resize-window-DIRECTION` goes, in Field units from 1 to 2000. A distance given to
+`window-move` or `halleyctl window move` replaces `move-step`. `min-window-width` and
+`min-window-height` are the smallest size Halley asks a window to take when you
+resize it, by mouse or keyboard; an app may stay larger.
+
+`edge-pan` scrolls the Field while you drag a window against the edge of a
+monitor. The window has to press there for `delay-ms` first, and `speed` is in
+screen pixels per second. `enabled false` keeps the view still. `zoom-fit`
+belongs to [zoom to fit](zoom-fit.md).
 
 ## Pinning
 
-The default `Mod+P` binding runs `toggle-focused-pin`. A pinned field window
-or collapsed node stays fixed in field space: pointer and IPC movement and
-interactive resize are rejected, and landmark collisions treat it as an
-immovable anchor. Pinned windows do not decay automatically, but can still be
-collapsed manually. Focus, field maximize, fullscreen, collapse, restore, and
-close continue to work. Maximize and fullscreen are temporary presentations;
-leaving either returns the window to the same pinned field placement. Pin state
-is runtime-only and is reported by `halleyctl node list` and `node info`.
+`Mod+P` (`toggle-focused-pin`) pins the focused window to its monitor, with its
+dialogs, and pressing it again lets it go. A pinned window stays where it is on
+the screen while you pan, zoom and switch workspaces, above every other window,
+also a maximized one. You can still move and resize it, maximize
+it or make it fullscreen. It never decays and is never a tile.
 
-Cluster members cannot be pinned. A collapsed cluster's core is the one
-cluster object that can be pinned, anchoring that collapsed cluster in place.
+It belongs to one monitor. Sending it to another works as for any window, and
+if that monitor goes away the window comes along to one that is left. Unpinned,
+it is an ordinary window on the workspace that is showing, in the same place on
+the screen. Pins last until you log out. `halleyctl window list` and `window info`
+report them, with their place on the monitor as the position.
+
+### Hiding pins
+
+`Mod+Shift+P` (`toggle-pins-hidden`) hides the pinned windows of the monitor you
+are on, and shows them again. While they are hidden, a small sign in a corner
+says how many there are. Clicking it shows them, and so does focusing one of
+them, from a taskbar or [Browse](browse.md), which still lists them. There is
+no sign when nothing is hidden. How they fade away and come back is set in
+[`animations.pins`](animations.md).
+
+A fullscreen window hides the pins by itself, without a sign. `Mod+Shift+P`
+shows them above it and hides them again. When you leave fullscreen, they are
+shown or hidden as they were before.
+
+`hidden-corner` is where the sign goes: `top-left`, `top-right`, `bottom-left`
+or `bottom-right`. `hidden-margin` is its distance from the edges, 0 to 512, clear
+of panels.
+
+### The badge
 
 The badge uses the original Halley pin artwork. `corner` accepts `top-left`
 or `top-right`; `colour` and `background-colour` accept `auto`, `light`,
-`dark`, or a hex colour; and `size` is clamped from 0.5 through 3.0. A
+`dark`, or a hex colour; and `size` is clamped from 0.5 through 3.0. The
+colours and the size count for the sign too. A
 server-decorated window moves the badge into its titlebar opposite the window
 controls, reserving that space from the title and app icon. Fullscreen hides
-the window badge with the rest of the compositor chrome. The same artwork also
-appears on collapsed landmarks and cluster cores and pinned Bearings chips.
+the window badge with the rest of the compositor chrome.
 
 Camera zoom is always smooth and never magnifies beyond native scale 1.0.
 `min` is clamped from 0.05 through 1.0, `step` from 1.001 through 8.0, and
@@ -96,7 +131,7 @@ Field maximize is separate from fullscreen:
 - it fills the layer-shell non-exclusive work area, inset by `field.gap`, so
   panels remain visible;
 - it preserves the target's stack slot and every bystander's stack slot;
-- windows and nodes remain visible in front or behind according to that
+- other windows remain visible in front or behind according to that
   existing order;
 - it keeps the output camera center fixed, eases its scale to native 1.0, and
   locks pan and zoom only on that monitor until exit;
@@ -109,18 +144,11 @@ Field maximize is separate from fullscreen:
 Each output has an independent maximize session. Maximizing a different window
 on the same output retargets without restoring and reapplying the camera.
 Mod+left drag ends field maximize and continues with the same cursor-relative
-grab point. Resize is blocked while maximized. Collapsing, minimizing, closing,
+grab point. Resize is blocked while maximized. Closing,
 unmapping, or entering fullscreen ends field maximize cleanly.
 Alt+Tab preserves maximize when its selected target already fits onscreen and
 exits it only for a reveal that needs panning; see the canonical
 [Alt+Tab visibility policy](alt-tab.md#alttab-visibility-and-presentation-policy).
-
-An active cluster workspace is the exception to the normal visible-stack rule:
-maximizing a cluster member gives that member an exclusive presentation above
-the desktop while the rest of the cluster and field are covered. Exiting
-maximize smoothly returns it to the cluster's current tile without changing its
-persistent stack slot. Cluster fullscreen uses the same exclusive/restore
-behavior while retaining fullscreen's panel policy.
 
 The transition crossfades the outgoing and incoming window textures, using
 the same configurable spring/easing controls as fullscreen. Its default keeps
@@ -142,33 +170,22 @@ See [Animations](animations.md) for every curve and motion knob.
 
 ## Focus after close
 
-When `close-restore-focus` is true, closing a window in an active cluster first
-selects a successor in that cluster's layout order. In a tiling cluster, the
-member that fills the closed tile is preferred, so closing the master focuses
-the newly promoted master. In a stacking cluster, the first surviving card is
-preferred. If the cluster becomes empty, it retains workspace focus instead
-of handing input to a hidden Field window. Outside an active cluster, closing
-a dialog first returns keyboard focus to its nearest surviving, focusable
-parent in an active workspace. This includes native, portal, and X11 dialogs;
-collapsed or unavailable parents are skipped. If no eligible parent survives,
-Halley selects the most recently focused surviving window on the same output,
-then falls back to the global MRU window. Closing a background window leaves
-the current focus alone. An active successor is focused normally. A collapsed
-successor remains collapsed and becomes Halley's logical
-node focus by default.
-Set `close-restore-nodes` to true to restore and focus that node in the same
-close action. When `close-restore-focus` is false, closing the focused window
-clears focus instead of selecting a successor, regardless of `close-restore-nodes`.
+When `close-restore-focus` is true, closing a dialog first returns keyboard
+focus to its nearest surviving, focusable parent. This includes native, portal,
+and X11 dialogs; unavailable parents are skipped. If no eligible
+parent survives, Halley selects the most recently focused surviving window on
+the same output, then falls back to the global MRU window. Closing a background
+window leaves the current focus alone. When `close-restore-focus` is false, closing the focused
+window clears focus instead of selecting a successor.
 
-`close-restore-pan` controls the camera when an active successor is focused or
-a collapsed successor is restored:
+`close-restore-pan` controls the camera when a successor is focused:
 
 - `"never"` changes focus without moving the camera.
 - `"if-offscreen"` is the default. A fully offscreen successor is moved into
   view by the minimum required pan; a partly clipped window does not move.
 - `"always"` centers the successor.
 
-Restoration and camera motion begin together. Closing a field-maximized target
+Closing a field-maximized target
 first restores its exact pre-maximize camera, then applies the successor
 policy. Closing a window stacked above a maximized window leaves that
 maximize session intact.

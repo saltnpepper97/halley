@@ -220,12 +220,19 @@ where
         super::screenshot::activate(session, hit);
         return;
     }
-    if let Some(id) = super::decay_notice::click_target(session, screen) {
+    if session.shell.browse.is_open() {
         session
             .interactions
             .screenshot_touches
             .suppress(event.slot());
-        super::decay_notice::restore_target(session, id);
+        super::browse::press(session, screen, false);
+        return;
+    }
+    if super::carry::tap(session, screen) || super::pins::press(session, screen) {
+        session
+            .interactions
+            .screenshot_touches
+            .suppress(event.slot());
         return;
     }
     let Some(route) = route(session, screen) else {
@@ -233,6 +240,14 @@ where
     };
     crate::wayland::focus::select_output(&mut session.wayland, &route.output);
     let serial = SERIAL_COUNTER.next_serial();
+    // A touch on a window that Decay still hides only brings it into use.
+    if let crate::input::pointer::PointerTarget::Window(window)
+    | crate::input::pointer::PointerTarget::Decoration { window, .. } = &route.target
+        && super::decay::is_faint(session, window)
+    {
+        super::focus::focus_window_from_pointer(session, window, serial);
+        return;
+    }
     match &route.target {
         crate::input::pointer::PointerTarget::Window(window) => {
             super::focus::focus_window_from_pointer(session, window, serial);
@@ -357,14 +372,10 @@ where
             let Some(presentation) = crate::presentation::window::WindowPresentation::for_surface(
                 &session.wayland.space,
                 &session.cameras,
-                Some(&session.clusters),
-                Some(&session.nodes),
                 session.driver.primary_output(),
                 &session.window_animations,
                 &session.fullscreen,
                 &session.maximize,
-                &session.settings.decorations,
-                &session.settings.font,
                 &surface,
                 crate::frame_clock::monotonic_now(),
             ) else {
@@ -409,11 +420,7 @@ where
             )
         });
         if activates {
-            super::activate_titlebar_control(
-                session,
-                &decoration.target,
-                SERIAL_COUNTER.next_serial(),
-            );
+            super::activate_titlebar_control(session, &decoration.target);
         } else if decoration.target.control == crate::titlebar::Control::Close {
             super::closing::discard_close_control(session, &decoration.target.window);
         }
@@ -481,8 +488,6 @@ fn route<D: SessionDriver>(
         crate::input::pointer::PointerRoutingContext {
             space: &session.wayland.space,
             cameras: &session.cameras,
-            clusters: &session.clusters,
-            nodes: &session.nodes,
             window_animations: &session.window_animations,
             primary: session.driver.primary_output(),
             fullscreen: &session.fullscreen,
@@ -490,6 +495,7 @@ fn route<D: SessionDriver>(
             decorations: &session.settings.decorations,
             font: &session.settings.font,
             focused: session.wayland.focused_window.as_ref(),
+            gaps: &|surface| crate::session::tiling::drag::gaps(session, surface),
             now: crate::frame_clock::monotonic_now(),
         },
         screen.into(),
@@ -515,7 +521,7 @@ where
     if let Some(requested) = requested_output
         && mapped_output.is_none()
     {
-        eventline::warn!(
+        tracing::warn!(
             "input: touchscreen {device_name:?} requested unavailable output {requested:?}; using \
              {:?}",
             primary_output.name()

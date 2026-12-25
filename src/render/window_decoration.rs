@@ -2,7 +2,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::error::Error;
 use std::hash::{Hash, Hasher};
 
-use cgmath::{Matrix3, SquareMatrix, Vector2};
+use glam::{Affine2, Vec2};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, WaylandSurfaceTexture,
@@ -33,8 +33,6 @@ mod pixel_tests;
 pub mod slot {
     pub const BORDER: usize = 1;
     pub const BODY_BORDER: usize = 2;
-    pub const JOIN_TINT: usize = 3;
-    pub const JOIN_TINT_FALLBACK: usize = 4;
     pub const TITLEBAR_BACKGROUND: usize = 5;
     pub const TITLEBAR_BACKGROUND_FALLBACK: usize = 6;
     pub const WINDOW_OPEN: usize = 7;
@@ -44,6 +42,9 @@ pub mod slot {
     /// uses an additional offset so changing texture content also changes the
     /// render-element identity.
     pub const TITLEBAR_GLYPH: usize = 32;
+    pub const DECAY_CARD: usize = 8;
+    pub const DECAY_CARD_FALLBACK: usize = 9;
+    pub const DECAY_BORDER: usize = 10;
     pub const BORDER_FALLBACK: usize = 48;
     pub const BODY_BORDER_FALLBACK: usize = 56;
 }
@@ -186,6 +187,45 @@ uniform vec3 uv_to_draw_col_0;
 uniform vec3 uv_to_draw_col_1;
 uniform vec3 uv_to_draw_col_2;
 uniform vec4 content_color;
+// The texture in pixels when it is drawn enlarged, or zero.
+uniform vec2 enlarged_from;
+
+vec4 texel(vec2 position) {
+    vec2 uv = clamp(position, vec2(0.5), enlarged_from - 0.5) / enlarged_from;
+    vec4 color = texture2D(tex, uv);
+#if defined(NO_ALPHA)
+    color.a = 1.0;
+#endif
+    return color;
+}
+
+// Catmull-Rom filtering. Linear filtering averages neighbouring pixels, which
+// makes text soft as soon as a window is drawn slightly larger than the
+// application drew it. At the original size this gives the original pixels, so
+// growing does not jump. The four middle weights are read in one lookup.
+vec4 enlarged(vec2 uv) {
+    vec2 position = uv * enlarged_from;
+    vec2 center = floor(position - 0.5) + 0.5;
+    vec2 f = position - center;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    vec2 p0 = center - 1.0;
+    vec2 p12 = center + w2 / w12;
+    vec2 p3 = center + 2.0;
+    vec4 color =
+        (texel(vec2(p0.x, p0.y)) * w0.x + texel(vec2(p12.x, p0.y)) * w12.x
+            + texel(vec2(p3.x, p0.y)) * w3.x) * w0.y
+        + (texel(vec2(p0.x, p12.y)) * w0.x + texel(vec2(p12.x, p12.y)) * w12.x
+            + texel(vec2(p3.x, p12.y)) * w3.x) * w12.y
+        + (texel(vec2(p0.x, p3.y)) * w0.x + texel(vec2(p12.x, p3.y)) * w12.x
+            + texel(vec2(p3.x, p3.y)) * w3.x) * w3.y;
+    // The filter can overshoot at hard edges. Colours are premultiplied.
+    color.a = clamp(color.a, 0.0, 1.0);
+    return vec4(clamp(color.rgb, vec3(0.0), vec3(color.a)), color.a);
+}
 
 // Signed distance to a rounded rectangle, negative inside.
 //
@@ -196,6 +236,9 @@ uniform vec4 content_color;
 // invisible while the radius stays large - a radius animating to zero, as the
 // fullscreen transition does, dims the entire window just before it lands.
 float rounded_alpha(vec2 coords, vec2 size, vec2 radii) {
+    if (radii == vec2(0.0)) {
+        return 1.0;
+    }
     // A square edge paired with rounded corners on the opposite edge joins
     // titlebar and content. Do not fade that shared edge into the backdrop.
     if (radii.x == 0.0 && radii.y > 0.0) {
@@ -221,10 +264,15 @@ void main() {
         mask = rounded_alpha(coords, size, corner_radii);
     }
 
-    vec4 sampled = texture2D(tex, v_coords);
+    vec4 sampled;
+    if (enlarged_from.x > 0.0) {
+        sampled = enlarged(v_coords);
+    } else {
+        sampled = texture2D(tex, v_coords);
 #if defined(NO_ALPHA)
-    sampled.a = 1.0;
+        sampled.a = 1.0;
 #endif
+    }
     // Smithay uses premultiplied blending. Apply the mask exactly once to
     // both RGB and alpha; multiplying RGB by alpha here creates dark halos.
     gl_FragColor = sampled * content_color * (mask * alpha);
@@ -346,7 +394,7 @@ impl WindowDecorationRenderer {
         } else {
             let context = renderer.context_id();
             if self.failed_context.as_ref() != Some(&context) {
-                eventline::warn!(
+                tracing::warn!(
                     "rounded window rendering unavailable; using square fallback for this GL context"
                 );
                 self.failed_context = Some(context);
@@ -598,6 +646,21 @@ impl WindowDecorationRenderer {
         color: smithay::backend::renderer::Color32F,
         alpha: f32,
     ) -> Option<RoundedTextureElement> {
+        self.tint_element_within(renderer, id, destination, destination, radii, color, alpha)
+    }
+
+    /// A fill cut to the shape of `clip`, for parts lower than its corners.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tint_element_within(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        id: Id,
+        destination: Rectangle<i32, Physical>,
+        clip: Rectangle<i32, Physical>,
+        radii: CornerRadii,
+        color: smithay::backend::renderer::Color32F,
+        alpha: f32,
+    ) -> Option<RoundedTextureElement> {
         if destination.size.w <= 0 || destination.size.h <= 0 || alpha <= 0.0 {
             return None;
         }
@@ -626,6 +689,7 @@ impl WindowDecorationRenderer {
         let content_color = (color.r(), color.g(), color.b(), color.a());
         let mut commit = commit_seed(2, base.current_commit());
         hash_rect(destination, &mut commit);
+        hash_rect(clip, &mut commit);
         hash_radii(radii, &mut commit);
         for value in [
             content_color.0,
@@ -638,8 +702,8 @@ impl WindowDecorationRenderer {
         Some(RoundedTextureElement {
             base,
             texture: resources.white.clone(),
-            clip: destination,
-            radii: clamp_radii(radii, destination.size.w, destination.size.h),
+            clip,
+            radii: clamp_radii(radii, clip.size.w, clip.size.h),
             program: resources.surface.clone(),
             content_color,
             commit: finish_commit(commit),
@@ -676,6 +740,7 @@ impl WindowDecorationRenderer {
                     UniformName::new("uv_to_draw_col_1", UniformType::_3f),
                     UniformName::new("uv_to_draw_col_2", UniformType::_3f),
                     UniformName::new("content_color", UniformType::_4f),
+                    UniformName::new("enlarged_from", UniformType::_2f),
                 ],
             )?;
             let border = renderer.compile_custom_texture_shader(
@@ -786,6 +851,7 @@ impl RenderElement<GlesRenderer> for RoundedSurfaceElement {
                     destination: self.destination,
                     clip: self.clip,
                     radii: self.radii,
+                    sharp: true,
                 },
                 (1.0, 1.0, 1.0, 1.0),
             ),
@@ -806,6 +872,7 @@ impl RenderElement<GlesRenderer> for RoundedSurfaceElement {
                         destination: self.destination,
                         clip: self.clip,
                         radii: self.radii,
+                        sharp: false,
                     },
                     (color.r(), color.g(), color.b(), color.a()),
                 )
@@ -880,6 +947,7 @@ impl RenderElement<GlesRenderer> for RoundedTextureElement {
                 destination: self.base.geometry(Scale::from(1.0)),
                 clip: self.clip,
                 radii: self.radii,
+                sharp: false,
             },
             self.content_color,
         )
@@ -989,6 +1057,8 @@ struct MaskGeometry {
     destination: Rectangle<i32, Physical>,
     clip: Rectangle<i32, Physical>,
     radii: CornerRadii,
+    /// Keep the texture sharp when it is drawn larger than it is.
+    sharp: bool,
 }
 
 fn proxy_texture_source(
@@ -1025,15 +1095,27 @@ fn draw_masked_texture(
     // `src`/`dst` may have been cropped or moved into an opening snapshot;
     // combining that relocated destination with an output-local clip shifts
     // the mask and removes the top/left of real clients.
-    let uv_to_draw = texture_matrix(
+    let draw_to_uv = texture_matrix(
         mask.source,
         mask.destination,
         texture.size(),
         transform,
         texture.is_y_inverted(),
-    )
-    .invert()
-    .unwrap_or_else(Matrix3::identity);
+    );
+    let uv_to_draw = if draw_to_uv.matrix2.determinant() == 0.0 {
+        Affine2::IDENTITY
+    } else {
+        draw_to_uv.inverse()
+    };
+    let [x_axis, y_axis] = [uv_to_draw.matrix2.x_axis, uv_to_draw.matrix2.y_axis];
+    let origin = uv_to_draw.translation;
+    let drawn = transform.transform_size(src.size);
+    let grows = f64::from(dst.size.w) > drawn.w || f64::from(dst.size.h) > drawn.h;
+    let enlarged_from = if mask.sharp && grows {
+        (texture.width() as f32, texture.height() as f32)
+    } else {
+        (0.0, 0.0)
+    };
     let uniforms = [
         Uniform::new(
             "clip_size",
@@ -1047,19 +1129,11 @@ fn draw_masked_texture(
             ),
         ),
         Uniform::new("corner_radii", (mask.radii.top, mask.radii.bottom)),
-        Uniform::new(
-            "uv_to_draw_col_0",
-            (uv_to_draw.x.x, uv_to_draw.x.y, uv_to_draw.x.z),
-        ),
-        Uniform::new(
-            "uv_to_draw_col_1",
-            (uv_to_draw.y.x, uv_to_draw.y.y, uv_to_draw.y.z),
-        ),
-        Uniform::new(
-            "uv_to_draw_col_2",
-            (uv_to_draw.z.x, uv_to_draw.z.y, uv_to_draw.z.z),
-        ),
+        Uniform::new("uv_to_draw_col_0", (x_axis.x, x_axis.y, 0.0)),
+        Uniform::new("uv_to_draw_col_1", (y_axis.x, y_axis.y, 0.0)),
+        Uniform::new("uv_to_draw_col_2", (origin.x, origin.y, 1.0)),
         Uniform::new("content_color", content_color),
+        Uniform::new("enlarged_from", enlarged_from),
     ];
     frame.render_texture_from_to(
         texture,
@@ -1080,53 +1154,28 @@ fn texture_matrix(
     texture_size: smithay::utils::Size<i32, Buffer>,
     transform: Transform,
     y_inverted: bool,
-) -> Matrix3<f32> {
-    let transformed_source_size = transform.transform_size(src.size);
-    let scale = transformed_source_size.to_f64() / destination.size.to_f64();
-    let mut matrix = Matrix3::from_nonuniform_scale(scale.x as f32, scale.y as f32);
-    let transformed_size = transformed_source_size;
-    let translation = match transform {
-        Transform::Normal => Matrix3::identity(),
-        Transform::_90 => Matrix3::from_translation(Vector2::new(0.0, transformed_size.w as f32)),
-        Transform::_180 => Matrix3::from_translation(Vector2::new(
-            transformed_size.w as f32,
-            transformed_size.h as f32,
-        )),
-        Transform::_270 => Matrix3::from_translation(Vector2::new(transformed_size.h as f32, 0.0)),
-        Transform::Flipped => {
-            Matrix3::from_translation(Vector2::new(transformed_size.w as f32, 0.0))
-        }
-        Transform::Flipped90 => Matrix3::identity(),
-        Transform::Flipped180 => {
-            Matrix3::from_translation(Vector2::new(0.0, transformed_size.h as f32))
-        }
-        Transform::Flipped270 => Matrix3::from_translation(Vector2::new(
-            transformed_size.h as f32,
-            transformed_size.w as f32,
-        )),
+) -> Affine2 {
+    let source = transform.transform_size(src.size);
+    let (width, height) = (source.w as f32, source.h as f32);
+    let scale = source / destination.size.to_f64();
+    let origin = match transform {
+        Transform::Normal | Transform::Flipped90 => Vec2::ZERO,
+        Transform::_90 => Vec2::new(0.0, width),
+        Transform::_180 => Vec2::new(width, height),
+        Transform::_270 => Vec2::new(height, 0.0),
+        Transform::Flipped => Vec2::new(width, 0.0),
+        Transform::Flipped180 => Vec2::new(0.0, height),
+        Transform::Flipped270 => Vec2::new(height, width),
     };
-    let transform = transform.matrix().to_cols_array();
-    matrix = Matrix3::new(
-        transform[0],
-        transform[1],
-        0.0,
-        transform[2],
-        transform[3],
-        0.0,
-        transform[4],
-        transform[5],
-        1.0,
-    ) * matrix;
-    matrix = translation * matrix;
-    matrix = Matrix3::from_translation(Vector2::new(src.loc.x as f32, src.loc.y as f32)) * matrix;
-    matrix = Matrix3::from_nonuniform_scale(
+    let to_uv = Vec2::new(
         1.0 / texture_size.w.max(1) as f32,
         1.0 / texture_size.h.max(1) as f32,
-    ) * matrix;
-    if y_inverted {
-        matrix = Matrix3::new(1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0) * matrix;
-    }
-    matrix
+    );
+    let flip = Vec2::new(1.0, if y_inverted { -1.0 } else { 1.0 });
+    Affine2::from_scale(flip * to_uv)
+        * Affine2::from_translation(Vec2::new(src.loc.x as f32, src.loc.y as f32) + origin)
+        * transform.matrix()
+        * Affine2::from_scale(Vec2::new(scale.x as f32, scale.y as f32))
 }
 
 pub fn scaled_metric(base: i32, scale: f32) -> i32 {

@@ -77,9 +77,9 @@ fn left_and_above_outputs_fit_the_real_x_root_and_keep_the_primary_monitor() {
             },
         );
         let xid = x11_window(&x11, "Translated X11 client");
-        let node = fixture.node("Translated X11 client");
+        let info = fixture.window("Translated X11 client");
         let input = Input::new(&fixture);
-        request_native_focus(&mut fixture, node.id);
+        request_native_focus(&mut fixture, info.id);
         let Response::Outputs(outputs) = fixture.request(Request::Outputs) else {
             panic!("output inventory");
         };
@@ -95,7 +95,7 @@ fn left_and_above_outputs_fit_the_real_x_root_and_keep_the_primary_monitor() {
                 .unwrap()
                 .reply()
                 .unwrap();
-            let visual = window(&input, node.id);
+            let visual = window(&input, info.id);
             (i64::from(observed.dst_x) == origin.0 + visual["rect"][0].as_i64().unwrap()
                 && i64::from(observed.dst_y) == origin.1 + visual["rect"][1].as_i64().unwrap())
             .then_some(())
@@ -105,7 +105,7 @@ fn left_and_above_outputs_fit_the_real_x_root_and_keep_the_primary_monitor() {
 
 #[test]
 #[ignore = "requires Wayland, XWayland and HALLEY_TEST_WINIT_SERVER"]
-fn live_origin_changes_preserve_arrange_collapsed_pinned_maximize_and_fullscreen_restores() {
+fn live_origin_changes_preserve_unpinned_pinned_maximize_and_fullscreen_restores() {
     let mut fixture = Fixture::with_output_layout("0,0,1280,0");
     let input = Input::new(&fixture);
     let (mut qa, mut a) = native_window_named(
@@ -114,7 +114,7 @@ fn live_origin_changes_preserve_arrange_collapsed_pinned_maximize_and_fullscreen
         "halley.test.origin-a",
         [u32::MAX, 0, 0, u32::MAX],
     );
-    let (mut qb, mut b) = native_window_named(
+    let (_qb, mut b) = native_window_named(
         &fixture,
         "Origin B",
         "halley.test.origin-b",
@@ -122,47 +122,25 @@ fn live_origin_changes_preserve_arrange_collapsed_pinned_maximize_and_fullscreen
     );
     a.resize_for_configures = true;
     b.resize_for_configures = true;
-    let aid = fixture.node("Origin A").id;
-    let bid = fixture.node("Origin B").id;
-    let original = geometry(&input, aid);
-    tap(&input, 87);
-    wait_for("Arrange clients accept their sizes", || {
-        qa.roundtrip(&mut a).unwrap();
-        qb.roundtrip(&mut b).unwrap();
-        (geometry(&input, aid) != original).then_some(())
-    });
+    let aid = fixture.window("Origin A").id;
     let before = geometry(&input, aid);
     let response = input.layout([0, 0, -1024, 0]);
     assert!(response["layout_error"].is_null(), "{response}");
     assert_eq!(geometry(&input, aid), shifted(before, 1024, 0));
-    tap(&input, 87);
-    wait_for("Arrange restore follows its translated monitor", || {
-        qa.roundtrip(&mut a).unwrap();
-        qb.roundtrip(&mut b).unwrap();
-        (geometry(&input, aid) == shifted(original, 1024, 0)).then_some(())
-    });
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(bid)),
-        output: None,
-    }));
-    let collapsed = fixture.node("Origin B");
+    let unpinned = fixture.window("Origin B");
     request_native_focus(&mut fixture, aid);
     tap(&input, 63);
-    assert!(fixture.node("Origin A").pinned);
+    assert!(fixture.window("Origin A").pinned);
     let pinned = geometry(&input, aid);
     let response = input.layout([0, 0, 1280, 0]);
     assert!(response["layout_error"].is_null());
     assert_eq!(geometry(&input, aid), shifted(pinned, -1024, 0));
-    assert!(fixture.node("Origin A").pinned);
-    let moved = fixture.node("Origin B");
+    assert!(fixture.window("Origin A").pinned);
+    let moved = fixture.window("Origin B");
     assert_eq!(
         (moved.pos_x, moved.pos_y),
-        (collapsed.pos_x - 1024.0, collapsed.pos_y)
+        (unpinned.pos_x - 1024.0, unpinned.pos_y)
     );
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(bid)),
-        output: None,
-    }));
     request_native_focus(&mut fixture, aid);
     for (code, flag) in [(62, "maximized"), (68, "fullscreen")] {
         let saved = geometry(&input, aid);

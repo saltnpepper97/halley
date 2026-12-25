@@ -1,28 +1,21 @@
-//! Zoom to fit: see every window and node on each monitor at once.
+//! Zoom to fit: see every window on each monitor at once.
 //!
 //! This is the Field itself, zoomed out. Nothing moves and no separate scene
 //! is drawn: each Field monitor's camera eases out until everything on it
 //! fits, the way other infinite-canvas window managers show "everything".
 //! Pressing the key again or Escape returns to the saved view. A plain click
-//! on a window or node zooms back in on it and focuses it; a click on empty
+//! on a window zooms back in on it and focuses it; a click on empty
 //! Field returns to the saved view. Panning or zooming by hand simply keeps
 //! the new view, and the saved one is forgotten.
 
 use std::collections::HashMap;
 
 use halley_core::camera::Camera;
-use halley_core::field::{NodeId, Vec2};
+use halley_core::field::{Vec2, WindowId};
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::seat::WaylandFocus;
 
 use super::{Session, SessionDriver};
-
-/// Zoom to fit may look further out than ordinary zoom (`zoom.min`), because
-/// it is a temporary look rather than a place to work. Below this, windows are
-/// too small to recognise.
-const MIN_SCALE: f32 = 0.1;
-/// Screen pixels kept clear around the fitted windows.
-const MARGIN_PX: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Fitted {
@@ -104,19 +97,16 @@ impl Bounds {
 
 /// The camera view that shows `bounds` on an output of `screen` logical
 /// pixels: a centre in global Field coordinates and a render scale. The
-/// scale never magnifies past 1.0 and never drops below [`MIN_SCALE`].
-///
-/// `node_margin_px` is extra screen room around the edges for nodes. Nodes are
-/// drawn at a fixed screen size, and as the camera zooms out the zoom reflow
-/// pushes them up to about one node away from neighbouring windows, so the
-/// room they need is constant in screen pixels rather than in Field units.
-pub(crate) fn fit(bounds: Bounds, screen: Vec2, node_margin_px: f32) -> (Vec2, f32) {
+/// scale never magnifies past 1.0 and never drops below
+/// `settings.min`.
+pub(crate) fn fit(bounds: Bounds, screen: Vec2, settings: &halley_config::ZoomFit) -> (Vec2, f32) {
     let width = (bounds.max.x - bounds.min.x).max(1.0);
     let height = (bounds.max.y - bounds.min.y).max(1.0);
-    let margin = MARGIN_PX + node_margin_px.max(0.0);
-    let room_x = (screen.x - margin * 2.0).max(1.0);
-    let room_y = (screen.y - margin * 2.0).max(1.0);
-    let scale = (room_x / width).min(room_y / height).clamp(MIN_SCALE, 1.0);
+    let room_x = (screen.x - settings.margin * 2.0).max(1.0);
+    let room_y = (screen.y - settings.margin * 2.0).max(1.0);
+    let scale = (room_x / width)
+        .min(room_y / height)
+        .clamp(settings.min, 1.0);
     let center = Vec2 {
         x: (bounds.min.x + bounds.max.x) * 0.5,
         y: (bounds.min.y + bounds.max.y) * 0.5,
@@ -157,17 +147,14 @@ pub(crate) fn toggle<D: SessionDriver>(session: &mut Session<D>) -> bool {
 /// Zooms every Field monitor out to fit everything on it.
 pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
     if !session.settings.zoom.enabled {
-        eventline::info!("zoom to fit: zoom is disabled in the config");
+        tracing::info!("zoom to fit: zoom is disabled in the config");
         return false;
     }
-    session.nodes.sync_from_space(&session.wayland.space);
+    session.windows.sync_from_space(&session.wayland.space);
     let outputs = session.wayland.space.outputs().cloned().collect::<Vec<_>>();
     let mut changed = false;
     for output in outputs {
         let name = output.name();
-        if session.clusters.active_on(&name).is_some() {
-            continue;
-        }
         let Some(geometry) = session.wayland.space.output_geometry(&output) else {
             continue;
         };
@@ -177,18 +164,13 @@ pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
         let Some(camera) = session.cameras.get_mut_for_pan(&name) else {
             continue;
         };
-        // Room for a node drawn at the edge plus one reflow push away from a
-        // neighbouring window: a node diameter and its gap on top of the
-        // half diameter it already needs.
-        let node_margin =
-            crate::nodes::NODE_DIAMETER_PX * 1.5 + session.settings.field.gap.max(0.0);
         let (center, scale) = fit(
             bounds,
             Vec2 {
                 x: geometry.size.w as f32,
                 y: geometry.size.h as f32,
             },
-            node_margin,
+            &session.settings.field.zoom_fit,
         );
         let fitted = Fitted {
             saved_center: camera.target_center,
@@ -232,26 +214,26 @@ pub(crate) fn leave<D: SessionDriver>(session: &mut Session<D>) -> bool {
     changed
 }
 
-/// Everything zoom to fit shows on one output: its Field windows and its
-/// collapsed nodes. Cluster members live in their cluster and are left out.
+/// Returns one monitor to the view it had before, before its workspace leaves.
+pub(crate) fn leave_output<D: SessionDriver>(session: &mut Session<D>, output: &str) {
+    session.interactions.zoom_fit.prune(&session.cameras);
+    if let Some(fitted) = session.interactions.zoom_fit.by_output.remove(output)
+        && let Some(camera) = session.cameras.get_mut_for_pan(output)
+    {
+        camera.target_center = fitted.saved_center;
+        camera.target_view_size = fitted.saved_view_size;
+    }
+}
+
+/// Everything zoom to fit shows on one output: its Field windows.
 fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Option<Bounds> {
     session
-        .nodes
+        .windows
         .records()
-        .filter(|record| record.output == output && !session.clusters.is_member(record.id))
+        .filter(|record| {
+            record.in_sight() && !super::pins::is_pinned(record) && record.output == output
+        })
         .filter_map(|record| {
-            if record.collapsed {
-                // A node is drawn at a fixed screen size, so its room is
-                // reserved in screen pixels by `node_margin_px`, not here.
-                let node = session.nodes.field().node(record.id)?;
-                return Some(Bounds {
-                    min: node.pos,
-                    max: node.pos,
-                });
-            }
-            if !record.attached {
-                return None;
-            }
             let client = session.wayland.space.element_geometry(&record.window)?;
             Some(Bounds::around(crate::titlebar::outer_rect_for_client(
                 &record.window,
@@ -265,8 +247,7 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
 
 /// What a plain click at `position` picks while its monitor is fitted.
 enum Pick {
-    Node(NodeId),
-    Window(NodeId),
+    Window(WindowId),
     Field,
 }
 
@@ -277,9 +258,6 @@ fn pick_at<D: SessionDriver>(
     camera: &Camera,
     position: Point<f64, Logical>,
 ) -> Pick {
-    if let Some(id) = session.nodes.hit_test(output, geometry, camera, position) {
-        return Pick::Node(id);
-    }
     let world =
         crate::input::grab::screen_to_world_on_output((position.x, position.y), camera, geometry);
     let world = Point::<i32, Logical>::from((world.x.round() as i32, world.y.round() as i32));
@@ -290,13 +268,14 @@ fn pick_at<D: SessionDriver>(
         .rev()
         .find_map(|window| {
             let id = session
-                .nodes
+                .windows
                 .id_for_surface(window.wl_surface()?.as_ref())?;
-            let record = session.nodes.record(id)?;
-            if record.output != output.name() || record.collapsed || !record.attached {
+            let record = session.windows.record(id)?;
+            if record.output != output.name() || !record.in_sight() {
                 return None;
             }
             let client = session.wayland.space.element_geometry(window)?;
+            let client = super::pins::in_field(session, record, client);
             crate::titlebar::outer_rect_for_client(
                 window,
                 client,
@@ -309,11 +288,10 @@ fn pick_at<D: SessionDriver>(
         .unwrap_or(Pick::Field)
 }
 
-/// Zooms back in on the picked window or node and focuses it. A collapsed
-/// node is restored. An empty-Field pick just returns to the saved views.
+/// Zooms back in on the picked window and focuses it. An empty-Field pick just returns to the saved views.
 fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
     let target = match pick {
-        Pick::Node(id) | Pick::Window(id) => Some(id),
+        Pick::Window(id) => Some(id),
         Pick::Field => None,
     };
     let saved = session.interactions.zoom_fit.by_output.get(output).copied();
@@ -322,7 +300,11 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         return;
     };
     // Zoom back in around the picked item, not around the old view.
-    let center = session.nodes.field().node(id).map(|node| node.pos);
+    let center = session
+        .windows
+        .field()
+        .window(id)
+        .map(|field_window| field_window.pos);
     let geometry = session
         .wayland
         .space
@@ -339,7 +321,7 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         };
     }
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-    crate::nodes::focus_or_reveal_node(session, id, serial, false);
+    crate::session::reveal::focus_or_reveal_window(session, id, serial, false);
     session.request_redraw();
 }
 
@@ -416,7 +398,11 @@ mod tests {
 
     #[test]
     fn fits_spread_out_windows_and_centres_on_them() {
-        let (center, scale) = fit(bounds((-2000.0, -500.0), (2000.0, 1500.0)), SCREEN, 0.0);
+        let (center, scale) = fit(
+            bounds((-2000.0, -500.0), (2000.0, 1500.0)),
+            SCREEN,
+            &halley_config::ZoomFit::default(),
+        );
         assert_eq!(center, Vec2 { x: 0.0, y: 500.0 });
         let visible_w = SCREEN.x / scale;
         let visible_h = SCREEN.y / scale;
@@ -426,25 +412,18 @@ mod tests {
 
     #[test]
     fn never_magnifies_and_never_zooms_past_the_floor() {
-        let (_, small) = fit(bounds((0.0, 0.0), (300.0, 200.0)), SCREEN, 0.0);
-        assert_eq!(small, 1.0, "a few small windows are shown at full size");
-        let (_, huge) = fit(bounds((0.0, 0.0), (100_000.0, 100_000.0)), SCREEN, 0.0);
-        assert_eq!(huge, MIN_SCALE);
-    }
-
-    #[test]
-    fn nodes_at_the_edge_keep_screen_room_at_any_zoom() {
-        // A node far to the left of a window: after fitting, the node must
-        // sit at least `node_margin` screen pixels inside the screen edge.
-        let node_margin = 100.0;
-        let content = bounds((-6000.0, 0.0), (2000.0, 900.0));
-        let (center, scale) = fit(content, SCREEN, node_margin);
-        let left_edge_world = center.x - SCREEN.x * 0.5 / scale;
-        let node_screen_x = (content.min.x - left_edge_world) * scale;
-        assert!(
-            node_screen_x >= node_margin,
-            "node is {node_screen_x}px from the edge"
+        let (_, small) = fit(
+            bounds((0.0, 0.0), (300.0, 200.0)),
+            SCREEN,
+            &halley_config::ZoomFit::default(),
         );
+        assert_eq!(small, 1.0, "a few small windows are shown at full size");
+        let (_, huge) = fit(
+            bounds((0.0, 0.0), (100_000.0, 100_000.0)),
+            SCREEN,
+            &halley_config::ZoomFit::default(),
+        );
+        assert_eq!(huge, halley_config::ZoomFit::default().min);
     }
 
     #[test]

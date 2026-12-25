@@ -1,8 +1,6 @@
 use super::*;
 use crate::render::fullscreen_texture::TransitionFrame;
 
-const JOIN_READY_TINT_ALPHA: f32 = 0.10;
-
 pub(super) struct StackGroup {
     pub(super) window: Option<smithay::desktop::Window>,
     pub(super) stack_index: usize,
@@ -21,21 +19,17 @@ pub(super) struct LiveWindowScene {
     /// the root preserves that plane while the root remains in its stack.
     pub(super) popup_elements: Vec<SceneElement>,
     pub(super) elements: Vec<SceneElement>,
-    pub(super) cluster_depth: Option<usize>,
-    pub(super) cluster_floating: bool,
-    pub(super) cluster_exclusive: bool,
-    pub(super) above_field_landmarks: bool,
 }
 
 pub(super) struct LiveWindowRenderers<'a> {
-    pub arrange_textures: &'a mut crate::render::arrange_texture::ArrangeTextureTransitions,
     pub fullscreen_textures:
         &'a mut crate::render::fullscreen_texture::FullscreenTextureTransitions,
+    pub content_fades: &'a mut crate::render::content_fade::ContentFades,
     pub backdrop_blur: &'a mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
     pub shadow: &'a mut crate::render::effects::shadow::ShadowRenderer,
     pub decoration: &'a mut crate::render::window_decoration::WindowDecorationRenderer,
     pub titlebar: &'a mut crate::render::titlebar::TitlebarRenderer,
-    pub node: &'a mut crate::render::node::NodeRenderer,
+    pub ui: &'a mut crate::render::ui::UiRenderer,
     pub text: &'a mut crate::render::text::UiTextRenderer,
     pub pin: &'a mut crate::render::pin::PinRenderer,
     pub window_shaders: &'a mut crate::render::window_shader::WindowAnimationShaders,
@@ -44,13 +38,13 @@ pub(super) struct LiveWindowRenderers<'a> {
 impl LiveWindowRenderers<'_> {
     pub(super) fn reborrow(&mut self) -> LiveWindowRenderers<'_> {
         LiveWindowRenderers {
-            arrange_textures: &mut *self.arrange_textures,
             fullscreen_textures: &mut *self.fullscreen_textures,
+            content_fades: &mut *self.content_fades,
             backdrop_blur: &mut *self.backdrop_blur,
             shadow: &mut *self.shadow,
             decoration: &mut *self.decoration,
             titlebar: &mut *self.titlebar,
-            node: &mut *self.node,
+            ui: &mut *self.ui,
             text: &mut *self.text,
             pin: &mut *self.pin,
             window_shaders: &mut *self.window_shaders,
@@ -64,13 +58,13 @@ pub(super) struct LiveWindowContext<'a> {
     pub(super) output: &'a Output,
     pub(super) output_geometry: Rectangle<i32, Logical>,
     pub(super) cameras: &'a crate::presentation::camera::OutputCameras,
-    pub(super) clusters: &'a crate::clusters::ClusterSystem,
-    pub(super) nodes: &'a crate::nodes::NodesState,
+    pub(super) windows: &'a crate::window::records::WindowRecords,
     pub(super) target_presentation_time: std::time::Duration,
     pub(super) focused:
         Option<&'a smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
     pub(super) decorations: &'a halley_config::Decorations,
     pub(super) pins: &'a halley_config::Pins,
+    pub(super) decay: &'a halley_config::Decay,
     pub(super) overlays: &'a halley_config::Overlays,
     pub(super) font: &'a halley_config::Font,
     pub(super) blur: halley_config::Blur,
@@ -79,13 +73,8 @@ pub(super) struct LiveWindowContext<'a> {
     pub(super) fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub(super) maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
     pub(super) window_rules: &'a crate::window::rules::WindowRulesState,
-    pub(super) cluster_presentation_override: Option<crate::clusters::WindowPresentation>,
-    pub(super) instance_identity: Option<&'static str>,
     pub(super) titlebar_hovered: Option<&'a crate::titlebar::ButtonTarget>,
     pub(super) titlebar_pressed: Option<&'a crate::titlebar::ButtonTarget>,
-    /// Windows drawn elsewhere for now, such as cluster creation's laid-out
-    /// copies. Their live scene is skipped so a window is never shown twice.
-    pub(super) hidden: &'a [halley_core::field::NodeId],
 }
 
 /// Keep the accepted live endpoint in the offscreen blend until motion is
@@ -98,7 +87,7 @@ fn active_crossfade_completion(completion: Option<f64>) -> Option<f64> {
 }
 
 /// Window-rule opacity fades client pixels. Compositor chrome stays on the
-/// opening/cluster fade only, matching niri's split.
+/// opening fade only, matching niri's split.
 fn window_content_and_chrome_alpha(
     opening_alpha: f32,
     rule_opacity: f32,
@@ -122,6 +111,8 @@ fn window_blur_epoch(visual: &crate::presentation::window::WindowVisualState) ->
     (visual.camera_center.x.round() as i32).hash(&mut hash);
     (visual.camera_center.y.round() as i32).hash(&mut hash);
     quantized_f32(visual.opening_alpha).hash(&mut hash);
+    quantized_f32(visual.decay.scale as f32).hash(&mut hash);
+    quantized_f32(visual.decay.content as f32).hash(&mut hash);
     if let Some(presentation) = visual.fullscreen {
         quantized_f32(presentation.transition_completion as f32).hash(&mut hash);
     }
@@ -146,13 +137,13 @@ pub(super) fn live_window_elements(
     renderers: LiveWindowRenderers<'_>,
 ) -> Result<LiveWindowScene, Box<dyn Error>> {
     let LiveWindowRenderers {
-        arrange_textures,
         fullscreen_textures,
+        content_fades,
         backdrop_blur: backdrop_blur_renderer,
         shadow: shadow_renderer,
         decoration: window_decoration_renderer,
         titlebar: titlebar_renderer,
-        node: node_renderer,
+        ui: ui_renderer,
         text: ui_text,
         pin: pin_renderer,
         window_shaders,
@@ -162,10 +153,6 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: None,
-            cluster_floating: false,
-            cluster_exclusive: false,
-            above_field_landmarks: false,
         });
     };
     let Some(window_surface) = window.wl_surface() else {
@@ -173,56 +160,36 @@ pub(super) fn live_window_elements(
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: None,
-            cluster_floating: false,
-            cluster_exclusive: false,
-            above_field_landmarks: false,
         });
     };
-    let join_ready = context
-        .nodes
-        .id_for_surface(window_surface.as_ref())
-        .is_some_and(|member| {
-            context
-                .clusters
-                .join_ready_for(member, &context.output.name())
-        });
-    let Some(visual) = window_visual_state_with_cluster_presentation(
+    let Some(visual) = window_visual_state(
         crate::presentation::window::WindowVisualContext {
             space: context.space,
             cameras: context.cameras,
-            clusters: Some(context.clusters),
-            nodes: Some(context.nodes),
             output: context.output,
             window_animations: context.window_animations,
             fullscreen: context.fullscreen,
             maximize: context.maximize,
-            decorations: context.decorations,
-            font: context.font,
             now: context.target_presentation_time,
         },
         window,
-        context.cluster_presentation_override,
     ) else {
         return Ok(LiveWindowScene {
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: None,
-            cluster_floating: false,
-            cluster_exclusive: false,
-            above_field_landmarks: false,
         });
     };
-    if visual.animated_rect.size.w == 0 || visual.animated_rect.size.h == 0 {
+    let stepped_back = visual.opening_alpha <= 0.0
+        && context
+            .window_animations
+            .stepping_back(window_surface.as_ref())
+            .is_some();
+    if stepped_back || visual.animated_rect.size.w == 0 || visual.animated_rect.size.h == 0 {
         return Ok(LiveWindowScene {
             window: window.clone(),
             popup_elements: Vec::new(),
             elements: Vec::new(),
-            cluster_depth: visual.cluster_depth,
-            cluster_floating: visual.cluster_floating,
-            cluster_exclusive: visual.cluster_exclusive,
-            above_field_landmarks: visual.above_field_landmarks,
         });
     }
 
@@ -247,24 +214,22 @@ pub(super) fn live_window_elements(
         * context
             .fullscreen
             .chrome_alpha(window_surface.as_ref(), context.target_presentation_time);
+    // Decay fades what belongs to the application, and the title bar with it,
+    // into a card. Unmanaged menus follow their window without one.
+    let decay = visual.decay;
+    let content_alpha = content_alpha * decay.content as f32;
+    let titlebar_alpha = chrome_alpha * decay.content as f32;
     let server_titlebar = chrome_visible && chrome.has_server_titlebar();
-    let node_id = context.nodes.id_for_surface(window_surface.as_ref());
-    let user_pinned = node_id.is_some_and(|id| {
-        context.clusters.cluster_for_member(id).is_none()
-            & context
-                .nodes
-                .field()
-                .node(id)
-                .is_some_and(|node| node.pinned)
-    });
-    let arrange_animating = context
-        .window_animations
-        .is_arranging(window_surface.as_ref(), context.target_presentation_time);
-    let presentation_scale_y = decoration_presentation_scale(
-        arrange_animating,
-        visual.presentation_rect.size.h,
-        visual.animated_rect.size.h,
+    let window_id = context.windows.id_for_surface(window_surface.as_ref());
+    let user_pinned = window_id.is_some() && crate::wayland::window_pinned(window);
+    let standing = crate::render::Standing::of(
+        Some(window_surface.as_ref()) == context.focused,
+        window_id
+            .and_then(|id| context.windows.record(id))
+            .is_some_and(|record| record.urgent),
     );
+    let presentation_scale_y =
+        decoration_presentation_scale(visual.presentation_rect.size.h, visual.animated_rect.size.h);
     let decoration_scale = visual.zoom_scale * presentation_scale_y.max(0.0);
     let titlebar_metrics = crate::titlebar::rendered_metrics(
         &context.decorations.titlebars,
@@ -296,45 +261,10 @@ pub(super) fn live_window_elements(
     // turning them into managed toplevels.
     let rounded = content_radius > 0.0;
     let rounded_available = rounded && window_decoration_renderer.available(renderer);
-    if join_ready {
-        let tint_alpha = content_alpha * JOIN_READY_TINT_ALPHA;
-        let focused = context.decorations.border_color_focused;
-        let tint_color =
-            smithay::backend::renderer::Color32F::new(focused.r, focused.g, focused.b, 1.0);
-        let radii = if rounded_available && server_titlebar {
-            crate::render::window_decoration::CornerRadii::bottom(content_radius)
-        } else if rounded_available {
-            crate::render::window_decoration::CornerRadii::all(content_radius)
-        } else {
-            crate::render::window_decoration::CornerRadii::default()
-        };
-        if let Some(tint) = window_decoration_renderer.tint_element_with_radii(
-            renderer,
-            crate::render::window_decoration::surface_slot_for_instance(
-                window_surface.as_ref(),
-                crate::render::window_decoration::slot::JOIN_TINT,
-                context.instance_identity,
-            ),
-            visual.animated_rect,
-            radii,
-            tint_color,
-            tint_alpha,
-        ) {
-            elements.push(SceneElement::RoundedTexture(tint));
-        } else {
-            elements.push(SceneElement::Border(SolidColorRenderElement::new(
-                crate::render::window_decoration::surface_slot_for_instance(
-                    window_surface.as_ref(),
-                    crate::render::window_decoration::slot::JOIN_TINT_FALLBACK,
-                    context.instance_identity,
-                ),
-                visual.animated_rect,
-                crate::render::window_decoration::solid_color_commit(tint_color * tint_alpha),
-                tint_color * tint_alpha,
-                Kind::Unspecified,
-            )));
-        }
-    }
+    // Decay draws the window in use a little larger than its application drew it,
+    // which only the shader behind the rounding does without blurring it.
+    let masked = rounded_available
+        || (visual.decay.scale > 1.0 && window_decoration_renderer.available(renderer));
     let surface_location = crate::render::window_surface_location(location, window.geometry());
     let (popup_surfaces, surface_elements) =
         crate::render::window_surface_elements(renderer, window, surface_location, content_alpha);
@@ -361,11 +291,11 @@ pub(super) fn live_window_elements(
             destination,
         ))
     }));
-    if server_titlebar && chrome_alpha > 0.0 {
+    if server_titlebar && titlebar_alpha > 0.0 {
         append_titlebar_elements(
             renderer,
             window,
-            context.instance_identity,
+            None,
             visual.animated_rect,
             titlebar_height,
             titlebar_metrics.glyph_size,
@@ -373,15 +303,16 @@ pub(super) fn live_window_elements(
             context.maximize.contains(window_surface.as_ref()),
             border_width,
             titlebar_metrics.radius as f32,
-            Some(window_surface.as_ref()) == context.focused,
-            chrome_alpha,
+            None,
+            standing,
+            titlebar_alpha,
             context.decorations,
             context.titlebar_hovered,
             context.titlebar_pressed,
             user_pinned,
             titlebar_renderer,
             window_decoration_renderer,
-            node_renderer,
+            ui_renderer,
             ui_text,
             &mut elements,
         )?;
@@ -403,41 +334,7 @@ pub(super) fn live_window_elements(
     } else {
         crate::render::window_decoration::CornerRadii::default()
     };
-    let arrange_blend = if arrange_animating {
-        let completion = context
-            .window_animations
-            .arrange_completion(window_surface.as_ref(), context.target_presentation_time)
-            .unwrap_or(0.0);
-        match arrange_textures.blend_element(
-            renderer,
-            window_surface.as_ref(),
-            visual.animated_rect,
-            completion,
-            content_alpha,
-            client_radii,
-        ) {
-            Ok(blend) => blend,
-            Err(err) => {
-                eventline::warn!("field arrange: failed to render texture blend: {err}");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let arrange_fallback = if arrange_animating && arrange_blend.is_none() {
-        arrange_textures.fallback_element(
-            window_surface.as_ref(),
-            visual.animated_rect,
-            content_alpha,
-        )
-    } else {
-        None
-    };
-    let texture_blend = if arrange_blend.is_none()
-        && arrange_fallback.is_none()
-        && let Some(completion) = texture_transition_completion
-    {
+    let texture_blend = if let Some(completion) = texture_transition_completion {
         let hold_x11_fullscreen_exit = should_hold_x11_fullscreen_exit(
             crate::xwayland::is_x11(window),
             visual.fullscreen.is_some(),
@@ -458,32 +355,14 @@ pub(super) fn live_window_elements(
         ) {
             Ok(blend) => blend,
             Err(err) => {
-                eventline::warn!("window transition: failed to blend textures: {err}");
+                tracing::warn!("window transition: failed to blend textures: {err}");
                 None
             }
         }
     } else {
         None
     };
-    if let Some(blend) = arrange_blend {
-        elements.push(SceneElement::WindowResize(blend));
-    } else if let Some((base, texture)) = arrange_fallback {
-        if rounded_available {
-            let element = window_decoration_renderer
-                .texture_element_with_radii(
-                    renderer,
-                    base,
-                    texture,
-                    visual.animated_rect,
-                    client_radii,
-                    (1.0, 1.0, 1.0, 1.0),
-                )
-                .expect("rounded resources were checked above");
-            elements.push(SceneElement::RoundedTexture(element));
-        } else {
-            elements.push(SceneElement::Closing(base));
-        }
-    } else if let Some(TransitionFrame::Snapshot(blend)) = texture_blend {
+    if let Some(TransitionFrame::Snapshot(blend)) = texture_blend {
         elements.push(SceneElement::WindowResize(blend));
     } else {
         // Elements are front-to-back: the fading outgoing snapshot is pushed
@@ -493,6 +372,19 @@ pub(super) fn live_window_elements(
         }) = texture_blend
         {
             elements.push(SceneElement::WindowResize(outgoing));
+        }
+        if visual.fullscreen.is_none() && visual.maximize.is_none() {
+            match content_fades.element(
+                renderer,
+                window_surface.as_ref(),
+                visual.animated_rect,
+                content_alpha,
+                client_radii,
+                context.target_presentation_time,
+            ) {
+                Ok(outgoing) => elements.extend(outgoing.map(SceneElement::WindowResize)),
+                Err(err) => tracing::warn!("resize: failed to fade old contents out: {err}"),
+            }
         }
         for surface_element in surface_elements {
             let native_geometry = surface_element.geometry(Scale::from(1.0));
@@ -520,7 +412,7 @@ pub(super) fn live_window_elements(
                     visual.animated_rect,
                 )
             };
-            if rounded_available {
+            if masked {
                 let radii = if server_titlebar {
                     crate::render::window_decoration::CornerRadii::bottom(content_radius)
                 } else {
@@ -549,6 +441,52 @@ pub(super) fn live_window_elements(
             {
                 elements.push(SceneElement::Cropped(element));
             }
+        }
+    }
+
+    let border_color = crate::render::window_border_color(context.decorations, standing);
+    let bordered = managed
+        && context.window_rules.applied(window_surface.as_ref()).border != Some(false)
+        && border_width > 0;
+    let mut card_border = None;
+    if managed && decay.backdrop > 0.0 {
+        let card = decay_card::Card {
+            silhouette: decay_card::silhouette(
+                visual.animated_rect,
+                server_titlebar.then_some(titlebar_height),
+                border_width,
+            ),
+            radius: if rounded_available {
+                content_radius
+            } else {
+                0.0
+            },
+            scale: visual.zoom_scale,
+            alpha: visual.opening_alpha,
+            decay,
+        };
+        // Front to back: the icon, the contents already added, then the card.
+        if let Some(icon) = record_app_id(context.windows, window_id)
+            .and_then(|app_id| card.icon(renderer, ui_renderer, app_id, context.decay))
+        {
+            elements.insert(0, icon);
+        }
+        elements.push(card.background(
+            renderer,
+            window_decoration_renderer,
+            window_surface.as_ref(),
+            context.decay,
+        ));
+        // The title bar took the place of the top border. Put one there for
+        // when the title bar is gone.
+        if server_titlebar && bordered {
+            card_border = Some(card.border(
+                renderer,
+                window_decoration_renderer,
+                window_surface.as_ref(),
+                border_width,
+                border_color,
+            ));
         }
     }
 
@@ -636,25 +574,18 @@ pub(super) fn live_window_elements(
             &context.output.name(),
             crate::render::effects::backdrop_blur::BlurIdentity::Window {
                 surface: Id::from_wayland_resource(window_surface.as_ref()),
-                instance: context.instance_identity.unwrap_or("canonical").to_string(),
+                instance: "canonical".to_string(),
             },
             context.output_geometry.size,
             patches,
             context.blur,
             window_blur_epoch(&visual),
-            context.output.current_transform(),
         )? {
             elements.push(SceneElement::BackdropBlur(blur));
         }
     }
 
-    let is_focused = Some(window_surface.as_ref()) == context.focused;
-    let border_color = crate::render::window_border_color(context.decorations, is_focused);
-    if managed
-        && context.window_rules.applied(window_surface.as_ref()).border != Some(false)
-        && border_width > 0
-        && chrome_alpha > 0.0
-    {
+    if bordered && chrome_alpha > 0.0 {
         if rounded_available
             && let Some(border) = if server_titlebar {
                 window_decoration_renderer.body_border_element(
@@ -662,7 +593,7 @@ pub(super) fn live_window_elements(
                     crate::render::window_decoration::surface_slot_for_instance(
                         window_surface.as_ref(),
                         crate::render::window_decoration::slot::BODY_BORDER,
-                        context.instance_identity,
+                        None,
                     ),
                     visual.animated_rect,
                     border_width,
@@ -676,7 +607,7 @@ pub(super) fn live_window_elements(
                     crate::render::window_decoration::surface_slot_for_instance(
                         window_surface.as_ref(),
                         crate::render::window_decoration::slot::BORDER,
-                        context.instance_identity,
+                        None,
                     ),
                     visual.animated_rect,
                     border_width,
@@ -694,7 +625,7 @@ pub(super) fn live_window_elements(
                         crate::render::window_decoration::surface_slot_for_instance(
                             window_surface.as_ref(),
                             crate::render::window_decoration::slot::BODY_BORDER_FALLBACK + index,
-                            context.instance_identity,
+                            None,
                         )
                     }),
                     visual.animated_rect,
@@ -709,7 +640,7 @@ pub(super) fn live_window_elements(
                         crate::render::window_decoration::surface_slot_for_instance(
                             window_surface.as_ref(),
                             crate::render::window_decoration::slot::BORDER_FALLBACK + index,
-                            context.instance_identity,
+                            None,
                         )
                     }),
                     visual.animated_rect,
@@ -722,6 +653,7 @@ pub(super) fn live_window_elements(
             elements.extend(strips.into_iter().map(SceneElement::Border));
         }
     }
+    elements.extend(card_border.into_iter().flatten());
     if managed && chrome_alpha > 0.0 {
         let border_outset = border_width.max(0);
         let caster = if server_titlebar {
@@ -768,7 +700,7 @@ pub(super) fn live_window_elements(
                 "{}:window:{:?}:{}",
                 context.output.name(),
                 window_surface.id(),
-                context.instance_identity.unwrap_or("canonical")
+                "canonical"
             ),
             caster,
             caster_radii,
@@ -784,7 +716,7 @@ pub(super) fn live_window_elements(
             renderer,
             &context.output.name(),
             crate::render::pin::PinSlot::Window(
-                node_id.expect("pinned window has a node").as_u64(),
+                window_id.expect("pinned window has a record").as_u64(),
             ),
             if server_titlebar {
                 let titlebar = crate::titlebar::DecorationLayout::new(
@@ -807,10 +739,9 @@ pub(super) fn live_window_elements(
                     visual.zoom_scale,
                 )
             },
-            chrome_alpha,
+            titlebar_alpha,
             context.pins,
             context.overlays,
-            context.decorations,
         )
     {
         elements.insert(0, SceneElement::Closing(pin));
@@ -822,13 +753,12 @@ pub(super) fn live_window_elements(
         && window_shaders.open_available()
         && visual.fullscreen.is_none()
         && visual.maximize.is_none()
-        && !arrange_animating
         && let Some(shader) = window_shaders.open_scene_element(
             renderer,
             crate::render::window_decoration::surface_slot_for_instance(
                 window_surface.as_ref(),
                 crate::render::window_decoration::slot::WINDOW_OPEN,
-                context.instance_identity,
+                None,
             ),
             &mut elements,
             visual.opening_progress(),
@@ -848,11 +778,14 @@ pub(super) fn live_window_elements(
         window: window.clone(),
         popup_elements,
         elements,
-        cluster_depth: visual.cluster_depth,
-        cluster_floating: visual.cluster_floating,
-        cluster_exclusive: visual.cluster_exclusive,
-        above_field_landmarks: visual.above_field_landmarks,
     })
+}
+
+fn record_app_id(
+    windows: &crate::window::records::WindowRecords,
+    id: Option<halley_core::field::WindowId>,
+) -> Option<&str> {
+    windows.record(id?)?.app_id.as_deref()
 }
 
 /// Stable identity for a titlebar part, falling back to a fresh `Id` for
@@ -884,7 +817,9 @@ pub(crate) fn append_titlebar_elements(
     maximized: bool,
     border_width: i32,
     radius: f32,
-    focused: bool,
+    // What the titlebar is cut to when it may be lower than the corners.
+    frame: Option<Rectangle<i32, Physical>>,
+    standing: crate::render::Standing,
     alpha: f32,
     decorations: &halley_config::Decorations,
     hovered: Option<&crate::titlebar::ButtonTarget>,
@@ -892,7 +827,7 @@ pub(crate) fn append_titlebar_elements(
     reserve_pin_badge: bool,
     titlebar_renderer: &mut crate::render::titlebar::TitlebarRenderer,
     window_decoration_renderer: &mut crate::render::window_decoration::WindowDecorationRenderer,
-    node_renderer: &mut crate::render::node::NodeRenderer,
+    ui_renderer: &mut crate::render::ui::UiRenderer,
     ui_text: &mut crate::render::text::UiTextRenderer,
     elements: &mut Vec<SceneElement>,
 ) -> Result<(), Box<dyn Error>> {
@@ -901,15 +836,14 @@ pub(crate) fn append_titlebar_elements(
     if reserve_pin_badge {
         layout.reserve_opposite_controls(config.button_position);
     }
-    let background = if focused {
-        config.color_focused
-    } else {
-        config.color_unfocused
-    };
-    let foreground = if focused {
-        config.foreground_color_focused
-    } else {
-        config.foreground_color_unfocused
+    let (background, foreground) = match standing {
+        crate::render::Standing::Focused => (config.color_focused, config.foreground_color_focused),
+        crate::render::Standing::Attention => {
+            (config.color_attention, config.foreground_color_attention)
+        }
+        crate::render::Standing::Unfocused => {
+            (config.color_unfocused, config.foreground_color_unfocused)
+        }
     };
 
     for (index, control) in layout.controls.iter().enumerate() {
@@ -1013,9 +947,9 @@ pub(crate) fn append_titlebar_elements(
     );
     if let Some(icon_rect) = identity_layout.app_icon
         && let Some(app_id) = app_id
-        && let Some(icon) = node_renderer.app_icon_element(renderer, app_id, icon_rect, alpha)
+        && let Some(icon) = ui_renderer.app_icon_element(renderer, app_id, icon_rect, alpha)
     {
-        elements.push(SceneElement::NodeTexture(icon));
+        elements.push(SceneElement::UiTexture(icon));
     }
 
     if let (Some(title), Some(title_rect)) = (title, identity_layout.title) {
@@ -1035,7 +969,17 @@ pub(crate) fn append_titlebar_elements(
         }
     }
 
-    if let Some(background_element) = window_decoration_renderer.tint_element_with_radii(
+    let (clip, radii) = match frame {
+        Some(frame) => (
+            frame,
+            crate::render::window_decoration::CornerRadii::all(radius),
+        ),
+        None => (
+            layout.titlebar,
+            crate::render::window_decoration::CornerRadii::top(radius),
+        ),
+    };
+    if let Some(background_element) = window_decoration_renderer.tint_element_within(
         renderer,
         titlebar_slot(
             window,
@@ -1043,7 +987,8 @@ pub(crate) fn append_titlebar_elements(
             crate::render::window_decoration::slot::TITLEBAR_BACKGROUND,
         ),
         layout.titlebar,
-        crate::render::window_decoration::CornerRadii::top(radius),
+        clip,
+        radii,
         crate::render::decoration_color(background),
         alpha,
     ) {
@@ -1066,18 +1011,8 @@ pub(crate) fn append_titlebar_elements(
     Ok(())
 }
 
-fn decoration_presentation_scale(
-    arranging: bool,
-    presentation_height: i32,
-    animated_height: i32,
-) -> f32 {
-    if arranging {
-        // Arrangement holds a pre-configure client snapshot. Chrome is still
-        // compositor-rendered, so keep it at the Field display scale instead
-        // of deriving its height from a native client size that can change
-        // midway through the timeline.
-        1.0
-    } else if presentation_height > 0 {
+fn decoration_presentation_scale(presentation_height: i32, animated_height: i32) -> f32 {
+    if presentation_height > 0 {
         animated_height as f32 / presentation_height as f32
     } else {
         1.0
@@ -1188,10 +1123,9 @@ mod tests {
     }
 
     #[test]
-    fn arrangement_keeps_chrome_scale_stable_across_client_resize_commits() {
-        assert_eq!(decoration_presentation_scale(true, 600, 900), 1.0);
-        assert_eq!(decoration_presentation_scale(true, 1200, 900), 1.0);
-        assert_eq!(decoration_presentation_scale(false, 600, 900), 1.5);
+    fn chrome_scale_follows_the_animated_height() {
+        assert_eq!(decoration_presentation_scale(600, 900), 1.5);
+        assert_eq!(decoration_presentation_scale(0, 900), 1.0);
     }
 
     #[test]

@@ -2,7 +2,10 @@ use std::collections::{HashMap, HashSet};
 
 use halley_core::camera::Camera;
 use halley_core::field::Vec2;
+use halley_core::workspace::WorkspaceNumber;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
+
+use crate::presentation::PresentationScope;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OutputView {
@@ -70,7 +73,49 @@ struct FieldMaximizeCameraRestore {
     target_view_size: Option<Vec2>,
 }
 
+/// The view of a workspace that is not showing.
+#[derive(Clone, Copy, Debug)]
+struct ParkedView {
+    camera: Camera,
+    fullscreen: Option<FullscreenCameraRestore>,
+    field_maximize: Option<FieldMaximizeCameraRestore>,
+    held: bool,
+}
+
+impl ParkedView {
+    fn resize(&mut self, output_size: Size<i32, Physical>) {
+        resize_view(
+            &mut self.camera,
+            self.fullscreen.as_mut(),
+            self.field_maximize.as_mut(),
+            output_size,
+        );
+    }
+
+    /// Go back to the view from before a fullscreen or maximized window.
+    fn release(&mut self) {
+        let restore = self
+            .fullscreen
+            .take()
+            .map(|restore| (restore.center, restore.view_size));
+        let restore = self
+            .field_maximize
+            .take()
+            .map(|restore| (restore.center, restore.view_size))
+            .or(restore);
+        if let Some((center, view_size)) = restore {
+            self.camera.center = center;
+            self.camera.target_center = center;
+            self.camera.view_size = view_size;
+            self.camera.target_view_size = view_size;
+        }
+    }
+}
+
 /// Independent camera state keyed by Smithay output name.
+///
+/// Each output has one live camera, for the workspace it shows. The views of
+/// its other workspaces are parked until they show again.
 ///
 /// The collection owns no output/protocol objects and no rendering state;
 /// sessions route input to it, while backends only read the resulting
@@ -80,8 +125,10 @@ pub struct OutputCameras {
     cameras: HashMap<String, Camera>,
     fullscreen: HashMap<String, FullscreenCameraRestore>,
     field_maximize: HashMap<String, FieldMaximizeCameraRestore>,
-    cluster_locked: HashSet<String>,
     pending_field_center: HashMap<String, Vec2>,
+    /// Outputs whose view stays where it is until it is let go.
+    held: HashSet<String>,
+    parked: HashMap<PresentationScope, ParkedView>,
 }
 
 impl OutputCameras {
@@ -89,13 +136,23 @@ impl OutputCameras {
         self.pending_field_center.remove(&output_name);
         self.fullscreen.remove(&output_name);
         self.field_maximize.remove(&output_name);
-        self.cluster_locked.remove(&output_name);
         self.cameras
             .insert(output_name, camera_at_rest(output_size));
     }
 
+    /// Return the showing view to rest after a mode change. Hidden workspaces
+    /// keep their place.
     pub fn reset(&mut self, output_name: String, output_size: Size<i32, Physical>) {
+        self.resize_parked(&output_name, output_size);
         self.insert(output_name, output_size);
+    }
+
+    fn resize_parked(&mut self, output_name: &str, output_size: Size<i32, Physical>) {
+        for (scope, view) in &mut self.parked {
+            if scope.output == output_name {
+                view.resize(output_size);
+            }
+        }
     }
 
     /// Display scaling changes the viewport extent while retaining the Field
@@ -105,41 +162,153 @@ impl OutputCameras {
         output_name: &str,
         output_size: Size<i32, Physical>,
     ) {
+        self.resize_parked(output_name, output_size);
         let Some(camera) = self.cameras.get_mut(output_name) else {
             return;
         };
-        let ratio = Vec2 {
-            x: output_size.w as f32 / camera.base_size.x.max(1.0),
-            y: output_size.h as f32 / camera.base_size.y.max(1.0),
+        resize_view(
+            camera,
+            self.fullscreen.get_mut(output_name),
+            self.field_maximize.get_mut(output_name),
+            output_size,
+        );
+    }
+
+    /// Put away the view of the workspace an output was showing and bring out
+    /// the one it shows now. A workspace not seen before starts at rest. A pan
+    /// or zoom still in motion is settled, so the view comes back where it was
+    /// heading.
+    pub fn switch_workspace(
+        &mut self,
+        output_name: &str,
+        from: WorkspaceNumber,
+        to: WorkspaceNumber,
+    ) {
+        self.park(output_name, from);
+        let Some(size) = self
+            .parked
+            .get(&PresentationScope::new(output_name, from))
+            .map(|view| view.camera.base_size)
+        else {
+            return;
         };
-        let resize = |size: Vec2| Vec2 {
-            x: size.x * ratio.x,
-            y: size.y * ratio.y,
-        };
-        camera.base_size = Vec2 {
-            x: output_size.w as f32,
-            y: output_size.h as f32,
-        };
-        camera.view_size = resize(camera.view_size);
-        camera.target_view_size = resize(camera.target_view_size);
-        if let Some(restore) = self.fullscreen.get_mut(output_name) {
-            restore.view_size = resize(restore.view_size);
-            restore.handoff_from_view_size = restore.handoff_from_view_size.map(resize);
-            restore.handoff_target_view_size = restore.handoff_target_view_size.map(resize);
-        }
-        if let Some(restore) = self.field_maximize.get_mut(output_name) {
-            restore.view_size = resize(restore.view_size);
-            restore.from_view_size = restore.from_view_size.map(resize);
-            restore.target_view_size = restore.target_view_size.map(resize);
+        if !self.unpark(output_name, to) {
+            self.insert(
+                output_name.to_string(),
+                (size.x.round() as i32, size.y.round() as i32).into(),
+            );
         }
     }
 
-    pub fn remove(&mut self, output_name: &str) {
-        self.pending_field_center.remove(output_name);
-        self.cameras.remove(output_name);
-        self.fullscreen.remove(output_name);
-        self.field_maximize.remove(output_name);
-        self.cluster_locked.remove(output_name);
+    fn park(&mut self, output_name: &str, workspace: WorkspaceNumber) {
+        let Some(mut camera) = self.cameras.remove(output_name) else {
+            return;
+        };
+        let fullscreen = self.fullscreen.remove(output_name);
+        let field_maximize = self.field_maximize.remove(output_name);
+        if let Some(center) = self.pending_field_center.remove(output_name) {
+            camera.target_center = center;
+        }
+        if fullscreen.is_none() && field_maximize.is_none() {
+            camera.center = camera.target_center;
+            camera.view_size = camera.target_view_size;
+        }
+        camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
+        camera.zoom_log_vel = 0.0;
+        self.parked.insert(
+            PresentationScope::new(output_name, workspace),
+            ParkedView {
+                camera,
+                fullscreen,
+                field_maximize,
+                held: self.held.remove(output_name),
+            },
+        );
+    }
+
+    fn unpark(&mut self, output_name: &str, workspace: WorkspaceNumber) -> bool {
+        let Some(view) = self
+            .parked
+            .remove(&PresentationScope::new(output_name, workspace))
+        else {
+            return false;
+        };
+        self.cameras.insert(output_name.to_string(), view.camera);
+        self.hold(output_name, view.held);
+        if let Some(restore) = view.fullscreen {
+            self.fullscreen.insert(output_name.to_string(), restore);
+        }
+        if let Some(restore) = view.field_maximize {
+            self.field_maximize.insert(output_name.to_string(), restore);
+        }
+        true
+    }
+
+    /// The centre of an output's view of one of its workspaces, as it is or
+    /// will be once no presentation holds the camera.
+    pub fn workspace_center(
+        &self,
+        output_name: &str,
+        workspace: WorkspaceNumber,
+        showing: WorkspaceNumber,
+    ) -> Option<Vec2> {
+        if workspace == showing {
+            return self.field_restore_view(output_name).map(|view| Vec2 {
+                x: view.center.x,
+                y: view.center.y,
+            });
+        }
+        let Some(view) = self
+            .parked
+            .get(&PresentationScope::new(output_name, workspace))
+        else {
+            // Not seen yet, so it will start at rest.
+            let size = self.cameras.get(output_name)?.base_size;
+            return Some(Vec2 {
+                x: size.x * 0.5,
+                y: size.y * 0.5,
+            });
+        };
+        Some(
+            view.fullscreen
+                .map(|restore| restore.center)
+                .or(view.field_maximize.map(|restore| restore.center))
+                .unwrap_or(view.camera.center),
+        )
+    }
+
+    /// Forget an output that went away, keeping its workspaces' views for its
+    /// return. Its windows leave, so no presentation holds those views.
+    pub fn remove(&mut self, output_name: &str, showing: WorkspaceNumber) {
+        self.park(output_name, showing);
+        for (scope, view) in &mut self.parked {
+            if scope.output != output_name {
+                continue;
+            }
+            view.release();
+        }
+    }
+
+    /// The window presented on a hidden workspace left it.
+    pub(crate) fn release_parked(&mut self, output_name: &str, workspace: WorkspaceNumber) {
+        if let Some(view) = self
+            .parked
+            .get_mut(&PresentationScope::new(output_name, workspace))
+        {
+            view.release();
+        }
+    }
+
+    /// Bring an output's views back when it returns.
+    pub fn restore_output(
+        &mut self,
+        output_name: String,
+        output_size: Size<i32, Physical>,
+        showing: WorkspaceNumber,
+    ) {
+        self.resize_parked(&output_name, output_size);
+        self.insert(output_name.clone(), output_size);
+        let _ = self.unpark(&output_name, showing);
     }
 
     pub fn get(&self, output_name: &str) -> Option<&Camera> {
@@ -147,18 +316,64 @@ impl OutputCameras {
     }
 
     pub fn get_mut(&mut self, output_name: &str) -> Option<&mut Camera> {
-        if self.is_locked(output_name) {
+        if self.is_presenting(output_name) || self.is_held(output_name) {
             return None;
         }
         self.cameras.get_mut(output_name)
     }
 
-    /// Whether fullscreen, Field maximize, or an open cluster workspace
-    /// currently owns this output's camera and therefore rejects mutation.
-    fn is_locked(&self, output_name: &str) -> bool {
-        self.fullscreen.contains_key(output_name)
-            || self.field_maximize.contains_key(output_name)
-            || self.cluster_locked.contains(output_name)
+    /// Keep an output's view where it is or is going, or let go of it.
+    pub fn hold(&mut self, output_name: &str, hold: bool) {
+        if !hold {
+            self.held.remove(output_name);
+        } else if !self.is_held(output_name) {
+            self.held.insert(output_name.to_string());
+        }
+    }
+
+    pub fn is_held(&self, output_name: &str) -> bool {
+        self.held.contains(output_name)
+    }
+
+    /// How far an output is zoomed in, or will be once nothing covers it.
+    pub fn zoom(&self, output_name: &str) -> Option<f32> {
+        let camera = self.cameras.get(output_name)?;
+        let fullscreen = self.fullscreen.get(output_name);
+        let maximize = self.field_maximize.get(output_name);
+        let view_size = fullscreen
+            .map(|restore| restore.view_size)
+            .or(maximize.map(|restore| restore.view_size))
+            .unwrap_or(camera.target_view_size);
+        Some(camera.base_size.x / view_size.x.max(1.0))
+    }
+
+    /// Zoom an output, now or once nothing covers it.
+    pub fn zoom_to(&mut self, output_name: &str, zoom: f32) {
+        let Some(camera) = self.cameras.get_mut(output_name) else {
+            return;
+        };
+        let view_size = Vec2 {
+            x: camera.base_size.x / zoom,
+            y: camera.base_size.y / zoom,
+        };
+        let fullscreen = self.fullscreen.get_mut(output_name);
+        let maximize = self.field_maximize.get_mut(output_name);
+        if fullscreen.is_none() && maximize.is_none() {
+            camera.zoom_log_vel = 0.0;
+            camera.target_view_size = view_size;
+        }
+        if let Some(restore) = fullscreen {
+            restore.view_size = view_size;
+        }
+        if let Some(restore) = maximize {
+            restore.view_size = view_size;
+        }
+    }
+
+    /// Whether fullscreen or Field maximize currently owns this output's
+    /// camera and therefore rejects mutation.
+    pub fn is_presenting(&self, output_name: &str) -> bool {
+        self.fullscreen.contains_key(output_name) || self.field_maximize.contains_key(output_name)
     }
 
     /// Whether a pointer drag could move this output's camera right now.
@@ -167,10 +382,13 @@ impl OutputCameras {
     /// camera, so a compositor pan grab can refuse to begin (and leave the
     /// press to the client) instead of swallowing a click it cannot honor.
     pub fn is_pannable(&self, output_name: &str) -> bool {
+        !self.is_held(output_name) && self.may_move(output_name)
+    }
+
+    fn may_move(&self, output_name: &str) -> bool {
         self.cameras.contains_key(output_name)
             && allows_pan(self.fullscreen.get(output_name))
             && !self.field_maximize.contains_key(output_name)
-            && !self.cluster_locked.contains(output_name)
     }
 
     /// Panning may accompany fullscreen exit; other camera mutations stay locked.
@@ -203,13 +421,9 @@ impl OutputCameras {
     }
 
     /// Queue an exact Field center without disturbing fullscreen or maximize
-    /// camera ownership. A closing cluster still parks the Field camera, but
-    /// navigation may prepare its destination underneath that transition so
-    /// it begins easing as soon as the Field becomes visible again.
+    /// camera ownership.
     pub fn center_field_on(&mut self, output_name: &str, center: Vec2) -> bool {
-        if !allows_pan(self.fullscreen.get(output_name))
-            || self.field_maximize.contains_key(output_name)
-        {
+        if !self.is_pannable(output_name) {
             return false;
         }
         let Some(camera) = self.cameras.get_mut(output_name) else {
@@ -242,6 +456,9 @@ impl OutputCameras {
     /// Navigation has already requested presentation exit. Maximize keeps its
     /// camera until its exit finishes; begin the queued pan when it releases.
     pub fn queue_field_center(&mut self, output_name: &str, center: Vec2) {
+        if self.is_held(output_name) {
+            return;
+        }
         if self.field_maximize.contains_key(output_name) {
             self.pending_field_center
                 .insert(output_name.to_string(), center);
@@ -258,7 +475,10 @@ impl OutputCameras {
     /// still owns its zoom (see [`crate::input::zoom::tick_camera`]).
     pub fn get_mut_for_tick(&mut self, output_name: &str) -> Option<(&mut Camera, bool)> {
         let returning = self.fullscreen.contains_key(output_name);
-        self.get_mut_for_pan(output_name)
+        // A held view still gets to where it was going.
+        self.may_move(output_name)
+            .then(|| self.cameras.get_mut(output_name))
+            .flatten()
             .map(|camera| (camera, returning))
     }
 
@@ -268,38 +488,60 @@ impl OutputCameras {
             cameras,
             fullscreen,
             field_maximize,
-            cluster_locked,
             pending_field_center: _,
+            held: _,
+            parked: _,
         } = self;
         cameras.iter_mut().filter_map(move |(name, camera)| {
-            (allows_pan(fullscreen.get(name))
-                && !field_maximize.contains_key(name)
-                && !cluster_locked.contains(name))
-            .then_some((camera, fullscreen.contains_key(name)))
+            (allows_pan(fullscreen.get(name)) && !field_maximize.contains_key(name))
+                .then_some((camera, fullscreen.contains_key(name)))
         })
     }
 
     pub fn view(&self, output_name: &str) -> Option<OutputView> {
-        self.get(output_name).map(|camera| OutputView {
-            center: Point::from((camera.center.x, camera.center.y)),
-            scale: scale(camera),
+        self.get(output_name).map(view_through)
+    }
+
+    /// The camera a window is seen through: its output's, or one that never
+    /// moves for a pinned window.
+    pub(crate) fn camera_of(
+        &self,
+        output_name: &str,
+        window: &smithay::desktop::Window,
+    ) -> Option<Camera> {
+        let camera = *self.get(output_name)?;
+        Some(if crate::wayland::window_pinned(window) {
+            let size = camera.base_size;
+            camera_at_rest((size.x.round() as i32, size.y.round() as i32).into())
+        } else {
+            camera
         })
     }
 
-    /// Parks the Field camera while a cluster workspace is presented.
-    ///
-    /// This does not clamp or rewrite zoom to 1.0. The live Field scale is
-    /// left untouched so the cluster core stays put; tiles are output-local
-    /// native pixels and never go through `view.scale`. That is why cluster
-    /// fullscreen/maximize textures stay 1:1 while Field has to scale a
-    /// native clip-reveal onto a zoomed screen dest.
-    pub fn set_cluster_active(&mut self, output_name: &str, active: bool) -> bool {
-        if active {
-            self.cluster_locked.insert(output_name.to_string());
-        } else {
-            self.cluster_locked.remove(output_name);
+    /// [`Self::view`], for one window.
+    pub(crate) fn view_of(
+        &self,
+        output_name: &str,
+        window: &smithay::desktop::Window,
+    ) -> Option<OutputView> {
+        self.camera_of(output_name, window)
+            .as_ref()
+            .map(view_through)
+    }
+
+    /// Where something seen on an output will be once its camera comes to rest.
+    pub(crate) fn once_settled(
+        &self,
+        output_name: &str,
+        rect: Rectangle<i32, Physical>,
+    ) -> Rectangle<i32, Physical> {
+        // A fullscreen or maximized window holds the camera, not the Field.
+        let held = self.fullscreen.contains_key(output_name)
+            || self.field_maximize.contains_key(output_name);
+        match self.cameras.get(output_name) {
+            Some(camera) if !held => settled_rect(camera, rect),
+            _ => rect,
         }
-        false
     }
 
     /// Applies or releases fullscreen ownership of one output camera.
@@ -549,6 +791,38 @@ impl OutputCameras {
     }
 }
 
+fn resize_view(
+    camera: &mut Camera,
+    fullscreen: Option<&mut FullscreenCameraRestore>,
+    field_maximize: Option<&mut FieldMaximizeCameraRestore>,
+    output_size: Size<i32, Physical>,
+) {
+    let ratio = Vec2 {
+        x: output_size.w as f32 / camera.base_size.x.max(1.0),
+        y: output_size.h as f32 / camera.base_size.y.max(1.0),
+    };
+    let resize = |size: Vec2| Vec2 {
+        x: size.x * ratio.x,
+        y: size.y * ratio.y,
+    };
+    camera.base_size = Vec2 {
+        x: output_size.w as f32,
+        y: output_size.h as f32,
+    };
+    camera.view_size = resize(camera.view_size);
+    camera.target_view_size = resize(camera.target_view_size);
+    if let Some(restore) = fullscreen {
+        restore.view_size = resize(restore.view_size);
+        restore.handoff_from_view_size = restore.handoff_from_view_size.map(resize);
+        restore.handoff_target_view_size = restore.handoff_target_view_size.map(resize);
+    }
+    if let Some(restore) = field_maximize {
+        restore.view_size = resize(restore.view_size);
+        restore.from_view_size = restore.from_view_size.map(resize);
+        restore.target_view_size = restore.target_view_size.map(resize);
+    }
+}
+
 fn lerp_vec2(from: Vec2, to: Vec2, progress: f32) -> Vec2 {
     Vec2 {
         x: from.x + (to.x - from.x) * progress,
@@ -565,6 +839,20 @@ fn rebase_target(restore: Vec2, current: Vec2, progress: f32) -> Option<Vec2> {
 
 pub fn scale(camera: &Camera) -> f32 {
     (camera.base_size.x / camera.view_size.x.max(1.0)).min(1.0)
+}
+
+fn settled_rect(camera: &Camera, rect: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+    let now = scale(camera);
+    let then = (camera.base_size.x / camera.target_view_size.x.max(1.0)).min(1.0);
+    let place = |at: i32, length: i32, base: f32, center: f32, target: f32| {
+        let at = (at as f32 - base / 2.0) * then / now + (center - target) * then + base / 2.0;
+        let length = length as f32 * then / now;
+        (at.round() as i32, (length.round() as i32).max(1))
+    };
+    let (base, center, target) = (camera.base_size, camera.center, camera.target_center);
+    let (x, w) = place(rect.loc.x, rect.size.w, base.x, center.x, target.x);
+    let (y, h) = place(rect.loc.y, rect.size.h, base.y, center.y, target.y);
+    Rectangle::new((x, y).into(), (w, h).into())
 }
 
 /// Rebases an output-local camera center into Halley's global world space.
@@ -602,6 +890,13 @@ pub fn world_viewport(
     Rectangle::new((left, top).into(), (right - left, bottom - top).into())
 }
 
+fn view_through(camera: &Camera) -> OutputView {
+    OutputView {
+        center: Point::from((camera.center.x, camera.center.y)),
+        scale: scale(camera),
+    }
+}
+
 fn camera_at_rest(output_size: Size<i32, Physical>) -> Camera {
     Camera::new(
         Vec2 {
@@ -618,6 +913,105 @@ fn camera_at_rest(output_size: Size<i32, Physical>) -> Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_is_found_where_a_moving_camera_will_leave_it() {
+        let size = Size::from((1280, 800));
+        let world = Rectangle::new((900, 500).into(), (400, 300).into());
+        let mut camera = camera_at_rest(size);
+        camera.center = Vec2 { x: 700.0, y: 420.0 };
+        camera.view_size = Vec2 {
+            x: 2560.0,
+            y: 1600.0,
+        };
+        camera.target_center = Vec2 {
+            x: -300.0,
+            y: 100.0,
+        };
+        camera.target_view_size = Vec2 {
+            x: 1600.0,
+            y: 1000.0,
+        };
+        let seen = |center: Vec2, view: Vec2| {
+            crate::render::camera_rect(
+                world,
+                (center.x, center.y).into(),
+                size,
+                (camera.base_size.x / view.x).min(1.0),
+            )
+        };
+        let now = seen(camera.center, camera.view_size);
+        let then = seen(camera.target_center, camera.target_view_size);
+        let settled = settled_rect(&camera, now);
+        for (got, want) in [
+            (settled.loc.x, then.loc.x),
+            (settled.loc.y, then.loc.y),
+            (settled.size.w, then.size.w),
+            (settled.size.h, then.size.h),
+        ] {
+            assert!((got - want).abs() <= 2, "{settled:?} is not {then:?}");
+        }
+    }
+
+    fn number(value: u8) -> WorkspaceNumber {
+        WorkspaceNumber::new(value).unwrap()
+    }
+
+    #[test]
+    fn each_workspace_keeps_its_own_view() {
+        let mut cameras = OutputCameras::default();
+        cameras.insert("DP-1".into(), (1280, 800).into());
+        let rest = cameras.view("DP-1").unwrap();
+        let camera = cameras.get_mut("DP-1").unwrap();
+        // Still easing: the view settles where it was going.
+        camera.target_center = Vec2 {
+            x: 5_000.0,
+            y: 70.0,
+        };
+        camera.target_view_size = Vec2 {
+            x: 2_560.0,
+            y: 1_600.0,
+        };
+
+        cameras.switch_workspace("DP-1", number(1), number(4));
+        assert_eq!(cameras.view("DP-1"), Some(rest));
+
+        cameras.switch_workspace("DP-1", number(4), number(1));
+        let view = cameras.view("DP-1").unwrap();
+        assert_eq!(view.center, Point::from((5_000.0, 70.0)));
+        assert_eq!(view.scale, 0.5);
+    }
+
+    #[test]
+    fn a_maximized_workspace_comes_back_maximized() {
+        let mut cameras = OutputCameras::default();
+        cameras.insert("DP-1".into(), (1280, 800).into());
+        cameras.apply_field_maximize("DP-1", Some(1.0));
+        cameras.switch_workspace("DP-1", number(1), number(2));
+        assert!(cameras.get_mut("DP-1").is_some());
+        cameras.switch_workspace("DP-1", number(2), number(1));
+        assert!(cameras.get_mut("DP-1").is_none());
+    }
+
+    #[test]
+    fn a_returning_output_gets_its_views_back_at_its_new_size() {
+        let mut cameras = OutputCameras::default();
+        cameras.insert("DP-1".into(), (1000, 500).into());
+        let center = Vec2 { x: 900.0, y: 90.0 };
+        cameras.get_mut("DP-1").unwrap().target_center = center;
+        cameras.remove("DP-1", number(1));
+        assert!(cameras.get("DP-1").is_none());
+        cameras.restore_output("DP-1".into(), (2000, 1000).into(), number(1));
+        let camera = cameras.get("DP-1").unwrap();
+        assert_eq!(camera.center, center);
+        assert_eq!(
+            camera.view_size,
+            Vec2 {
+                x: 2000.0,
+                y: 1000.0
+            }
+        );
+    }
 
     #[test]
     fn navigation_waits_for_maximize_exit_and_preserves_restored_zoom() {
@@ -645,6 +1039,29 @@ mod tests {
         assert_eq!(camera.center, original.center);
         assert_eq!(camera.target_center, destination);
         assert_eq!(camera.view_size, original.view_size);
+    }
+
+    #[test]
+    fn a_held_view_only_finishes_what_it_was_doing() {
+        let mut cameras = OutputCameras::default();
+        cameras.insert("DP-1".into(), (1000, 800).into());
+        let on_its_way = Vec2 { x: 700.0, y: 400.0 };
+        assert!(cameras.center_field_on("DP-1", on_its_way));
+        cameras.hold("DP-1", true);
+        assert!(!cameras.center_field_on("DP-1", Vec2 { x: 0.0, y: 0.0 }));
+        assert!(!cameras.is_pannable("DP-1") && !cameras.is_presenting("DP-1"));
+        assert!(cameras.get_mut("DP-1").is_none() && cameras.get_mut_for_pan("DP-1").is_none());
+        let (camera, _) = cameras.get_mut_for_tick("DP-1").unwrap();
+        assert_eq!(camera.target_center, on_its_way);
+
+        // It belongs to the workspace.
+        let number = |n| WorkspaceNumber::new(n).unwrap();
+        cameras.switch_workspace("DP-1", number(1), number(2));
+        assert!(cameras.is_pannable("DP-1"));
+        cameras.switch_workspace("DP-1", number(2), number(1));
+        assert!(cameras.is_held("DP-1"));
+        cameras.hold("DP-1", false);
+        assert!(cameras.is_pannable("DP-1"));
     }
 
     #[test]
@@ -700,30 +1117,6 @@ mod tests {
             cameras.view("DP-2").unwrap().center,
             Point::from((1060.0, 600.0))
         );
-    }
-
-    #[test]
-    fn active_cluster_parks_the_field_camera_without_moving_it() {
-        let mut cameras = OutputCameras::default();
-        cameras.insert("DP-1".into(), Size::from((2560, 1440)));
-        let camera = cameras.get_mut("DP-1").unwrap();
-        camera.center = Vec2 { x: 900.0, y: 500.0 };
-        camera.view_size = Vec2 {
-            x: 5120.0,
-            y: 2880.0,
-        };
-        camera.target_center = camera.center;
-        camera.target_view_size = camera.view_size;
-        let field_camera = *camera;
-
-        assert!(!cameras.set_cluster_active("DP-1", true));
-        assert_eq!(cameras.get("DP-1"), Some(&field_camera));
-        assert!(cameras.get_mut("DP-1").is_none());
-        assert!(!cameras.set_cluster_active("DP-1", true));
-
-        assert!(!cameras.set_cluster_active("DP-1", false));
-        assert!(cameras.get_mut("DP-1").is_some());
-        assert_eq!(cameras.get("DP-1"), Some(&field_camera));
     }
 
     #[test]
@@ -1031,10 +1424,6 @@ mod tests {
         );
         cameras.apply_fullscreen("DP-1", frame(0.6, false, true));
         assert_eq!(cameras.fullscreen_pan_translation("DP-1"), (-100, 0).into());
-        cameras.set_cluster_active("DP-1", true);
-        assert!(!cameras.is_pannable("DP-1"));
-        cameras.set_cluster_active("DP-1", false);
-        assert!(cameras.is_pannable("DP-1"));
         cameras.apply_fullscreen("DP-1", frame(0.0, false, true));
         cameras.apply_fullscreen("DP-1", None);
         assert_eq!(
@@ -1076,12 +1465,6 @@ mod tests {
         cameras.apply_fullscreen("DP-1", None);
         assert!(cameras.is_pannable("DP-1"));
 
-        // An open cluster workspace parks the Field camera.
-        cameras.set_cluster_active("DP-1", true);
-        assert!(!cameras.is_pannable("DP-1"));
-        cameras.set_cluster_active("DP-1", false);
-        assert!(cameras.is_pannable("DP-1"));
-
         // Field maximize keeps ownership of the camera while it is active.
         cameras.apply_field_maximize("DP-1", Some(1.0));
         assert!(!cameras.is_pannable("DP-1"));
@@ -1095,33 +1478,13 @@ mod tests {
         cameras.insert("DP-1".into(), Size::from((1920, 1080)));
 
         for locked in [false, true] {
-            cameras.set_cluster_active("DP-1", locked);
+            cameras.apply_field_maximize("DP-1", locked.then_some(1.0));
             assert_eq!(
                 cameras.is_pannable("DP-1"),
                 cameras.get_mut("DP-1").is_some(),
                 "a grab that starts must be able to move the camera it captured"
             );
         }
-    }
-
-    #[test]
-    fn field_center_can_be_queued_while_a_cluster_parks_the_camera() {
-        let mut cameras = OutputCameras::default();
-        cameras.insert("DP-1".into(), Size::from((1920, 1080)));
-        let live_center = cameras.get("DP-1").unwrap().center;
-        let target = Vec2 {
-            x: live_center.x + 640.0,
-            y: live_center.y - 240.0,
-        };
-
-        cameras.set_cluster_active("DP-1", true);
-        assert!(cameras.get_mut("DP-1").is_none());
-        assert!(cameras.center_field_on("DP-1", target));
-        assert_eq!(cameras.get("DP-1").unwrap().center, live_center);
-        assert_eq!(cameras.get("DP-1").unwrap().target_center, target);
-
-        cameras.set_cluster_active("DP-1", false);
-        assert!(cameras.get_mut("DP-1").is_some());
     }
 
     #[test]

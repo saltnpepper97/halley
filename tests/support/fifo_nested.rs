@@ -67,10 +67,8 @@ fn finish(queue: &mut EventQueue<NativeState>, state: &mut NativeState, count: u
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn fifo_nested_successive_commits_progress_on_distinct_refresh_opportunities() {
-    let fixture = Fixture::with_config(
-        "stacking",
-        "animations:\n  window-open:\n    enabled false\n  end\nend\n",
-    );
+    let fixture =
+        Fixture::with_config("animations:\n  window-open:\n    enabled false\n  end\nend\n");
     let (mut queue, mut state) = native_window(&fixture);
     let fifo = bind(&queue, &state);
     enqueue(&queue, &state, &fifo, 8);
@@ -86,23 +84,17 @@ fn fifo_nested_successive_commits_progress_on_distinct_refresh_opportunities() {
 
 #[test]
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
-fn fifo_nested_collapsed_window_keeps_making_progress() {
-    let mut fixture = Fixture::new("stacking");
+fn fifo_nested_hidden_window_keeps_making_progress() {
+    let mut fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
-    let node = fixture.node("surviving native window");
-    fixture.ack(Request::Node(NodeRequest::Collapse {
-        selector: Some(NodeSelector::Id(node.id)),
-        output: None,
-    }));
+    let info = fixture.window("surviving native window");
+    fixture.send_to_workspace(info.id, 2);
     let fifo = bind(&queue, &state);
     enqueue(&queue, &state, &fifo, 3);
-    // Collapsed windows have no ordinary output callbacks. Restore after
+    // Hidden windows have no ordinary output callbacks. Bring it back after
     // the fallback has advanced the queued commits, then collect callbacks.
     thread::sleep(Duration::from_millis(4200));
-    fixture.ack(Request::Node(NodeRequest::Restore {
-        selector: Some(NodeSelector::Id(node.id)),
-        output: None,
-    }));
+    fixture.send_to_workspace(info.id, 1);
     finish(&mut queue, &mut state, 3);
 }
 
@@ -110,7 +102,7 @@ fn fifo_nested_collapsed_window_keeps_making_progress() {
 #[ignore = "requires a Wayland desktop and XWayland; starts an isolated nested compositor"]
 fn fifo_nested_lock_does_not_deadlock_an_ordinary_client() {
     use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1;
-    let fixture = Fixture::new("stacking");
+    let fixture = Fixture::new();
     let (mut queue, mut state) = native_window(&fixture);
     let manager: ext_session_lock_manager_v1::ExtSessionLockManagerV1 =
         state.registry.as_ref().unwrap().bind(

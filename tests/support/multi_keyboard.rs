@@ -92,7 +92,7 @@ fn x11_client_keeps_shift_until_final_keyboard_releases_it() {
         .check()
         .unwrap();
     connection.flush().unwrap();
-    let id = fixture.node("overlapping keyboard X11 target").id;
+    let id = fixture.window("overlapping keyboard X11 target").id;
     request_native_focus(&mut fixture, id);
     wait_for("X11 keyboard focus", || {
         (connection.get_input_focus().unwrap().reply().unwrap().focus == window).then_some(())
@@ -148,7 +148,7 @@ fn overlapping_alt_does_not_commit_switcher_and_lock_keys_toggle_once() {
     wait_for("second client", || {
         first_queue.roundtrip(&mut first).unwrap();
         second_queue.roundtrip(&mut second).unwrap();
-        (fixture.nodes().len() == 2).then_some(())
+        (fixture.windows().len() == 2).then_some(())
     });
     input.seat_key(56, true, 1);
     input.seat_key(56, true, 2);

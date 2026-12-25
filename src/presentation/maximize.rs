@@ -11,7 +11,8 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
 use crate::animation::MotionTimeline;
-use crate::presentation::{PresentationScope, PresentationWorkspace};
+use crate::presentation::PresentationScope;
+use halley_core::workspace::WorkspaceNumber;
 
 #[derive(Clone, Copy, Debug)]
 pub struct FieldMaximizePresentation {
@@ -128,7 +129,7 @@ impl FieldMaximizeManager {
     pub(crate) fn toggle(
         &mut self,
         output: &Output,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
         restore: FieldRestore,
         target_rect: Rectangle<i32, Logical>,
         presentation_output: Option<Rectangle<i32, Physical>>,
@@ -172,8 +173,7 @@ impl FieldMaximizeManager {
                 // Field maximize parks the field camera while the client grows.
                 // Keep the output-local endpoint captured on entry so the
                 // window does not get projected through that moving camera on
-                // the way back. Cluster exits provide a newer explicit tile
-                // endpoint and replace it here.
+                // the way back.
                 if presentation_output.is_some() {
                     entry.presentation_output = presentation_output;
                 }
@@ -352,7 +352,7 @@ impl FieldMaximizeManager {
     pub(crate) fn camera_progress(
         &self,
         output: &Output,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
         now: Duration,
     ) -> Option<f32> {
         let entry = self
@@ -366,8 +366,48 @@ impl FieldMaximizeManager {
         Some(progress.clamp(0.0, 1.0) as f32)
     }
 
-    pub fn owns_output(&self, output: &str) -> bool {
-        self.entries.keys().any(|scope| scope.output == output)
+    /// The surface that is maximized, or changing to or from it, on one
+    /// workspace.
+    pub(crate) fn surface_on(
+        &self,
+        output: &str,
+        workspace: WorkspaceNumber,
+    ) -> Option<&WlSurface> {
+        self.entries
+            .get(&PresentationScope::new(output, workspace))
+            .map(|entry| &entry.surface)
+    }
+
+    /// Move the place a maximized window returns to.
+    pub(crate) fn translate_restore(
+        &mut self,
+        surface: &WlSurface,
+        delta: smithay::utils::Point<i32, smithay::utils::Logical>,
+    ) {
+        for entry in self.entries.values_mut() {
+            if &entry.surface == surface {
+                entry.restore_geometry.loc += delta;
+                if let Some(rect) = entry.presentation_windowed.as_mut() {
+                    rect.loc += delta;
+                }
+            }
+        }
+    }
+
+    /// Carry a maximized window to another workspace on its monitor. The
+    /// caller first releases whatever is maximized there.
+    pub(crate) fn move_to_workspace(&mut self, surface: &WlSurface, workspace: WorkspaceNumber) {
+        let Some(scope) = self
+            .entries
+            .iter()
+            .find_map(|(scope, entry)| (&entry.surface == surface).then(|| scope.clone()))
+        else {
+            return;
+        };
+        if let Some(entry) = self.entries.remove(&scope) {
+            self.entries
+                .insert(PresentationScope::new(scope.output, workspace), entry);
+        }
     }
 
     pub fn contains(&self, surface: &WlSurface) -> bool {
@@ -381,9 +421,9 @@ impl FieldMaximizeManager {
     /// `contains` follows the logical maximized edge, which drops as soon as
     /// unmaximize is requested. Native clients often ack that configure before
     /// attaching the restored buffer, and Space still reports the maximized
-    /// rectangle in that window. Cluster floating sync and workspace layout
-    /// must keep treating the presentation as owned until `handle_commit`
-    /// settles, matching `FullscreenManager::is_fullscreen_or_pending`.
+    /// rectangle in that window. Callers must keep treating the
+    /// presentation as owned until `handle_commit` settles, matching
+    /// `FullscreenManager::is_fullscreen_or_pending`.
     pub fn is_maximized_or_pending(&self, surface: &WlSurface) -> bool {
         self.entries.values().any(|entry| {
             &entry.surface == surface && owns_client_geometry(entry.desired, entry.active)
@@ -411,7 +451,7 @@ impl FieldMaximizeManager {
     pub(crate) fn take_scope_restore(
         &mut self,
         output: &str,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
     ) -> Option<FieldRestore> {
         let entry = self
             .entries
@@ -493,7 +533,7 @@ impl FieldMaximizeManager {
     pub(crate) fn is_animating_on_output(
         &self,
         output: &Output,
-        workspace: PresentationWorkspace,
+        workspace: WorkspaceNumber,
         now: Duration,
     ) -> bool {
         self.entries
@@ -878,8 +918,8 @@ mod tests {
     fn fullscreen_exit_does_not_adopt_fullscreen_size_at_maximized_location() {
         let maximized = Rectangle::new((20, 70).into(), (2520, 1350).into());
         let fullscreen = Rectangle::new((0, 0).into(), (2560, 1440).into());
-        // A lone tile may equal maximize, but smaller tiles in multi-window
-        // clusters have the same fault. Neither is the actual outgoing frame.
+        // The restored rectangle may equal maximize or be smaller. Neither is
+        // the actual outgoing frame.
         for tile in [
             maximized,
             Rectangle::new((1040, 70).into(), (1500, 1350).into()),

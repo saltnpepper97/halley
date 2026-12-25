@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::time::{Duration, Instant};
 
-use halley_ui::{Font as UiFont, TextSystem};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, UnderlyingStorage};
@@ -11,6 +10,9 @@ use smithay::backend::renderer::utils::{CommitCounter, DamageSet, OpaqueRegions}
 use smithay::backend::renderer::{ContextId, ImportMem, Renderer, Texture};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Transform};
+
+mod raster;
+use raster::TextSystem;
 
 const TEXT_CACHE_TTL: Duration = Duration::from_secs(30);
 struct TextTexture {
@@ -55,7 +57,6 @@ pub struct UiTextRenderer {
     /// extra repaint, never a stale one.
     ids: super::ids::ElementIds<(u64, u32)>,
     occurrences: HashMap<u64, u32>,
-    label_layouts: HashMap<(i32, i32), halley_ui::layout::PaddedLabelLayout>,
 }
 
 fn text_key_hash(key: &TextKey) -> u64 {
@@ -81,7 +82,6 @@ impl UiTextRenderer {
             text: HashMap::new(),
             ids: super::ids::ElementIds::default(),
             occurrences: HashMap::new(),
-            label_layouts: HashMap::new(),
         }
     }
 
@@ -108,7 +108,6 @@ impl UiTextRenderer {
         }
         self.font = font.clone();
         self.text.clear();
-        self.text_system.clear();
         true
     }
 
@@ -144,26 +143,6 @@ impl UiTextRenderer {
         let entry = self.text.get_mut(&key).expect("text entry prepared");
         entry.last_used = Instant::now();
         Ok(Some(entry.size))
-    }
-
-    /// Taffy uses the existing glyph texture's measurement without another raster.
-    pub fn padded_label_layout(
-        &mut self,
-        size: smithay::utils::Size<i32, Buffer>,
-    ) -> Result<halley_ui::layout::PaddedLabelLayout, Box<dyn Error>> {
-        let key = (size.w, size.h);
-        if let Some(layout) = self.label_layouts.get(&key) {
-            return Ok(*layout);
-        }
-        let layout = halley_ui::layout::PaddedLabelLayout::new(
-            halley_ui::Size::new(size.w as f32, size.h as f32),
-            halley_ui::Insets::xy(16.0, 8.0),
-        )?;
-        if self.label_layouts.len() >= 256 {
-            self.label_layouts.clear();
-        }
-        self.label_layouts.insert(key, layout);
-        Ok(layout)
     }
 
     pub fn element(
@@ -324,11 +303,9 @@ impl UiTextRenderer {
             rgb,
         };
         if !self.text.contains_key(&key) {
-            let Some(raster) = self.text_system.raster_uncached(
-                &UiFont {
-                    family: key.family.clone(),
-                    size: (key.size_px as f64 * self.display_scale).round().max(1.0) as u16,
-                },
+            let Some(raster) = self.text_system.raster(
+                &key.family,
+                (key.size_px as f64 * self.display_scale).round().max(1.0) as u16,
                 &key.text,
                 key.rgb,
             ) else {
@@ -344,14 +321,11 @@ impl UiTextRenderer {
                     size: if self.display_scale == 1.0 {
                         size.into()
                     } else {
-                        let logical = self.text_system.measure(
-                            &UiFont {
-                                family: key.family.clone(),
-                                size: key.size_px,
-                            },
-                            &key.text,
-                        );
-                        (logical.width.round() as i32, logical.height.round() as i32).into()
+                        self.text_system
+                            .raster(&key.family, key.size_px, &key.text, key.rgb)
+                            .map(|logical| (logical.width, logical.height))
+                            .unwrap_or_default()
+                            .into()
                     },
                     last_used: now,
                 },

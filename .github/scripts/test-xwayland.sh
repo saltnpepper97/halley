@@ -70,18 +70,36 @@ test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 # Keep an explicit, finite suite. Manual previews and toolkit tests stay manual.
 cases=(
     steam_close::steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors
-    steam_close::steam_shortcut_close_preserves_main_collapsed_and_native_advisory_close
-    collapsed_node_close::close_key_targets_focused_collapsed_window
-    collapsed_node_close::close_key_sends_x11_delete_to_focused_collapsed_window
-    collapsed_node_close::collapsed_x11_window_that_withdraws_on_close_leaves_the_field
+    steam_close::steam_shortcut_close_preserves_main_and_native_advisory_close
     closing_x11_dialog_returns_real_x_focus_to_parent_before_mru_window
-    disconnect_removes_cluster_and_collapsed_x11_windows_preserving_native_windows
+    disconnect_removes_live_and_hidden_x11_windows_preserving_native_windows
     parent_dialog_stacking_survives_focus_and_late_x11_parent_changes
     offscreen_pointer::offscreen_x11_capture_and_recenter_preserve_input_and_live_frames
     pointer_warp::touchpad_scroll_frames_include_only_scroll_events
     x11_fullscreen_negotiation::fullscreen_keeps_its_geometry_when_a_client_requests_an_old_video_mode
     x11_fullscreen_negotiation::fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints
-    x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_survives_minimize_remap
+    x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_refuses_minimize
+    workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
+    workspaces::workspaces_have_names_and_each_monitor_its_own
+    browse::windows_out_of_sight_come_here_and_go_back_where_they_were
+    carry::carried_windows_travel_come_down_and_go_back_where_they_were
+    tiling::windows_share_the_monitor_and_get_their_own_places_back
+    tiling::new_and_brought_windows_take_tiles_while_there_is_room
+    tiling::windows_partly_out_of_view_are_tiled_and_others_come_when_chosen
+    tiling::the_zoom_from_before_comes_back
+    tiling::old_contents_fade_into_the_new_size
+    tiling::a_brought_window_finds_its_way_back_from_any_tile
+    tiling::a_tile_sent_back_to_another_monitor_lands_on_top_there
+    tiling::a_dropped_window_comes_back_the_way_it_was
+    tiling::tiles_step_back_for_a_window_that_covers_the_monitor
+    tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it
+    window_animations::windows_rise_and_sink
+    window_animations::windows_unfold_and_fold
+    carry::one_drawer_goes_along_to_the_monitor_in_use
+    carry::carried_windows_come_down_on_what_covers_the_monitor
+    fullscreen_multi_output::moving_the_mouse_to_a_monitor_focuses_what_was_used_there
+    fullscreen_multi_output::alt_tab_stays_on_the_monitor_in_use
+    decay::typing_decays_unused_windows_and_the_mouse_brings_them_back
 )
 available=$(cargo test --locked --test xwayland_disconnect -- --ignored --list)
 for name in "${cases[@]}"; do

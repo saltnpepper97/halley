@@ -118,7 +118,7 @@ fn retain<D: SessionDriver>(session: &mut Session<D>, buffers: Vec<Buffer>) {
                 Some(SyncPoint::from(fence))
             }
             Err(err) => {
-                eventline::warn!("explicit sync: could not fence outgoing buffer reads: {err}");
+                tracing::warn!("explicit sync: could not fence outgoing buffer reads: {err}");
                 // Fence creation is exceptional; complete earlier reads before
                 // allowing the old release point to signal in this fallback.
                 unsafe { gl.Finish() };
@@ -133,7 +133,7 @@ fn retain<D: SessionDriver>(session: &mut Session<D>, buffers: Vec<Buffer>) {
             // Without a usable context we cannot prove the reads completed.
             // Keep the buffers alive rather than permit the client to overwrite
             // storage still referenced by the GPU.
-            eventline::error!("explicit sync: could not complete outgoing buffer reads: {err}");
+            tracing::error!("explicit sync: could not complete outgoing buffer reads: {err}");
             std::mem::forget(buffers);
             return;
         }
@@ -143,7 +143,7 @@ fn retain<D: SessionDriver>(session: &mut Session<D>, buffers: Vec<Buffer>) {
         .driver
         .schedule_render_completion(sync, Box::new(move || drop(retained)))
     {
-        eventline::warn!("explicit sync: could not watch outgoing buffer reads: {err}");
+        tracing::warn!("explicit sync: could not watch outgoing buffer reads: {err}");
     }
 }
 
@@ -166,7 +166,7 @@ impl<T> UntilComplete<T> {
 impl<T> Drop for UntilComplete<T> {
     fn drop(&mut self) {
         if !self.sync.is_reached() && self.sync.wait().is_err() {
-            eventline::error!("explicit sync: interrupted while completing outgoing buffer reads");
+            tracing::error!("explicit sync: interrupted while completing outgoing buffer reads");
             if let Some(value) = self.value.take() {
                 std::mem::forget(value);
             }
