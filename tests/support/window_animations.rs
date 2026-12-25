@@ -58,8 +58,9 @@ fn windows_rise_and_sink() {
 fn windows_unfold_and_fold() {
     let [first, rest, closing] = watch("unfold", "fold");
     for part in [first, closing] {
-        // As wide as ever, but cut off above and below.
-        assert!((part[2] - rest[2]).abs() <= 1, "{part:?} {rest:?}");
+        // As wide as ever, but cut off above and below. Rounded corners take a
+        // little off the sides while only a thin strip shows.
+        assert!((part[2] - rest[2]).abs() <= 8, "{part:?} {rest:?}");
         assert!(part[3] < rest[3] - 4, "{part:?} {rest:?}");
     }
 }
