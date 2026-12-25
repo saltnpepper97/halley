@@ -182,7 +182,9 @@ fn fractional_scale_test_apply_updates_clients_and_native_capture() {
             let red_width = pixels
                 .chunks_exact(width * 4)
                 .map(|row| {
-                    row.chunks_exact(4)
+                    row.as_chunks::<4>()
+                        .0
+                        .iter()
                         .filter(|pixel| pixel[2] > 245 && pixel[1] < 5 && pixel[0] < 5)
                         .count()
                 })

@@ -145,7 +145,7 @@ fn raster_mask(source: &[u8]) -> Option<Vec<u8>> {
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let mut pixels = pixmap.data().to_vec();
     let mut visible = false;
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = pixel[3];
         visible |= alpha != 0;
         pixel[0] = alpha;

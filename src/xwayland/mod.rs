@@ -121,7 +121,7 @@ impl<D: SessionDriver> State<D> {
             return;
         };
         let mut pixels = frame.metadata_bgra.to_vec();
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
         if let Err(err) = xwm.set_cursor(&pixels, (width, height).into(), (x, y).into()) {

@@ -273,7 +273,9 @@ fn read_ramp(file: File, gamma_size: u32) -> Result<Vec<u16>, String> {
     file.read_exact_at(&mut bytes, 0)
         .map_err(|err| format!("failed to read gamma ramp: {err}"))?;
     Ok(bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|bytes| u16::from_ne_bytes([bytes[0], bytes[1]]))
         .collect())
 }

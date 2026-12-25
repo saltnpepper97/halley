@@ -50,7 +50,7 @@ pub(super) fn terminal(
 pub(super) fn terminal_bounds(pixels: &[u8], width: usize) -> [i32; 4] {
     let mut bounds = [i32::MAX, i32::MAX, 0, 0];
     let mut count = 0;
-    for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+    for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
         // Kitty's actual background, excluding its text and the other window.
         if pixel[0].abs_diff(105) < 8 && pixel[1].abs_diff(55) < 8 && pixel[2].abs_diff(156) < 8 {
             let x = (index % width) as i32;
@@ -171,7 +171,7 @@ end
         if let Ok(path) = std::env::var("HALLEY_NAVIGATION_ARTIFACTS") {
             let path = PathBuf::from(path).join(format!("{protocol}-{scale}-{direction:?}"));
             fs::create_dir_all(&path).unwrap();
-            for pixel in pixels.chunks_exact_mut(4) {
+            for pixel in pixels.as_chunks_mut::<4>().0.iter_mut() {
                 pixel.swap(0, 2);
             }
             image::save_buffer(

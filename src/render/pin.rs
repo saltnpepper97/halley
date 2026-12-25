@@ -205,7 +205,12 @@ fn raster_badge(glyph: [u8; 3], fill: [u8; 3]) -> Option<Vec<u8>> {
     resvg::render(&tree, transform, &mut mask.as_mut());
 
     let mut pixels = background.data().to_vec();
-    for (pixel, mask_pixel) in pixels.chunks_exact_mut(4).zip(mask.data().chunks_exact(4)) {
+    for (pixel, mask_pixel) in pixels
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(mask.data().as_chunks::<4>().0.iter())
+    {
         let glyph_alpha = mask_pixel[3] as u16;
         let inverse = 255 - glyph_alpha;
         for channel in 0..3 {

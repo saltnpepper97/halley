@@ -260,7 +260,7 @@ fn carried_windows_come_down_on_what_covers_the_monitor() {
 fn bounds_on(fixture: &mut Fixture, output: &str, color: [u8; 3]) -> Option<[usize; 4]> {
     let (pixels, width) = capture_frame_pixels_on(fixture, Some(output));
     let mut found: Option<[usize; 4]> = None;
-    for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+    for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
         if pixel[..3] == color {
             let (x, y) = (index % width, index / width);
             let [left, top, right, bottom] = found.unwrap_or([x, y, x, y]);

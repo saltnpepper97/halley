@@ -31,7 +31,7 @@ fn watch(open: &str, close: &str) -> [[i32; 4]; 3] {
 fn visible(fixture: &mut Fixture) -> Option<[i32; 4]> {
     let (pixels, width) = capture_frame_pixels_on(fixture, Some("winit"));
     let mut found: Option<[i32; 4]> = None;
-    for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+    for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
         if i32::from(pixel[2]) > i32::from(pixel[0]) + 60 {
             let (x, y) = ((index % width) as i32, (index / width) as i32);
             let [left, top, right, bottom] = found.unwrap_or([x, y, x, y]);

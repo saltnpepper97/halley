@@ -135,7 +135,9 @@ fn withdraw(connection: &RustConnection, window: u32) {
 fn white_pixels(fixture: &mut Fixture) -> usize {
     capture_frame_pixels_on(fixture, Some("winit"))
         .0
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[..3].iter().all(|channel| *channel > 250))
         .count()
 }
@@ -275,7 +277,9 @@ fn steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors() 
             || {
                 let pixels = capture_frame_pixels_on(&mut fixture, Some("winit")).0;
                 (pixels
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .filter(|pixel| pixel[0] > 250 && pixel[1] < 5 && pixel[2] < 5)
                     .count()
                     > 10_000)

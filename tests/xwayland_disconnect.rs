@@ -617,14 +617,14 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for NativeState {
         {
             state.configured_size = (width, height);
             state.first_configured_size.get_or_insert((width, height));
-            state.configured_fullscreen = states.chunks_exact(4).any(|bytes| {
-                u32::from_ne_bytes(bytes.try_into().unwrap())
-                    == xdg_toplevel::State::Fullscreen as u32
-            });
-            state.configured_maximized = states.chunks_exact(4).any(|bytes| {
-                u32::from_ne_bytes(bytes.try_into().unwrap())
-                    == xdg_toplevel::State::Maximized as u32
-            });
+            state.configured_fullscreen =
+                states.as_chunks::<4>().0.iter().any(|bytes| {
+                    u32::from_ne_bytes(*bytes) == xdg_toplevel::State::Fullscreen as u32
+                });
+            state.configured_maximized =
+                states.as_chunks::<4>().0.iter().any(|bytes| {
+                    u32::from_ne_bytes(*bytes) == xdg_toplevel::State::Maximized as u32
+                });
             state.configured_all_tiled = [
                 xdg_toplevel::State::TiledTop,
                 xdg_toplevel::State::TiledBottom,
@@ -634,8 +634,10 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for NativeState {
             .into_iter()
             .all(|edge| {
                 states
-                    .chunks_exact(4)
-                    .any(|bytes| u32::from_ne_bytes(bytes.try_into().unwrap()) == edge as u32)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|bytes| u32::from_ne_bytes(*bytes) == edge as u32)
             });
             if state.resize_for_configures && width > 0 && height > 0 {
                 state
@@ -1165,7 +1167,9 @@ fn display_scale_reload_updates_live_clients_and_native_resolution_capture() {
             let max_red = pixels
                 .chunks_exact(mode.width as usize * 4)
                 .map(|row| {
-                    row.chunks_exact(4)
+                    row.as_chunks::<4>()
+                        .0
+                        .iter()
                         .filter(|pixel| pixel[2] > 245 && pixel[1] < 5 && pixel[0] < 5)
                         .count()
                 })
@@ -1397,7 +1401,9 @@ fn imported_portal_dialog_stays_visible_above_a_raised_browser() {
             let mut pixels = vec![0; size];
             file.read_exact_at(&mut pixels, 0).unwrap();
             let green = pixels
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .filter(|p| p[1] > 245 && p[0] < 5 && p[2] < 5)
                 .count();
             // Both client rectangles overlap at the viewport center. A buried
@@ -1732,8 +1738,10 @@ end
                     .all(|(a, b)| a.abs_diff(*b) <= 1)
             } else if let Some(previous) = &last_sample {
                 sample
-                    .chunks_exact(4)
-                    .zip(previous.chunks_exact(4))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(previous.as_chunks::<4>().0.iter())
                     .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 2))
                     .count()
                     > 1000
@@ -1756,7 +1764,7 @@ end
             );
         } else {
             let mut rgba = pixels.clone();
-            for pixel in rgba.chunks_exact_mut(4) {
+            for pixel in rgba.as_chunks_mut::<4>().0.iter_mut() {
                 pixel.swap(0, 2);
             }
             let backend = if std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_some() {
@@ -1785,8 +1793,10 @@ end
         ("box", "dual-kawase"),
     ] {
         let changed = captures[a]
-            .chunks_exact(4)
-            .zip(captures[b].chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(captures[b].as_chunks::<4>().0.iter())
             .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 2))
             .count();
         assert!(
@@ -1872,7 +1882,7 @@ fn capture_colour_bounds(fixture: &mut Fixture) -> [(usize, Option<[usize; 4]>);
         let mut max_y = 0;
         let (other_a, other_b) = [(1, 2), (0, 2), (0, 1)][channel];
         let threshold = if channel == 1 { 64 } else { 8 };
-        for (index, p) in pixels.chunks_exact(4).enumerate() {
+        for (index, p) in pixels.as_chunks::<4>().0.iter().enumerate() {
             // Detect partially faded green chrome too, not just its opaque endpoint.
             let other = p[other_a].max(p[other_b]);
             if p[channel] > threshold
@@ -2272,7 +2282,7 @@ end
             if cycle == 0 && fullscreen && enabled {
                 thread::sleep(Duration::from_millis(500));
                 let (mut pixels, width) = capture_frame_pixels(&mut fixture);
-                for pixel in pixels.chunks_exact_mut(4) {
+                for pixel in pixels.as_chunks_mut::<4>().0.iter_mut() {
                     pixel.swap(0, 2);
                 }
                 let image_path = std::env::temp_dir().join("halley-shared-bounds-preview.png");
@@ -2482,7 +2492,9 @@ end
         // Red outgoing and blue incoming should contribute together. A pure
         // blue region outside a smaller red panel is no longer expected.
         let mixed = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0] > 32 && p[2] > 32 && p[1] < 20)
             .count();
         (mixed > 1000).then_some(())
@@ -2880,7 +2892,9 @@ fn portal_monitor_capture_redacts_protected_window() {
     queue.roundtrip(&mut state).unwrap();
     let red_count = |pixels: &[u8]| {
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[2] > 245 && p[1] < 5 && p[0] < 5)
             .count()
     };
@@ -3010,7 +3024,9 @@ fn portal_monitor_capture_redacts_layer_surface() {
     queue.roundtrip(&mut state).unwrap();
     let red_count = |pixels: &[u8]| {
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[2] > 245 && p[1] < 5 && p[0] < 5)
             .count()
     };
@@ -3090,7 +3106,9 @@ fn active_window_stream_turns_black_when_rule_is_enabled() {
     };
     wait_for("unprotected window frame", || {
         (frame(&mut cast)
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[2] > 245 && p[1] < 5 && p[0] < 5)
             .count()
             > 1000)
@@ -3100,7 +3118,9 @@ fn active_window_stream_turns_black_when_rule_is_enabled() {
     fixture.ack(Request::ConfigReload);
     wait_for("protected window frame becomes black", || {
         frame(&mut cast)
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0)
             .then_some(())
     });

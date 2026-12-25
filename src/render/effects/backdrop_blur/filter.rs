@@ -142,10 +142,24 @@ mod tests {
                     .unwrap();
                     let kernel = settings.kernel;
                     let sum = kernel.center
-                        + 2.0 * kernel.pairs.chunks_exact(2).map(|p| p[1]).sum::<f32>();
+                        + 2.0
+                            * kernel
+                                .pairs
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
+                                .map(|p| p[1])
+                                .sum::<f32>();
                     assert!((sum - 1.0).abs() < 1e-6);
                     assert!(kernel.pairs.iter().all(|v| v.is_finite() && *v >= 0.0));
-                    assert!(kernel.pairs.chunks_exact(2).all(|p| p[0] <= MAX_RADIUS));
+                    assert!(
+                        kernel
+                            .pairs
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .all(|p| p[0] <= MAX_RADIUS)
+                    );
                     assert!(settings.levels <= 3);
                 }
             }

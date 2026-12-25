@@ -78,7 +78,7 @@ fn rasterize_svg(svg: &[u8], rgb: [u8; 3]) -> Option<Vec<u8>> {
     let transform = tiny_skia::Transform::from_scale(scale, scale).post_translate(dx, dy);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let mut pixels = pixmap.take();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = pixel[3];
         pixel[0] = ((u16::from(rgb[0]) * u16::from(alpha)) / 255) as u8;
         pixel[1] = ((u16::from(rgb[1]) * u16::from(alpha)) / 255) as u8;

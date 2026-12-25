@@ -113,16 +113,22 @@ fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
         assert_eq!(width as usize, portal_width);
         assert_eq!(pixels.len(), portal.len());
         let different = pixels
-            .chunks_exact(4)
-            .zip(portal.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(portal.as_chunks::<4>().0.iter())
             .filter(|(a, b)| a[..3] != b[..3])
             .count();
         assert!(
             different < pixels.len() / 4 / 100,
             "capture paths disagree at scale {scale}: {different} pixels"
         );
-        let colours: std::collections::HashSet<_> =
-            pixels.chunks_exact(4).map(|p| [p[0], p[1], p[2]]).collect();
+        let colours: std::collections::HashSet<_> = pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| [p[0], p[1], p[2]])
+            .collect();
         assert!(
             colours.len() > 100,
             "real terminal text and desktop must be present"
@@ -130,7 +136,9 @@ fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
         if scale == 1.5 {
             let artifact = std::env::temp_dir().join("halley-image-copy-real-window.png");
             let rgba: Vec<_> = pixels
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .flat_map(|p| [p[2], p[1], p[0], 255])
                 .collect();
             image::save_buffer(&artifact, &rgba, width, height, image::ColorType::Rgba8).unwrap();
@@ -179,8 +187,10 @@ fn image_copy_nested_real_window_matches_portal_capture_at_fractional_scales() {
     assert_eq!(legacy_pixels.len(), hidden.len());
     assert!(
         legacy_pixels
-            .chunks_exact(4)
-            .zip(hidden.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(hidden.as_chunks::<4>().0.iter())
             .filter(|(a, b)| a[..3] != b[..3])
             .count()
             < hidden.len() / 4 / 100
@@ -340,14 +350,24 @@ fn image_copy_nested_embedded_client_cursor_changes_only_requested_capture() {
     let visible = client.session(&manager, &source, true);
     let (hidden_pixels, _, _) = copy(&mut client, &hidden, 0);
     let (visible_pixels, _, _) = copy(&mut client, &visible, 1);
-    let is_cursor = |pixel: &&[u8]| pixel[0] == 0 && pixel[1] == 255 && pixel[2] == 0;
+    let is_cursor = |pixel: &&[u8; 4]| pixel[0] == 0 && pixel[1] == 255 && pixel[2] == 0;
     assert_eq!(
-        hidden_pixels.chunks_exact(4).filter(is_cursor).count(),
+        hidden_pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(is_cursor)
+            .count(),
         0,
         "the session without paint_cursors must omit the client cursor"
     );
     assert_eq!(
-        visible_pixels.chunks_exact(4).filter(is_cursor).count(),
+        visible_pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(is_cursor)
+            .count(),
         24 * 24,
         "the cursor session must embed the complete visible cursor rectangle"
     );

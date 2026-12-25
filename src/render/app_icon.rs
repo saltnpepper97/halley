@@ -452,7 +452,7 @@ fn load_svg(path: &Path) -> Option<Raster> {
     );
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let mut pixels = pixmap.data().to_vec();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u32::from(pixel[3]);
         if alpha != 0 && alpha != 255 {
             pixel[0] = ((u32::from(pixel[0]) * 255) / alpha).min(255) as u8;

@@ -301,7 +301,12 @@ fn enlarged_windows_keep_more_contrast_than_linear_filtering() {
     let mut detail = |sharp| {
         let drawn = enlarged_lines(&mut renderer, &texture, sharp);
         let row = &drawn[20 * 132 * 4..21 * 132 * 4];
-        let levels: Vec<i32> = row.chunks_exact(4).map(|pixel| pixel[0].into()).collect();
+        let levels: Vec<i32> = row
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| pixel[0].into())
+            .collect();
         let squares = levels.windows(2).map(|pair| (pair[1] - pair[0]).pow(2));
         squares.sum::<i32>()
     };

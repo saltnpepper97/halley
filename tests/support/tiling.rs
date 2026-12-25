@@ -85,7 +85,7 @@ impl Desk {
     fn rect(&mut self, rgb: [u8; 3]) -> Rect {
         let (pixels, width) = capture_frame_pixels_on(&mut self.fixture, Some("winit"));
         let mut found: Option<Rect> = None;
-        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+        for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
             if pixel[..3] == rgb {
                 let (x, y) = ((index % width) as i32, (index / width) as i32);
                 let [left, top, right, bottom] = found.unwrap_or([x, y, x, y]);
@@ -128,7 +128,7 @@ impl Desk {
     fn in_the_corner(&mut self) -> usize {
         let (pixels, width) = capture_frame_pixels_on(&mut self.fixture, Some("winit"));
         let rows = pixels.chunks_exact(4 * width).rev().take(80);
-        rows.flat_map(|row| row.chunks_exact(4).take(120))
+        rows.flat_map(|row| row.as_chunks::<4>().0.iter().take(120))
             .filter(|pixel| pixel[..3] != GREEN)
             .count()
     }
@@ -144,7 +144,11 @@ impl Desk {
 
     fn drawn(&mut self, rgb: [u8; 3]) -> bool {
         let (pixels, _) = capture_frame_pixels_on(&mut self.fixture, Some("winit"));
-        pixels.chunks_exact(4).any(|pixel| pixel[..3] == rgb)
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[..3] == rgb)
     }
 
     fn focus(&mut self, id: u64) {
@@ -302,7 +306,9 @@ fn a_dropped_window_comes_back_the_way_it_was() {
     thread::sleep(Duration::from_millis(40));
     let (pixels, _) = capture_frame_pixels_on(&mut desk.fixture, Some("winit"));
     let fading = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[2] > 40 && pixel[2] < 250 && pixel[0] < 20);
     assert!(fading, "it fades instead of vanishing");
     desk.settle();
@@ -822,7 +828,12 @@ fn a_tile_sent_back_to_another_monitor_lands_on_top_there() {
     desk.focus(red);
     let shown = |desk: &mut Desk, rgb: [u8; 3]| {
         let (pixels, _) = capture_frame_pixels_on(&mut desk.fixture, Some("winit-2"));
-        pixels.chunks_exact(4).filter(|it| it[..3] == rgb).count()
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|it| it[..3] == rgb)
+            .count()
     };
     let on_top = |desk: &mut Desk| shown(desk, RED) > 0 && shown(desk, GREEN) == 0;
     assert!(on_top(&mut desk));

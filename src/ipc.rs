@@ -25,7 +25,7 @@ struct ConnectionSlot(Arc<AtomicUsize>);
 impl ConnectionLimit {
     fn acquire(&self) -> Option<ConnectionSlot> {
         self.0
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < MAX_CLIENTS).then_some(count + 1)
             })
             .ok()

@@ -32,7 +32,7 @@ fn workspace(fixture: &mut Fixture, output: &str, number: u8) -> WorkspaceInfo {
 pub(super) fn bounds(fixture: &mut Fixture, rgb: [u8; 3]) -> Option<[usize; 3]> {
     let (pixels, width) = capture_frame_pixels_on(fixture, Some("winit"));
     let mut found: Option<[usize; 3]> = None;
-    for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+    for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
         if [pixel[0], pixel[1], pixel[2]] != rgb {
             continue;
         }

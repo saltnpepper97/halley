@@ -127,7 +127,7 @@ fn prepare_frame(image: Image, scale: i32) -> CursorFrame {
         None,
     );
     let mut metadata_bgra = image.pixels_rgba;
-    for pixel in metadata_bgra.chunks_exact_mut(4) {
+    for pixel in metadata_bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     CursorFrame {

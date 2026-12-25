@@ -366,8 +366,10 @@ impl Dispatch<handle::ZwlrForeignToplevelHandleV1, ()> for Observations {
             handle::Event::AppId { app_id } => format!("app_id={app_id}"),
             handle::Event::State { state: bytes } => {
                 let states: Vec<_> = bytes
-                    .chunks_exact(4)
-                    .map(|s| u32::from_ne_bytes(s.try_into().unwrap()))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|s| u32::from_ne_bytes(*s))
                     .collect();
                 state.states.insert(id, states.clone());
                 format!("state={states:?}")
