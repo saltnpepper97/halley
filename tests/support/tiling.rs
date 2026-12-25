@@ -553,6 +553,60 @@ fn a_window_still_opening_glides_into_its_tile() {
 
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_maximized_window_goes_straight_to_its_tile() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    let red = desk.open("red", [full, 0, 0, full]);
+    // Zoomed out, so that the view changes as well.
+    desk.tap(ZOOM_OUT);
+    let own = desk.rect(RED);
+    desk.tap(MAXIMIZE);
+    desk.settle();
+    let maximized = desk.rect(RED);
+    assert!(maximized[2] > own[2]);
+
+    // What is drawn from one moment to the next as tiling is turned on.
+    let tile = |desk: &mut Desk| {
+        desk.input.key(TILING, true);
+        desk.input.key(TILING, false);
+        let mut steps = Vec::new();
+        for _ in 0..80 {
+            for client in &mut desk.clients {
+                client.queue.roundtrip(&mut client.state).unwrap();
+            }
+            let state = desk.input.state();
+            let mut windows = state["windows"].as_array().unwrap().iter();
+            let window = windows.find(|it| it["id"] == red).unwrap();
+            steps.push(serde_json::from_value::<Rect>(window["drawn"].clone()).unwrap());
+            thread::sleep(Duration::from_millis(8));
+        }
+        desk.settle();
+        steps
+    };
+    let steps = tile(&mut desk);
+    assert!(desk.fixture.window("red").tiled);
+    assert_eq!(desk.rect(RED), maximized);
+    assert!(steps.iter().all(|it| *it == steps[0]), "{steps:?}");
+    desk.tap(TILING);
+    desk.settle();
+    assert_eq!(desk.rect(RED), own);
+
+    // With another one in view it shrinks to its tile and no further.
+    desk.tap(MAXIMIZE);
+    desk.settle();
+    desk.open("green", [0, full, 0, full]);
+    let steps = tile(&mut desk);
+    assert!(desk.fixture.window("red").tiled && desk.fixture.window("green").tiled);
+    let last = *steps.last().unwrap();
+    assert!(last[2] < maximized[2] || last[3] < maximized[3]);
+    assert!(
+        steps.iter().all(|it| it[2] >= last[2] && it[3] >= last[3]),
+        "{steps:?}"
+    );
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
 fn tiling_ends_with_the_last_window() {
     let mut desk = Desk::new();
     let full = u32::MAX;

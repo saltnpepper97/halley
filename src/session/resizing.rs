@@ -298,6 +298,27 @@ fn with_dialogs<D: SessionDriver>(session: &Session<D>, targets: &[Target]) -> V
     moves
 }
 
+/// A window that something else was moving goes on from where it was on screen.
+pub(super) fn go_on_from<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    shown: LocalRect,
+    motion: Option<AnimationMotion>,
+    now: Duration,
+) {
+    let Some(motion) = motion.filter(|_| on_screen(session, id, now) != Some(shown)) else {
+        return;
+    };
+    if let Some(record) = session.windows.record(id) {
+        let place = Rectangle::new(record.geometry.loc, record.window.geometry().size);
+        let surface = record.surface.clone();
+        session
+            .window_animations
+            .land_ahead(surface.clone(), now, shown, place, motion);
+        session.window_animations.arrived(&surface, true);
+    }
+}
+
 /// Show windows on their way from where they are on screen.
 fn set_off<D: SessionDriver>(
     session: &mut Session<D>,

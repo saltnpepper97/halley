@@ -638,10 +638,37 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     }
     hold_view(session, &name);
     // Last, because until now it counted as covering the others.
-    if let Some(surface) = maximized {
+    if let Some(surface) = maximized
+        && !straight_to_its_tile(session, output, &surface, now)
+    {
         super::set_surface_field_maximized(session, &surface, false);
     }
     travel::settle(session);
+}
+
+/// Let a maximized window that is a tile now go there from where it is, without
+/// becoming its floating size first. Returns whether it does.
+fn straight_to_its_tile<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    surface: &WlSurface,
+    now: Duration,
+) -> bool {
+    let record = session
+        .windows
+        .id_for_surface(surface)
+        .filter(|id| is_tile(session, *id))
+        .and_then(|id| session.windows.record(id))
+        .cloned();
+    let Some(record) = record else {
+        return false;
+    };
+    let Some(shown) = super::end_maximized_in_place(session, &record, output, now) else {
+        return false;
+    };
+    let motion = glide(session);
+    resizing::go_on_from(session, record.id, shown, motion, now);
+    true
 }
 
 fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {

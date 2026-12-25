@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 - On a tiled workspace, open new windows floating on top of a maximized window,
   or one that is still going fullscreen. They took a tile behind it, where they
   could not be seen but had the keyboard.
+- Turn a maximized window into a tile in one movement. It first shrank to its
+  floating size and then grew again.
 
 ## [0.10.2] - 2026-12-25
 

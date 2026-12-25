@@ -318,6 +318,46 @@ pub(super) fn end_presentation_now<D: SessionDriver>(
     }
 }
 
+/// Take a window out of maximized and leave it where it is on screen, at the
+/// size it has. The caller must give it its next place, and with that tells its
+/// app. Returns where that was, unless fullscreen has the window.
+pub(super) fn end_maximized_in_place<D: SessionDriver>(
+    session: &mut Session<D>,
+    record: &crate::window::records::WindowRecord,
+    output: &smithay::output::Output,
+    now: std::time::Duration,
+) -> Option<Rectangle<i32, smithay::utils::Physical>> {
+    if session.fullscreen.is_fullscreen_or_pending(&record.surface)
+        || session.fullscreen.has_presentation(&record.surface, now)
+    {
+        return None;
+    }
+    let shown = presented_window_rect(session, &record.window, output, now)?;
+    session.maximize.take_restore(&record.surface)?;
+    session.render.fullscreen_textures.remove(&record.surface);
+    let _ = session.cameras.apply_field_maximize(&output.name(), None);
+    if let Some(toplevel) = record.window.toplevel() {
+        toplevel.with_pending_state(|pending| {
+            pending.bounds = None;
+            pending.states.unset(
+                smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized,
+            );
+        });
+    } else {
+        crate::xwayland::set_maximized(&record.window, false);
+    }
+    // A maximized window belongs to the monitor, so its place in the Field
+    // knows nothing of how far the view was moved.
+    if let Some(view) = super::travel::view(session, output) {
+        session
+            .wayland
+            .space
+            .relocate_element(&record.window, view.loc + shown.loc.to_logical(1));
+        session.windows.sync_from_space(&session.wayland.space);
+    }
+    Some(shown)
+}
+
 pub(super) fn toggle_focused_field_maximize<D: SessionDriver>(
     session: &mut Session<D>,
     output: Option<&str>,
