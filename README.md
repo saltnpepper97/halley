@@ -23,8 +23,9 @@ which keep their place until you reach for them again.
 
 ## Demo
 
-![Halley Field with overlapping windows](demo/demo1.png)
-![Halley desktop with an editor and browser](demo/demo2.png)
+![Overlapping windows on the Field](demo/demo1.png)
+![Four windows tiled](demo/demo2.png)
+![Browse showing windows out of sight, with two carried windows in the drawer](demo/demo3.png)
 
 ---
 
