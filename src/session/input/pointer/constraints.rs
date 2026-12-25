@@ -313,18 +313,21 @@ fn owner_is_authoritative<D: SessionDriver>(session: &Session<D>, surface: &WlSu
     owner_authority_loss(session, surface).is_none()
 }
 
-fn grab_owns_surface<D: SessionDriver>(session: &Session<D>, surface: &WlSurface) -> bool {
-    crate::input::grab::belongs_to_surface(session.interactions.grab(), surface)
+/// Whether the user needs the pointer for the desktop, so that a constraint of
+/// this surface stays active for its client but does not hold the pointer.
+fn needs_free_pointer<D: SessionDriver>(session: &Session<D>, surface: &WlSurface) -> bool {
+    session.shell.browse.is_open()
+        || crate::input::grab::belongs_to_surface(session.interactions.grab(), surface)
 }
 
-fn sync_grab_suspension<D: SessionDriver>(
+fn sync_suspension<D: SessionDriver>(
     session: &mut Session<D>,
     pointer: &PointerHandle<Session<D>>,
 ) {
     let tracked = session.interactions.pointer_constraints.active.clone();
     let should_suspend = tracked
         .as_ref()
-        .is_some_and(|tracked| grab_owns_surface(session, &tracked.surface));
+        .is_some_and(|tracked| needs_free_pointer(session, &tracked.surface));
     if should_suspend {
         let tracked = tracked.expect("suspension requires a tracked constraint");
         let already_suspended = session
@@ -490,13 +493,15 @@ fn deactivate_tracked<D: SessionDriver>(
     // A focus switch already has a compositor-selected destination. Applying
     // the old client's unlock hint first produces an intermediate cursor snap
     // and can rebuild XWayland capture around the stale anchor.
-    let position_hint = deactivation_applies_position_hint(reason)
-        .then(|| {
-            tracked
-                .position_hint
-                .or_else(|| state.as_ref().and_then(|state| state.position_hint))
-        })
-        .flatten();
+    // Nor may a client move the pointer while the user is browsing with it.
+    let position_hint = (deactivation_applies_position_hint(reason)
+        && !session.shell.browse.is_open())
+    .then(|| {
+        tracked
+            .position_hint
+            .or_else(|| state.as_ref().and_then(|state| state.position_hint))
+    })
+    .flatten();
     if let Some(position_hint) = position_hint {
         let geometry = owner_context(session, &tracked.surface)
             .and_then(|context| {
@@ -794,7 +799,7 @@ pub(super) fn reconcile<D: SessionDriver>(
     let Some(context) = owner_context(session, &candidate) else {
         if retain_cached_geometry(current_valid, current_is_candidate) {
             session.interactions.pointer_constraints.active = tracked;
-            sync_grab_suspension(session, pointer);
+            sync_suspension(session, pointer);
         } else {
             session.interactions.pointer_constraints.active = None;
             session.interactions.pointer_constraints.suspended = None;
@@ -809,7 +814,7 @@ pub(super) fn reconcile<D: SessionDriver>(
 
     let mut sent_motion = false;
     let refreshing_active = current_valid && current_is_candidate && constraint.active;
-    let grab_suspends_candidate = refreshing_active && grab_owns_surface(session, &candidate);
+    let candidate_suspended = refreshing_active && needs_free_pointer(session, &candidate);
     let geometry = if refreshing_active {
         constraint_geometry(&candidate, context, &constraint)
     } else {
@@ -821,7 +826,7 @@ pub(super) fn reconcile<D: SessionDriver>(
         // inverse transform until an authoritative lifecycle transition.
         if retain_cached_geometry(current_valid, current_is_candidate) {
             session.interactions.pointer_constraints.active = tracked;
-            sync_grab_suspension(session, pointer);
+            sync_suspension(session, pointer);
         } else {
             session.interactions.pointer_constraints.active = None;
             session.interactions.pointer_constraints.suspended = None;
@@ -839,7 +844,7 @@ pub(super) fn reconcile<D: SessionDriver>(
                     pointer.set_location(geometry.origin + local);
                 }
             }
-            ConstraintKind::Confined if !grab_suspends_candidate => {
+            ConstraintKind::Confined if !candidate_suspended => {
                 let corrected = local.and_then(|local| {
                     let visible =
                         visible_surface_bounds(session, &candidate, &geometry.presentation)?;
@@ -919,7 +924,7 @@ pub(super) fn reconcile<D: SessionDriver>(
             position_hint: constraint.position_hint,
             geometry,
         });
-        sync_grab_suspension(session, pointer);
+        sync_suspension(session, pointer);
         session.request_redraw();
     } else {
         session.interactions.pointer_constraints.active = None;

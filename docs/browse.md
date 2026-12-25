@@ -58,7 +58,9 @@ that matches. When nothing does, a card in the middle says so.
 Since `Space` marks, type words without spaces: `newtab` finds "New Tab".
 
 With the mouse, click a window to bring it along with any marked ones,
-right-click to mark it, and click beside the pictures to bring nothing.
+right-click to mark it, and click beside the pictures to bring nothing. In a game
+that hides and holds the mouse, the cursor shows while you browse, and the game
+has it back where it was if you leave without choosing.
 
 ## Landing
 
