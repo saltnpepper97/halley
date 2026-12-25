@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
   could not be seen but had the keyboard.
 - Turn a maximized window into a tile in one movement. It first shrank to its
   floating size and then grew again.
+- Show the cursor when Browse opens over a game that hides and holds the mouse.
 
 ## [0.10.2] - 2026-12-25
 

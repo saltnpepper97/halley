@@ -59,6 +59,9 @@ pub(super) fn toggle<D: SessionDriver>(session: &mut Session<D>, output: &str) {
         .shell
         .browse
         .open(output.name(), windows, motion, now);
+    // A game may hold the pointer and hide it, but here it is needed.
+    super::reconcile_pointer_constraints(session);
+    super::note_pointer_activity(session);
     session.request_redraw();
 }
 
@@ -83,6 +86,8 @@ pub(super) fn show<D: SessionDriver>(
 pub(crate) fn cancel<D: SessionDriver>(session: &mut Session<D>) {
     if session.shell.browse.is_open() {
         put_away(session, &[]);
+        // A game that held the pointer gets it back where it was.
+        super::reconcile_pointer_constraints(session);
         settle(session);
     }
 }
