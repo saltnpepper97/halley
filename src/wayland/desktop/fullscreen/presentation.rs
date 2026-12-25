@@ -105,6 +105,18 @@ impl FullscreenManager {
             .any(|entry| entry_presents_immersive(entry, &output.name()))
     }
 
+    /// The windows that cover an output or are on their way to. One that is
+    /// paused or leaving does not count.
+    pub(crate) fn covering_output<'a>(
+        &'a self,
+        output: &'a str,
+    ) -> impl Iterator<Item = &'a WlSurface> {
+        self.windows
+            .iter()
+            .filter(move |(_, entry)| entry_covers_output(entry, output))
+            .map(|(surface, _)| surface)
+    }
+
     pub fn stable_fullscreen_surface_on_output(
         &self,
         output: &Output,

@@ -116,6 +116,8 @@ update this section in the same branch so it always describes Halley as it is.
 - **For work, so there is a limit:** New windows take a tile only while every
   tile stays a useful size and the most tiles is not reached. After that they
   float on top. An arriving window never makes a tile float.
+- **Over a maximized or fullscreen window:** A new window floats on top of it, and
+  it stays as it is. The new one keeps floating afterwards.
 - **One rule:** The tile in use is split across its longer side. If that is too
   small, the biggest is. There are no layouts to choose from.
 - **Floating stays normal:** Floating windows stay above the tiles and keep all

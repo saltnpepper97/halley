@@ -18,6 +18,10 @@ pub(super) fn pause_entry_on_output(entry: &mut FullscreenWindow, output: &str) 
     true
 }
 
+pub(super) fn entry_covers_output(entry: &FullscreenWindow, output: &str) -> bool {
+    entry.desired && !entry.offstage && !entry.presentation_paused && entry.target_output == output
+}
+
 pub(super) fn translate_entry_restore(entry: &mut FullscreenWindow, delta: Point<i32, Logical>) {
     if let Some(restore) = entry.restore.as_mut() {
         restore.location += delta;
