@@ -11,6 +11,7 @@ is.
 those above stay above. A little of a window is enough, whether other windows or
 the edge of the monitor hide the rest. Windows you could hardly see wait out of
 sight behind the tiles. With only one window in view, it fills the space.
+A maximized window goes straight to its tile. Alone, it stays where it is.
 
 `Mod+G` again turns tiling off. Every window goes back to the size and place it
 had, the view zooms back to where it was, and those that waited behind are
