@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
 ### Added
 - Add `input.focus-monitor-on-enter`: moving the mouse to another monitor
   focuses the window last used there. `focus-monitor-delay-ms` is how long it has
