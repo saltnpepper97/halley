@@ -81,9 +81,20 @@ pub struct WindowRule {
     pub spawn_placement: Option<WindowSpawnPlacement>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What rules can match about a window besides its names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowTraits {
+    pub is_transient: bool,
+    pub is_fixed_size: bool,
+    pub at_startup: bool,
+    pub is_focused: bool,
+    pub is_screencast_target: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowMatcher {
     pub is_transient: Option<bool>,
+    pub is_fixed_size: Option<bool>,
     pub at_startup: Option<bool>,
     pub is_focused: Option<bool>,
     pub is_screencast_target: Option<bool>,
@@ -92,25 +103,13 @@ pub struct WindowMatcher {
 }
 
 impl WindowMatcher {
-    fn matches(
-        &self,
-        app_id: Option<&str>,
-        title: Option<&str>,
-        is_transient: bool,
-        at_startup: bool,
-        is_focused: bool,
-        is_screencast_target: bool,
-    ) -> bool {
-        self.is_focused.is_none_or(|v| v == is_focused)
-            && self
-                .is_screencast_target
-                .is_none_or(|v| v == is_screencast_target)
-            && self
-                .at_startup
-                .is_none_or(|expected| expected == at_startup)
-            && self
-                .is_transient
-                .is_none_or(|expected| expected == is_transient)
+    fn matches(&self, app_id: Option<&str>, title: Option<&str>, traits: WindowTraits) -> bool {
+        let agrees = |expected: Option<bool>, is: bool| expected.is_none_or(|v| v == is);
+        agrees(self.is_transient, traits.is_transient)
+            && agrees(self.is_fixed_size, traits.is_fixed_size)
+            && agrees(self.at_startup, traits.at_startup)
+            && agrees(self.is_focused, traits.is_focused)
+            && agrees(self.is_screencast_target, traits.is_screencast_target)
             && (self.app_ids.is_empty()
                 || app_id.is_some_and(|v| self.app_ids.iter().any(|p| p.matches(v))))
             && (self.titles.is_empty()
@@ -155,57 +154,32 @@ pub struct Rules {
 
 impl WindowRule {
     pub fn matches(&self, app_id: Option<&str>, title: Option<&str>) -> bool {
-        self.matches_with_context(app_id, title, false, false, false, false)
+        self.matches_with_context(app_id, title, WindowTraits::default())
     }
 
     pub fn matches_with_context(
         &self,
         app_id: Option<&str>,
         title: Option<&str>,
-        is_transient: bool,
-        at_startup: bool,
-        is_focused: bool,
-        is_screencast_target: bool,
+        traits: WindowTraits,
     ) -> bool {
         let base = WindowMatcher {
-            is_transient: None,
-            at_startup: None,
-            is_focused: None,
-            is_screencast_target: None,
             app_ids: self.app_ids.clone(),
             titles: self.titles.clone(),
+            ..WindowMatcher::default()
         };
         let included = self.match_all
             || ((!self.app_ids.is_empty() || !self.titles.is_empty())
-                && base.matches(
-                    app_id,
-                    title,
-                    is_transient,
-                    at_startup,
-                    is_focused,
-                    is_screencast_target,
-                ))
-            || self.matches_any.iter().any(|m| {
-                m.matches(
-                    app_id,
-                    title,
-                    is_transient,
-                    at_startup,
-                    is_focused,
-                    is_screencast_target,
-                )
-            });
+                && base.matches(app_id, title, traits))
+            || self
+                .matches_any
+                .iter()
+                .any(|m| m.matches(app_id, title, traits));
         included
-            && !self.excludes.iter().any(|m| {
-                m.matches(
-                    app_id,
-                    title,
-                    is_transient,
-                    at_startup,
-                    is_focused,
-                    is_screencast_target,
-                )
-            })
+            && !self
+                .excludes
+                .iter()
+                .any(|m| m.matches(app_id, title, traits))
     }
 }
 
@@ -595,6 +569,7 @@ fn parse_matcher(fields: &[ObjectItem]) -> Result<WindowMatcher, WindowRuleParse
                         | "app_id"
                         | "title"
                         | "is-transient"
+                        | "is-fixed-size"
                         | "at-startup"
                         | "is-focused"
                         | "is-screencast-target"
@@ -617,6 +592,9 @@ fn parse_matcher(fields: &[ObjectItem]) -> Result<WindowMatcher, WindowRuleParse
     let is_transient = field(fields, &["is-transient"])
         .map(|v| boolean(v, "is-transient"))
         .transpose()?;
+    let is_fixed_size = field(fields, &["is-fixed-size"])
+        .map(|v| boolean(v, "is-fixed-size"))
+        .transpose()?;
     let at_startup = field(fields, &["at-startup"])
         .map(|v| boolean(v, "at-startup"))
         .transpose()?;
@@ -629,6 +607,7 @@ fn parse_matcher(fields: &[ObjectItem]) -> Result<WindowMatcher, WindowRuleParse
     if app_ids.is_empty()
         && titles.is_empty()
         && is_transient.is_none()
+        && is_fixed_size.is_none()
         && at_startup.is_none()
         && is_focused.is_none()
         && is_screencast_target.is_none()
@@ -641,6 +620,7 @@ fn parse_matcher(fields: &[ObjectItem]) -> Result<WindowMatcher, WindowRuleParse
         app_ids,
         titles,
         is_transient,
+        is_fixed_size,
         at_startup,
         is_focused,
         is_screencast_target,

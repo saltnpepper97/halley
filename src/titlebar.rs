@@ -2,8 +2,6 @@ use halley_config::{TitlebarButtonPosition, TitlebarContentPosition, Titlebars};
 use smithay::desktop::Window;
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
 use smithay::utils::Rectangle;
-use smithay::wayland::compositor::with_states;
-use smithay::wayland::shell::xdg::SurfaceCachedState;
 
 /// Kept clear above and below a titlebar's contents, both sides together.
 const CONTENT_VERTICAL_PADDING: i32 = 8;
@@ -489,21 +487,7 @@ pub fn decoration_mode(window: &Window) -> DecorationMode {
 }
 
 pub fn control_enabled(window: &Window, control: Control) -> bool {
-    if control != Control::Maximize {
-        return true;
-    }
-    if let Some(toplevel) = window.toplevel() {
-        return with_states(toplevel.wl_surface(), |states| {
-            let mut cached = states.cached_state.get::<SurfaceCachedState>();
-            let state = cached.current();
-            state.min_size != state.max_size
-                || state.min_size.w == 0
-                || state.min_size.h == 0
-                || state.max_size.w == 0
-                || state.max_size.h == 0
-        });
-    }
-    crate::xwayland::can_maximize(window)
+    control != Control::Maximize || !crate::window::has_fixed_size(window)
 }
 
 pub fn client_rect_for_outer(

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use halley_config::{WindowRule, WindowSpawnPlacement};
+use halley_config::{WindowRule, WindowSpawnPlacement, WindowTraits};
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::compositor::with_states;
@@ -69,6 +69,7 @@ pub struct WindowIdentity {
     pub app_id: Option<String>,
     pub title: Option<String>,
     pub is_transient: bool,
+    pub is_fixed_size: bool,
 }
 
 #[derive(Debug)]
@@ -131,14 +132,18 @@ impl WindowRulesState {
         is_cast: bool,
     ) -> ResolvedWindowRule {
         let mut resolved = ResolvedWindowRule::default();
+        let traits = WindowTraits {
+            is_transient: identity.is_transient,
+            is_fixed_size: identity.is_fixed_size,
+            at_startup: self.start_time.elapsed() < std::time::Duration::from_secs(60),
+            is_focused,
+            is_screencast_target: is_cast,
+        };
         for rule in &self.rules {
             if !rule.matches_with_context(
                 identity.app_id.as_deref(),
                 identity.title.as_deref(),
-                identity.is_transient,
-                self.start_time.elapsed() < std::time::Duration::from_secs(60),
-                is_focused,
-                is_cast,
+                traits,
             ) {
                 continue;
             }
@@ -255,6 +260,7 @@ impl WindowRulesState {
 }
 
 pub fn identity(window: &Window) -> WindowIdentity {
+    let is_fixed_size = super::has_fixed_size(window);
     if let Some(toplevel) = window.toplevel() {
         let is_transient = toplevel.parent().is_some();
         return with_states(toplevel.wl_surface(), |states| {
@@ -266,6 +272,7 @@ pub fn identity(window: &Window) -> WindowIdentity {
                     app_id: nonempty(data.app_id.clone()),
                     title: nonempty(data.title.clone()),
                     is_transient,
+                    is_fixed_size,
                 })
                 .unwrap_or_default()
         });
@@ -275,6 +282,7 @@ pub fn identity(window: &Window) -> WindowIdentity {
             app_id: nonempty(Some(class)),
             title: nonempty(Some(title)),
             is_transient: crate::xwayland::is_transient(window),
+            is_fixed_size,
         };
     }
     WindowIdentity::default()
@@ -346,7 +354,7 @@ mod tests {
         let resolved = state.resolve_identity(&WindowIdentity {
             app_id: Some("app".to_string()),
             title: None,
-            is_transient: false,
+            ..Default::default()
         });
         assert_eq!(resolved.opacity, 0.7);
         assert!(resolved.block_screencast);
@@ -400,7 +408,7 @@ end
         let monitoring = state.resolve_identity(&WindowIdentity {
             app_id: Some("foot".into()),
             title: Some("Monitoring".into()),
-            is_transient: false,
+            ..Default::default()
         });
         assert_eq!(monitoring.opacity, 0.9);
         assert_eq!(monitoring.blur, Some(false));
@@ -414,7 +422,7 @@ end
         let secret = state.resolve_identity(&WindowIdentity {
             app_id: Some("other".into()),
             title: Some("Secret".into()),
-            is_transient: false,
+            ..Default::default()
         });
         assert_eq!(secret.blur, Some(true));
         assert_eq!(secret.shadow, Some(true));
@@ -444,11 +452,36 @@ end
         let mut identity = WindowIdentity {
             app_id: Some("app".into()),
             title: None,
-            is_transient: false,
+            ..Default::default()
         };
         assert_eq!(state.resolve_identity(&identity).opacity, 1.0);
         identity.is_transient = true;
         assert_eq!(state.resolve_identity(&identity).opacity, 0.5);
+    }
+    #[test]
+    fn fixed_size_matcher_tells_windows_with_the_same_names_apart() {
+        let config = rune_cfg::RuneConfig::from_str(
+            r#"
+rules:
+  window-rule:
+    match:
+      app-id "app"
+      is-fixed-size true
+    end
+    border false
+  end
+end
+"#,
+        )
+        .unwrap();
+        let state = WindowRulesState::new(halley_config::parse_window_rules(&config).unwrap());
+        let mut identity = WindowIdentity {
+            app_id: Some("app".into()),
+            ..Default::default()
+        };
+        assert_eq!(state.resolve_identity(&identity).border, None);
+        identity.is_fixed_size = true;
+        assert_eq!(state.resolve_identity(&identity).border, Some(false));
     }
     #[test]
     fn startup_match_uses_session_age_and_reload_does_not_reset_it() {
