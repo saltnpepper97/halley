@@ -4,9 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Plug monitors in and out while Halley runs. Windows of one that goes move to a
+  remaining one and return with it, and with the last one gone everything waits.
+  A GPU without monitors is used as soon as it gets one.
+
 ### Changed
 - `tiling.min-width` is now 440 instead of 480, so that six tiles fit on a
   1920x1080 monitor.
+
+### Fixed
+- Apply a new monitor position in the config right away again. Since 0.10.0 it
+  waited for a restart.
 
 ## [0.10.1] - 2026-12-25
 

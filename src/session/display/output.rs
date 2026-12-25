@@ -23,6 +23,18 @@ pub struct OutputState {
     pub adaptive_sync_supported: bool,
 }
 
+impl OutputState {
+    /// Whether anything the user or a client could notice is different.
+    pub fn differs(&self, other: &Self) -> bool {
+        self.enabled != other.enabled
+            || self.mode != other.mode
+            || self.location != other.location
+            || self.transform != other.transform
+            || self.scale != other.scale
+            || self.adaptive_sync != other.adaptive_sync
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct OutputConfiguration {
     pub output: Output,
@@ -115,18 +127,24 @@ impl<D: SessionDriver> Session<D> {
         configuration: &[OutputConfiguration],
     ) -> Result<(), String> {
         let effective = normalized_configuration(configuration)?;
+        let result = self.driver.apply_output_configuration(&effective);
+        self.sync_output_power();
+        self.outputs_changed(&result?)
+    }
+
+    /// Follow what happened to the monitors, whether they were set up
+    /// differently, turned on or off, plugged in or pulled out.
+    pub(crate) fn outputs_changed(&mut self, changes: &[OutputChange]) -> Result<(), String> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        // Nothing here has moved in the layout yet.
         let pointer_output = self
             .wayland
             .space
             .output_under(self.pointer.position())
             .next()
             .map(|output| output.name());
-        let result = self.driver.apply_output_configuration(&effective);
-        self.sync_output_power();
-        let changes = result?;
-        if changes.is_empty() {
-            return Ok(());
-        }
 
         let fallback = changes
             .iter()
@@ -141,7 +159,7 @@ impl<D: SessionDriver> Session<D> {
             })
             .ok_or_else(|| "configuration left no enabled output".to_string())?;
 
-        for change in &changes {
+        for change in changes {
             let output = &change.after.output;
             if change.after.enabled {
                 self.wayland.space.map_output(output, change.after.location);
@@ -193,7 +211,12 @@ impl<D: SessionDriver> Session<D> {
                 self.wayland.wlr_gamma_control_state.output_disabled(output);
                 self.wayland.wlr_screencopy_state.output_disabled(output);
                 self.clear_idle_inhibit_output(output);
-                if let Err(err) = self.driver.set_gamma(output, None) {
+                let connected = self
+                    .driver
+                    .output_states()
+                    .iter()
+                    .any(|state| state.output == *output);
+                if connected && let Err(err) = self.driver.set_gamma(output, None) {
                     tracing::warn!(
                         "output {:?}: failed to reset gamma while disabling: {err}",
                         output.name()
@@ -235,6 +258,23 @@ impl<D: SessionDriver> Session<D> {
         if output_disabled {
             self.sync_fullscreen_camera(&fallback, crate::frame_clock::monotonic_now());
             self.request_output_redraw(&fallback);
+        }
+        if let Some(gone) = changes
+            .iter()
+            .find(|change| pointer_output.as_ref() == Some(&change.before.output.name()))
+            .filter(|change| !change.after.enabled)
+            && let Some(geometry) = self.wayland.space.output_geometry(&fallback)
+        {
+            // The same place on the monitor its windows went to.
+            let (x, y) = self.pointer.position();
+            let offset = geometry.loc - gone.before.location;
+            let within = |at: f64, start: i32, length: i32| {
+                at.clamp(f64::from(start), f64::from(start + length - 1))
+            };
+            self.pointer.set_position((
+                within(x + f64::from(offset.x), geometry.loc.x, geometry.size.w),
+                within(y + f64::from(offset.y), geometry.loc.y, geometry.size.h),
+            ));
         }
         self.wayland.space.refresh();
         crate::wayland::display_scale::refresh(&self.wayland, self.driver.primary_output());

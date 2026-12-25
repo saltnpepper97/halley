@@ -39,6 +39,10 @@ impl GammaState {
         }
     }
 
+    pub fn ramp(&self) -> Option<Vec<u16>> {
+        self.current.clone()
+    }
+
     pub fn size(&self, device: &DrmDevice) -> Result<u32, String> {
         if let Some(atomic) = &self.atomic {
             return atomic.size(device);

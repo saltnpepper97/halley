@@ -203,6 +203,13 @@ impl OutputFrameState {
             RedrawState::WaitingForVBlank { redraw_needed } => {
                 (redraw_needed || self.keep_redrawing, None)
             }
+            // A frame from before the monitor was plugged in again. The timer
+            // still runs, so it has to stay known.
+            RedrawState::WaitingForEstimatedVBlank(token)
+            | RedrawState::WaitingForEstimatedVBlankAndQueued(token) => {
+                self.redraw = RedrawState::WaitingForEstimatedVBlankAndQueued(token);
+                return (VblankAction::Redraw, None);
+            }
             other => (true, Some(format!("{other:?}"))),
         };
         self.redraw = if redraw_needed {
@@ -683,6 +690,19 @@ mod tests {
             (VblankAction::SendCallbacks, None)
         );
         assert!(!state.is_redraw_queued());
+    }
+
+    #[test]
+    fn a_leftover_vblank_does_not_lose_the_estimated_timer() {
+        let token = registration_token();
+        let mut state = state();
+        state.queue_redraw();
+        state.frame_skipped(false, true, Duration::from_secs(1));
+        state.timer_armed(token);
+
+        assert_eq!(state.on_vblank(None), (VblankAction::Redraw, None));
+        assert!(state.is_redraw_queued());
+        assert_eq!(state.frame_submitted(false), Some(token));
     }
 
     #[test]

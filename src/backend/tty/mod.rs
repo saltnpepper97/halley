@@ -3,6 +3,7 @@ use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 mod composition;
+mod connect;
 mod dmabuf;
 mod gamma;
 mod output;
@@ -38,7 +39,7 @@ use smithay::reexports::rustix::fs::OFlags;
 use smithay::utils::DeviceFd;
 use smithay::utils::Scale;
 use smithay::utils::user_data::UserDataMap;
-use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
+use smithay_drm_extras::drm_scanner::DrmScanner;
 
 use self::composition::ComposedFrame;
 use self::output::{
@@ -242,6 +243,10 @@ struct TtyGpu {
     drm_fd: DrmDeviceFd,
     drm_output_manager: TtyDrmOutputManager,
     notifier: Option<DrmDeviceNotifier>,
+    /// Knows which connectors have a monitor.
+    scanner: DrmScanner,
+    /// The kernel took the device away.
+    removed: bool,
 }
 
 pub(super) type TtyDrmOutput = DrmOutput<
@@ -308,8 +313,8 @@ pub struct AppliedOutputChange {
 /// involved. Wraps exactly what rendering needs, mirroring how
 /// `WinitBackend` wraps exactly `WinitGraphicsBackend<GlesRenderer>`.
 ///
-/// One entry per connected connector at startup (no hotplug) - every
-/// connected output must be initialized, not just the first, or its CRTC is
+/// One entry per connected connector - every connected output must be
+/// initialized, not just the first, or its CRTC is
 /// left in stale, un-negotiated state during another CRTC's atomic modeset
 /// commit, which caused a real system freeze on this project's AMD hardware.
 ///
@@ -322,17 +327,15 @@ pub struct TtyBackend {
     drm_outputs: Vec<DrmOutputEntry>,
     /// The `wl_output` where newly mapped windows begin.
     primary_output: Output,
-    /// Every successfully initialized output, in connector-scan order - each
-    /// one has its real name and configured mode/position/transform. Driving
-    /// code advertises and maps all of them into Smithay's `Space`.
-    outputs: Vec<Output>,
+    /// The last monitor, after it was unplugged and until there is one again.
+    /// The session still has its windows there.
+    stranded: Option<crate::session::output::OutputState>,
+    /// Monitors that were unplugged, by name.
+    remembered: std::collections::HashMap<String, connect::Remembered>,
     /// IPC inventory for every physically connected connector, including
     /// connectors which had no usable CRTC/mode or failed initialization.
-    /// Connected outputs are discovered at startup; active entries are
-    /// updated as configuration changes are applied.
     ipc_output_info: Vec<halley_ipc::OutputInfo>,
     power_unavailable: Vec<Output>,
-    power_removed_devices: Vec<libc::dev_t>,
     primary_render_node: DrmNode,
     primary_formats: FormatSet,
 }
@@ -350,266 +353,33 @@ impl TtyBackend {
         let candidates = udev::all_gpus(session.seat())?;
         let mut gpu_manager =
             GpuManager::new(GbmGlesBackend::with_context_priority(ContextPriority::High))?;
-        let mut gpus = Vec::new();
+        let mut gpus: Vec<TtyGpu> = Vec::new();
         let mut drm_outputs = Vec::new();
-        let mut outputs = Vec::new();
         let mut ipc_output_info = Vec::new();
-        let mut primary_output = None;
-        let mut primary_render_node = None;
 
         for gpu_path in candidates {
-            let path_label = gpu_path.display().to_string();
-            let fd = match session.open(
+            match connect::open_gpu(
+                &mut session,
+                &mut gpu_manager,
                 &gpu_path,
-                OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
+                gpus.len(),
+                outputs_config,
+                &mut ipc_output_info,
             ) {
-                Ok(fd) => fd,
-                Err(err) => {
-                    tracing::warn!("tty: failed to open GPU {path_label}: {err}");
-                    continue;
-                }
-            };
-            let mut session_fd = Some(fd);
-            let mut added_render_node = None;
-            type GpuProbe = (TtyGpu, Vec<DrmOutputEntry>, Vec<Output>);
-            let probe = (|| -> Result<GpuProbe, Box<dyn Error>> {
-                let node = DrmNode::from_path(&gpu_path)?;
-                let render_node = node
-                    .node_with_type(NodeType::Render)
-                    .and_then(Result::ok)
-                    .unwrap_or(node);
-                let drm_fd = DrmDeviceFd::new(DeviceFd::from(
-                    session_fd
-                        .as_ref()
-                        .expect("session fd remains owned during GPU probe")
-                        .try_clone()?,
-                ));
-                let (drm, notifier) = DrmDevice::new(drm_fd.clone(), false)?;
-                let mut scanner: DrmScanner = DrmScanner::new();
-                let connected = scanner
-                    .scan_connectors(&drm)?
-                    .into_iter()
-                    .filter_map(|event| match event {
-                        DrmScanEvent::Connected { connector, crtc } => Some((connector, crtc)),
-                        DrmScanEvent::Disconnected { .. } => None,
-                        DrmScanEvent::Changed { .. } => None,
-                    })
-                    .collect::<Vec<_>>();
-                if connected.is_empty() {
-                    return Err("no connected connector found".into());
-                }
-
-                let gbm = GbmDevice::new(drm_fd.clone())?;
-                gpu_manager.as_mut().add_node(render_node, gbm.clone())?;
-                added_render_node = Some(render_node);
-                let renderer_formats = {
-                    let renderer = gpu_manager.single_renderer(&render_node)?;
-                    renderer
-                        .dmabuf_formats()
-                        .iter()
-                        .copied()
-                        .collect::<Vec<_>>()
-                };
-                let allocator = GbmAllocator::new(
-                    gbm.clone(),
-                    GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
-                );
-                let exporter = GbmFramebufferExporter::new(gbm.clone(), NodeFilter::All);
-                let mut manager = TtyDrmOutputManager::new(
-                    drm,
-                    allocator,
-                    exporter,
-                    Some(gbm),
-                    SUPPORTED_COLOR_FORMATS,
-                    renderer_formats,
-                );
-                let gpu_index = gpus.len();
-                let mut entries = Vec::new();
-                let mut gpu_outputs = Vec::new();
-                for (connector, crtc) in connected {
-                    let name = connector_name(&connector);
-                    let configured = outputs_config.iter().find(|cfg| cfg.name == name);
-                    let target = output_target(&connector, configured);
-                    // Provisional: `arrange` settles every position once all are up.
-                    let offset = target.offset.unwrap_or_default();
-                    let vrr = target.vrr;
-                    if connector.modes().is_empty() {
-                        tracing::warn!("output {name:?}: connected connector advertises no modes");
-                        ipc_output_info.push(connector_output_info(
-                            name,
-                            &connector,
-                            None,
-                            offset,
-                            VrrInfo {
-                                configured: vrr,
-                                supported: false,
-                                active: false,
-                            },
-                            target.scale,
-                        ));
-                        continue;
-                    }
-                    let Some(crtc) = crtc else {
-                        tracing::warn!(
-                            "output {name:?}: connected connector has no available CRTC"
-                        );
-                        ipc_output_info.push(connector_output_info(
-                            name,
-                            &connector,
-                            None,
-                            offset,
-                            VrrInfo {
-                                configured: vrr,
-                                supported: false,
-                                active: false,
-                            },
-                            target.scale,
-                        ));
-                        continue;
-                    };
-                    let mode = target.mode;
-                    let output = Output::new(
-                        name.clone(),
-                        PhysicalProperties {
-                            size: (0, 0).into(),
-                            subpixel: Subpixel::Unknown,
-                            make: "halley-next".into(),
-                            model: "tty".into(),
-                            serial_number: "unknown".into(),
-                        },
-                    );
-                    output.change_current_state(
-                        Some(drm_output_mode(&mode)),
-                        Some(target.transform),
-                        Some(smithay::output::Scale::Fractional(target.scale)),
-                        Some(offset.into()),
-                    );
-                    output.set_preferred(drm_output_mode(&default_mode(&connector)));
-                    let result = {
-                        let mut renderer = gpu_manager.single_renderer(&render_node)?;
-                        manager
-                            .lock()
-                            .initialize_output::<GlesRenderer, SolidColorRenderElement>(
-                                crtc,
-                                mode,
-                                &[connector.handle()],
-                                &output,
-                                None,
-                                renderer.as_mut(),
-                                &DrmOutputRenderElements::default(),
-                            )
-                    };
-                    match result {
-                        Ok(drm_output) => {
-                            let vrr_support =
-                                query_vrr_support(&drm_output, connector.handle(), &name);
-                            let requested_vrr = configured_vrr_target(vrr, false, vrr_support);
-                            if let Err(err) = drm_output
-                                .with_compositor(|compositor| compositor.use_vrr(requested_vrr))
-                            {
-                                tracing::warn!(
-                                    "output {name:?}: failed to set initial VRR state to {requested_vrr}: {err}"
-                                );
-                            }
-                            let vrr_active =
-                                drm_output.with_compositor(|compositor| compositor.vrr_enabled());
-                            warn_vrr_configuration(&name, vrr, vrr_support);
-                            primary_output.get_or_insert_with(|| output.clone());
-                            gpu_outputs.push(output.clone());
-                            ipc_output_info.push(connector_output_info(
-                                name,
-                                &connector,
-                                Some(mode),
-                                offset,
-                                VrrInfo {
-                                    configured: vrr,
-                                    supported: vrr_is_supported(vrr_support),
-                                    active: vrr_active,
-                                },
-                                target.scale,
-                            ));
-                            let gamma = gamma::GammaState::new(manager.device(), crtc);
-                            entries.push(DrmOutputEntry {
-                                gpu_index,
-                                render_node,
-                                crtc,
-                                connector,
-                                current_mode: mode,
-                                configured_vrr: vrr,
-                                vrr_support,
-                                vrr_active,
-                                vrr_failure_warned_for: None,
-                                direct_scanout_active: None,
-                                wake: wake::WakeProgress::default(),
-                                output,
-                                drm_output,
-                                dmabuf_feedback: None,
-                                pending: false,
-                                deferred_frame: None,
-                                dpms_enabled: true,
-                                enabled: true,
-                                gamma,
-                                composed_frame: None,
-                            });
-                        }
-                        Err(err) => {
-                            tracing::error!("failed to initialize output {name:?}: {err}");
-                            ipc_output_info.push(connector_output_info(
-                                name,
-                                &connector,
-                                None,
-                                offset,
-                                VrrInfo {
-                                    configured: vrr,
-                                    supported: false,
-                                    active: false,
-                                },
-                                target.scale,
-                            ));
-                        }
-                    }
-                }
-                if entries.is_empty() {
-                    return Err("no output could be initialized".into());
-                }
-                Ok((
-                    TtyGpu {
-                        render_node,
-                        session_fd: Some(
-                            session_fd
-                                .take()
-                                .expect("session fd is transferred to the live GPU"),
-                        ),
-                        drm_fd,
-                        drm_output_manager: manager,
-                        notifier: Some(notifier),
-                    },
-                    entries,
-                    gpu_outputs,
-                ))
-            })();
-            match probe {
-                Ok((gpu, entries, gpu_outputs)) => {
-                    if primary_render_node.is_none() {
-                        primary_render_node = Some(gpu.render_node);
-                    }
-                    outputs.extend(gpu_outputs);
-                    drm_outputs.extend(entries);
-                    gpus.push(gpu);
+                Ok(opened) => {
+                    drm_outputs.extend(opened.entries);
+                    gpus.push(opened.gpu);
                 }
                 Err(err) => {
-                    if let Some(render_node) = added_render_node {
-                        gpu_manager.as_mut().remove_node(&render_node);
-                    }
-                    if let Some(fd) = session_fd.take() {
-                        let _ = session.close(fd);
-                    }
-                    tracing::warn!("tty: GPU {path_label} probe failed: {err}");
+                    tracing::warn!("tty: GPU {} probe failed: {err}", gpu_path.display());
                 }
             }
         }
 
-        let primary_render_node = primary_render_node.ok_or("no usable GPU found on seat")?;
+        let primary_render_node = gpus
+            .first()
+            .map(|gpu| gpu.render_node)
+            .ok_or("no usable GPU found on seat")?;
         let primary_formats = {
             let renderer = gpu_manager.single_renderer(&primary_render_node)?;
             renderer.dmabuf_formats().clone()
@@ -623,7 +393,10 @@ impl TtyBackend {
             )
             .ok();
         }
-        let primary_output = primary_output.ok_or("no output could be initialized")?;
+        let primary_output = drm_outputs
+            .first()
+            .map(|entry: &DrmOutputEntry| entry.output.clone())
+            .ok_or("no output could be initialized")?;
         let drm_notifiers = gpus
             .iter_mut()
             .filter_map(|gpu| gpu.notifier.take())
@@ -665,10 +438,10 @@ impl TtyBackend {
             gpus,
             drm_outputs,
             primary_output,
-            outputs,
+            stranded: None,
+            remembered: Default::default(),
             ipc_output_info,
             power_unavailable: Vec::new(),
-            power_removed_devices: Vec::new(),
             primary_render_node,
             primary_formats,
         };
@@ -693,7 +466,7 @@ impl TtyBackend {
     /// Every initialized `wl_output`, for registering globals and mapping
     /// the configured layout into Smithay's `Space`.
     pub fn outputs(&self) -> impl Iterator<Item = &Output> {
-        self.outputs.iter()
+        self.drm_outputs.iter().map(|entry| &entry.output)
     }
 
     pub fn output_for_crtc(&self, gpu_index: usize, crtc: crtc::Handle) -> Option<&Output> {
@@ -710,32 +483,29 @@ impl TtyBackend {
         self.drm_outputs
             .iter()
             .find(|entry| &entry.output == output)
-            .is_none_or(|entry| entry.enabled && entry.dpms_enabled)
+            .is_some_and(|entry| entry.enabled && entry.dpms_enabled)
     }
 
-    /// Observe connector loss without introducing display-layout hotplug policy.
-    /// Non-forcing queries use the kernel's cached connector state.
-    pub fn output_power_device_removed(&mut self, device_id: libc::dev_t) {
-        if !self.power_removed_devices.contains(&device_id) {
-            self.power_removed_devices.push(device_id);
+    /// The kernel took a GPU away, and every monitor on it.
+    pub fn gpu_removed(&mut self, device_id: libc::dev_t) {
+        for gpu in &mut self.gpus {
+            gpu.removed |= gpu.drm_output_manager.device().device_id() == device_id;
         }
-        self.refresh_output_power_support();
     }
 
+    /// Check which monitors can be powered. Non-forcing queries use the
+    /// kernel's cached connector state.
     pub fn refresh_output_power_support(&mut self) {
         self.power_unavailable = self
             .drm_outputs
             .iter()
             .filter(|entry| {
-                self.power_removed_devices.contains(
-                    &self.gpus[entry.gpu_index]
-                        .drm_output_manager
-                        .device()
-                        .device_id(),
-                ) || !self.gpus[entry.gpu_index]
-                    .drm_fd
-                    .get_connector(entry.connector.handle(), false)
-                    .is_ok_and(|connector| connector.state() == connector::State::Connected)
+                let gpu = &self.gpus[entry.gpu_index];
+                gpu.removed
+                    || !gpu
+                        .drm_fd
+                        .get_connector(entry.connector.handle(), false)
+                        .is_ok_and(|connector| connector.state() == connector::State::Connected)
             })
             .map(|entry| entry.output.clone())
             .collect();
@@ -966,7 +736,19 @@ impl TtyBackend {
         }
 
         let after = self.output_states();
-        for entry in &mut self.drm_outputs {
+        self.sync_output_info();
+
+        Ok(before
+            .into_iter()
+            .zip(after)
+            .filter(|(before, after)| before.differs(after))
+            .map(|(before, after)| crate::session::output::OutputChange { before, after })
+            .collect())
+    }
+
+    /// Tell `halleyctl outputs` what is in use now.
+    fn sync_output_info(&mut self) {
+        for entry in &self.drm_outputs {
             let name = entry.output.name();
             if let Some(info) = self
                 .ipc_output_info
@@ -991,20 +773,6 @@ impl TtyBackend {
                 info.vrr_active = entry.vrr_active && entry.enabled && entry.dpms_enabled;
             }
         }
-
-        Ok(before
-            .into_iter()
-            .zip(after)
-            .filter(|(before, after)| {
-                before.enabled != after.enabled
-                    || before.mode != after.mode
-                    || before.location != after.location
-                    || before.transform != after.transform
-                    || before.scale != after.scale
-                    || before.adaptive_sync != after.adaptive_sync
-            })
-            .map(|(before, after)| crate::session::output::OutputChange { before, after })
-            .collect())
     }
 
     pub fn apply_dpms(
@@ -1247,10 +1015,10 @@ impl TtyBackend {
         for (index, (target, location)) in targets.into_iter().zip(locations).enumerate() {
             let (target, diff, enable_changed) = {
                 let entry = &self.drm_outputs[index];
-                let location = entry.output.current_location();
+                let current_location = entry.output.current_location();
                 let current = HardwareOutputState {
                     mode: drm_output_mode(&entry.current_mode),
-                    offset: (location.x, location.y),
+                    offset: (current_location.x, current_location.y),
                     transform: entry.output.current_transform(),
                     vrr: entry.configured_vrr,
                     scale: entry.output.current_scale().fractional_scale(),
@@ -1524,6 +1292,7 @@ impl Drop for TtyBackend {
                 drm_fd,
                 drm_output_manager,
                 notifier,
+                ..
             } = gpu;
             self.gpu_manager.as_mut().remove_node(&render_node);
             // remove_node changes enumeration; refresh to release cached
