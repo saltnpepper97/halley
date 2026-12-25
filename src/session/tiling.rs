@@ -24,7 +24,7 @@ use super::resizing::{self, Target};
 use super::{Session, SessionDriver, browse, travel};
 use crate::animation::{StepBack, Way};
 use crate::window::Layer;
-use crate::window::records::{Behind, WindowRecord};
+use crate::window::records::{Behind, Carried, WindowRecord};
 use crate::window::tilings::{Floating, Place};
 
 /// The workspace a window is on, unless it is carried or closed.
@@ -650,10 +650,9 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     };
     hold_view(session, &place.0);
     // Without `lock-view` the user may have zoomed since, and that stays.
-    let untouched = |zoom: f32| (zoom - 1.0).abs() < 0.001;
-    if session.cameras.zoom(&place.0).is_some_and(untouched) {
-        session.cameras.zoom_to(&place.0, tiling.zoom);
-    }
+    session
+        .cameras
+        .zoom_from_rest(&place.0, place.1, tiling.zoom);
     let behind = session
         .windows
         .records()
@@ -1101,6 +1100,7 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
         for workspace in session.workspaces.on(&name).numbers() {
             let place = (name.clone(), workspace);
             leave_out_the_departed(session, &place);
+            end_once_empty(session, &place);
         }
         settle_departed(session, &name);
         let place = showing(session, &name);
@@ -1190,6 +1190,41 @@ fn leave_out_the_departed<D: SessionDriver>(session: &mut Session<D>, place: &Pl
     for id in gone {
         session.tilings.take_out(place, id);
     }
+}
+
+/// Turn tiling off when the last window of a workspace is gone, since an empty
+/// one does not show that it is tiled. One that had no window yet stays tiled.
+fn end_once_empty<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
+    let Some(tiling) = session.tilings.get(place) else {
+        return;
+    };
+    let (used, tiles) = (tiling.used, !tiling.layout.is_empty());
+    let occupied = tiles
+        || session
+            .windows
+            .records()
+            .any(|record| belongs(session, record, place));
+    if occupied {
+        if let Some(tiling) = session.tilings.get_mut(place) {
+            tiling.used = true;
+        }
+    } else if used {
+        turn_off(session, place);
+    }
+}
+
+/// Whether a window is on a workspace, or may still go back there because the
+/// user carries it or brought it somewhere else for a while.
+fn belongs<D: SessionDriver>(session: &Session<D>, record: &WindowRecord, place: &Place) -> bool {
+    let from =
+        |carried: &Carried| carried.origin.output == place.0 && carried.origin.workspace == place.1;
+    if !record.attached || super::pins::is_pinned(record) {
+        return false;
+    }
+    place_of(session, record).as_ref() == Some(place)
+        || record.carried.as_ref().is_some_and(from)
+        || browse::remembered(session, record.id)
+            .is_some_and(|brought| brought.members.iter().any(|(_, carried)| from(carried)))
 }
 
 /// Windows that are no longer tiles, however that came about, get their own

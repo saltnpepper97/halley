@@ -547,6 +547,45 @@ fn a_window_still_opening_glides_into_its_tile() {
 
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn tiling_ends_with_the_last_window() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    // Turned on where there is nothing yet, it waits for the first window.
+    desk.tap(TILING);
+    desk.open("red", [full, 0, 0, full]);
+    assert!(desk.fixture.window("red").tiled);
+
+    // A carried window may come back, and one that floats is still a window.
+    desk.tap(CARRY);
+    desk.settle();
+    desk.tap(DROP);
+    desk.settle();
+    assert!(desk.fixture.window("red").tiled);
+    desk.tap(TOGGLE);
+    desk.open("green", [0, full, 0, full]);
+    assert!(desk.fixture.window("green").tiled);
+
+    desk.clients.clear();
+    desk.settle();
+    desk.open("blue", [0, 0, full, full]);
+    assert!(!desk.fixture.window("blue").tiled);
+
+    // Also when the last one goes to another workspace.
+    desk.tap(TILING);
+    assert!(desk.fixture.window("blue").tiled);
+    desk.tap(CARRY);
+    super::workspaces::switch(&mut desk.fixture, "winit", 2);
+    desk.settle();
+    desk.tap(DROP);
+    desk.settle();
+    super::workspaces::switch(&mut desk.fixture, "winit", 1);
+    desk.settle();
+    desk.open("white", [full, full, full, full]);
+    assert!(!desk.fixture.window("white").tiled);
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
 fn a_new_window_splits_the_tile_in_use() {
     let mut desk = Desk::new();
     let full = u32::MAX;

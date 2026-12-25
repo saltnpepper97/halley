@@ -18,6 +18,8 @@ pub struct Tiling {
     pub middle: Point<f64, Logical>,
     /// How far the view was zoomed in before.
     pub zoom: f32,
+    /// Whether there was a window here since tiling was turned on.
+    pub used: bool,
     pub layout: Layout,
     /// Where each app was last put. A tile missing here is still to be placed.
     pub placed: HashMap<WindowId, Rectangle<i32, Logical>>,
@@ -73,6 +75,7 @@ impl Tilings {
             Tiling {
                 middle,
                 zoom,
+                used: false,
                 layout,
                 placed: HashMap::new(),
             },

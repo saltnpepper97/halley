@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Turn tiling off when the last window of a workspace closes or goes somewhere
+  else. An empty workspace gave no sign that it was still tiled.
+
 ### Fixed
 - On a tiled workspace, open new windows floating on top of a maximized window,
   or one that is still going fullscreen. They took a tile behind it, where they

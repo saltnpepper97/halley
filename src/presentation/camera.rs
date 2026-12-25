@@ -370,6 +370,25 @@ impl OutputCameras {
         }
     }
 
+    /// Zoom a workspace of an output, showing or not, unless the user changed
+    /// its zoom from 1.
+    pub fn zoom_from_rest(&mut self, output_name: &str, workspace: WorkspaceNumber, zoom: f32) {
+        let at_rest = |zoom: f32| (zoom - 1.0).abs() < 0.001;
+        let scope = PresentationScope::new(output_name, workspace);
+        if let Some(view) = self.parked.get_mut(&scope) {
+            let camera = &mut view.camera;
+            if at_rest(camera.base_size.x / camera.target_view_size.x.max(1.0)) {
+                camera.target_view_size = Vec2 {
+                    x: camera.base_size.x / zoom,
+                    y: camera.base_size.y / zoom,
+                };
+                camera.view_size = camera.target_view_size;
+            }
+        } else if self.zoom(output_name).is_some_and(at_rest) {
+            self.zoom_to(output_name, zoom);
+        }
+    }
+
     /// Whether fullscreen or Field maximize currently owns this output's
     /// camera and therefore rejects mutation.
     pub fn is_presenting(&self, output_name: &str) -> bool {
@@ -913,6 +932,23 @@ fn camera_at_rest(output_size: Size<i32, Physical>) -> Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hidden_workspace_gets_its_zoom_back_and_the_one_showing_keeps_its_own() {
+        let [first, second] = [1, 2].map(|number| WorkspaceNumber::new(number).unwrap());
+        let mut cameras = OutputCameras::default();
+        cameras.insert("DP-1".into(), Size::from((1280, 800)));
+        cameras.switch_workspace("DP-1", first, second);
+
+        cameras.zoom_from_rest("DP-1", first, 0.5);
+        assert_eq!(cameras.zoom("DP-1"), Some(1.0));
+        cameras.switch_workspace("DP-1", second, first);
+        assert_eq!(cameras.zoom("DP-1"), Some(0.5));
+
+        // The user zoomed since, and that stays.
+        cameras.zoom_from_rest("DP-1", first, 0.8);
+        assert_eq!(cameras.zoom("DP-1"), Some(0.5));
+    }
 
     #[test]
     fn a_window_is_found_where_a_moving_camera_will_leave_it() {

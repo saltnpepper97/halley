@@ -791,7 +791,7 @@ fn with_origins(
 
 /// Where a brought window came from, unless it has made itself at home: moved
 /// well away from where it came down, or to another workspace or monitor.
-fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Brought> {
+pub(super) fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Brought> {
     let record = session.windows.record(id)?;
     let brought = record.brought.as_ref()?;
     let output = output_named(session, &record.output)?;

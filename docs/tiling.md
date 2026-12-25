@@ -16,7 +16,11 @@ sight behind the tiles. With only one window in view, it fills the space.
 had, the view zooms back to where it was, and those that waited behind are
 visible again.
 
-A workspace stays tiled when its last window closes.
+Tiling also turns off when the last window of the workspace closes or goes
+somewhere else, floating ones and those behind the tiles included. One that you
+[carry](carry.md), or [brought](browse.md) somewhere and can still send back,
+counts as there. Pinned windows do not count. On an empty workspace, `Mod+G`
+gets it ready: the first window you open there fills the space.
 
 ## New windows
 
