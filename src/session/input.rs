@@ -780,13 +780,13 @@ where
     }
     if let InputEvent::PointerButton { event } = event
         && event.state() == ButtonState::Pressed
-        && event.button_code() == BTN_LEFT
-        && super::pins::press(session, session.pointer.position().into())
+        && press_sign(session, event.button_code())
     {
         let button = event.button_code();
         session.interactions.screenshot_buttons.suppress(button);
         return;
     }
+    super::attention::pointer_moved(session);
     if super::zoom_fit::handle_pointer(session, event) {
         return;
     }
@@ -813,6 +813,18 @@ where
 
     if let InputEvent::Keyboard { event: key_event } = event {
         keyboard::handle::<D, B>(session, key_event, socket_name);
+    }
+}
+
+/// A press on one of the signs in the corner. Returns whether it was on one.
+fn press_sign<D: SessionDriver>(session: &mut Session<D>, button: u32) -> bool {
+    let position = session.pointer.position().into();
+    match button {
+        BTN_LEFT => {
+            super::pins::press(session, position) || super::attention::go(session, position)
+        }
+        crate::input::buttons::BTN_RIGHT => super::attention::wave_away(session, position),
+        _ => false,
     }
 }
 

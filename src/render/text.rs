@@ -12,6 +12,7 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Transform};
 
 mod raster;
+pub(super) use raster::TRAILING_PAD;
 use raster::TextSystem;
 
 const TEXT_CACHE_TTL: Duration = Duration::from_secs(30);

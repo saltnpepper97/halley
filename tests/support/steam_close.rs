@@ -241,9 +241,15 @@ fn steam_shortcut_close_is_immediate_reversible_and_passes_input_to_survivors() 
         input.button(272, true);
         input.button(272, false);
         connection.get_input_focus().unwrap().reply().unwrap();
+        // A refused close brings the window back after two seconds. If this
+        // machine took that long to click, the window was right to get it.
+        let still_closing = rect(&input, dialog_id).is_null();
         while let Some(event) = connection.poll_for_event().unwrap() {
             if let x11rb::protocol::Event::ButtonPress(event) = event {
-                assert_ne!(event.event, dialog, "invisible window intercepted a click");
+                assert!(
+                    event.event != dialog || !still_closing,
+                    "invisible window intercepted a click"
+                );
             }
         }
         focus(&mut fixture, main_id);

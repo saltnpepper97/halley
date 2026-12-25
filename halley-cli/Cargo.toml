@@ -1,6 +1,6 @@
 [package]
 name = "halley-cli"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2024"
 description = "Command-line interface for interacting with and controlling the Halley Wayland compositor"
 authors.workspace = true
@@ -15,7 +15,7 @@ name = "halleyctl"
 path = "src/main.rs"
 
 [dependencies]
-halley-config = { version = "0.10.0", path = "../halley-config" }
+halley-config = { version = "0.10.1", path = "../halley-config" }
 halley-ipc = { version = "0.9.0", path = "../halley-ipc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

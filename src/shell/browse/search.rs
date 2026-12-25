@@ -57,7 +57,7 @@ pub(crate) fn caption(title: &str, app: Option<&str>, query: &str, room: usize) 
 }
 
 /// The start of `text`, with an ellipsis where it was cut.
-fn shorten(text: &str, room: usize) -> String {
+pub(crate) fn shorten(text: &str, room: usize) -> String {
     match text.char_indices().nth(room) {
         Some((end, _)) => format!("{}…", text[..end].trim_end()),
         None => text.to_string(),

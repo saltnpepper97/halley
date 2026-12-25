@@ -161,6 +161,7 @@ fn save_region_inner<D: SessionDriver>(
                         overlays: OverlayContext {
                             capture_overlay: crate::capture::CaptureOverlay::None,
                             focus_cycle: &session.shell.focus_cycle,
+                            attention: &session.shell.attention,
                             browse: &session.shell.browse,
                             carry: &session.shell.carry,
                             tiling: &session.shell.tiling,
@@ -469,6 +470,7 @@ where
             overlays: OverlayContext {
                 capture_overlay: crate::capture::CaptureOverlay::None,
                 focus_cycle: &session.shell.focus_cycle,
+                attention: &session.shell.attention,
                 browse: &session.shell.browse,
                 carry: &session.shell.carry,
                 tiling: &session.shell.tiling,

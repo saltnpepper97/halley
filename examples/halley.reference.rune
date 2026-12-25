@@ -726,6 +726,25 @@ browse:
   curve "ease-out-cubic"
 end
 
+# Icons for windows you cannot see whose app asks for attention, beside the sign
+# for hidden pins (`field.pins.hidden-corner`). See docs/workspaces.md.
+attention:
+  enabled true
+  # The most at once. Any others are only counted.
+  max-icons 5
+  gap 8
+
+  # How long the mouse rests on one before it opens to show the window's title,
+  # and the most letters of that title.
+  hover-delay-ms 400
+  title-length 40
+
+  duration-ms 200
+  # `motion "spring"` works here too, as under `animations:`.
+  motion "easing"
+  curve "ease-out-cubic"
+end
+
 # Windows that share the monitor without overlapping, on the workspaces where
 # you turn it on. See docs/tiling.md. Its actions are bound under `keybinds:`.
 tiling:

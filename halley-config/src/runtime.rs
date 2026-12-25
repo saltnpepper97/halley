@@ -6,6 +6,7 @@ use rune_cfg::RuneConfig;
 
 use crate::alt_tab::parse_alt_tab;
 use crate::animations::parse_animations;
+use crate::attention::parse_attention;
 use crate::background::parse_background;
 use crate::browse::parse_browse;
 use crate::carry::parse_carry;
@@ -23,8 +24,8 @@ use crate::screenshot::parse_screenshot;
 use crate::tiling::parse_tiling;
 use crate::workspaces::parse_workspaces;
 use crate::{
-    Animations, Autostart, Background, Browse, Carry, ConfigDiagnostic, Cursor, Debug, Decay,
-    Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
+    Animations, Attention, Autostart, Background, Browse, Carry, ConfigDiagnostic, Cursor, Debug,
+    Decay, Decorations, Effects, Field, Font, Input, Keybinds, LayerRule, OutputConfig, Overlays,
     Screenshot, Tiling, ViewConfig, WindowRule, Workspaces, parse_autostart, parse_env,
     parse_input, parse_keybinds, parse_rules, parse_view_checked,
 };
@@ -49,6 +50,7 @@ pub struct RuntimeConfig {
     pub animations: Animations,
     pub alt_tab: crate::AltTab,
     pub decay: Decay,
+    pub attention: Attention,
     pub browse: Browse,
     pub carry: Carry,
     pub tiling: Tiling,
@@ -128,6 +130,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         animations: parse_animations(&reader),
         alt_tab: parse_alt_tab(&reader),
         decay: parse_decay(&reader),
+        attention: parse_attention(&reader),
         browse: parse_browse(&reader),
         carry: parse_carry(&reader, carry_sides),
         tiling: parse_tiling(&reader),

@@ -31,6 +31,11 @@ update this section in the same branch so it always describes Halley as it is.
   along unless `follow-moved-window` is set. An app asking for attention on a
   hidden workspace is marked urgent and never switches to it; only the user
   choosing that window does.
+- **Calling from out of sight:** A window the user cannot see whose app asks for
+  attention gets an icon on the monitor in use, beside the sign for hidden pins.
+  One per window and its dialogs, first to ask first. A click goes there, a
+  right-click waves it away until the app asks again, and resting on it shows the
+  title. Nothing times out or blinks. Fullscreen hides them.
 - **Visible only:** Alt+Tab, zoom to fit and directional focus cover only
   the workspaces that are showing, and Alt+Tab only the monitor in use unless
   `alt-tab.all-monitors` is set.

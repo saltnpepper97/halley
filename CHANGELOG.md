@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-25
+
+### Added
+- Show a small icon in a corner for every window you cannot see whose app asks
+  for attention, beside the sign for hidden pins. A click goes to the window, a
+  right-click waves the icon away, and resting the mouse on it shows the title.
+  Set under `attention:`.
+
 ## [0.10.0] - 2026-12-24
 
 ### Added

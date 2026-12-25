@@ -1,6 +1,7 @@
 mod aliases;
 pub mod alt_tab;
 pub mod animations;
+pub mod attention;
 pub mod background;
 pub mod bootstrap;
 pub mod browse;
@@ -41,6 +42,7 @@ pub use animations::{
     WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType, WindowResizeAnimation,
     WorkspaceAnimation,
 };
+pub use attention::Attention;
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};
 pub use bootstrap::{DEFAULT_CONFIG, bootstrap_default_config_at, config_path};
 pub use browse::Browse;

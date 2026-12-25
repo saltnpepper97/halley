@@ -146,6 +146,43 @@ Its workspace is marked urgent for taskbars instead, and the window has the
 [attention colour](decorations.md), both until you focus it.
 Clicking the window in a taskbar does take you to it.
 
+A window you cannot see gets a small icon in a corner of the monitor you are
+using, beside the sign for [hidden pins](field.md#hiding-pins). That goes for one
+on another workspace, out of view, covered, or behind the tiles.
+
+- **Left-click** it to go to the window.
+- **Right-click** it to wave it away. It comes back only if the app asks again.
+- **Rest the mouse on it** and it opens to show the window's title.
+
+The first to ask comes first. A window and its dialogs share one icon.
+There are none over a fullscreen window; they are there when you leave it.
+Carried windows and hidden pins have signs of their own.
+
+```rune
+attention:
+  enabled true
+  max-icons 5
+  gap 8
+  hover-delay-ms 400
+  title-length 40
+  duration-ms 200
+  motion "easing"
+  curve "ease-out-cubic"
+end
+```
+
+| Setting | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `enabled` | true or false | true | Whether there are icons at all |
+| `max-icons` | 1 to 20 | 5 | The most at once. A number says how many more there are |
+| `gap` | 0 to 64 | 8 | Space between them |
+| `hover-delay-ms` | 0 to 10000 | 400 | How long the mouse rests on one before it opens |
+| `title-length` | 1 to 200 | 40 | The most letters of a title |
+| `duration-ms`, `motion`, `curve` | as in [animations](animations.md) | 200, easing, ease-out-cubic | How they appear, move and open |
+
+`field.pins.hidden-corner` sets the corner. From one on the right they line up
+to the left. They are as large as the pin sign, so `field.pins.size` counts too.
+
 ## When a monitor is disabled
 
 Disabling a monitor moves its windows to the same-numbered workspaces of a

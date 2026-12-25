@@ -548,6 +548,7 @@ pub(crate) fn ask_for_attention<D: SessionDriver>(session: &mut Session<D>, id: 
     let hidden = record.parked.is_some();
     if hidden || focused.as_ref() != Some(&record.surface) {
         record.urgent = true;
+        record.waved = false;
         session.request_redraw();
     }
     hidden

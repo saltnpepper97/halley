@@ -1367,6 +1367,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let focus_cycle_animating = app.shell.focus_cycle.tick(target_presentation_time);
     let pins_animating = super::pins::refresh(app, output, target_presentation_time);
     let carry_animating = super::carry::refresh(app, output, target_presentation_time);
+    let attention_animating = super::attention::refresh(app, output, target_presentation_time);
     let browse_animating = super::browse::refresh(app, output, target_presentation_time);
     super::tiling::refresh(app, output, target_presentation_time);
     super::hints::refresh(app, output, target_presentation_time);
@@ -1435,6 +1436,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let local_animating = focus_cycle_animating
         || pins_animating
         || carry_animating
+        || attention_animating
         || browse_animating
         || overlay_animating;
     let mut frame_demand = FrameDemand::new(
@@ -1492,6 +1494,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
             overlays: OverlayContext {
                 capture_overlay: app.capture.overlay(),
                 focus_cycle: &app.shell.focus_cycle,
+                attention: &app.shell.attention,
                 browse: &app.shell.browse,
                 carry: &app.shell.carry,
                 tiling: &app.shell.tiling,

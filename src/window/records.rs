@@ -29,6 +29,8 @@ pub struct WindowRecord {
     pub parked: Option<Parked>,
     /// The app asked for attention and the window was not focused since.
     pub urgent: bool,
+    /// The user waved its icon away. Asking again brings that back.
+    pub waved: bool,
     /// Set while the user carries the window. It is parked meanwhile, whatever
     /// workspace is showing.
     pub carried: Option<Carried>,
@@ -254,6 +256,7 @@ impl WindowRecords {
                 app_id,
                 parked: None,
                 urgent: false,
+                waved: false,
                 carried: None,
                 brought: None,
                 home: None,

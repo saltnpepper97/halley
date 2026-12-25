@@ -5,6 +5,7 @@
 /// global fields.
 pub struct ShellState {
     pub(crate) overlays: super::overlay::OverlayManager,
+    pub(crate) attention: super::attention::AttentionState,
     pub(crate) browse: super::browse::BrowseState,
     pub(crate) carry: super::carry::CarryState,
     pub(crate) focus_cycle: super::focus_cycle::FocusCycleState,
@@ -23,6 +24,7 @@ impl ShellState {
         overlays.set_animations(&config.animations);
         Self {
             overlays,
+            attention: super::attention::AttentionState::default(),
             browse: super::browse::BrowseState::default(),
             carry: super::carry::CarryState::default(),
             focus_cycle: super::focus_cycle::FocusCycleState::default(),

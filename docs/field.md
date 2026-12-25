@@ -95,7 +95,8 @@ shown or hidden as they were before.
 
 `hidden-corner` is where the sign goes: `top-left`, `top-right`, `bottom-left`
 or `bottom-right`. `hidden-margin` is its distance from the edges, 0 to 512, clear
-of panels.
+of panels. The icons for windows that [want attention](workspaces.md#when-an-app-wants-attention)
+stand beside it.
 
 ### The badge
 

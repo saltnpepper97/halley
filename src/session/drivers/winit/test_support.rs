@@ -193,6 +193,12 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                         sides.left_alt, sides.right_alt, sides.left_super, sides.right_super]},
                 "preview": app.shell.focus_cycle.session().and_then(|s| s.preview()).map(|id| id.as_u64()),
                 "focused": app.windows.focused().map(|id| id.as_u64()), "windows": windows,
+                "attention": app.wayland.space.outputs().flat_map(|output| {
+                    let name = output.name();
+                    app.shell.attention.pictures(&name, now).map(|sign| serde_json::json!({
+                        "output": name.clone(), "id": sign.call.id.as_u64(), "title": sign.call.title, "alpha": sign.alpha,
+                        "rect": [sign.rect.loc.x, sign.rect.loc.y, sign.rect.size.w, sign.rect.size.h]})).collect::<Vec<_>>()
+                }).collect::<Vec<_>>(),
                 "selected_output": app.wayland.focused_output,
                 "pointer": app.pointer.position(), "moving": matches!(*app.interactions.grab(), crate::input::grab::Grab::MoveWindow { .. }),
                 "pending_move": matches!(*app.interactions.grab(), crate::input::grab::Grab::PendingWindowMove(_)),

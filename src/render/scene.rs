@@ -21,6 +21,7 @@ use super::RenderRequest;
 use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
+mod attention;
 mod browse;
 mod browse_search;
 mod capture_ui;
@@ -80,6 +81,7 @@ render_elements! {
     UiTexture=super::ui::UiTextureElement,
     DashedOutline=super::ui::DashedOutlineElement,
     UiText=super::text::UiTextElement,
+    UiTextCropped=CropRenderElement<super::text::UiTextElement>,
     BackdropBlur=super::effects::backdrop_blur::BackdropBlurElement,
     Shadow=super::effects::shadow::ShadowElement,
     Closing=smithay::backend::renderer::element::texture::TextureRenderElement<
@@ -147,8 +149,8 @@ fn preload_app_icons(
 ) {
     let name = output.name();
     for record in request.desktop.windows.records() {
-        if record.shown()
-            && record.output == name
+        // One that asks for attention can get an icon on any monitor.
+        if (record.urgent || record.shown() && record.output == name)
             && let Some(app_id) = record.app_id.as_deref()
         {
             request
@@ -465,6 +467,23 @@ fn build_logical(
             request.visuals.decorations,
         )?);
     }
+    elements.extend(attention::attention_elements(
+        &mut crate::render::draw::DrawContext {
+            renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        attention::AttentionRenderContext {
+            state: request.overlays.attention,
+            windows: request.desktop.windows,
+            window_rules: request.desktop.window_rules,
+            privacy,
+            overlays: request.overlays.overlay_config,
+            decorations: request.visuals.decorations,
+            output: &output.name(),
+            now: request.frame.target_presentation_time,
+        },
+    )?);
     desktop::append_sliding(
         renderer,
         output,
