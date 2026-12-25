@@ -86,6 +86,7 @@ cases=(
     tiling::windows_share_the_monitor_and_get_their_own_places_back
     tiling::new_and_brought_windows_take_tiles_while_there_is_room
     tiling::windows_partly_out_of_view_are_tiled_and_others_come_when_chosen
+    tiling::tiling_ends_with_the_last_window
     tiling::the_zoom_from_before_comes_back
     tiling::old_contents_fade_into_the_new_size
     tiling::a_brought_window_finds_its_way_back_from_any_tile

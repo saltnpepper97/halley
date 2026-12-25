@@ -113,6 +113,12 @@ update this section in the same branch so it always describes Halley as it is.
 - **A mode of one workspace:** The user turns it on and off. On, it takes the
   windows they can see; off, every window goes back to its floating size and
   place. Nothing else turns it on.
+- **Ends when empty:** It also turns off once the last window of the workspace is
+  gone, since an empty one does not show the mode. Floating windows and those
+  behind the tiles count, and so does one that may still come back (carried, or
+  brought elsewhere). Turned on while empty, it waits for the first window.
+- **One tile is a tile:** Alone, it fills the space, and still makes room for the
+  next.
 - **For work, so there is a limit:** New windows take a tile only while every
   tile stays a useful size and the most tiles is not reached. After that they
   float on top. An arriving window never makes a tile float.
