@@ -755,7 +755,7 @@ tiling:
   # The most tiles on a workspace, and the size below which a new tile never
   # brings any of them. A window that does not fit floats.
   max-tiles 6
-  min-width 480
+  min-width 440
   min-height 300
 
   # How much of a window must show for it to become a tile when tiling is turned

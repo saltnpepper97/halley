@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `tiling.min-width` is now 440 instead of 480, so that six tiles fit on a
+  1920x1080 monitor.
+
 ## [0.10.1] - 2026-12-25
 
 ### Added

@@ -43,7 +43,7 @@ impl Default for Tiling {
         Self {
             gap: None,
             max_tiles: 6,
-            min_width: 480,
+            min_width: 440,
             min_height: 300,
             visible: 0.15,
             lock_view: true,

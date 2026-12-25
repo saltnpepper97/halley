@@ -113,7 +113,7 @@ end
 |---|---|---|---|
 | `gap` | 0 to 256 | `field.gap` | Space between tiles, and around them |
 | `max-tiles` | 1 to 20 | 6 | The most tiles on a workspace |
-| `min-width` | 1 to 10000 | 480 | A new tile never makes any tile narrower than this |
+| `min-width` | 1 to 10000 | 440 | A new tile never makes any tile narrower than this |
 | `min-height` | 1 to 10000 | 300 | Or lower than this |
 | `visible` | 0.0 to 1.0 | 0.15 | How much of a window must show for it to be tiled when you turn tiling on |
 | `lock-view` | `true`, `false` | `true` | Whether the view stays on the tiles |
