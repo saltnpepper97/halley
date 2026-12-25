@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- An arrow into the drawer at the top of the monitor. -->
-<svg width="115" height="115" viewBox="0 0 115 115" version="1.1" xmlns="http://www.w3.org/2000/svg">
-  <path fill="none" stroke="#000000" stroke-width="12.6" stroke-linecap="round" stroke-linejoin="round" d="M 14,7 H 101 M 57.5,107 V 35 M 27.5,65 L 57.5,35 L 87.5,65"/>
-</svg>

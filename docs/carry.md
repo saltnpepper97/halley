@@ -11,7 +11,7 @@ size and are not told anything.
 ## Picking up
 
 - `Mod+C` picks up the focused window, if you add the binds [below](#keys).
-- The arrow button in Halley's own titlebars picks up that window. Apps that
+- The low line button in Halley's own titlebars picks up that window. Apps that
   draw their own titlebar do not have it.
 
 A window's dialogs come with it. Pinned windows stay where they are. Only you can

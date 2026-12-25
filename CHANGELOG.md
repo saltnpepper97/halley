@@ -18,8 +18,8 @@ All notable changes to this project will be documented in this file.
   for programs started after a reload.
 
 ### Changed
-- Give the titlebar button that picks a window up a bag as its icon, instead of an
-  arrow.
+- Give the titlebar button that picks a window up the usual low line as its icon,
+  instead of an arrow.
 - `tiling.min-width` is now 440 instead of 480, so that six tiles fit on a
   1920x1080 monitor.
 
