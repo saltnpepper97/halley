@@ -1,4 +1,6 @@
-use super::{Error, ErrorKind, OutputInfo, Result, Snapshot, WindowId, WindowInfo, WorkspaceInfo};
+use super::{
+    Error, ErrorKind, OutputInfo, Result, ScreenInfo, Snapshot, WindowId, WindowInfo, WorkspaceInfo,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -8,6 +10,7 @@ pub enum EventTopic {
     WindowGeometry,
     Config,
     Workspaces,
+    Screen,
 }
 
 /// One change, as `halleyctl events` prints it.
@@ -56,6 +59,11 @@ pub enum Event {
         sequence: u64,
         workspaces: Vec<WorkspaceInfo>,
     },
+    /// The view of a monitor or a window on it moved, as one.
+    ScreenChanged {
+        sequence: u64,
+        screen: ScreenInfo,
+    },
 }
 
 impl Event {
@@ -69,7 +77,8 @@ impl Event {
             | Self::WindowGeometryChanged { sequence, .. }
             | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
-            | Self::WorkspacesChanged { sequence, .. } => *sequence,
+            | Self::WorkspacesChanged { sequence, .. }
+            | Self::ScreenChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -161,6 +170,10 @@ fn convert_event(v: halley_ipc::ApiEvent) -> Event {
         } => Event::WorkspacesChanged {
             sequence,
             workspaces: workspaces.into_iter().map(Into::into).collect(),
+        },
+        halley_ipc::ApiEvent::ScreenChanged { sequence, screen } => Event::ScreenChanged {
+            sequence,
+            screen: screen.into(),
         },
     }
 }

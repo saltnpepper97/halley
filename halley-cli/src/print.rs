@@ -229,6 +229,15 @@ fn format_window_fields(formatted: &mut String, window: &WindowInfo, indent: usi
         window.width, window.height
     )
     .unwrap();
+    if let Some(rect) = window.screen {
+        let crate::api::ScreenRect {
+            x,
+            y,
+            width,
+            height,
+        } = rect;
+        writeln!(formatted, "{pad}on screen: {x}, {y}  {width} x {height}").unwrap();
+    }
 }
 
 fn format_relation(
@@ -365,6 +374,7 @@ mod tests {
             y: 34.0,
             width: 1280.0,
             height: 720.0,
+            screen: None,
         }
     }
 

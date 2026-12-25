@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// solved here (this first pass has nothing to negotiate against yet).
 /// Variants added at the end leave it alone; `ServerInfo::capabilities` tells a
 /// newer client whether the compositor knows them.
-pub const HALLEY_IPC_VERSION: u32 = 29;
+pub const HALLEY_IPC_VERSION: u32 = 30;
 pub const HALLEY_API_VERSION: u32 = 2;
 
 /// A request from `halleyctl`, the portal backend, or another local client.
@@ -133,6 +133,7 @@ pub enum EventTopic {
     WindowGeometry,
     Config,
     Workspaces,
+    Screen,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +149,45 @@ pub struct StateSnapshot {
     pub windows: Vec<WindowInfo>,
     pub workspaces: Vec<WorkspaceInfo>,
     pub config_path: Option<String>,
+    pub screens: Vec<ScreenInfo>,
+}
+
+/// What a monitor shows: a part of the Field, and windows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ScreenInfo {
+    pub output: String,
+    pub workspace: u8,
+    pub view: ViewInfo,
+    /// The windows on screen, from the bottom one to the top one.
+    pub windows: Vec<ScreenWindow>,
+}
+
+/// The part of the Field a monitor shows. A place in the Field is on screen at
+/// its distance from the top-left corner here, times the zoom.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewInfo {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// 1 at rest, and less when zoomed out.
+    pub zoom: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenWindow {
+    pub id: u64,
+    pub rect: ScreenRect,
+}
+
+/// Where something is on its monitor, from the top-left corner in logical
+/// pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -194,6 +234,11 @@ pub enum ApiEvent {
         sequence: u64,
         workspaces: Vec<WorkspaceInfo>,
     },
+    /// The view of a monitor or a window on it moved, as one.
+    ScreenChanged {
+        sequence: u64,
+        screen: ScreenInfo,
+    },
 }
 
 impl ApiEvent {
@@ -207,7 +252,8 @@ impl ApiEvent {
             | Self::WindowGeometryChanged { sequence, .. }
             | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
-            | Self::WorkspacesChanged { sequence, .. } => *sequence,
+            | Self::WorkspacesChanged { sequence, .. }
+            | Self::ScreenChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -358,10 +404,14 @@ pub struct WindowInfo {
     /// Whether it is a tile.
     #[serde(default)]
     pub tiled: bool,
+    /// Its middle in the Field, and its size there without a titlebar.
     pub pos_x: f32,
     pub pos_y: f32,
     pub width: f32,
     pub height: f32,
+    /// Where all of it is on its monitor, with its titlebar and border, or
+    /// `None` while no part of it is there.
+    pub screen: Option<ScreenRect>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

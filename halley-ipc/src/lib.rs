@@ -20,11 +20,12 @@ pub use types::{
     DpmsCommand, EventTopic, HALLEY_API_VERSION, HALLEY_IPC_VERSION, HelloRequest,
     LocalCaptureMode, LocalCaptureRequest, ModeInfo, MonitorFocusTarget, OutputInfo,
     OutputsResponse, RegisterDmabufRequest, Request, Response, SOURCE_MONITOR, SOURCE_WINDOW,
-    ScreenshotRequest, ScreenshotResponse, ScreenshotTarget, ServerError, ServerErrorKind,
-    ServerInfo, SourceChooserRequest, SourceChooserResponse, StateSnapshot, SubscribeRequest,
-    TilingRequest, VersionInfo, WindowInfo, WindowKind, WindowListResponse, WindowMoveDirection,
-    WindowOutputGroup, WindowProtocolFamily, WindowRelationInfo, WindowRequest, WindowRole,
-    WindowSelector, WindowState, WorkspaceInfo, WorkspaceRequest, WorkspaceTarget, ZoomChange,
+    ScreenInfo, ScreenRect, ScreenWindow, ScreenshotRequest, ScreenshotResponse, ScreenshotTarget,
+    ServerError, ServerErrorKind, ServerInfo, SourceChooserRequest, SourceChooserResponse,
+    StateSnapshot, SubscribeRequest, TilingRequest, VersionInfo, ViewInfo, WindowInfo, WindowKind,
+    WindowListResponse, WindowMoveDirection, WindowOutputGroup, WindowProtocolFamily,
+    WindowRelationInfo, WindowRequest, WindowRole, WindowSelector, WindowState, WorkspaceInfo,
+    WorkspaceRequest, WorkspaceTarget, ZoomChange,
 };
 
 fn runtime_dir_from(base: impl AsRef<Path>) -> PathBuf {

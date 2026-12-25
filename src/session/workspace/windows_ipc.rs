@@ -2,13 +2,14 @@
 
 use halley_core::field::WindowId;
 use smithay::desktop::PopupManager;
-use smithay::utils::Point;
+use smithay::utils::{Point, Rectangle};
 use smithay::wayland::compositor::with_states;
+use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
 
 use super::placement::{Destination, move_window, place_window};
-use super::{Session, SessionDriver, latest_window, requested_outputs, resolve_window};
+use super::{Session, SessionDriver, latest_window, requested_outputs, resolve_window, travel};
 use crate::window::records::WindowRecord;
 
 pub(crate) fn handle_request<D: SessionDriver>(
@@ -201,7 +202,81 @@ pub(crate) fn window_info<D: SessionDriver>(
         pos_y: field_window.pos.y,
         width: field_window.intrinsic_size.x,
         height: field_window.intrinsic_size.y,
+        screen: on_screen(session, record),
     })
+}
+
+/// Where a window is on its monitor now, unless nothing of it is there.
+fn on_screen<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+) -> Option<halley_ipc::ScreenRect> {
+    if !record.in_sight() || crate::window::closing::pending(&record.window) {
+        return None;
+    }
+    let output = travel::output_named(session, &record.output)?;
+    let screen = session.wayland.space.output_geometry(&output)?.size;
+    let now = crate::frame_clock::monotonic_now();
+    travel::place_on_screen(session, record, &output, now)
+        .filter(|rect| rect.overlaps(Rectangle::from_size(screen.to_physical(1))))
+        .map(|rect| halley_ipc::ScreenRect {
+            x: rect.loc.x,
+            y: rect.loc.y,
+            width: rect.size.w,
+            height: rect.size.h,
+        })
+}
+
+/// What each monitor shows, given all windows.
+pub(crate) fn screens<D: SessionDriver>(
+    session: &Session<D>,
+    windows: &[halley_ipc::WindowInfo],
+) -> Vec<halley_ipc::ScreenInfo> {
+    let stacked = session
+        .wayland
+        .space
+        .elements()
+        .filter_map(|window| {
+            session
+                .windows
+                .id_for_surface(window.wl_surface()?.as_ref())
+        })
+        .filter_map(|id| windows.iter().find(|window| window.id == id.as_u64()))
+        .collect::<Vec<_>>();
+    session
+        .wayland
+        .space
+        .outputs()
+        .filter_map(|output| {
+            let name = output.name();
+            let view = session.cameras.view(&name)?;
+            let geometry = session.wayland.space.output_geometry(output)?;
+            let center = crate::presentation::camera::global_center(view.center, geometry);
+            let zoom = view.scale.max(f32::EPSILON);
+            let (width, height) = (geometry.size.w as f32 / zoom, geometry.size.h as f32 / zoom);
+            Some(halley_ipc::ScreenInfo {
+                workspace: session.workspaces.showing(&name).get(),
+                view: halley_ipc::ViewInfo {
+                    x: center.x - width / 2.0,
+                    y: center.y - height / 2.0,
+                    width,
+                    height,
+                    zoom,
+                },
+                windows: stacked
+                    .iter()
+                    .filter(|window| window.output.as_ref() == Some(&name))
+                    .filter_map(|window| {
+                        Some(halley_ipc::ScreenWindow {
+                            id: window.id,
+                            rect: window.screen?,
+                        })
+                    })
+                    .collect(),
+                output: name,
+            })
+        })
+        .collect()
 }
 
 fn relation_metadata<D: SessionDriver>(

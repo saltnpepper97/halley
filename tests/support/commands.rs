@@ -160,3 +160,100 @@ fn commands_reach_the_window_they_name() {
         Request::Control(ControlRequest::WindowFocus(ControlDirection::Left)),
     );
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; events with real clients"]
+fn events_say_what_is_on_screen() {
+    use halley_ipc::{ApiEvent, EventTopic, ScreenInfo, ScreenRect};
+
+    let mut fixture = Fixture::with_two_outputs("");
+    let full = u32::MAX;
+    let (_red_queue, _red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    let red = fixture.window("red").id;
+    super::fullscreen_multi_output::place(&mut fixture, red, false);
+    settle();
+
+    let socket = fixture.path.join("halley/halley.sock");
+    let mut events = halley_ipc::Connection::connect_to(&socket).unwrap();
+    let request = Request::Subscribe(halley_ipc::SubscribeRequest {
+        api_version: halley_ipc::HALLEY_API_VERSION,
+        topics: vec![EventTopic::Screen],
+    });
+    let Response::Subscribed(first) = events.request(&request, &[]).unwrap().response else {
+        panic!("not subscribed");
+    };
+    assert_eq!(first.screens.len(), 2, "one for each monitor");
+    let of = |screens: &[ScreenInfo]| {
+        let mut screens = screens.iter();
+        screens.find(|it| it.output == "winit").unwrap().clone()
+    };
+    let before = of(&first.screens);
+    assert_eq!(before.view.zoom, 1.0);
+    assert_eq!(before.windows.len(), 1);
+    assert_eq!(before.windows[0].id, red);
+    let rect_of = |screen: &ScreenInfo| -> Option<ScreenRect> {
+        Some(screen.windows.iter().find(|it| it.id == red)?.rect)
+    };
+
+    // Everything until nothing moves any more.
+    events
+        .set_read_timeout(Some(Duration::from_millis(700)))
+        .unwrap();
+    let mut changes = || {
+        let mut steps = Vec::new();
+        while let Ok(envelope) = events.receive() {
+            let Response::Event(ApiEvent::ScreenChanged { screen, .. }) = envelope.response else {
+                panic!("another event");
+            };
+            assert_eq!(screen.output, "winit", "the other monitor did not change");
+            steps.push(screen);
+        }
+        steps
+    };
+    assert!(changes().is_empty(), "nothing moves");
+
+    // The window and the view agree on every step of a zoom and a pan.
+    let info = fixture.window("red");
+    for request in [
+        ControlRequest::Zoom {
+            change: ZoomChange::Out,
+            output: Some("winit".into()),
+        },
+        ControlRequest::PanField(ControlDirection::Right),
+    ] {
+        fixture.ack(Request::Control(request));
+        let steps = changes();
+        assert!(steps.len() > 2, "{steps:?}");
+        for step in &steps {
+            let rect = rect_of(step).unwrap();
+            let middle = (
+                rect.x as f32 + rect.width as f32 / 2.0,
+                rect.y as f32 + rect.height as f32 / 2.0,
+            );
+            let view = step.view;
+            let expected = (
+                (info.pos_x - view.x) * view.zoom,
+                (info.pos_y - view.y) * view.zoom,
+            );
+            // The titlebar puts the middle of the whole a little higher.
+            assert!(
+                (middle.0 - expected.0).abs() <= 2.0 && (middle.1 - expected.1).abs() <= 30.0,
+                "{middle:?} is not {expected:?}"
+            );
+        }
+        let last = rect_of(steps.last().unwrap());
+        assert_eq!(fixture.window("red").screen, last, "it ends at rest");
+        let shown = super::workspaces::bounds(&mut fixture, [0, 0, 255]).unwrap();
+        let rect = last.unwrap();
+        assert!(
+            shown[0] as i32 >= rect.x && (shown[0] + shown[2]) as i32 <= rect.x + rect.width,
+            "{shown:?} is not in {rect:?}"
+        );
+    }
+
+    // Out of sight it is on no screen.
+    super::workspaces::switch(&mut fixture, "winit", 2);
+    let last = changes().pop().unwrap();
+    assert_eq!((last.workspace, last.windows.len()), (2, 0));
+    assert_eq!(fixture.window("red").screen, None);
+}

@@ -365,6 +365,7 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
             sequence,
             workspaces,
         },
+        ApiEvent::ScreenChanged { screen, .. } => ApiEvent::ScreenChanged { sequence, screen },
     }
 }
 
@@ -454,6 +455,17 @@ fn api_changes(
             },
         ));
     }
+    for screen in &after.screens {
+        if !before.screens.contains(screen) {
+            changes.push((
+                T::Screen,
+                E::ScreenChanged {
+                    sequence: 0,
+                    screen: screen.clone(),
+                },
+            ));
+        }
+    }
     changes
 }
 
@@ -498,6 +510,7 @@ fn window_semantics_changed(a: &halley_ipc::WindowInfo, b: &halley_ipc::WindowIn
     let mut b = b.clone();
     (a.pos_x, a.pos_y, a.width, a.height) = (0.0, 0.0, 0.0, 0.0);
     (b.pos_x, b.pos_y, b.width, b.height) = (0.0, 0.0, 0.0, 0.0);
+    (a.screen, b.screen) = (None, None);
     a != b
 }
 
@@ -777,6 +790,7 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                         "tiling-v1".into(),
                         "browse-v1".into(),
                         "carry-v1".into(),
+                        "screen-v1".into(),
                     ],
                 })
             }
@@ -944,6 +958,7 @@ fn api_snapshot<D: crate::session::SessionDriver>(
     };
     halley_ipc::StateSnapshot {
         sequence: 0,
+        screens: crate::session::windows_ipc::screens(app, &windows),
         outputs: app.driver.output_info(),
         windows,
         workspaces: crate::session::workspaces_ipc::list(app, None),
