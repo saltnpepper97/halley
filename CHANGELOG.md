@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-25
+
 ### Added
 - Plug monitors in and out while Halley runs. Windows of one that goes move to a
   remaining one and return with it, and with the last one gone everything waits.
