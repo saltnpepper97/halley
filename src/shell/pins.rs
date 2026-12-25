@@ -63,10 +63,10 @@ impl PinState {
 }
 
 /// Around what is in it, and between the pin and the count.
-const PADDING: i32 = 4;
-const GAP: i32 = 6;
+pub(super) const PADDING: i32 = 4;
+pub(super) const GAP: i32 = 6;
 /// How wide a digit is, as a share of the text's size.
-const DIGIT: f32 = 0.62;
+pub(super) const DIGIT: f32 = 0.62;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sign {
@@ -110,9 +110,7 @@ pub(crate) fn sign(
             .is_none()
         })
         .count();
-    let free = smithay::desktop::layer_map_for_output(output)
-        .non_exclusive_zone()
-        .to_physical(1);
+    let free = free_part(output);
     let urgent = windows
         .records()
         .any(|record| record.urgent && counts(&record));
@@ -121,6 +119,23 @@ pub(crate) fn sign(
         alpha,
         ..place(count, pins, text_size, free)
     })
+}
+
+/// Where the sign would be on a monitor that has none, and the free part of
+/// that monitor.
+pub(super) fn empty_place(
+    pins: &Pins,
+    text_size: u16,
+    output: &Output,
+) -> (Rectangle<i32, Physical>, Rectangle<i32, Physical>) {
+    let free = free_part(output);
+    (place(1, pins, text_size, free).rect, free)
+}
+
+fn free_part(output: &Output) -> Rectangle<i32, Physical> {
+    smithay::desktop::layer_map_for_output(output)
+        .non_exclusive_zone()
+        .to_physical(1)
 }
 
 fn place(count: usize, pins: &Pins, text_size: u16, free: Rectangle<i32, Physical>) -> Sign {

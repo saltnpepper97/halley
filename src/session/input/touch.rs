@@ -228,7 +228,10 @@ where
         super::browse::press(session, screen, false);
         return;
     }
-    if super::carry::tap(session, screen) || super::pins::press(session, screen) {
+    if super::carry::tap(session, screen)
+        || super::pins::press(session, screen)
+        || super::attention::go(session, screen)
+    {
         session
             .interactions
             .screenshot_touches

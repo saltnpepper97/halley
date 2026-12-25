@@ -468,14 +468,22 @@ pub(super) fn sign_at<D: SessionDriver>(
     if session.fullscreen.presents_immersive_on_output(&output) {
         return None;
     }
-    let sign = crate::shell::pins::sign(
+    let sign = sign_on(session, &output)?;
+    sign.rect.to_f64().contains(local).then_some(output)
+}
+
+/// The sign that pins are hidden on a monitor, once it has faded in.
+pub(super) fn sign_on<D: SessionDriver>(
+    session: &Session<D>,
+    output: &Output,
+) -> Option<crate::shell::pins::Sign> {
+    crate::shell::pins::sign(
         &session.windows,
         &session.settings.field.pins,
         session.settings.font.size,
-        &output,
+        output,
         |record| if record.tucked { 1.0 } else { 0.0 },
-    )?;
-    sign.rect.to_f64().contains(local).then_some(output)
+    )
 }
 
 #[cfg(test)]

@@ -6,7 +6,8 @@ use cosmic_text::{
 };
 
 const HINTING_MAX_SIZE_PX: u16 = 16;
-const RASTER_TRAILING_PAD_PX: i32 = 2;
+/// Spare room after every text.
+pub(in crate::render) const TRAILING_PAD: i32 = 2;
 
 /// Premultiplied RGBA.
 pub(super) struct TextRaster {
@@ -61,7 +62,7 @@ impl TextSystem {
                 }
             }
         }
-        width = width.max(1).saturating_add(RASTER_TRAILING_PAD_PX);
+        width = width.max(1).saturating_add(TRAILING_PAD);
         height = height.max((font_size * 1.25).ceil() as i32).max(1);
 
         let mut pixels = vec![0_u8; width as usize * height as usize * 4];

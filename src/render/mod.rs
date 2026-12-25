@@ -219,6 +219,7 @@ pub struct CursorContext<'a> {
 pub struct OverlayContext<'a> {
     pub capture_overlay: crate::capture::CaptureOverlay<'a>,
     pub focus_cycle: &'a crate::shell::focus_cycle::FocusCycleState,
+    pub attention: &'a crate::shell::attention::AttentionState,
     pub browse: &'a crate::shell::browse::BrowseState,
     pub carry: &'a crate::shell::carry::CarryState,
     pub tiling: &'a crate::shell::tiling::TilingState,

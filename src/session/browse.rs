@@ -129,7 +129,7 @@ fn front_first<D: SessionDriver>(session: &Session<D>, ids: &mut [WindowId]) {
 }
 
 /// Whether enough of a window shows on a monitor to simply use it there.
-fn in_view<D: SessionDriver>(
+pub(super) fn in_view<D: SessionDriver>(
     session: &Session<D>,
     id: WindowId,
     output: &Output,

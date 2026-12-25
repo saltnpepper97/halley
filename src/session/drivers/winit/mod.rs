@@ -574,6 +574,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                         super::pins::refresh(app, output, target_presentation_time);
                     drawer_or_pins_animating |=
                         super::carry::refresh(app, output, target_presentation_time);
+                    drawer_or_pins_animating |=
+                        super::attention::refresh(app, output, target_presentation_time);
                 }
                 let browse_animating =
                     super::browse::refresh(app, &output, target_presentation_time);
@@ -658,6 +660,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                         overlays: OverlayContext {
                             capture_overlay: app.capture.overlay(),
                             focus_cycle: &app.shell.focus_cycle,
+                            attention: &app.shell.attention,
                             browse: &app.shell.browse,
                             carry: &app.shell.carry,
                             tiling: &app.shell.tiling,

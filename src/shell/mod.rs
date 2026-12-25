@@ -1,3 +1,4 @@
+pub(crate) mod attention;
 pub(crate) mod browse;
 pub(crate) mod carry;
 pub(crate) mod focus_cycle;
