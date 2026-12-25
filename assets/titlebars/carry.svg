@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- The low line people know for putting a window away, level with the
+     bottom edge of maximize.svg. -->
+<svg width="115" height="115" viewBox="0 0 115 115" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path fill="none" stroke="#000000" stroke-width="12.6" stroke-linecap="round" d="M 6.5,108.8 H 108.7"/>
+</svg>

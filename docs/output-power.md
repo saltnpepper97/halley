@@ -75,12 +75,10 @@ publish the retained effective DPMS state. Logically disabled outputs must be
 re-enabled through output management or configuration before power controls
 are available.
 
-Halley still allocates connectors and CRTCs at startup. A DRM device monitor
-invalidates controls when an initialized connector disappears; power requests
-also check cached connector availability. New monitors, replacement GPUs, and
-newly usable connectors are not initialized by this protocol and require a
-fresh compositor session. General display-layout hotplug is outside this
-implementation.
+Halley looks at the connectors again whenever the kernel reports a change and
+when the session resumes. Pulling a monitor out invalidates its controls, and one
+that comes back needs a new control. A monitor that was powered off and drops off
+its connector is still off when it returns.
 
 Session-lock confirmation continues to treat unlit outputs as secure. Waking
 an output while locked uses the existing locked render scene; power controls

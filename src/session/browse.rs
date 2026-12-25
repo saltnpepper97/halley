@@ -62,6 +62,23 @@ pub(super) fn toggle<D: SessionDriver>(session: &mut Session<D>, output: &str) {
     session.request_redraw();
 }
 
+/// Open or close the mosaic, or whichever it is not.
+pub(super) fn show<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    open: Option<bool>,
+) -> Result<(), &'static str> {
+    let was = session.shell.browse.is_open();
+    if open == Some(was) {
+        return Ok(());
+    }
+    toggle(session, output);
+    if session.shell.browse.is_open() == was {
+        return Err("something else is open on the screen");
+    }
+    Ok(())
+}
+
 /// Put the mosaic away without choosing anything.
 pub(crate) fn cancel<D: SessionDriver>(session: &mut Session<D>) {
     if session.shell.browse.is_open() {
@@ -583,6 +600,37 @@ pub(super) fn come_here<D: SessionDriver>(session: &mut Session<D>, id: WindowId
     true
 }
 
+/// Bring one window to a monitor without the mosaic. One
+/// that is already in view there only gets focus.
+pub(super) fn bring<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    output: &str,
+) -> Result<(), &'static str> {
+    cancel(session);
+    let root = unit_of(session, id).or_else(|| family(session, id).map(|(root, _)| root));
+    let Some((root, output)) = root.zip(output_named(session, output)) else {
+        return Err("this window is gone");
+    };
+    if pinned(session, root) {
+        return Err("a pinned window belongs to its monitor");
+    }
+    let now = crate::frame_clock::monotonic_now();
+    if in_view(session, root, &output, now) {
+        crate::wayland::focus::select_output(&mut session.wayland, &output);
+        if let Some(window) = session
+            .windows
+            .record(root)
+            .map(|record| record.window.clone())
+        {
+            super::focus_window(session, &window, SERIAL_COUNTER.next_serial());
+        }
+        return Ok(());
+    }
+    land(session, &output, vec![(root, None)]);
+    Ok(())
+}
+
 /// Put windows down where the user is, each growing out of its picture.
 fn land<D: SessionDriver>(
     session: &mut Session<D>,
@@ -769,14 +817,16 @@ fn near(moved: Point<i32, Logical>, size: smithay::utils::Size<i32, Logical>, re
 
 /// Send the focused window back where it was brought from, or else the one
 /// brought last that still knows.
-pub(super) fn send_back<D: SessionDriver>(session: &mut Session<D>) {
+pub(super) fn send_back<D: SessionDriver>(
+    session: &mut Session<D>,
+    chosen: Option<WindowId>,
+) -> bool {
     if !allowed(session) || session.shell.browse.is_open() {
-        return;
+        return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
-    let focused = session
-        .windows
-        .focused()
+    let first = chosen
+        .or_else(|| session.windows.focused())
         .and_then(|id| family(session, id))
         .map(|(root, _)| root);
     let last = || {
@@ -787,13 +837,14 @@ pub(super) fn send_back<D: SessionDriver>(session: &mut Session<D>) {
             .max_by_key(|(order, _)| *order)
             .map(|(_, id)| id)
     };
-    let Some(id) = focused
+    let Some(id) = first
         .filter(|id| remembered(session, *id).is_some())
-        .or_else(last)
+        .or_else(|| chosen.is_none().then(last).flatten())
     else {
-        return;
+        return false;
     };
     return_unit(session, id);
+    true
 }
 
 fn return_unit<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {

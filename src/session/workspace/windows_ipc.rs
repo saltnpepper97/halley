@@ -141,6 +141,17 @@ pub(crate) fn handle_request<D: SessionDriver>(
                 ))
             }
         }
+        halley_ipc::WindowRequest::SetState {
+            state,
+            on,
+            selector,
+            output,
+        } => super::commands::set_state(session, state, on, selector, output),
+        halley_ipc::WindowRequest::Resize {
+            direction,
+            selector,
+            output,
+        } => super::commands::resize(session, direction, selector, output),
         halley_ipc::WindowRequest::Close { selector, output } => {
             let id = match resolve_window(session, selector.as_ref(), output.as_deref()) {
                 Ok(id) => id,

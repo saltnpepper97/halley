@@ -8,7 +8,7 @@ mod error;
 mod events;
 mod types;
 
-pub use client::Client;
+pub use client::{Client, selector_wire};
 pub use error::{Error, ErrorKind, Result};
 pub use events::{EventStream, EventTopic, Subscription};
 pub use types::*;

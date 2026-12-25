@@ -124,10 +124,15 @@ impl LaunchEnvironment {
     }
 
     pub fn path(&self) -> Option<OsString> {
+        self.get("PATH")
+    }
+
+    /// A variable as programs that Halley starts would see it.
+    pub fn get(&self, name: &str) -> Option<OsString> {
         self.values
-            .get("PATH")
+            .get(name)
             .map(OsString::from)
-            .or_else(|| std::env::var_os("PATH"))
+            .or_else(|| std::env::var_os(name))
     }
 }
 

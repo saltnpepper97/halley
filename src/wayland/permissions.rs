@@ -3,7 +3,6 @@ use smithay::reexports::wayland_server::Client;
 use std::os::fd::AsRawFd;
 use std::os::unix::{fs::MetadataExt, net::UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
 pub enum Capability {
@@ -26,18 +25,20 @@ const VARIABLES: [&str; 5] = [
 pub struct Permissions([bool; 5]);
 
 impl Permissions {
-    pub fn for_socket(stream: &UnixStream) -> Self {
-        static POLICY: OnceLock<[Vec<PathBuf>; 5]> = OnceLock::new();
-        let policy = POLICY.get_or_init(|| {
-            VARIABLES.map(|name| {
-                std::env::var_os(name)
-                    .map(|value| {
-                        std::env::split_paths(&value)
-                            .filter(|path| path.is_absolute())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            })
+    /// What the program at the other end of a socket may do. `variable` looks a
+    /// grant up in the config's `env:` or Halley's own environment.
+    pub fn for_socket(
+        stream: &UnixStream,
+        variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Self {
+        let policy = VARIABLES.map(|name| {
+            variable(name)
+                .map(|value| {
+                    std::env::split_paths(&value)
+                        .filter(|path| path.is_absolute())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
         });
         let mut credentials: libc::ucred = unsafe { std::mem::zeroed() };
         let mut len = std::mem::size_of_val(&credentials) as libc::socklen_t;
@@ -107,6 +108,15 @@ mod tests {
             Path::new("/proc/self/exe"),
             Path::new("/missing/approved")
         ));
+    }
+    #[test]
+    fn grants_come_from_the_variable_of_their_capability() {
+        let (ours, _peer) = UnixStream::pair().unwrap();
+        let this = std::env::current_exe().unwrap().into_os_string();
+        let permissions = Permissions::for_socket(&ours, |name| {
+            (name == "HALLEY_ALLOW_CLIPBOARD_CONTROL").then(|| this.clone())
+        });
+        assert_eq!(permissions.0, [false, true, false, false, false]);
     }
     #[test]
     fn grants_are_per_client_and_per_capability() {

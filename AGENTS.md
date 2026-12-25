@@ -41,7 +41,7 @@ update this section in the same branch so it always describes Halley as it is.
   `alt-tab.all-monitors` is set.
 - **Monitor removal:** Windows of a removed monitor go to the same-numbered
   workspaces of a remaining one, or its last if it has fewer, and back when it returns unless they were
-  moved since.
+  moved since. With no monitor left, everything waits for the next one.
 
 ### Window behavior
 - **Fullscreen and window switching:** When switching away from a fullscreen

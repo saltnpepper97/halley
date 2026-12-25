@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::error::Error;
 
-use halley_config::CarrySide;
 use resvg::{tiny_skia, usvg};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::Id;
@@ -16,10 +15,7 @@ use crate::titlebar::Control;
 const RASTER_SIZE: u32 = 64;
 const CLOSE: &[u8] = include_bytes!("../../assets/titlebars/close.svg");
 const MAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/maximize.svg");
-const CARRY_LEFT: &[u8] = include_bytes!("../../assets/titlebars/carry-left.svg");
-const CARRY_RIGHT: &[u8] = include_bytes!("../../assets/titlebars/carry-right.svg");
-const CARRY_TOP: &[u8] = include_bytes!("../../assets/titlebars/carry-top.svg");
-const CARRY_BOTTOM: &[u8] = include_bytes!("../../assets/titlebars/carry-bottom.svg");
+const CARRY: &[u8] = include_bytes!("../../assets/titlebars/carry.svg");
 const UNMAXIMIZE: &[u8] = include_bytes!("../../assets/titlebars/unmaximize.svg");
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -27,34 +23,23 @@ enum Icon {
     Close,
     Maximize,
     Unmaximize,
-    CarryLeft,
-    CarryRight,
-    CarryTop,
-    CarryBottom,
+    Carry,
 }
 
-const ICONS: [(Icon, &[u8]); 7] = [
+const ICONS: [(Icon, &[u8]); 4] = [
     (Icon::Close, CLOSE),
     (Icon::Maximize, MAXIMIZE),
     (Icon::Unmaximize, UNMAXIMIZE),
-    (Icon::CarryLeft, CARRY_LEFT),
-    (Icon::CarryRight, CARRY_RIGHT),
-    (Icon::CarryTop, CARRY_TOP),
-    (Icon::CarryBottom, CARRY_BOTTOM),
+    (Icon::Carry, CARRY),
 ];
 
 impl Icon {
-    fn for_control(control: Control, maximized: bool, drawer: CarrySide) -> Self {
+    fn for_control(control: Control, maximized: bool) -> Self {
         match control {
             Control::Close => Self::Close,
             Control::Maximize if maximized => Self::Unmaximize,
             Control::Maximize => Self::Maximize,
-            Control::Carry => match drawer {
-                CarrySide::Left => Self::CarryLeft,
-                CarrySide::Right => Self::CarryRight,
-                CarrySide::Top => Self::CarryTop,
-                CarrySide::Bottom => Self::CarryBottom,
-            },
+            Control::Carry => Self::Carry,
         }
     }
 }
@@ -64,7 +49,6 @@ pub struct TitlebarRenderer {
     context: Option<ContextId<GlesTexture>>,
     icons: HashMap<Icon, WindowTexture>,
     failed: bool,
-    drawer: CarrySide,
 }
 
 /// One titlebar button glyph: which icon, drawn where, in what tint.
@@ -80,12 +64,6 @@ pub struct ControlRequest {
 }
 
 impl TitlebarRenderer {
-    /// The side the drawer is on for the monitor being drawn. The carry
-    /// button points to it.
-    pub fn set_drawer_side(&mut self, side: CarrySide) {
-        self.drawer = side;
-    }
-
     pub fn control_element(
         &mut self,
         renderer: &mut GlesRenderer,
@@ -110,9 +88,7 @@ impl TitlebarRenderer {
             }
             return None;
         }
-        let icon = self
-            .icons
-            .get(&Icon::for_control(control, maximized, self.drawer))?;
+        let icon = self.icons.get(&Icon::for_control(control, maximized))?;
         let texture = icon.texture.clone();
         let base = icon.render_element(id, destination, alpha);
         decorations.texture_element_with_radii(
@@ -185,15 +161,11 @@ mod tests {
 
     #[test]
     fn each_control_has_its_icon() {
-        let icon = |control, maximized| Icon::for_control(control, maximized, CarrySide::Left);
+        let icon = Icon::for_control;
         assert_eq!(icon(Control::Maximize, false), Icon::Maximize);
         assert_eq!(icon(Control::Maximize, true), Icon::Unmaximize);
         assert_eq!(icon(Control::Close, true), Icon::Close);
-        assert_eq!(icon(Control::Carry, false), Icon::CarryLeft);
-        assert_eq!(
-            Icon::for_control(Control::Carry, true, CarrySide::Right),
-            Icon::CarryRight
-        );
+        assert_eq!(icon(Control::Carry, false), Icon::Carry);
         for (icon, source) in ICONS {
             assert!(raster_mask(source).is_some(), "{icon:?}");
         }

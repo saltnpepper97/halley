@@ -77,9 +77,7 @@ impl smithay::wayland::compositor::CompositorHandler for Server {
     fn commit(&mut self, _: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {}
 }
 impl ImageCaptureSourceHandler for Server {
-    fn source_destroyed(&mut self, source: ImageCaptureSource) {
-        self.capture.stop_source(&source);
-    }
+    fn source_destroyed(&mut self, _source: ImageCaptureSource) {}
 }
 impl OutputCaptureSourceHandler for Server {
     fn output_capture_source_state(&mut self) -> &mut OutputCaptureSourceState {
@@ -373,16 +371,31 @@ fn destroying_manager_and_session_preserves_an_existing_frame() {
     assert_eq!(f.client.state.frames[0].ready, 1);
 }
 #[test]
-fn source_destruction_stops_even_an_orphan_frame() {
+fn a_capture_goes_on_without_its_source_object() {
+    // What grim does: it lets go of the source as soon as it has a session.
+    let mut f = Fixture::new(true);
+    let (_, source, session) = f.session();
+    source.destroy();
+    let frame = f.client.frame(&session);
+    let (buffer, _) = f.client.buffer(3, 2, 12, 0, Format::Xrgb8888);
+    frame.attach_buffer(&buffer);
+    frame.capture();
+    f.finish(0);
+    assert_eq!(f.client.state.frames[0].ready, 1);
+    assert_eq!(f.client.state.sessions[0].stopped, 0);
+}
+#[test]
+fn output_loss_stops_even_an_orphan_frame() {
     let mut f = Fixture::new(true);
     f.control.lock().unwrap().complete = false;
-    let (_, source, session) = f.session();
+    let (_, _, session) = f.session();
     let frame = f.client.frame(&session);
     let (buffer, file) = f.client.buffer(3, 2, 12, 0, Format::Xrgb8888);
     frame.attach_buffer(&buffer);
     frame.capture();
     session.destroy();
-    source.destroy();
+    f.client.sync();
+    f.control.lock().unwrap().descriptor = None;
     f.finish(0);
     assert_eq!(f.client.state.frames[0].failures, [2]);
     let mut bytes = [0; 24];
@@ -514,9 +527,9 @@ fn non_shm_buffers_fail_with_buffer_constraints() {
 #[test]
 fn stopped_session_leaves_uncaptured_frame_quiet_until_capture() {
     let mut f = Fixture::new(true);
-    let (_, source, session) = f.session();
+    let (_, _, session) = f.session();
     let frame = f.client.frame(&session);
-    source.destroy();
+    f.control.lock().unwrap().descriptor = None;
     f.client.sync();
     assert!(f.client.state.frames[0].failures.is_empty());
     let (buffer, _) = f.client.buffer(3, 2, 12, 0, Format::Xrgb8888);

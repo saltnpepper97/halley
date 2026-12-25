@@ -199,7 +199,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
             }
         }
         super::dispatch::SessionControl::BringBack => {
-            super::super::browse::send_back(session);
+            super::super::browse::send_back(session, None);
         }
         super::dispatch::SessionControl::Tiling => {
             if let Some(output) = action_output {

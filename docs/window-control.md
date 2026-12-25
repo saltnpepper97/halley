@@ -13,6 +13,9 @@ halleyctl window focus [SELECTOR] [--output OUTPUT]
 halleyctl window move left|right|up|down [SELECTOR] [--output OUTPUT] [--distance UNITS]
 halleyctl window move to X Y [SELECTOR] [--output OUTPUT]
 halleyctl window close [SELECTOR] [--output OUTPUT]
+halleyctl window focus left|right|up|down
+halleyctl window resize left|right|up|down [SELECTOR] [--output OUTPUT]
+halleyctl window fullscreen|maximize|pin [on|off|toggle] [SELECTOR] [--output OUTPUT]
 ```
 
 ## Selectors
@@ -65,6 +68,52 @@ the visible position.
 The same movement is available as a key: see `window-move` under
 [Actions](keybinds.md#actions). To send a window to another workspace, use
 [`halleyctl workspace move`](workspaces.md#taskbars-and-scripts).
+
+## Size and state
+
+`resize` makes a window a step narrower, wider, shorter or taller, like the
+resize keys. For a tile it moves the gap beside it.
+
+`fullscreen`, `maximize` and `pin` switch between on and off. With `on` or `off`
+they do only that, so a script can say it twice:
+
+```sh
+halleyctl window fullscreen on app:mpv
+halleyctl window pin off
+```
+
+`halleyctl pins show|hide|toggle` shows or hides the pinned windows of a monitor,
+and `halleyctl zoom in|out|reset|fit` zooms the view. Both act on the current
+monitor unless you name one with `--output`, except `fit`, which is for all of
+them.
+
+## Tiling, Browse and Carry
+
+| Command | What it does |
+|---|---|
+| `halleyctl tiling on\|off\|toggle` | Tile the windows you see, or stop |
+| `halleyctl tiling tile\|float [SELECTOR]` | Give a window a tile, or let it float |
+| `halleyctl tiling move left\|right\|up\|down [SELECTOR]` | Move a tile that way |
+| `halleyctl tiling rotate`, `even` | Turn the split around the focused tile, or give all tiles equal shares |
+| `halleyctl tiling drop-behind`, `fetch-behind` | Drop the focused window behind the tiles, or get the last one back |
+| `halleyctl browse bring SELECTOR` | Bring a window here from wherever it is |
+| `halleyctl browse send-back [SELECTOR]` | Send a brought window back where it was |
+| `halleyctl browse open\|close\|toggle` | Open or close the mosaic |
+| `halleyctl carry pick-up [SELECTOR]` | Pick up a window that is on show |
+| `halleyctl carry put-down [SELECTOR\|all]` | Put one down here, or all of them |
+| `halleyctl carry drawer` | Open the drawer and select in it, or hide it |
+
+They follow the same rules as the keys, which [Tiling](tiling.md),
+[Browse](browse.md) and [Carry](carry.md) explain. When nothing could happen, the
+command says why and ends with an error.
+
+`tiling` and `browse` commands take `--output`. For `browse bring` that is the
+monitor the window comes to:
+
+```sh
+halleyctl browse bring app:firefox
+halleyctl browse bring app:firefox --output DP-2
+```
 
 ## Closing
 

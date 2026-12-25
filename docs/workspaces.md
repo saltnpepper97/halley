@@ -183,16 +183,22 @@ end
 `field.pins.hidden-corner` sets the corner. From one on the right they line up
 to the left. They are as large as the pin sign, so `field.pins.size` counts too.
 
-## When a monitor is disabled
+## Plugging monitors in and out
 
-Disabling a monitor moves its windows to the same-numbered workspaces of a
-remaining one, or to its last one if it has fewer. They go back when it returns, except any you moved elsewhere in
-the meantime. A maximized window returns to its normal size when it changes
-monitor.
+You can do this at any time. When a monitor goes, its windows move to the
+same-numbered workspaces of a remaining one, or to its last workspace if it has
+fewer. When it returns they go back where they were, unless you moved them since.
+A maximized window returns to its normal size when it changes monitor.
 
-This happens when a display tool such as `wlr-randr` or `kanshi` turns an
-output off. Halley does not yet detect a cable being pulled from a running
-session.
+Disabling a monitor with a tool such as `wlr-randr` or `kanshi` does the same.
+
+A monitor that comes gets its settings from its `view.output` block, and Halley
+places all of them as if it had just started. Unplugging one leaves the others
+where they are.
+
+With the last monitor gone, everything waits as it was. If another one is plugged
+in instead, the windows move there. If a display tool had turned the only
+remaining monitor off, Halley turns it on again.
 
 ## Taskbars and scripts
 

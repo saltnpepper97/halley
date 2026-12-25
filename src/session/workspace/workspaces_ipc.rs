@@ -66,15 +66,7 @@ fn respond<D: SessionDriver>(
             Ok(Response::Workspaces(list(session, output.as_deref())))
         }
         WorkspaceRequest::Switch { target, output } => {
-            let output = match output {
-                Some(output) => {
-                    known_output(session, &output)?;
-                    output
-                }
-                None => crate::wayland::focus::selected_output(&session.wayland)
-                    .map(|output| output.name())
-                    .unwrap_or_else(|| session.driver.primary_output().name()),
-            };
+            let output = output_or_selected(session, output)?;
             let number = existing(session.workspaces.on(&output), &output, &target)?;
             if session.workspaces.showing(&output) == number
                 || workspaces::switch(session, &output, number)
@@ -133,6 +125,23 @@ fn existing(
                 format!("{output} has no workspace {missing}"),
             )
         })
+}
+
+/// The output a request names, or the selected one.
+pub(crate) fn output_or_selected<D: SessionDriver>(
+    session: &Session<D>,
+    output: Option<String>,
+) -> Result<String, ServerError> {
+    if let Some(output) = output {
+        known_output(session, &output)?;
+        return Ok(output);
+    }
+    Ok(
+        crate::wayland::focus::selected_output(&session.wayland).map_or_else(
+            || session.driver.primary_output().name(),
+            |output| output.name(),
+        ),
+    )
 }
 
 fn known_output<D: SessionDriver>(session: &Session<D>, name: &str) -> Result<(), ServerError> {

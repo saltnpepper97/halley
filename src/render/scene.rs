@@ -180,10 +180,6 @@ fn begin_desktop_scene(
     preload_app_icons(renderer, output, request);
     request.resources.pin_renderer.begin_scene(&output.name());
     request.resources.ui_text.begin_scene();
-    request
-        .resources
-        .titlebar_renderer
-        .set_drawer_side(request.visuals.carry.side_on(&output.name()));
 }
 
 fn build_logical(

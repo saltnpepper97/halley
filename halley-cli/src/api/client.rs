@@ -57,6 +57,23 @@ impl Client {
         &self.server_info
     }
 
+    /// Ask for something a compositor may be too old for. `capability` is the
+    /// name under which newer ones announce it.
+    pub fn act(&self, capability: &str, request: halley_ipc::Request) -> Result<()> {
+        if !self
+            .server_info
+            .capabilities
+            .iter()
+            .any(|c| c == capability)
+        {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "this Halley does not know that yet; log out and in again after upgrading",
+            ));
+        }
+        self.ack(request)
+    }
+
     pub fn outputs(&self) -> Result<Vec<OutputInfo>> {
         match self.request(halley_ipc::Request::Outputs)? {
             halley_ipc::Response::Outputs(v) => Ok(v.outputs.into_iter().map(Into::into).collect()),
@@ -437,7 +454,7 @@ fn unexpected(expected: &str, response: halley_ipc::Response) -> Error {
         format!("expected {expected} response, received {response:?}"),
     )
 }
-fn selector_wire(v: WindowSelector) -> halley_ipc::WindowSelector {
+pub fn selector_wire(v: WindowSelector) -> halley_ipc::WindowSelector {
     match v {
         WindowSelector::Focused => halley_ipc::WindowSelector::Focused,
         WindowSelector::Latest => halley_ipc::WindowSelector::Latest,

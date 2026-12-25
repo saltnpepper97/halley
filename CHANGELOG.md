@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-25
+
+### Added
+- Plug monitors in and out while Halley runs. Windows of one that goes move to a
+  remaining one and return with it, and with the last one gone everything waits.
+  A GPU without monitors is used as soon as it gets one.
+- Add `halleyctl tiling`, `browse` and `carry`, so scripts can tile the windows
+  you see, bring a window here from wherever it is, and pick windows up and put
+  them down.
+- Add `halleyctl window fullscreen`, `maximize`, `pin`, `resize` and
+  `focus left|right|up|down`, `halleyctl pins` and `halleyctl zoom`.
+- Approve programs for the clipboard, screen capture and the other sensitive
+  protocols in the config: the `HALLEY_ALLOW_` variables now also work in `env:`,
+  for programs started after a reload.
+
+### Changed
+- Give the titlebar button that picks a window up the usual low line as its icon,
+  instead of an arrow.
+- `tiling.min-width` is now 440 instead of 480, so that six tiles fit on a
+  1920x1080 monitor.
+
+### Fixed
+- Screenshots with current versions of `grim`, and other tools that let go of
+  their capture source early, no longer fail.
+- Apply a new monitor position in the config right away again. Since 0.10.0 it
+  waited for a restart.
+
 ## [0.10.1] - 2026-12-25
 
 ### Added

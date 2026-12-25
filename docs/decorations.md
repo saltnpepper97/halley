@@ -82,9 +82,9 @@ width symmetrically rather than displacing it.
 
 Buttons are ordered close/maximize/carry on the left and carry/maximize/close on
 the right.
-There is no minimize button, because Halley has no minimized state. The arrow
-button picks the window up to [carry](carry.md) it and points to the side the
-drawer is on; `show-carry-button false` hides it. Hover and pressed colors tint both the
+There is no minimize button, because Halley has no minimized state. The low
+line picks the window up to [carry](carry.md) it; `show-carry-button false`
+hides it. Hover and pressed colors tint both the
 button glyph and a translucent backplate. A field-maximized window uses the
 unmaximize glyph so the button reflects the action it will perform.
 

@@ -56,8 +56,9 @@ pub struct State {
     frames: Vec<Frame>,
 }
 
+/// A session captures the output its source stood for. The source object itself
+/// is only how a client names it, and clients let go of it early.
 pub struct SessionData {
-    source: Option<ImageCaptureSource>,
     output: Option<WeakOutput>,
     paint_cursor: bool,
     descriptor: Mutex<Option<Descriptor>>,
@@ -118,8 +119,7 @@ impl State {
                         .iter()
                         .find(|(known, _)| *known == output)
                         .map(|(_, d)| *d)
-                })
-                .filter(|_| data.source.as_ref().is_some_and(ImageCaptureSource::alive));
+                });
             if let Some(current) = current {
                 let mut previous = data.descriptor.lock().unwrap();
                 if *previous != Some(current) {
@@ -135,13 +135,6 @@ impl State {
         self.outputs = outputs;
     }
 
-    pub fn stop_source(&mut self, source: &ImageCaptureSource) {
-        for data in self.session_data() {
-            if data.source.as_ref().is_some_and(|s| s.id() == source.id()) {
-                data.stop();
-            }
-        }
-    }
     pub fn stop_output(&mut self, output: &Output) {
         for data in self.session_data() {
             if data.output.as_ref().and_then(WeakOutput::upgrade).as_ref() == Some(output) {
@@ -237,7 +230,6 @@ fn create_session<D>(
             .map(|(_, d)| *d)
     });
     let data = Arc::new(SessionData {
-        source,
         output: output.as_ref().map(Output::downgrade),
         paint_cursor,
         descriptor: Mutex::new(descriptor),

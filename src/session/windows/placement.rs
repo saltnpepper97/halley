@@ -215,9 +215,15 @@ pub(crate) fn resize_selected_direction<D: SessionDriver>(
     output: Option<&str>,
 ) -> bool {
     session.windows.sync_from_space(&session.wayland.space);
-    let Ok(id) = resolve_window(session, None, output) else {
-        return false;
-    };
+    resolve_window(session, None, output).is_ok_and(|id| resize_by_step(session, id, direction))
+}
+
+/// Make a window a step wider, narrower, taller or shorter.
+pub(super) fn resize_by_step<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: halley_core::field::WindowId,
+    direction: halley_config::Direction,
+) -> bool {
     let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };

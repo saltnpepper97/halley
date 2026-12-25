@@ -11,7 +11,7 @@ size and are not told anything.
 ## Picking up
 
 - `Mod+C` picks up the focused window, if you add the binds [below](#keys).
-- The arrow button in Halley's own titlebars picks up that window. Apps that
+- The low line button in Halley's own titlebars picks up that window. Apps that
   draw their own titlebar do not have it.
 
 A window's dialogs come with it. Pinned windows stay where they are. Only you can
@@ -94,6 +94,9 @@ These are the default keys. `carry-scatter` has none:
 | `carry-drop` | Put down the window picked up last |
 | `carry-drawer` | Open the drawer and select in it; press again to hide it |
 | `carry-scatter` | Put everything down, spread out |
+
+`halleyctl carry pick-up` and `put-down` do the same from a script; see
+[Window control](window-control.md#tiling-browse-and-carry).
 
 ## Configuration
 

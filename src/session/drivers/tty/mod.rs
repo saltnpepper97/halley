@@ -47,6 +47,10 @@ struct TtyDriver {
     output_frames: HashMap<Output, OutputFrameState>,
     pause_reasons: PauseReasons,
     pending_output_config: Option<Vec<halley_config::OutputConfig>>,
+    /// What the config says about monitors, for one that is plugged in.
+    output_config: Vec<halley_config::OutputConfig>,
+    /// The kernel's events for every GPU in use.
+    drm_tokens: Vec<calloop::RegistrationToken>,
     /// A wake-on-input that arrived while the session was paused, applied
     /// once it resumes: `Some(None)` wakes every output, `Some(Some(name))`
     /// one output.
@@ -241,7 +245,7 @@ impl super::OutputDriver for TtyDriver {
     }
 
     fn refresh_output_power_support(&mut self) {
-        self.refresh_output_power_availability(None);
+        self.refresh_output_power_availability();
     }
 
     fn output_power(&self, output: &Output) -> Option<bool> {
@@ -273,8 +277,8 @@ impl super::SessionDriver for TtyDriver {
 type TtyApp = super::Session<TtyDriver>;
 
 impl TtyDriver {
-    fn refresh_output_power_availability(&mut self, removed: Option<libc::dev_t>) {
-        if removed.is_none() && self.pause_reasons.any() {
+    fn refresh_output_power_availability(&mut self) {
+        if self.pause_reasons.any() {
             return;
         }
         let before: Vec<_> = self
@@ -282,11 +286,7 @@ impl TtyDriver {
             .outputs()
             .map(|output| (output.clone(), self.backend.output_power(output)))
             .collect();
-        if let Some(device_id) = removed {
-            self.backend.output_power_device_removed(device_id);
-        } else {
-            self.backend.refresh_output_power_support();
-        }
+        self.backend.refresh_output_power_support();
         let now = crate::frame_clock::monotonic_now();
         for (output, old) in before {
             if old != self.backend.output_power(&output) {
@@ -314,7 +314,7 @@ impl TtyDriver {
         if self.pause_reasons.any() {
             return Err("cannot change display power while the session is paused".into());
         }
-        self.refresh_output_power_availability(None);
+        self.refresh_output_power_availability();
         let applied = self.backend.apply_dpms(command, output)?;
         let now = crate::frame_clock::monotonic_now();
         for change in applied.changes {
@@ -449,6 +449,8 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             system_sleep: false,
         },
         pending_output_config: None,
+        output_config: runtime_config.outputs.clone(),
+        drm_tokens: Vec::new(),
         deferred_wake: None,
     };
     let mut wayland = TtyApp::create_wayland_state(dh.clone(), &mut driver);
@@ -817,35 +819,31 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
         })
         .expect("failed to insert session notifier");
 
-    // Fail existing power objects promptly when an initialized connector is
-    // unplugged. New connector/CRTC allocation remains startup-only.
-    let power_monitor =
-        smithay::backend::udev::UdevBackend::new(app.driver.backend.session().seat())
-            .expect("failed to monitor DRM output power availability");
+    // The kernel reports every cable that is plugged in or pulled out as a
+    // change of its GPU.
+    let monitors = smithay::backend::udev::UdevBackend::new(app.driver.backend.session().seat())
+        .expect("failed to watch for monitors");
     event_loop
         .handle()
-        .insert_source(power_monitor, |event, _, app| {
-            if let smithay::backend::udev::UdevEvent::Removed { device_id } = event {
-                app.driver
-                    .refresh_output_power_availability(Some(device_id));
-                app.sync_output_power();
-            } else if !app.driver.pause_reasons.any() {
-                app.driver.refresh_output_power_availability(None);
-                app.sync_output_power();
+        .insert_source(monitors, |event, _, app| {
+            use smithay::backend::udev::UdevEvent;
+            let device_id = match event {
+                UdevEvent::Added { device_id, .. } | UdevEvent::Changed { device_id } => device_id,
+                UdevEvent::Removed { device_id } => {
+                    app.driver.backend.gpu_removed(device_id);
+                    device_id
+                }
+            };
+            // While paused, another session owns the displays. Resuming looks
+            // at every monitor again.
+            if !app.driver.pause_reasons.any() {
+                rescan_monitors(app, Some(device_id));
             }
         })
-        .expect("failed to insert output power availability monitor");
+        .expect("failed to insert the watch for monitors");
 
-    let mut drm_tokens = Vec::with_capacity(drm_notifiers.len());
     for (gpu_index, drm_notifier) in drm_notifiers.into_iter().enumerate() {
-        let token = event_loop
-            .handle()
-            .insert_source(drm_notifier, move |event, metadata, app| match event {
-                DrmEvent::VBlank(crtc) => on_vblank(app, gpu_index, crtc, metadata.as_ref()),
-                DrmEvent::Error(err) => tracing::error!("drm event: error {err:?}"),
-            })
-            .expect("failed to insert drm notifier");
-        drm_tokens.push(token);
+        watch_gpu(&mut app, gpu_index, drm_notifier).expect("failed to insert drm notifier");
     }
 
     tracing::info!("session ready: outputs active; use the configured Quit chord to exit");
@@ -894,9 +892,69 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
     app.idle_service.take();
     // Notifiers retain the DRM device. Release them before the backend drops
     // its outputs/devices, while the session notifier still owns the seat.
-    for token in drm_tokens {
+    for token in std::mem::take(&mut app.driver.drm_tokens) {
         event_loop.handle().remove(token);
     }
+}
+
+fn watch_gpu(
+    app: &mut TtyApp,
+    gpu_index: usize,
+    notifier: smithay::backend::drm::DrmDeviceNotifier,
+) -> Result<(), String> {
+    let token = app
+        .driver
+        .loop_handle
+        .insert_source(notifier, move |event, metadata, app| match event {
+            DrmEvent::VBlank(crtc) => on_vblank(app, gpu_index, crtc, metadata.as_ref()),
+            DrmEvent::Error(err) => tracing::error!("drm event: error {err:?}"),
+        })
+        .map_err(|err| err.to_string())?;
+    app.driver.drm_tokens.push(token);
+    Ok(())
+}
+
+/// Take in monitors that were plugged in and let go of those that were pulled
+/// out.
+fn rescan_monitors(app: &mut TtyApp, device: Option<libc::dev_t>) {
+    let driver = &mut app.driver;
+    let found = driver.backend.rescan(&driver.output_config, device);
+    if let Some((gpu_index, notifier)) = found.notifier
+        && let Err(err) = watch_gpu(app, gpu_index, notifier)
+    {
+        tracing::error!("tty: no frames from a new GPU: {err}");
+    }
+    let now = crate::frame_clock::monotonic_now();
+    // One that kept its place may still have been set up anew.
+    for output in app.driver.backend.outputs().cloned().collect::<Vec<_>>() {
+        let changed = found
+            .changes
+            .iter()
+            .any(|change| change.after.output == output);
+        let interval = app.driver.backend.refresh_interval_for_output(&output);
+        let vrr = app.driver.backend.output_vrr_active(&output);
+        let frames = app
+            .driver
+            .output_frames
+            .entry(output.clone())
+            .or_insert_with(|| OutputFrameState::new(interval));
+        if changed {
+            frames.replace_clock(interval);
+        }
+        frames.set_vrr(vrr);
+        app.driver.recover_output_frame(&output, now);
+    }
+    // Those that went wait for their return.
+    for output in app.driver.output_frames.keys().cloned().collect::<Vec<_>>() {
+        if !app.driver.backend.output_dpms_enabled(&output) {
+            app.driver.recover_output_frame(&output, now);
+        }
+    }
+    if let Err(err) = app.outputs_changed(&found.changes) {
+        tracing::error!("tty: could not follow the monitors: {err}");
+    }
+    app.notify_output_management();
+    app.request_redraw();
 }
 
 fn presentation_time(metadata: Option<&DrmEventMetadata>) -> Option<Duration> {
@@ -913,7 +971,8 @@ fn on_vblank(
     metadata: Option<&DrmEventMetadata>,
 ) {
     let Some(output) = app.driver.backend.output_for_crtc(gpu_index, crtc).cloned() else {
-        tracing::warn!("vblank received for unknown CRTC {crtc:?}");
+        // Its monitor was unplugged with a frame on the way.
+        tracing::debug!("vblank received for unknown CRTC {crtc:?}");
         return;
     };
     let presented = presentation_time(metadata);
@@ -1169,6 +1228,7 @@ fn apply_runtime_config(app: &mut TtyApp, reload: crate::config::ConfigReload) {
             app.apply_common_config(&config);
             app.driver.physical_input.reload(&app.settings.input);
 
+            app.driver.output_config = config.outputs.clone();
             if app.driver.pause_reasons.any() {
                 app.driver.pending_output_config = Some(config.outputs);
             } else {
@@ -1732,6 +1792,7 @@ fn handle_system_sleep(app: &mut TtyApp, preparing: bool) {
 /// Catches up on what waited for the session to be neither paused by a VT
 /// switch nor asleep.
 fn finish_resume(app: &mut TtyApp) {
+    rescan_monitors(app, None);
     if let Some(outputs) = app.driver.pending_output_config.take() {
         apply_tty_output_config(app, &outputs);
     }

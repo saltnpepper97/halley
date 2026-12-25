@@ -97,7 +97,10 @@ pub fn init_wayland_listener<D: SessionDriver>(
     event_loop
         .handle()
         .insert_source(listening_socket, move |client_stream, _, session| {
-            let permissions = crate::wayland::permissions::Permissions::for_socket(&client_stream);
+            let permissions =
+                crate::wayland::permissions::Permissions::for_socket(&client_stream, |name| {
+                    session.launch.environment().get(name)
+                });
             if let Err(err) = session.wayland.display_handle.insert_client(
                 client_stream,
                 Arc::new(ClientState {

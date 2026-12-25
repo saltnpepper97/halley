@@ -383,8 +383,12 @@ impl<D: SessionDriver> Session<D> {
             )
             .map(Some),
         };
-        let Ok(sync) = result else {
-            return;
+        let sync = match result {
+            Ok(sync) => sync,
+            Err(err) => {
+                tracing::warn!("screencopy of {:?} failed: {err}", copy.output().name());
+                return;
+            }
         };
         if copy.with_damage {
             copy.send_full_damage();

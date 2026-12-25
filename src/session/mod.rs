@@ -19,6 +19,7 @@ mod buffer_release;
 mod carry;
 #[path = "windows/closing.rs"]
 pub(crate) mod closing;
+pub(crate) mod commands;
 #[path = "protocol/commit_timing.rs"]
 mod commit_timing;
 #[path = "startup/config_source.rs"]

@@ -105,6 +105,9 @@ These are the default keys:
 | `browse` | Browse windows out of sight; press again to leave |
 | `bring-back` | Send a brought window back |
 
+`halleyctl browse bring app:firefox` brings a window without opening the mosaic; see
+[Window control](window-control.md#tiling-browse-and-carry).
+
 ## Configuration
 
 ```rune
