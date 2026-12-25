@@ -1146,7 +1146,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "halley"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "halley-cli"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "halley-config",
  "halley-ipc",
@@ -1193,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "halley-config"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "halley-core",
  "regex",
