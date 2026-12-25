@@ -88,11 +88,8 @@ impl<D: SessionDriver> Handler for Session<D> {
     }
 }
 impl<D: SessionDriver> ImageCaptureSourceHandler for Session<D> {
-    fn source_destroyed(&mut self, source: ImageCaptureSource) {
-        self.wayland
-            .ext_image_copy_capture_state
-            .stop_source(&source);
-    }
+    // Captures go on without the object they were made from.
+    fn source_destroyed(&mut self, _source: ImageCaptureSource) {}
 }
 impl<D: SessionDriver> OutputCaptureSourceHandler for Session<D> {
     fn output_capture_source_state(&mut self) -> &mut OutputCaptureSourceState {

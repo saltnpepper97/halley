@@ -18,10 +18,14 @@ All notable changes to this project will be documented in this file.
   for programs started after a reload.
 
 ### Changed
+- Give the titlebar button that picks a window up a bag as its icon, instead of an
+  arrow.
 - `tiling.min-width` is now 440 instead of 480, so that six tiles fit on a
   1920x1080 monitor.
 
 ### Fixed
+- Screenshots with current versions of `grim`, and other tools that let go of
+  their capture source early, no longer fail.
 - Apply a new monitor position in the config right away again. Since 0.10.0 it
   waited for a restart.
 
