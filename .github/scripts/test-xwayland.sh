@@ -92,6 +92,7 @@ cases=(
     tiling::a_tile_sent_back_to_another_monitor_lands_on_top_there
     tiling::a_dropped_window_comes_back_the_way_it_was
     tiling::tiles_step_back_for_a_window_that_covers_the_monitor
+    tiling::a_new_window_floats_on_top_of_one_that_covers_the_monitor
     tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it
     window_animations::windows_rise_and_sink
     window_animations::windows_unfold_and_fold

@@ -322,12 +322,26 @@ pub(super) fn arrive_floating<D: SessionDriver>(session: &mut Session<D>, id: Wi
     settle_floating(session, id, false);
 }
 
-/// Whether a fullscreen window hides the tiles of a workspace, so that a new
-/// one would not be seen.
-fn under_fullscreen<D: SessionDriver>(session: &Session<D>, place: &Place) -> bool {
-    session.workspaces.showing(&place.0) == place.1
-        && travel::output_named(session, &place.0)
-            .is_some_and(|output| travel::fullscreen_on(session, &output).is_some())
+/// Whether another window hides the tiles of a workspace, so that a new one
+/// would not be seen. One that is still on its way to fullscreen or maximized
+/// counts, since the tiles are already fading away for it.
+fn covered<D: SessionDriver>(
+    session: &Session<D>,
+    place: &Place,
+    newcomer: Option<&WlSurface>,
+) -> bool {
+    if session.workspaces.showing(&place.0) != place.1 {
+        return false;
+    }
+    let maximized = session
+        .maximize
+        .surface_on(&place.0, place.1)
+        .filter(|surface| session.maximize.contains(surface));
+    session
+        .fullscreen
+        .covering_output(&place.0)
+        .chain(maximized)
+        .any(|surface| Some(surface) != newcomer)
 }
 
 /// Let a window that is not a tile any more be what it was before.
@@ -421,7 +435,7 @@ pub(super) fn opening_size<D: SessionDriver>(
         None => crate::wayland::focus::selected_output(&session.wayland)?.name(),
     };
     let place = (output.clone(), destination.on(session, &output));
-    if !in_sight(session, &place) || under_fullscreen(session, &place) {
+    if !in_sight(session, &place) || covered(session, &place, None) {
         return None;
     }
     let newcomer = WindowId::new(u64::MAX);
@@ -447,8 +461,8 @@ pub(crate) fn opened<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
     let hidden = session
         .windows
         .record(id)
-        .and_then(|record| place_of(session, record))
-        .is_some_and(|place| under_fullscreen(session, &place));
+        .and_then(|record| Some((place_of(session, record)?, &record.surface)))
+        .is_some_and(|(place, surface)| covered(session, &place, Some(surface)));
     if !hidden {
         arrive(session, id);
     }

@@ -228,6 +228,27 @@ fn immersive_presentation_excludes_parked_and_maximize() {
 }
 
 #[test]
+fn a_window_covers_its_output_from_the_moment_it_is_asked_to() {
+    let mut entry = test_entry(true);
+    assert!(entry_covers_output(&entry, "DP-1"));
+    assert!(!entry_covers_output(&entry, "DP-2"));
+
+    // On its way in, and then out.
+    entry.active = false;
+    assert!(entry_covers_output(&entry, "DP-1"));
+    entry.active = true;
+    entry.desired = false;
+    assert!(!entry_covers_output(&entry, "DP-1"));
+
+    entry.desired = true;
+    entry.presentation_paused = true;
+    assert!(!entry_covers_output(&entry, "DP-1"));
+    entry.presentation_paused = false;
+    entry.offstage = true;
+    assert!(!entry_covers_output(&entry, "DP-1"));
+}
+
+#[test]
 fn parked_fullscreen_releases_only_output_presentation_ownership() {
     let mut entry = test_entry(true);
     let restore_geometry = Rectangle::new((240, 160).into(), (1280, 720).into());

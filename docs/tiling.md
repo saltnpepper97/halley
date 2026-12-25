@@ -32,6 +32,10 @@ There is a limit, so that every tile stays big enough to work in: at most
 does not fit opens floating on top of the tiles, and nothing that is already
 there moves.
 
+While a window is maximized or fullscreen, new windows open floating on top of
+it, and it stays as it is. They keep floating afterwards; `Mod+Shift+G` gives one
+a tile.
+
 These always float: dialogs, pop-ups, [pinned](field.md) windows and windows of
 one fixed size. The `tile` [window rule](window-rules.md) decides for an app.
 

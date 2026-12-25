@@ -661,6 +661,39 @@ fn tiles_step_back_for_a_window_that_covers_the_monitor() {
 
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_new_window_floats_on_top_of_one_that_covers_the_monitor() {
+    for key in [MAXIMIZE, FULLSCREEN] {
+        let mut desk = Desk::new();
+        let full = u32::MAX;
+        desk.open("green", [0, full, 0, full]);
+        desk.tap(TILING);
+        let tile = desk.rect(GREEN);
+        desk.tap(key);
+        desk.settle();
+
+        desk.open("red", [full, 0, 0, full]);
+        desk.settle();
+        assert!(desk.drawn(RED) && desk.drawn(GREEN));
+        let red = desk.fixture.window("red");
+        assert!(red.focused && !red.tiled);
+
+        // It keeps floating, and the other returns to its tile.
+        let green = desk.fixture.window("green").id;
+        desk.focus(green);
+        desk.tap(key);
+        desk.settle();
+        assert!(!desk.fixture.window("red").tiled);
+        assert!(desk.fixture.window("green").tiled);
+        // The user can still give it a tile.
+        desk.focus(red.id);
+        desk.tap(TOGGLE);
+        assert!(desk.fixture.window("red").tiled);
+        assert!(desk.rect(GREEN)[2] < tile[2] || desk.rect(GREEN)[3] < tile[3]);
+    }
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
 fn old_contents_fade_into_the_new_size() {
     let mut desk = Desk::with(
         "tiling:\n  min-width 150\n  min-height 100\n  duration-ms 1200\n  curve \"linear\"\nend\n",
