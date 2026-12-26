@@ -380,6 +380,32 @@ fn the_drawer_leaves_one_monitor_for_another_and_stays_as_open_as_it_was() {
 }
 
 #[test]
+fn opening_or_hiding_it_over_a_covered_monitor_goes_for_the_others_too() {
+    for cover in [Cover::Maximized, Cover::Fullscreen] {
+        let mut state = CarryState::default();
+        state.strip_mut("covered").cover = cover;
+        state.strip_mut("free");
+        let shows = |state: &CarryState, output| state.strip(output).unwrap().wants_shown();
+        // What covers a monitor only hides it there.
+        assert!(!shows(&state, "covered") && shows(&state, "free"));
+
+        state.set_shown("covered", true);
+        assert!(shows(&state, "covered") && shows(&state, "free"));
+        state.set_shown("covered", false);
+        assert!(!shows(&state, "covered") && !shows(&state, "free"));
+        state.set_shown("covered", true);
+        assert!(shows(&state, "covered") && shows(&state, "free"));
+
+        // Hidden on the free one, it is not still open over the other.
+        state.set_shown("free", false);
+        assert!(!shows(&state, "covered") && !shows(&state, "free"));
+        // Opened there, it does not go over what covers the other.
+        state.set_shown("free", true);
+        assert!(!shows(&state, "covered") && shows(&state, "free"));
+    }
+}
+
+#[test]
 fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
     let mut state = CarryState::default();
     let id = WindowId::new(1);
