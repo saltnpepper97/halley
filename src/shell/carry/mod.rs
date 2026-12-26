@@ -248,8 +248,8 @@ impl CarryState {
         self.on.as_deref() == Some(output)
     }
 
-    /// Open or hide the drawer. That goes for every monitor it is taken to,
-    /// unless it only opens over what covers this one.
+    /// Open or hide the drawer because the user said so. That goes for every
+    /// monitor it is taken to, also when something covers this one.
     pub(crate) fn set_shown(&mut self, output: &str, shown: bool) {
         let strip = self.strip_mut(output);
         if shown {
@@ -257,11 +257,10 @@ impl CarryState {
         } else {
             strip.hide();
         }
-        if strip.cover == Cover::None {
-            for strip in self.strips.values_mut() {
-                strip.open = shown;
-                strip.lingering = None;
-            }
+        for strip in self.strips.values_mut() {
+            strip.open = shown;
+            strip.peek &= shown;
+            strip.lingering = None;
         }
     }
 

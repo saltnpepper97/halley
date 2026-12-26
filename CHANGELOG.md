@@ -28,6 +28,9 @@ All notable changes to this project will be documented in this file.
 - Turn a maximized window into a tile in one movement. It first shrank to its
   floating size and then grew again.
 - Show the cursor when Browse opens over a game that hides and holds the mouse.
+- Keep the carry drawer hidden on the other monitors after hiding it over a
+  maximized or fullscreen window, and open after opening it there. It only
+  changed on that monitor.
 
 ## [0.10.2] - 2026-12-25
 

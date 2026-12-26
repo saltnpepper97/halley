@@ -77,7 +77,8 @@ nothing in the drawer there is no handle.
 
 The drawer hides itself while a window is maximized or fullscreen and comes back
 afterwards. In fullscreen the handle only shows when the mouse is near that edge.
-If you hide the drawer yourself, it stays hidden until you open it.
+If you hide the drawer yourself, on any monitor, it stays hidden on all of them until
+you open it. That also goes for hiding it over a maximized or fullscreen window.
 
 The handle lights up when a carried window wants your attention, and its
 thumbnail gets the [attention colour](decorations.md). With
