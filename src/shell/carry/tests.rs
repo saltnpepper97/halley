@@ -10,9 +10,10 @@ fn place() -> Place {
 
 struct Drawer {
     here: bool,
+    open: bool,
     strip: Strip,
     units: Vec<Unit>,
-    cover: Cover,
+    fullscreen: bool,
     choosing: bool,
     config: Carry,
     pointer: Option<Point<f64, Physical>>,
@@ -24,9 +25,10 @@ impl Drawer {
     fn with(count: u64) -> Self {
         let mut drawer = Self {
             here: true,
+            open: true,
             strip: Strip::default(),
             units: Vec::new(),
-            cover: Cover::None,
+            fullscreen: false,
             choosing: false,
             config: Carry::default(),
             pointer: None,
@@ -54,9 +56,10 @@ impl Drawer {
     fn frame(&mut self) {
         self.strip.arrange(Arrangement {
             here: self.here,
+            open: self.open,
             units: &self.units,
             place: place(),
-            cover: self.cover,
+            fullscreen: self.fullscreen,
             choosing: self.choosing,
             pointer: self.pointer,
             selected: self.selected,
@@ -143,39 +146,47 @@ fn a_window_starts_where_it_was_and_ends_in_the_drawer() {
 #[test]
 fn hiding_and_showing_midway_never_jumps() {
     let mut drawer = Drawer::with(5);
-    assert_smooth(&mut drawer, |drawer| drawer.strip.hide());
+    assert_smooth(&mut drawer, |drawer| drawer.open = false);
     assert!(!drawer.on_screen());
-    drawer.strip.show();
+    drawer.open = true;
     drawer.after(40);
-    assert_smooth(&mut drawer, |drawer| drawer.strip.hide());
+    assert_smooth(&mut drawer, |drawer| drawer.open = false);
     assert!(!drawer.on_screen());
     assert!(drawer.strip.visible(drawer.now), "the handle stays");
 }
 
 #[test]
-fn a_covered_monitor_hides_the_drawer_until_it_is_uncovered() {
+fn a_window_going_fullscreen_closes_the_drawer_once() {
+    let (game, video) = (WindowId::new(1), WindowId::new(2));
+    let mut state = CarryState::default();
+    assert!(!state.close_for_fullscreen(&[]) && state.is_open());
+    assert!(state.close_for_fullscreen(&[(game, true)]) && !state.is_open());
+
+    // Opened over it, it stays, also when the game is out of sight for a while.
+    state.set_open(true);
+    for seen in [true, false, true] {
+        assert!(!state.close_for_fullscreen(&[(game, seen)]) && state.is_open());
+    }
+    // It is not brought back or closed by the game leaving fullscreen.
+    assert!(!state.close_for_fullscreen(&[]) && state.is_open());
+    assert!(state.close_for_fullscreen(&[(game, true)]) && !state.is_open());
+    assert!(!state.close_for_fullscreen(&[]) && !state.is_open());
+
+    // One that goes fullscreen elsewhere is not in the way, nor on coming to it.
+    state.set_open(true);
+    assert!(!state.close_for_fullscreen(&[(video, false)]) && state.is_open());
+    assert!(!state.close_for_fullscreen(&[(video, true)]) && state.is_open());
+    // Another one is.
+    assert!(state.close_for_fullscreen(&[(video, false), (game, true)]) && !state.is_open());
+}
+
+#[test]
+fn the_drawer_can_be_open_over_a_fullscreen_window() {
     let mut drawer = Drawer::with(2);
-    drawer.cover = Cover::Maximized;
-    drawer.settle();
-    assert!(!drawer.on_screen());
-    drawer.strip.show();
-    drawer.settle();
-    assert!(drawer.on_screen(), "opened over it");
-    drawer.cover = Cover::None;
+    drawer.fullscreen = true;
     drawer.settle();
     assert!(drawer.on_screen());
-    drawer.cover = Cover::Fullscreen;
-    drawer.settle();
-    assert!(!drawer.on_screen(), "a new cover hides it again");
-
-    // Hidden by hand, it stays hidden.
-    drawer.cover = Cover::None;
-    drawer.frame();
-    drawer.strip.hide();
-    drawer.settle();
-    drawer.cover = Cover::Maximized;
-    drawer.settle();
-    drawer.cover = Cover::None;
+    drawer.open = false;
     drawer.settle();
     assert!(!drawer.on_screen());
 }
@@ -195,7 +206,8 @@ fn the_handle_shows_only_with_something_in_the_drawer() {
     assert_eq!(opacity(&drawer), Some(bright));
 
     // Under a fullscreen window it needs the mouse at the edge.
-    drawer.cover = Cover::Fullscreen;
+    drawer.fullscreen = true;
+    drawer.open = false;
     drawer.pointer = Some((2550.0, 30.0).into());
     drawer.settle();
     assert_eq!(opacity(&drawer), Some(bright));
@@ -206,7 +218,7 @@ fn the_handle_shows_only_with_something_in_the_drawer() {
     assert_eq!(drawer.hit(edge), None);
     assert!(!drawer.strip.visible(drawer.now));
 
-    drawer.cover = Cover::None;
+    drawer.fullscreen = false;
     drawer.units.clear();
     drawer.settle();
     assert_eq!(opacity(&drawer), None);
@@ -217,7 +229,7 @@ fn the_handle_shows_only_with_something_in_the_drawer() {
 fn without_a_handle_only_attention_shows_it_for_a_while() {
     let mut drawer = Drawer::with(1);
     drawer.config.handle = false;
-    drawer.strip.hide();
+    drawer.open = false;
     drawer.settle();
     assert!(drawer.strip.handle(drawer.now).is_none());
     drawer.units[0].urgent = true;
@@ -321,29 +333,25 @@ fn arrow_keys_move_within_and_between_columns() {
 #[test]
 fn a_drawer_that_opened_by_itself_hides_again_after_a_while() {
     let mut drawer = Drawer::with(3);
-    drawer.strip.hide();
+    drawer.open = false;
     drawer.after(20);
     assert!(drawer.strip.sliding_out(drawer.now));
     drawer.settle();
     assert!(!drawer.strip.sliding_out(drawer.now));
-    drawer.strip.show();
-    let until = drawer.now + Duration::from_millis(1500);
-    drawer.strip.linger(until);
-    drawer.after(1499);
-    assert!(!drawer.strip.lingered(drawer.now));
-    drawer.after(1);
-    assert!(drawer.strip.lingered(drawer.now));
-    // Opened by the user meanwhile, it stays.
-    drawer.strip.show();
-    assert!(!drawer.strip.lingering());
 
-    // Something covering the monitor ends it too.
-    drawer.strip.linger(until);
-    drawer.cover = Cover::Maximized;
-    drawer.settle();
-    drawer.cover = Cover::None;
-    drawer.settle();
-    assert!(!drawer.strip.shown() && !drawer.strip.lingering());
+    let ms = Duration::from_millis;
+    let mut state = CarryState::default();
+    state.set_open(true);
+    state.linger(ms(1500));
+    assert!(!state.lingered(ms(1499)) && state.lingered(ms(1500)));
+    // Opened by the user meanwhile, it stays.
+    state.set_open(true);
+    assert!(!state.lingering() && !state.lingered(ms(1500)));
+
+    // A window going fullscreen ends it too.
+    state.linger(ms(1500));
+    state.close_for_fullscreen(&[(WindowId::new(1), true)]);
+    assert!(!state.is_open() && !state.lingering());
 }
 
 #[test]
@@ -360,49 +368,8 @@ fn the_drawer_leaves_one_monitor_for_another_and_stays_as_open_as_it_was() {
     assert!(drawer.on_screen());
 
     let mut state = CarryState::default();
-    let now = Duration::ZERO;
     assert!(state.follow("one") && !state.follow("one") && state.follow("two"));
     assert!(state.is_on("two") && !state.is_on("one"));
-    state.strip_mut("one");
-    state.set_shown("two", false);
-    assert!(!state.strip("one").unwrap().open);
-    assert!(!state.strip_mut("three").open, "a new monitor too");
-    state.set_shown("one", true);
-    assert!(state.strips.values().all(|strip| strip.open));
-
-    // Opened by itself for a moment, it does not stay open elsewhere.
-    state.set_shown("one", false);
-    state.strip_mut("two").show();
-    state.strip_mut("two").linger(now);
-    assert_eq!(state.lingered(now), ["two"]);
-    state.strip_mut("two").hide();
-    assert!(!state.strip("one").unwrap().open);
-}
-
-#[test]
-fn opening_or_hiding_it_over_a_covered_monitor_goes_for_the_others_too() {
-    for cover in [Cover::Maximized, Cover::Fullscreen] {
-        let mut state = CarryState::default();
-        state.strip_mut("covered").cover = cover;
-        state.strip_mut("free");
-        let shows = |state: &CarryState, output| state.strip(output).unwrap().wants_shown();
-        // What covers a monitor only hides it there.
-        assert!(!shows(&state, "covered") && shows(&state, "free"));
-
-        state.set_shown("covered", true);
-        assert!(shows(&state, "covered") && shows(&state, "free"));
-        state.set_shown("covered", false);
-        assert!(!shows(&state, "covered") && !shows(&state, "free"));
-        state.set_shown("covered", true);
-        assert!(shows(&state, "covered") && shows(&state, "free"));
-
-        // Hidden on the free one, it is not still open over the other.
-        state.set_shown("free", false);
-        assert!(!shows(&state, "covered") && !shows(&state, "free"));
-        // Opened there, it does not go over what covers the other.
-        state.set_shown("free", true);
-        assert!(!shows(&state, "covered") && shows(&state, "free"));
-    }
 }
 
 #[test]
@@ -420,9 +387,10 @@ fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
         for output in ["one", "two"] {
             state.strip_mut(output).arrange(Arrangement {
                 here: output == "two",
+                open: true,
                 units: &units,
                 place: place(),
-                cover: Cover::None,
+                fullscreen: false,
                 choosing: false,
                 pointer: None,
                 selected: None,
@@ -442,19 +410,15 @@ fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
 
 #[test]
 fn choosing_shows_a_hidden_drawer_and_leaves_it_as_it_was() {
-    for (cover, open) in [
-        (Cover::None, false),
-        (Cover::None, true),
-        (Cover::Fullscreen, true),
-    ] {
+    for (fullscreen, open) in [(false, false), (false, true), (true, true)] {
         let mut drawer = Drawer::with(2);
         if !open {
-            drawer.strip.hide();
+            drawer.open = false;
         }
-        drawer.cover = cover;
+        drawer.fullscreen = fullscreen;
         drawer.settle();
         let before = drawer.strip.shown();
-        assert_eq!(before, open && cover == Cover::None);
+        assert_eq!(before, open);
         drawer.choosing = true;
         assert_smooth(&mut drawer, |_| {});
         assert!(drawer.strip.shown());

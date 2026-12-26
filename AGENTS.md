@@ -81,8 +81,12 @@ update this section in the same branch so it always describes Halley as it is.
 - **A hard limit:** A full drawer refuses with a shake and never puts anything
   out to make room.
 - **Opens by choice:** The drawer opens by a click, a pull or a key, never by
-  hovering. An empty one shows nothing at all. It hides itself for maximized
-  and fullscreen windows.
+  hovering. An empty one shows nothing at all. Open or hidden is one choice for
+  every monitor, and only the user changes it.
+- **Going fullscreen closes it, once:** A window that goes fullscreen where the
+  drawer is closes it, on every monitor, as if the user had. Nothing opens it again
+  by itself. Opened over a fullscreen window, it stays open through switching
+  windows, workspaces and monitors. A maximized window never closes it.
 - **Fullscreen and maximized stay:** A window put down lands on top of one that
   covers the monitor, which stays as it is.
 - **Units:** A window and its dialogs are carried as one.

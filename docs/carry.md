@@ -55,7 +55,8 @@ you want more out, then hides again. Pressing the key again while it is still
 moving brings the windows out sooner.
 
 A fullscreen or maximized window stays as it is, and what you put down lands on
-top of it. The drawer stays hidden there, so the window comes out at once.
+top of it. Over a fullscreen one a hidden drawer does not open first, so the window
+comes out at once.
 
 ## Closing
 
@@ -75,10 +76,13 @@ A thin line at the edge of every monitor shows that you are carrying something.
 Click it, or pull it, to hide or open the drawer there. Hovering never opens it. With
 nothing in the drawer there is no handle.
 
-The drawer hides itself while a window is maximized or fullscreen and comes back
-afterwards. In fullscreen the handle only shows when the mouse is near that edge.
-If you hide the drawer yourself, on any monitor, it stays hidden on all of them until
-you open it. That also goes for hiding it over a maximized or fullscreen window.
+The drawer is open or hidden on all monitors alike, and stays that way until you change
+it. Maximized windows make no difference.
+
+A window that goes fullscreen where the drawer is closes it, as if you had hidden it
+yourself. After that you can open it over the fullscreen window too, and it stays open.
+It does not open again by itself when you leave fullscreen. Over a fullscreen window the
+handle only shows when the mouse is near that edge.
 
 The handle lights up when a carried window wants your attention, and its
 thumbnail gets the [attention colour](decorations.md). With

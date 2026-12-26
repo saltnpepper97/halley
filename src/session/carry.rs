@@ -22,7 +22,7 @@ use super::travel::{
 };
 use super::{Session, SessionDriver, parking, workspaces};
 use crate::animation::motion;
-use crate::shell::carry::{Arrangement, Call, Called, Cover, Dragged, Hit, Place, Unit};
+use crate::shell::carry::{Arrangement, Call, Called, Dragged, Hit, Place, Unit};
 use crate::window::records::WindowRecord;
 
 fn carry_motion<D: SessionDriver>(session: &Session<D>) -> halley_config::AnimationMotion {
@@ -110,6 +110,22 @@ fn follow<D: SessionDriver>(session: &mut Session<D>) {
     }
 }
 
+/// Close the drawer for a window that goes fullscreen on the monitor it is on.
+fn close_for_fullscreen<D: SessionDriver>(session: &mut Session<D>) {
+    let Some(output) = crate::wayland::focus::selected_output(&session.wayland).map(Output::name)
+    else {
+        return;
+    };
+    let windows = session
+        .fullscreen
+        .fullscreen_windows(&output)
+        .filter_map(|(surface, seen)| Some((session.windows.id_for_surface(surface)?, seen)))
+        .collect::<Vec<_>>();
+    if session.shell.carry.close_for_fullscreen(&windows) {
+        session.request_redraw();
+    }
+}
+
 /// Lay the drawer out on a monitor for the next frame. Returns whether it is still
 /// moving.
 pub(super) fn refresh<D: SessionDriver>(
@@ -119,29 +135,24 @@ pub(super) fn refresh<D: SessionDriver>(
 ) -> bool {
     adopt_orphans(session);
     follow(session);
+    close_for_fullscreen(session);
     let name = output.name();
     let units = units(session);
+    if units.is_empty() {
+        // The next thing picked up starts afresh.
+        session.shell.carry.set_open(true);
+    }
     if units.is_empty() && session.shell.carry.strip(&name).is_none() {
         return false;
     }
     let Some(screen) = session.wayland.space.output_geometry(output) else {
         return false;
     };
-    let cover = if session.fullscreen.presents_immersive_on_output(output) {
-        Cover::Fullscreen
-    } else if session
-        .maximize
-        .surface_on(&name, session.workspaces.showing(&name))
-        .is_some()
-    {
-        Cover::Maximized
-    } else {
-        Cover::None
-    };
+    let fullscreen = session.fullscreen.presents_immersive_on_output(output);
     let screen_rect = Rectangle::from_size(screen.size.to_physical(1));
     let place = Place {
         side: session.settings.carry.side_on(&name),
-        usable: if cover == Cover::Fullscreen {
+        usable: if fullscreen {
             screen_rect
         } else {
             layer_map_for_output(output)
@@ -167,12 +178,14 @@ pub(super) fn refresh<D: SessionDriver>(
         browsed.filter(|id| units.iter().any(|unit| unit.id == *id))
     });
     let here = session.shell.carry.is_on(&name);
+    let open = session.shell.carry.is_open();
     let strip = session.shell.carry.strip_mut(&name);
     strip.arrange(Arrangement {
         here,
+        open,
         units: &units,
         place,
-        cover,
+        fullscreen,
         choosing,
         pointer,
         selected,
@@ -520,9 +533,9 @@ fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called)
     if !allowed(session) || is_empty(session) {
         return;
     }
-    // The drawer stays hidden there, so there is nothing to wait for.
+    // Nothing opens over a fullscreen window by itself, so there is no wait.
     if output_named(session, drawer)
-        .is_some_and(|output| travel::covering_on(session, &output).is_some())
+        .is_some_and(|output| session.fullscreen.presents_immersive_on_output(&output))
     {
         bring_out(session, drawer, what);
         return;
@@ -541,25 +554,27 @@ fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called)
         last = last.max(call.at);
         waiting = true;
     }
-    let strip = carry.strip_mut(drawer);
+    let shown = carry.strip(drawer).is_some_and(|strip| strip.shown());
     let at = if waiting {
         last + opening / 2
-    } else if strip.shown() {
-        if strip.lingering() {
-            strip.linger(now + linger);
+    } else if shown {
+        if carry.lingering() {
+            carry.linger(now + linger);
         }
         bring_out(session, drawer, what);
         return;
     } else {
         // Seen a moment ago, it needs no second look.
-        let seen = strip.sliding_out(now);
-        strip.show();
+        let seen = carry
+            .strip(drawer)
+            .is_some_and(|strip| strip.sliding_out(now));
+        carry.set_open(true);
         let at = now + if seen { opening / 2 } else { opening + pause };
-        strip.linger(at + linger);
+        carry.linger(at + linger);
         at
     };
-    if strip.lingering() {
-        strip.linger(at + linger);
+    if carry.lingering() {
+        carry.linger(at + linger);
     }
     carry.calls.push(Call {
         what,
@@ -598,14 +613,12 @@ pub(super) fn tick<D: SessionDriver>(session: &mut Session<D>, now: Duration) {
         }
         session.request_redraw();
     }
-    for drawer in session.shell.carry.lingered(now) {
-        // Not from under the mouse.
-        if session.shell.carry.dragged.is_some()
-            || hit(session).is_some_and(|(output, _)| output.name() == drawer)
-        {
-            continue;
-        }
-        session.shell.carry.strip_mut(&drawer).hide();
+    // Not from under the mouse.
+    if session.shell.carry.lingered(now)
+        && session.shell.carry.dragged.is_none()
+        && hit(session).is_none_or(|(output, _)| !session.shell.carry.is_on(&output.name()))
+    {
+        session.shell.carry.set_open(false);
         session.request_redraw();
     }
     if session
@@ -686,7 +699,7 @@ pub(super) fn is_shown<D: SessionDriver>(session: &Session<D>, output: &str) -> 
 
 /// Hide the drawer, or show it. Hiding it counts as having seen it.
 fn set_shown<D: SessionDriver>(session: &mut Session<D>, output: &str, shown: bool) {
-    session.shell.carry.set_shown(output, shown);
+    session.shell.carry.set_open(shown);
     if !shown {
         if session.shell.carry.selected_on(output).is_some() {
             session.shell.carry.selecting = None;
