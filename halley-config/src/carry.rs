@@ -41,6 +41,11 @@ pub struct Carry {
     /// The thumbnail under the mouse, selected or asking for attention.
     /// `None` uses the border colour of focused windows.
     pub active_border_color: Option<[f32; 3]>,
+    /// The button that closes a carried window, on the thumbnail in use.
+    pub close_button: bool,
+    pub close_button_size: i32,
+    /// Its colour under the mouse. `None` uses the error colour of overlays.
+    pub close_button_hover_color: Option<[f32; 3]>,
     pub handle: bool,
     pub handle_width: i32,
     pub handle_length: i32,
@@ -79,6 +84,9 @@ impl Default for Carry {
             border_width: 3,
             border_color: None,
             active_border_color: None,
+            close_button: true,
+            close_button_size: 22,
+            close_button_hover_color: None,
             handle: true,
             handle_width: 4,
             handle_length: 72,
@@ -127,6 +135,13 @@ pub(crate) fn parse_carry(config: &Reader, sides: BTreeMap<String, CarrySide>) -
         border_width: config.ranged("carry.border-width", defaults.border_width, 0..=16),
         border_color: color("carry.border-colour"),
         active_border_color: color("carry.active-border-colour"),
+        close_button: config.get("carry.close-button", defaults.close_button),
+        close_button_size: config.ranged(
+            "carry.close-button-size",
+            defaults.close_button_size,
+            12..=64,
+        ),
+        close_button_hover_color: color("carry.close-button-hover-colour"),
         handle: config.get("carry.handle", defaults.handle),
         handle_width: config.ranged("carry.handle-width", defaults.handle_width, 1..=32),
         handle_length: config.ranged("carry.handle-length", defaults.handle_length, 8..=1024),
@@ -183,6 +198,9 @@ carry:
   border-width 1
   border-colour "#ff0000"
   active-border-colour "#00ff00"
+  close-button false
+  close-button-size 30
+  close-button-hover-colour "#ff00ff"
   handle false
   handle-width 6
   handle-length 100
@@ -210,6 +228,9 @@ end
                 border_width: 1,
                 border_color: Some([1.0, 0.0, 0.0]),
                 active_border_color: Some([0.0, 1.0, 0.0]),
+                close_button: false,
+                close_button_size: 30,
+                close_button_hover_color: Some([1.0, 0.0, 1.0]),
                 handle: false,
                 handle_width: 6,
                 handle_length: 100,

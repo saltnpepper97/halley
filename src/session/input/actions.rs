@@ -89,7 +89,12 @@ pub(crate) fn dispatch<D: SessionDriver>(
         super::dispatch::SessionControl::Continue => {}
         super::dispatch::SessionControl::Quit => session.show_exit_confirmation(),
         super::dispatch::SessionControl::CloseFocusedWindow => {
-            crate::session::closing::close_focused_on_output(session, action_output.as_deref());
+            // The thumbnail selected in the drawer is what the keyboard is on.
+            let selected =
+                origin == DispatchOrigin::Keyboard && super::super::carry::close_selected(session);
+            if !selected {
+                crate::session::closing::close_focused_on_output(session, action_output.as_deref());
+            }
         }
         super::dispatch::SessionControl::ToggleFullscreen => {
             super::super::toggle_focused_fullscreen(session, action_output.as_deref())

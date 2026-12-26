@@ -791,7 +791,11 @@ fn record_app_id(
 /// Stable identity for a titlebar part, falling back to a fresh `Id` for
 /// windows without a surface (only reachable from one-shot snapshot renders,
 /// which never go through a damage tracker).
-fn titlebar_slot(window: &smithay::desktop::Window, instance: Option<&str>, slot: usize) -> Id {
+pub(super) fn titlebar_slot(
+    window: &smithay::desktop::Window,
+    instance: Option<&str>,
+    slot: usize,
+) -> Id {
     use smithay::wayland::seat::WaylandFocus;
     window
         .wl_surface()

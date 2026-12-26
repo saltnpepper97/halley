@@ -45,6 +45,7 @@ pub mod slot {
     pub const DECAY_CARD: usize = 8;
     pub const DECAY_CARD_FALLBACK: usize = 9;
     pub const DECAY_BORDER: usize = 10;
+    pub const CARRY_CLOSE: usize = 11;
     pub const BORDER_FALLBACK: usize = 48;
     pub const BODY_BORDER_FALLBACK: usize = 56;
 }

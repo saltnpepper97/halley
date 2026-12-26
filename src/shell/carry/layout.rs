@@ -12,6 +12,11 @@ const HANDLE_INSET: i32 = 3;
 const HANDLE_SLACK: i32 = 12;
 /// How far past the edge a hidden drawer rests, so shadows leave with it.
 const HIDDEN_MARGIN: i32 = 32;
+/// Space between the close button and the corner of its thumbnail.
+const CLOSE_INSET: i32 = 6;
+/// How many close buttons must fit along the shorter side of a thumbnail.
+/// On a smaller one a click meant for the window could close it.
+const CLOSE_ROOM: i32 = 3;
 
 /// The part of a monitor the drawer may use.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -251,6 +256,29 @@ fn upright_handle(place: Place, config: &Carry) -> Rectangle<i32, Physical> {
     Rectangle::new(
         (x, place.usable.loc.y + (place.usable.size.h - length) / 2).into(),
         (config.handle_width, length).into(),
+    )
+}
+
+/// The close button in the top right corner of a thumbnail, if it is big enough
+/// for one.
+pub(crate) fn close_button(
+    thumbnail: Rectangle<i32, Physical>,
+    size: i32,
+) -> Option<Rectangle<i32, Physical>> {
+    let room = thumbnail.size.w.min(thumbnail.size.h);
+    (room >= size * CLOSE_ROOM).then(|| {
+        let x = thumbnail.loc.x + thumbnail.size.w - CLOSE_INSET - size;
+        let y = thumbnail.loc.y + CLOSE_INSET;
+        Rectangle::new((x, y).into(), (size, size).into())
+    })
+}
+
+/// Where a click counts as one on the close button. It reaches the corner.
+pub(crate) fn close_hit(button: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+    let slack = Point::from((CLOSE_INSET, CLOSE_INSET));
+    Rectangle::new(
+        button.loc - slack,
+        button.size + (CLOSE_INSET * 2, CLOSE_INSET * 2).into(),
     )
 }
 

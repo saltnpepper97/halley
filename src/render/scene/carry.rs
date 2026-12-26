@@ -6,6 +6,9 @@ use super::picture::{PictureStyle, UnitPicture, border_color, opaque, unit_pictu
 use super::*;
 use crate::render::ui::OverlayCardStyle;
 
+/// How much of the close button its cross takes.
+const CLOSE_GLYPH: f32 = 0.42;
+
 pub(super) struct CarryRenderContext<'a> {
     pub state: &'a crate::shell::carry::CarryState,
     pub config: &'a Carry,
@@ -101,6 +104,18 @@ pub(super) fn carry_elements(
                 .unwrap_or_else(|| border_color(decorations.border_color_focused))
         });
         let mut card = Vec::new();
+        if let Some(close) = thumbnail.close {
+            card.extend(close_button(
+                renderer,
+                &mut renderers,
+                config,
+                style.overlays,
+                &root.window,
+                &output.name(),
+                close,
+                alpha,
+            )?);
+        }
         if let Some(marked) = marked {
             card.extend(super::browse::mark(
                 renderer,
@@ -142,5 +157,74 @@ pub(super) fn carry_elements(
         )?;
         elements.extend(card);
     }
+    Ok(elements)
+}
+
+/// The button that closes a carried window, from front to back.
+#[allow(clippy::too_many_arguments)]
+fn close_button(
+    renderer: &mut GlesRenderer,
+    renderers: &mut crate::render::overlays::preview::OverlayPreviewRenderers<'_>,
+    config: &Carry,
+    overlays: &halley_config::Overlays,
+    window: &smithay::desktop::Window,
+    output: &str,
+    close: crate::shell::carry::CloseButton,
+    alpha: f32,
+) -> Result<Vec<SceneElement>, Box<dyn Error>> {
+    use crate::render::overlays::shell::{resolve_text, resolve_visuals};
+
+    let visuals = resolve_visuals(overlays);
+    let (fill, glyph) = if close.hovered {
+        let fill = config
+            .close_button_hover_color
+            .map_or(visuals.error, Into::into);
+        let glyph = resolve_text(
+            &overlays.palette,
+            halley_config::OverlayColorMode::Auto,
+            fill,
+        );
+        (fill, glyph)
+    } else {
+        (visuals.fill, visuals.text)
+    };
+    let side = (close.rect.size.w as f32 * CLOSE_GLYPH).round() as i32;
+    let inset = (close.rect.size.w - side) / 2;
+    let icon = renderers.titlebar.control_element(
+        renderer,
+        renderers.decoration,
+        crate::render::titlebar::ControlRequest {
+            id: super::windows::titlebar_slot(
+                window,
+                Some(output),
+                crate::render::window_decoration::slot::CARRY_CLOSE,
+            ),
+            control: crate::titlebar::Control::Close,
+            maximized: false,
+            destination: Rectangle::new(
+                close.rect.loc + smithay::utils::Point::from((inset, inset)),
+                (side, side).into(),
+            ),
+            color: halley_config::BorderColor {
+                r: glyph.r,
+                g: glyph.g,
+                b: glyph.b,
+            },
+            alpha,
+        },
+    );
+    let mut elements = Vec::new();
+    elements.extend(icon.map(SceneElement::RoundedTexture));
+    elements.push(SceneElement::UiCard(renderers.ui.overlay_card_element(
+        renderer,
+        close.rect,
+        OverlayCardStyle {
+            content_radius: close.rect.size.w as f32 / 2.0,
+            fill: opaque([fill.r, fill.g, fill.b]),
+            border: opaque([fill.r, fill.g, fill.b]),
+            border_px: 0.0,
+            alpha,
+        },
+    )?));
     Ok(elements)
 }

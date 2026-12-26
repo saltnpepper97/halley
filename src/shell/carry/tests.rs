@@ -437,3 +437,74 @@ fn choosing_shows_a_hidden_drawer_and_leaves_it_as_it_was() {
         assert_eq!(drawer.strip.shown(), before);
     }
 }
+
+fn on_close_button(drawer: &Drawer, index: usize) -> Point<f64, Physical> {
+    let rect = drawer.rects()[index];
+    Point::from((rect.loc.x + rect.size.w - 12, rect.loc.y + 12)).to_f64()
+}
+
+#[test]
+fn only_the_thumbnail_in_use_has_a_close_button() {
+    let mut drawer = Drawer::with(3);
+    let id = WindowId::new;
+    let buttons = |drawer: &Drawer| {
+        let thumbnails = drawer.strip.thumbnails(drawer.now);
+        let with = thumbnails
+            .iter()
+            .filter(|thumbnail| thumbnail.close.is_some());
+        with.map(|thumbnail| thumbnail.id).collect::<Vec<_>>()
+    };
+    assert_eq!(buttons(&drawer), []);
+
+    drawer.pointer = Some(drawer.middle_of(1));
+    drawer.settle();
+    assert_eq!(buttons(&drawer), [id(2)]);
+    assert_eq!(drawer.hit(drawer.middle_of(1)), Some(Hit::Thumbnail(id(2))));
+    let corner = on_close_button(&drawer, 1);
+    assert_eq!(drawer.hit(corner), Some(Hit::Close(id(2))));
+    assert!(
+        !drawer.strip.thumbnails(drawer.now)[0]
+            .close
+            .unwrap()
+            .hovered
+    );
+    drawer.pointer = Some(corner);
+    drawer.settle();
+    assert!(
+        drawer.strip.thumbnails(drawer.now)[0]
+            .close
+            .unwrap()
+            .hovered
+    );
+
+    // The keyboard decides over a mouse that rests somewhere else.
+    drawer.selected = Some(id(3));
+    drawer.settle();
+    assert_eq!(buttons(&drawer), [id(3)]);
+    assert_eq!(
+        drawer.hit(on_close_button(&drawer, 1)),
+        Some(Hit::Thumbnail(id(2)))
+    );
+}
+
+#[test]
+fn no_close_button_while_choosing_or_when_off_or_too_small() {
+    let mut drawer = Drawer::with(2);
+    drawer.selected = Some(WindowId::new(1));
+    drawer.settle();
+    let corner = on_close_button(&drawer, 0);
+    let closes = |drawer: &Drawer| matches!(drawer.hit(corner), Some(Hit::Close(_)));
+    assert!(closes(&drawer));
+
+    drawer.choosing = true;
+    drawer.settle();
+    assert!(!closes(&drawer));
+    drawer.choosing = false;
+    drawer.config.close_button = false;
+    drawer.settle();
+    assert!(!closes(&drawer));
+    drawer.config.close_button = true;
+    drawer.config.close_button_size = 64;
+    drawer.settle();
+    assert!(!closes(&drawer), "it would take up most of the thumbnail");
+}

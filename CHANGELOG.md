@@ -9,6 +9,10 @@ All notable changes to this project will be documented in this file.
   the Field, the zoom, and where every window is on screen. `halleyctl window
   list` has that place too. Until now they only had places in the Field. See
   `docs/scripting.md`.
+- Close carried windows without putting them down: with a button on the thumbnail
+  under the mouse, or with `Mod+Q` on the one selected with the keyboard.
+  `close-button`, `close-button-size` and `close-button-hover-colour` under
+  `carry:` change the button.
 
 ### Changed
 - Turn tiling off when the last window of a workspace closes or goes somewhere

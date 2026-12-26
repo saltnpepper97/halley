@@ -46,6 +46,7 @@ With the keyboard, open the drawer to select in it:
 | `Enter` | Put the selected window down here |
 | `Shift+Enter` | Put everything down, spread out so every titlebar shows |
 | `Backspace` | Send the selected window back where it came from |
+| `Mod+Q` | Close the selected window |
 | `Esc` | Go back to work and leave the drawer open |
 
 If the drawer is hidden when you use `carry-drop` or `carry-scatter`, it opens
@@ -55,6 +56,18 @@ moving brings the windows out sooner.
 
 A fullscreen or maximized window stays as it is, and what you put down lands on
 top of it. The drawer stays hidden there, so the window comes out at once.
+
+## Closing
+
+The thumbnail under the mouse, or selected with the keyboard, has a close button
+in its top right corner. Your key for closing the focused window (`Mod+Q`) closes
+the selected thumbnail instead while you select in the drawer. Resting the mouse
+on one does not change what that key closes.
+
+The window stays in the drawer until its app has closed it. If the app opens a
+dialog first, such as to ask about unsaved changes, the thumbnail gets the
+attention colour: put the window down to answer. Very small thumbnails have no
+button, and neither does the drawer while [Browse](browse.md) is open.
 
 ## The handle
 
@@ -119,6 +132,9 @@ end
 | `border-width` | 0 to 16 | 3 | Border of thumbnails |
 | `border-colour` | hex colour | unfocused border | Its colour |
 | `active-border-colour` | hex colour | focused border | Its colour under the mouse or selected |
+| `close-button` | `true`, `false` | `true` | Whether the thumbnail in use has a close button |
+| `close-button-size` | 12 to 64 | 22 | Its size |
+| `close-button-hover-colour` | hex colour | error colour of [overlays](overlays.md) | Its colour under the mouse |
 | `handle` | `true`, `false` | `true` | Whether the handle is shown |
 | `handle-width` | 1 to 32 | 4 | Thickness of the handle |
 | `handle-length` | 8 to 1024 | 72 | Length of the handle |
