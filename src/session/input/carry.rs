@@ -70,7 +70,7 @@ pub(super) fn pointer_moved<D: SessionDriver>(session: &mut Session<D>) {
     };
     session.shell.carry.press = None;
     match press.hit {
-        Hit::Thumbnail(id) => {
+        Hit::Thumbnail(id) | Hit::Close(id) => {
             carry::drag_out(session, id, &press.output, press.button, press.at);
             if !session.interactions.has_grab() {
                 session

@@ -151,13 +151,14 @@ pub(super) fn refresh<D: SessionDriver>(
         screen: screen_rect.size,
     };
     let pointer = pointer_on(session, output);
-    if session
-        .shell
-        .carry
-        .selected_on(&name)
-        .is_some_and(|id| !units.iter().any(|unit| unit.id == id))
+    let carried = |id: &WindowId| units.iter().any(|unit| unit.id == *id);
+    if let Some(gone) = session.shell.carry.selected_on(&name)
+        && !carried(&gone)
     {
-        session.shell.carry.selecting = None;
+        // One that closed is still in the strip, so the next is known.
+        let strip = session.shell.carry.strip(&name);
+        let next = strip.and_then(|strip| strip.beside(gone)).filter(carried);
+        session.shell.carry.selecting = next.map(|next| (name.clone(), next));
     }
     let selected = session.shell.carry.selected_on(&name);
     let choosing = session.shell.browse.output() == Some(name.as_str());
@@ -759,6 +760,17 @@ pub(super) fn select_key<D: SessionDriver>(session: &mut Session<D>, key: Select
     session.request_redraw();
 }
 
+/// Ask the app of the thumbnail selected with the keyboard to close it. It stays
+/// selected until the window is gone. Returns whether one was selected.
+pub(super) fn close_selected<D: SessionDriver>(session: &mut Session<D>) -> bool {
+    let Some((_, id)) = session.shell.carry.selecting else {
+        return false;
+    };
+    // Even if it has just gone: the key was never meant for another window.
+    super::closing::close(session, id);
+    true
+}
+
 /// A click on the drawer. `was_shown` is whether it was open there before the
 /// click, which brings it to its monitor.
 pub(super) fn click<D: SessionDriver>(
@@ -772,7 +784,12 @@ pub(super) fn click<D: SessionDriver>(
         Hit::Handle => {
             set_shown(session, output, !was_shown);
         }
-        Hit::Thumbnail(id) if button == crate::input::buttons::BTN_RIGHT => send_back(session, id),
+        Hit::Thumbnail(id) | Hit::Close(id) if button == crate::input::buttons::BTN_RIGHT => {
+            send_back(session, id);
+        }
+        Hit::Close(id) => {
+            super::closing::close(session, id);
+        }
         Hit::Thumbnail(id) => {
             if let Some(output) = output_named(session, output) {
                 drop_in_view(session, id, &output);

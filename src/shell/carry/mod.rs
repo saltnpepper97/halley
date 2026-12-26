@@ -84,6 +84,8 @@ pub(crate) enum Called {
 pub(crate) enum Hit {
     Handle,
     Thumbnail(WindowId),
+    /// The button on a thumbnail that closes its window.
+    Close(WindowId),
 }
 
 /// What covers the monitor, which hides the drawer there.
@@ -150,6 +152,9 @@ pub(crate) struct Strip {
     lingering: Option<Duration>,
     shown: bool,
     emphasised: Option<WindowId>,
+    /// The size of the close button on the emphasised thumbnail, if it has one.
+    close_size: Option<i32>,
+    pointer: Option<Point<f64, Physical>>,
     place: Option<Place>,
     handle: Rectangle<i32, Physical>,
     handle_opacity: MotionTimeline,
@@ -170,6 +175,14 @@ pub(crate) struct Thumbnail {
     pub active: bool,
     /// Its app wants attention.
     pub urgent: bool,
+    pub close: Option<CloseButton>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CloseButton {
+    pub rect: Rectangle<i32, Physical>,
+    /// Under the mouse.
+    pub hovered: bool,
 }
 
 fn resting(value: f64) -> MotionTimeline {
@@ -195,6 +208,8 @@ impl Default for Strip {
             lingering: None,
             shown: false,
             emphasised: None,
+            close_size: None,
+            pointer: None,
             place: None,
             handle: Rectangle::default(),
             handle_opacity: resting(0.0),
@@ -453,7 +468,13 @@ impl Strip {
             pointer
                 .and_then(|pointer| self.thumbnail_at(pointer, now))
                 .filter(|_| self.shown)
+                .map(|thumbnail| thumbnail.id)
         });
+
+        // Choosing windows never closes them.
+        self.close_size =
+            (config.close_button && self.shown && !choosing).then_some(config.close_button_size);
+        self.pointer = pointer;
 
         let mut previous = std::mem::take(&mut self.items);
         let was_empty = previous.is_empty();
@@ -589,13 +610,17 @@ impl Strip {
             .map(|item| {
                 let mut rect = item.glide.rect_at(now);
                 rect.loc.x += shake;
+                let frame = item.frame.value_at(now).clamp(0.0, 1.0) as f32;
                 Thumbnail {
                     id: item.unit.id,
                     rect,
                     alpha: 1.0,
-                    frame: item.frame.value_at(now).clamp(0.0, 1.0) as f32,
+                    frame,
                     active: self.emphasised == Some(item.unit.id),
                     urgent: item.unit.urgent,
+                    close: self
+                        .close_button(item.unit.id, rect)
+                        .filter(|_| frame >= 1.0),
                 }
             })
             .collect::<Vec<_>>();
@@ -613,8 +638,18 @@ impl Strip {
             frame: 1.0,
             active: false,
             urgent: false,
+            close: None,
         }));
         thumbnails
+    }
+
+    fn close_button(&self, id: WindowId, rect: Rectangle<i32, Physical>) -> Option<CloseButton> {
+        let size = self.close_size.filter(|_| self.emphasised == Some(id))?;
+        let rect = layout::close_button(rect, size)?;
+        let hovered = self
+            .pointer
+            .is_some_and(|pointer| layout::close_hit(rect).to_f64().contains(pointer));
+        Some(CloseButton { rect, hovered })
     }
 
     /// The handle and its opacity, if it can be seen.
@@ -649,13 +684,12 @@ impl Strip {
                 .any(|item| !item.glide.finished(now) || !item.frame.is_finished_at(now))
     }
 
-    fn thumbnail_at(&self, point: Point<f64, Physical>, now: Duration) -> Option<WindowId> {
+    fn thumbnail_at(&self, point: Point<f64, Physical>, now: Duration) -> Option<Thumbnail> {
         self.thumbnails(now)
             .into_iter()
             // A window still on its way in is not a thumbnail to click yet.
             .filter(|thumbnail| thumbnail.frame >= 1.0 && thumbnail.alpha >= 1.0)
             .find(|thumbnail| thumbnail.rect.to_f64().contains(point))
-            .map(|thumbnail| thumbnail.id)
     }
 
     pub(crate) fn hit(
@@ -665,9 +699,16 @@ impl Strip {
         now: Duration,
     ) -> Option<Hit> {
         if self.shown
-            && let Some(id) = self.thumbnail_at(point, now)
+            && let Some(thumbnail) = self.thumbnail_at(point, now)
         {
-            return Some(Hit::Thumbnail(id));
+            let closes = thumbnail
+                .close
+                .is_some_and(|close| layout::close_hit(close.rect).to_f64().contains(point));
+            return Some(if closes {
+                Hit::Close(thumbnail.id)
+            } else {
+                Hit::Thumbnail(thumbnail.id)
+            });
         }
         let place = self.place?;
         (self.handle_wanted && layout::handle_hit(place, config).to_f64().contains(point))

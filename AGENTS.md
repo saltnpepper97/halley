@@ -86,6 +86,9 @@ update this section in the same branch so it always describes Halley as it is.
 - **Fullscreen and maximized stay:** A window put down lands on top of one that
   covers the monitor, which stays as it is.
 - **Units:** A window and its dialogs are carried as one.
+- **Closing:** The user can close a carried window with the button on its thumbnail,
+  or with the usual key while the keyboard selects it. A mouse resting on a
+  thumbnail does not take that key. The window stays until its app closes it.
 - **Launching:** A carried window comes out by itself only with proof that the
   user launched it (an activation token tied to input). Otherwise it only asks
   for attention.

@@ -214,6 +214,12 @@ fn repeat_tick<D: SessionDriver>(session: &mut Session<D>, generation: u64) -> T
 }
 
 fn repeat_allowed<D: SessionDriver>(session: &Session<D>, action: &halley_config::Action) -> bool {
+    // A held key must not empty the drawer.
+    if *action == halley_config::Action::CloseFocusedWindow
+        && session.shell.carry.selecting.is_some()
+    {
+        return false;
+    }
     // An immediate visual handoff must not let the original held shortcut
     // repeat onto the successor while the first client is still closing.
     if *action == halley_config::Action::CloseFocusedWindow

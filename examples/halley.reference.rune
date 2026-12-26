@@ -827,6 +827,12 @@ carry:
   # border-colour "#474d59"
   # active-border-colour "#f4f5f7"
 
+  # The button that closes a window, on the thumbnail under the mouse or
+  # selected. Under the mouse it gets the error colour of overlays unless set.
+  close-button true
+  close-button-size 22
+  # close-button-hover-colour "#e5484d"
+
   # The thin handle at the edge while you carry something. Click or pull it to
   # hide or open the drawer. When off, it only shows for a while when a carried
   # window wants attention. It brightens when the mouse is within its reach.
