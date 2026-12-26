@@ -20,6 +20,10 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Turn tiling off when the last window of a workspace closes or goes somewhere
   else. An empty workspace gave no sign that it was still tiled.
+- The carry drawer is now open or hidden on all monitors alike, and only you change
+  that. It hid itself over maximized and fullscreen windows, so it came and went
+  between monitors. A window that goes fullscreen still closes it, but only once: you
+  can open it again and it stays.
 
 ### Fixed
 - On a tiled workspace, open new windows floating on top of a maximized window,
@@ -28,9 +32,6 @@ All notable changes to this project will be documented in this file.
 - Turn a maximized window into a tile in one movement. It first shrank to its
   floating size and then grew again.
 - Show the cursor when Browse opens over a game that hides and holds the mouse.
-- Keep the carry drawer hidden on the other monitors after hiding it over a
-  maximized or fullscreen window, and open after opening it there. It only
-  changed on that monitor.
 
 ## [0.10.2] - 2026-12-25
 

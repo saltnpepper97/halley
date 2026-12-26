@@ -105,6 +105,18 @@ impl FullscreenManager {
             .any(|entry| entry_presents_immersive(entry, &output.name()))
     }
 
+    /// Every window that is fullscreen or on its way to it, and whether it can be
+    /// seen on `output`. One that is paused or on a hidden workspace cannot.
+    pub(crate) fn fullscreen_windows<'a>(
+        &'a self,
+        output: &'a str,
+    ) -> impl Iterator<Item = (&'a WlSurface, bool)> {
+        self.windows
+            .iter()
+            .filter(|(_, entry)| entry.desired && entry.origin != FullscreenOrigin::Maximize)
+            .map(move |(surface, entry)| (surface, entry_covers_output(entry, output)))
+    }
+
     /// The windows that cover an output or are on their way to. One that is
     /// paused or leaving does not count.
     pub(crate) fn covering_output<'a>(
