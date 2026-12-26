@@ -12,7 +12,9 @@ use std::collections::HashMap;
 
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::wayland::compositor::with_states;
 use smithay::wayland::seat::WaylandFocus;
+use smithay::wayland::shell::xdg::SurfaceCachedState;
 
 use crate::wayland::WaylandState;
 
@@ -214,6 +216,18 @@ pub fn clear_focus(wayland: &mut WaylandState) {
         }
     }
     wayland.focused_window = None;
+}
+
+/// Whether the app allows its window only one size.
+pub fn has_fixed_size(window: &Window) -> bool {
+    let Some(toplevel) = window.toplevel() else {
+        return !crate::xwayland::can_maximize(window);
+    };
+    with_states(toplevel.wl_surface(), |states| {
+        let mut cached = states.cached_state.get::<SurfaceCachedState>();
+        let state = cached.current();
+        state.min_size == state.max_size && state.min_size.w != 0 && state.min_size.h != 0
+    })
 }
 
 fn focus_policy(override_redirect: bool) -> bool {

@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
   under the mouse, or with `Mod+Q` on the one selected with the keyboard.
   `close-button`, `close-button-size` and `close-button-hover-colour` under
   `carry:` change the button.
+- Add `is-fixed-size` to the `match:` and `exclude:` groups of window rules. It
+  tells apart windows with the same app ID and title, such as an app's floating
+  overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
 - Turn tiling off when the last window of a workspace closes or goes somewhere
