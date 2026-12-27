@@ -24,6 +24,10 @@ All notable changes to this project will be documented in this file.
   that. It hid itself over maximized and fullscreen windows, so it came and went
   between monitors. A window that goes fullscreen still closes it, but only once: you
   can open it again and it stays.
+- In the default config, fullscreen is `Mod+Shift+F` instead of `Mod+F`, which was
+  right beside the key for tiling. `tile-rotate` and `tile-even` no longer have a key:
+  theirs were easy to confuse with those to quit and reload. The actions still work, and
+  existing configs keep their keys.
 
 ### Fixed
 - On a tiled workspace, open new windows floating on top of a maximized window,

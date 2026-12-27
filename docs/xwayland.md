@@ -130,14 +130,14 @@ switches in one step once it has repainted at its new size, so its old buffer is
 never shown at the new position. A client that does not repaint at that size
 within 150 ms switches anyway, so a game can never be held in its old state.
 
-Mod+F enters or leaves fullscreen through the same state-and-size negotiation as
+Mod+Shift+F enters or leaves fullscreen through the same state-and-size negotiation as
 the game's display-menu requests. Leaving restores an ordinary managed window,
 with its requested decorations and the configured rounding. There is no separate
 scaled fullscreen buffer with special move, resize, or titlebar controls.
 If a game's saved restore frame is too large, a shortcut exit fits the actual
 window inside the work area, using configured spacing and decorations.
 
-The game still owns its saved display setting. Mod+F does not rewrite that setting,
+The game still owns its saved display setting. Mod+Shift+F does not rewrite that setting,
 and a later client fullscreen request is accepted. Use the game's Windowed setting
 if an exclusive-fullscreen game keeps requesting fullscreen after a shortcut exit.
 A focus-loss exit request while another monitor is in use keeps the game
