@@ -867,7 +867,17 @@ pub(super) fn drag_out<D: SessionDriver>(
     let along = |at: f64, start: i32, length: i32| {
         ((at - f64::from(start)) / f64::from(length.max(1))).clamp(0.0, 1.0)
     };
-    let client = Rectangle::from_size(record.window.geometry().size);
+    // Where there are no tiles, one that was a tile is itself again from here on,
+    // so that the user places what they will get.
+    let place = (target.name(), session.workspaces.showing(&target.name()));
+    let floating = (session.tilings.get(&place).is_none())
+        .then(|| session.tilings.take_floating(unit))
+        .flatten();
+    let client = Rectangle::from_size(
+        floating
+            .as_ref()
+            .map_or_else(|| record.window.geometry().size, |floating| floating.size),
+    );
     let body = body(session, &record, client);
     let (size, border) = (body.size, body.loc - frame_corner(session, &record));
     let held = Vec2 {
@@ -882,6 +892,11 @@ pub(super) fn drag_out<D: SessionDriver>(
     let Some(root) = put_down(session, unit, &target, outer) else {
         return;
     };
+    if floating.is_some()
+        && let Some(at) = session.windows.record(unit).map(|it| it.geometry.loc)
+    {
+        super::resizing::at_once(session, unit, Rectangle::new(at, client.size));
+    }
     crate::wayland::focus::select_output(&mut session.wayland, &target);
     super::focus_window(session, &root.window, SERIAL_COUNTER.next_serial());
     let Some(location) = session
@@ -917,6 +932,7 @@ pub(super) fn drag_out<D: SessionDriver>(
         output: source.name(),
         slot,
         members: stored,
+        floating,
     });
     settle(session);
 }
@@ -969,5 +985,8 @@ pub(super) fn drag_finished<D: SessionDriver>(session: &mut Session<D>) {
             )
         })
         .collect();
+    if let Some(floating) = dragged.floating {
+        session.tilings.remember(root, floating);
+    }
     lift(session, travel::Unit { root, members }, false);
 }

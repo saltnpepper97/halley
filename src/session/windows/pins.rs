@@ -80,10 +80,7 @@ pub(super) fn set_pinned<D: SessionDriver>(
         // One that is pinned out of sight would seem to vanish.
         show(session, &output.name());
     }
-    let floating = session
-        .tilings
-        .floating(root)
-        .and_then(|floating| floating.size);
+    let floating = session.tilings.floating(root).map(|floating| floating.size);
     super::tiling::release(session, root);
     for (record, _) in &seen {
         super::end_presentation_now(session, record);

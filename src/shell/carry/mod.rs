@@ -66,6 +66,8 @@ pub(crate) struct Dragged {
     /// Where it was, for a drawer it was alone in.
     pub slot: Rectangle<i32, Physical>,
     pub members: Vec<(WindowId, crate::window::records::Carried)>,
+    /// What it was before it became a tile, if it is that again.
+    pub floating: Option<crate::window::tilings::Floating>,
 }
 
 /// Windows about to leave a drawer that was opened to show where they were.

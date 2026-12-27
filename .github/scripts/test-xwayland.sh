@@ -89,6 +89,7 @@ cases=(
     tiling::windows_partly_out_of_view_are_tiled_and_others_come_when_chosen
     tiling::a_maximized_window_goes_straight_to_its_tile
     tiling::tiling_ends_with_the_last_window
+    tiling::a_window_that_opened_as_a_tile_gets_a_size_of_its_own
     tiling::the_zoom_from_before_comes_back
     tiling::old_contents_fade_into_the_new_size
     tiling::a_brought_window_finds_its_way_back_from_any_tile

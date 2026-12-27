@@ -910,3 +910,41 @@ fn a_tile_sent_back_to_another_monitor_lands_on_top_there() {
     );
     assert!(on_top(&mut desk));
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_window_that_opened_as_a_tile_gets_a_size_of_its_own() {
+    let mut desk = Desk::new();
+    desk.tap(TILING);
+    desk.open("red", [u32::MAX, 0, 0, u32::MAX]);
+    let tile = desk.rect(RED);
+
+    // Let go of by the tiles, it is smaller and in the same place.
+    desk.tap(TOGGLE);
+    assert!(!desk.fixture.window("red").tiled);
+    let own = desk.rect(RED);
+    assert!(own[2] < tile[2] * 3 / 4, "{own:?} from {tile:?}");
+    assert!(own[3] < tile[3] * 3 / 4, "{own:?} from {tile:?}");
+    let (at, before) = (center(own), center(tile));
+    assert!((at.0 - before.0).abs() <= 2 && (at.1 - before.1).abs() <= 2);
+    desk.tap(TOGGLE);
+    assert_eq!(desk.rect(RED), tile);
+
+    // Pulled out of the drawer where there are no tiles, it has that size
+    // before it is let go.
+    desk.tap(CARRY);
+    super::workspaces::switch(&mut desk.fixture, "winit", 2);
+    desk.settle();
+    let thumbnail = desk.rect(RED);
+    let held = (thumbnail[0] + 10, thumbnail[1] + 10);
+    desk.input.motion(held.0.into(), held.1.into());
+    desk.input.button(LEFT, true);
+    desk.input.motion((held.0 - 40).into(), held.1.into());
+    desk.input.motion(300.0, 200.0);
+    desk.settle();
+    let pulled = desk.rect(RED);
+    assert_eq!(pulled[2..], own[2..]);
+    desk.input.button(LEFT, false);
+    desk.settle();
+    assert_eq!(desk.rect(RED), pulled);
+}

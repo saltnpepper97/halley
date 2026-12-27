@@ -28,10 +28,40 @@ pub struct Tiling {
 /// What a window was like before it became a tile.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Floating {
-    /// `None` for a window that opened as a tile: its app decides.
-    pub size: Option<Size<i32, Logical>>,
+    pub size: Size<i32, Logical>,
     /// Where it floated, from the monitor's top-left corner in the Field.
+    /// `None` for a window that opened as a tile.
     pub spot: Option<(Place, Point<i32, Logical>)>,
+}
+
+/// The frame a window that opened as a tile gets once it floats: a share of the
+/// monitor, but no smaller than its app accepts.
+pub fn first_frame(
+    monitor: Size<i32, Logical>,
+    share: f32,
+    least: (i32, i32),
+) -> Size<i32, Logical> {
+    let length = |whole: i32, least: i32| ((whole as f32 * share).round() as i32).max(least);
+    (length(monitor.w, least.0), length(monitor.h, least.1)).into()
+}
+
+/// Where a frame goes that takes the place of a tile: around the same middle,
+/// but inside `area`, its top left corner first if it does not fit.
+pub fn in_place_of(
+    tile: Rectangle<i32, Logical>,
+    size: Size<i32, Logical>,
+    area: Rectangle<i32, Logical>,
+) -> Rectangle<i32, Logical> {
+    let along = |tile: i32, length: i32, size: i32, start: i32, room: i32| {
+        (tile + (length - size) / 2)
+            .min(start + room - size)
+            .max(start)
+    };
+    let loc = (
+        along(tile.loc.x, tile.size.w, size.w, area.loc.x, area.size.w),
+        along(tile.loc.y, tile.size.h, size.h, area.loc.y, area.size.h),
+    );
+    Rectangle::new(loc.into(), size)
 }
 
 #[derive(Debug, Default)]
@@ -131,6 +161,26 @@ impl Tilings {
 mod tests {
     use super::*;
     use halley_core::tiling::{Frame, Limits, Room};
+
+    #[test]
+    fn a_window_that_opened_as_a_tile_floats_at_a_share_of_the_monitor() {
+        let monitor = Size::from((2000, 1000));
+        assert_eq!(first_frame(monitor, 0.6, (100, 100)), (1200, 600).into());
+        assert_eq!(first_frame(monitor, 0.6, (100, 700)), (1200, 700).into());
+    }
+
+    #[test]
+    fn a_floating_window_takes_the_place_of_its_tile_in_view() {
+        let area = Rectangle::new((10, 40).into(), (1980, 950).into());
+        let size = Size::from((1200, 600));
+        let at = |tile: Rectangle<i32, Logical>| in_place_of(tile, size, area).loc;
+        assert_eq!(at(area), (400, 215).into());
+        // A small tile in a corner would leave the titlebar out of view.
+        let corner = Rectangle::new((1500, 40).into(), (490, 300).into());
+        assert_eq!(at(corner), (790, 40).into());
+        let huge = in_place_of(area, (3000, 2000).into(), area);
+        assert_eq!(huge.loc, area.loc);
+    }
 
     #[test]
     fn a_window_finds_its_way_back_until_something_changes() {

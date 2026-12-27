@@ -58,6 +58,10 @@ place, and windows you open away from them float.
 Floating windows stay above the tiles, also when you click a tile. They move and
 resize as anywhere else, and dragging one never tiles it.
 
+A tile that floats gets back the size it had before. One that opened as a tile never
+had another size, so it gets a share of the monitor, set by `float-size`, or the size
+a [window rule](window-rules.md) gives it.
+
 - `Mod+Shift+G` lets the focused tile float, or gives a floating window a tile.
 - `Mod+X` drops the focused window behind the tiles, floating or not. The others
   share the space of a tile. When tiling is off, it puts a window behind the
@@ -131,6 +135,7 @@ end
 | `min-width` | 1 to 10000 | 440 | A new tile never makes any tile narrower than this |
 | `min-height` | 1 to 10000 | 300 | Or lower than this |
 | `visible` | 0.0 to 1.0 | 0.15 | How much of a window must show for it to be tiled when you turn tiling on |
+| `float-size` | 0.1 to 1.0 | 0.6 | How much of the monitor's width and height a window that opened as a tile gets when it first floats |
 | `lock-view` | `true`, `false` | `true` | Whether the view stays on the tiles |
 | `hide-covered` | `true`, `false` | `true` | Whether tiles fade away behind a maximized or fullscreen window |
 | `covered-scale` | 0.2 to 1.0 | 0.9 | How small they get as they do, and a window you drop behind; `1` only fades them |

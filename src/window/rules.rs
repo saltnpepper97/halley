@@ -55,6 +55,17 @@ impl Default for ResolvedWindowRule {
 }
 
 impl ResolvedWindowRule {
+    /// The width and height the user wants a window to open with.
+    pub fn opening_size(&self) -> (Option<i32>, Option<i32>) {
+        let length = |wanted: Option<u32>, least: i32| {
+            wanted.map(|wanted| i32::try_from(wanted).unwrap_or(i32::MAX).max(least))
+        };
+        (
+            length(self.initial_size.0, 96),
+            length(self.initial_size.1, 72),
+        )
+    }
+
     pub fn blocks_capture(&self, screenshot: bool) -> bool {
         if screenshot {
             self.block_screenshot

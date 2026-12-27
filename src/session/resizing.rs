@@ -146,6 +146,27 @@ pub(super) fn start<D: SessionDriver>(
     }
 }
 
+/// Give a window its size and place at once, without waiting for its app or
+/// showing how it gets there. Its dialogs keep their place over it.
+pub(super) fn at_once<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    client: Rectangle<i32, Logical>,
+) {
+    let target = Target {
+        id,
+        client,
+        opens_there: false,
+    };
+    let moves = with_dialogs(session, &[target]);
+    let _ = ask(session, target);
+    for go in moves {
+        if let Some(record) = session.windows.record(go.id).cloned() {
+            put(session, &record, go.client);
+        }
+    }
+}
+
 /// Tell an app whether it is a tile, so that it draws no shadow or rounded
 /// corners of its own and fills its size exactly.
 pub(super) fn set_tiled(toplevel: &ToplevelSurface, tiled: bool) {
