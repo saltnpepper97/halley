@@ -45,7 +45,7 @@ impl Default for Tiling {
     fn default() -> Self {
         Self {
             gap: None,
-            max_tiles: 6,
+            max_tiles: 12,
             min_width: 440,
             min_height: 300,
             visible: 0.15,
