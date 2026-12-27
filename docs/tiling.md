@@ -94,10 +94,13 @@ the gap nearest to the mouse. Double-click a gap to give all tiles equal shares.
 | `Mod+Shift+G` | `tile-toggle` | Let the focused tile float, or give the window a tile |
 | `Mod+X` | `drop-behind` | Drop the focused window behind the tiles |
 | `Mod+Shift+X` | `fetch-behind` | Get the last one back |
-| `Mod+E` | `tile-rotate` | Turn the split around the focused tile by a quarter |
-| `Mod+Ctrl+R` | `tile-even` | Give all tiles equal shares |
 | `Mod+Shift+Arrow` | `tile-move DIRECTION` | Trade places with the tile on that side, or take that whole side |
 | `Mod+Ctrl+Arrow` | `resize-window-DIRECTION` | Move the gap beside the tile that way |
+
+Two more actions have no key until you give them one:
+
+- `tile-rotate` turns the split around the focused tile by a quarter
+- `tile-even` gives all tiles equal shares, as double-clicking a gap does
 
 `tile-rotate`, `tile-even` and `tile-move` only work while the focused window is
 a tile. Their keys can do something else the rest of the time: `Mod+Shift+Arrow`

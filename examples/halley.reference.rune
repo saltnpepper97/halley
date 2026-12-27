@@ -1075,7 +1075,7 @@ keybinds:
   # returns to the running session.
   "$var.mod+shift+e" "quit"
   "$var.mod+q" "close-focused"
-  "$var.mod+f" "toggle-fullscreen"
+  "$var.mod+shift+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+shift+p" "toggle-pins-hidden"
@@ -1113,14 +1113,16 @@ keybinds:
   # Tiling: turn it on or off for this workspace, let the focused window float or
   # give it a tile, drop the focused one behind the tiles, and get the last one
   # back.
-  # The rest only work on a tile: rotate, share the space equally, and move it.
+  # The rest only work on a tile: they move it.
   # Anywhere else Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
   "$var.mod+shift+x" "fetch-behind"
-  "$var.mod+e" "tile-rotate"
-  "$var.mod+ctrl+r" "tile-even"
+  # Without a key by default: turn the split around the focused tile by a quarter,
+  # and give all tiles equal shares, as double-clicking a gap does.
+  # "$var.mod+ctrl+e" "tile-rotate"
+  # "$var.mod+alt+e" "tile-even"
   "$var.mod+shift+left" "tile-move left"
   "$var.mod+shift+right" "tile-move right"
   "$var.mod+shift+up" "tile-move up"

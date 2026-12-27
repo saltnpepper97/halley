@@ -407,13 +407,13 @@ fn room<D: SessionDriver>(
     drawer: &[InDrawer],
 ) -> layout::Room {
     let config = &session.settings.browse;
-    let usable = layer_map_for_output(output)
+    let whole = layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
     let taken = drawer.iter().map(|at| at.slot).reduce(Rectangle::merge);
     let usable = match (taken, session.shell.carry.strip(&output.name())) {
-        (Some(taken), Some(strip)) => layout::clear_of(usable, taken, strip.side()),
-        _ => usable,
+        (Some(taken), Some(strip)) => layout::clear_of(whole, taken, strip.side()),
+        _ => whole,
     };
     let line = line_height(session);
     let share = |length: i32, share: f32| (length as f32 * share).round() as i32;
@@ -432,7 +432,7 @@ fn room<D: SessionDriver>(
             )
                 .into(),
         ),
-        area: usable,
+        area: layout::centred(whole, usable),
         gap: config.gap,
         label: if config.titles { line } else { 0 },
         max_height: share(usable.size.h, config.max_height),

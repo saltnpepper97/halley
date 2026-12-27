@@ -48,7 +48,7 @@ update this section in the same branch so it always describes Halley as it is.
   game to another window on the same monitor, pause its fullscreen state
   without exiting fullscreen; restore it when returning. Switching to a window
   on another monitor must leave the game fullscreen on its original monitor. A
-  regular window made fullscreen with Mod+F, such as a browser playing
+  regular window made fullscreen with Mod+Shift+F, such as a browser playing
   fullscreen YouTube, should instead leave fullscreen when switching away to
   another window on the same monitor.
 - **No minimized state:** A window is on its workspace's Field, carried, or

@@ -27,6 +27,10 @@ All notable changes to this project will be documented in this file.
   that. It hid itself over maximized and fullscreen windows, so it came and went
   between monitors. A window that goes fullscreen still closes it, but only once: you
   can open it again and it stays.
+- In the default config, fullscreen is `Mod+Shift+F` instead of `Mod+F`, which was
+  right beside the key for tiling. `tile-rotate` and `tile-even` no longer have a key:
+  theirs were easy to confuse with those to quit and reload. The actions still work, and
+  existing configs keep their keys.
 
 ### Fixed
 - On a tiled workspace, open new windows floating on top of a maximized window,
@@ -37,6 +41,8 @@ All notable changes to this project will be documented in this file.
 - Show the cursor when Browse opens over a game that hides and holds the mouse.
 - Pull a carried tile out of the drawer at the size it will have where you put it down.
   It was as big as the tile until you let go.
+- Keep the search field and the keys of Browse in the middle of the monitor when the
+  drawer of carried windows shows beside the pictures.
 
 ## [0.10.2] - 2026-12-25
 
