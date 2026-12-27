@@ -1,7 +1,7 @@
 use super::Action;
 use crate::api::EventTopic;
 
-const TOPICS: &[(&str, EventTopic)] = &[
+pub(super) const TOPICS: &[(&str, EventTopic)] = &[
     ("workspaces", EventTopic::Workspaces),
     ("windows", EventTopic::Windows),
     ("outputs", EventTopic::Outputs),

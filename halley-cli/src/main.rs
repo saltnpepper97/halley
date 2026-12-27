@@ -22,6 +22,8 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }),
         Ok(Action::BasicsHelp) => show(help::BASICS_HELP),
+        Ok(Action::Completions(shell)) => show(&shell.script()),
+        Ok(Action::CompletionsHelp) => show(help::COMPLETIONS_HELP),
         Ok(Action::Capture { target, silent }) => with_client(|client| {
             match client.capture_target(target, CaptureOptions { silent })? {
                 CaptureOutcome::Saved(path) => println!("saved: {}", path.display()),

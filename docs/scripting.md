@@ -7,6 +7,67 @@ happen.
 Bars that speak the usual Wayland protocols, such as Waybar and Quickshell, get
 workspaces and windows from those and need none of this.
 
+## Shell completions
+
+Run `halleyctl completions bash`, `halleyctl completions zsh` or
+`halleyctl completions fish` to print a script for your shell. The scripts
+complete commands, options and fixed choices such as directions and event
+topics. They work without a running Halley session. Supply your own window
+IDs, workspace names and monitor names.
+
+### Bash
+
+For this session, run:
+
+```bash
+source <(halleyctl completions bash)
+```
+
+For future sessions, add that line to `~/.bashrc`. If you use bash-completion,
+you can instead save the script where it will load on demand:
+
+```bash
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+mkdir -p "$dir"
+halleyctl completions bash > "$dir/halleyctl"
+```
+
+### Zsh
+
+Save the script as an autoloadable completion function:
+
+```zsh
+mkdir -p ~/.zfunc
+halleyctl completions zsh > ~/.zfunc/_halleyctl
+```
+
+In `~/.zshrc`, put the directory on `fpath` before initializing completion.
+If your shell already calls `compinit`, add only the first line before it.
+
+```zsh
+fpath=(~/.zfunc $fpath)
+autoload -Uz compinit
+compinit
+```
+
+For the current session, after `compinit`, run
+`source <(halleyctl completions zsh)`.
+
+### Fish
+
+Fish loads the saved script automatically:
+
+```fish
+mkdir -p "$__fish_config_dir/completions"
+halleyctl completions fish > "$__fish_config_dir/completions/halleyctl.fish"
+```
+
+For this session alone, run `halleyctl completions fish | source`.
+
+After upgrading Halley, regenerate any saved script and open a new shell.
+Try typing `halleyctl capture region --r` and pressing Tab to complete
+`--rect`.
+
 ## Asking once
 
 ```sh

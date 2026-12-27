@@ -217,7 +217,8 @@ sessions, while dinit and direct init-agnostic launch paths are also packaged.
 `halleyctl` is how scripts and bars talk to Halley. It controls windows,
 workspaces, monitors and captures, answers in JSON with `--json`, and
 `halleyctl events` prints every change as it happens. See
-[Scripts and bars](docs/scripting.md).
+[Scripts and bars](docs/scripting.md) for examples and how to
+[enable shell completions](docs/scripting.md#shell-completions) in Bash, Zsh or Fish.
 
 ---
 
