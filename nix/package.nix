@@ -3,6 +3,7 @@
   rustPlatform,
   pkg-config,
   makeWrapper,
+  installShellFiles,
   bash,
   coreutils,
   dbus,
@@ -42,6 +43,7 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [
     pkg-config
     makeWrapper
+    installShellFiles
     rustPlatform.bindgenHook
   ];
   buildInputs = [
@@ -125,6 +127,11 @@ rustPlatform.buildRustPackage {
     substituteInPlace "$out/lib/systemd/user/halley.service" \
       --replace-fail '/usr/bin/halley-session' "$out/bin/halley-session"
 
+    for shell in bash zsh fish; do
+      "$out/bin/halleyctl" completions "$shell" > "halleyctl.$shell"
+    done
+    installShellCompletion halleyctl.{bash,zsh,fish}
+
     wrapProgram "$out/bin/halley" \
       --prefix PATH : ${
         lib.makeBinPath [
@@ -154,6 +161,9 @@ rustPlatform.buildRustPackage {
     "$out/bin/halleyctl" --help
     test -x "$out/bin/xdg-desktop-portal-halley"
     test -x "$out/bin/halley-session"
+    test -s "$out/share/bash-completion/completions/halleyctl.bash"
+    test -s "$out/share/zsh/site-functions/_halleyctl"
+    test -s "$out/share/fish/vendor_completions.d/halleyctl.fish"
     grep -F "Exec=$out/bin/halley-session" "$out/share/wayland-sessions/halley.desktop"
     grep -F "ExecStart=$out/bin/halley-session" "$out/lib/systemd/user/halley.service"
     grep -F "ExecStart=$out/bin/xdg-desktop-portal-halley" \

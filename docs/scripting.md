@@ -9,7 +9,10 @@ workspaces and windows from those and need none of this.
 
 ## Shell completions
 
-Run `halleyctl completions bash`, `halleyctl completions zsh` or
+If your package of Halley installs the completions, they work already. In Bash
+that needs the `bash-completion` package.
+
+Otherwise, run `halleyctl completions bash`, `halleyctl completions zsh` or
 `halleyctl completions fish` to print a script for your shell. The scripts
 complete commands, options and fixed choices such as directions and event
 topics. They work without a running Halley session. Supply your own window

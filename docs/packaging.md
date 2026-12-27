@@ -61,6 +61,18 @@ Packaged resources use the distribution `/usr` layout:
 | `packaging/systemd-user/*` | `/usr/lib/systemd/user/` |
 | `packaging/dinit/*` | `/usr/lib/dinit.d/user/` |
 
+Packages should also install the shell completions, so that Tab works without
+any setup. `halleyctl` prints them and needs no running session:
+
+```sh
+halleyctl completions bash > halleyctl.bash
+halleyctl completions zsh > halleyctl.zsh
+halleyctl completions fish > halleyctl.fish
+install -Dm644 halleyctl.bash "$pkgdir/usr/share/bash-completion/completions/halleyctl"
+install -Dm644 halleyctl.zsh "$pkgdir/usr/share/zsh/site-functions/_halleyctl"
+install -Dm644 halleyctl.fish "$pkgdir/usr/share/fish/vendor_completions.d/halleyctl.fish"
+```
+
 Only install the systemd resources for a build containing `systemd`, and only
 install the dinit resources for a build containing `dinit`. The dinit wrapper
 expects the user's dinit daemon to provide a `dbus` service.
