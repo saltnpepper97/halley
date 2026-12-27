@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use halley_core::field::WindowId;
-use halley_core::tiling::{Frame, Layout, Limits, Room, Side};
+use halley_core::tiling::{Frame, Layout, Room, Side};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size};
@@ -93,12 +93,8 @@ fn gap<D: SessionDriver>(session: &Session<D>) -> i32 {
         .unwrap_or(session.settings.field.gap.round() as i32)
 }
 
-fn limits<D: SessionDriver>(session: &Session<D>) -> Limits {
-    let config = &session.settings.tiling;
-    Limits {
-        most: config.max_tiles as usize,
-        smallest: (config.min_width, config.min_height),
-    }
+fn most<D: SessionDriver>(session: &Session<D>) -> usize {
+    session.settings.tiling.max_tiles as usize
 }
 
 fn rectangle(frame: Frame) -> Rectangle<i32, Logical> {
@@ -127,15 +123,20 @@ fn client_rect<D: SessionDriver>(
     )
 }
 
-/// The smallest size an app accepts, with its titlebar and border.
-fn least<D: SessionDriver>(session: &Session<D>, window: &smithay::desktop::Window) -> (i32, i32) {
-    let min = match window.toplevel() {
+/// The smallest size an app asks for.
+fn asked(window: &smithay::desktop::Window) -> Size<i32, Logical> {
+    match window.toplevel() {
         Some(toplevel) => with_states(toplevel.wl_surface(), |states| {
             let mut cached = states.cached_state.get::<SurfaceCachedState>();
             cached.current().min_size
         }),
         None => crate::xwayland::constrain_window_size(window, (1, 1).into()),
-    };
+    }
+}
+
+/// The same, with its titlebar and border.
+fn least<D: SessionDriver>(session: &Session<D>, window: &smithay::desktop::Window) -> (i32, i32) {
+    let min = asked(window);
     let field = &session.settings.field;
     let (left, right, top, bottom) = crate::titlebar::frame_extents(
         window,
@@ -171,6 +172,10 @@ fn room<D: SessionDriver>(
             .into_iter()
             .filter_map(|id| Some((id, least(session, &session.windows.record(id)?.window))))
             .collect(),
+        smallest: (
+            session.settings.tiling.min_width,
+            session.settings.tiling.min_height,
+        ),
     })
 }
 
@@ -439,14 +444,14 @@ fn take_tile<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
     if tiling.layout.contains(id) {
         return true;
     }
-    let limits = limits(session);
+    let most = most(session);
     let next = session
         .tilings
         .way_back(&place, id)
-        .filter(|layout| layout.fits(&room) && layout.len() <= limits.most)
+        .filter(|layout| layout.fits(&room) && layout.len() <= most)
         .or_else(|| {
             let used = in_use(session, &tiling.layout);
-            tiling.layout.with(id, used, &room, limits)
+            tiling.layout.with(id, used, &room, most)
         });
     let Some(next) = next else {
         return false;
@@ -501,7 +506,7 @@ pub(super) fn opening_size<D: SessionDriver>(
     let mut room = room_at(session, &place, None)?;
     room.least.insert(newcomer, least(session, window));
     let layout = &session.tilings.get(&place)?.layout;
-    let next = layout.with(newcomer, in_use(session, layout), &room, limits(session))?;
+    let next = layout.with(newcomer, in_use(session, layout), &room, most(session))?;
     let client = crate::titlebar::client_rect_for_outer(
         window,
         rectangle(next.frame(newcomer, &room)?),
@@ -653,14 +658,13 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     let Some(room) = room(session, output, middle, tiles.iter().copied()) else {
         return;
     };
-    let limits = limits(session);
     let middle_of = |id: &WindowId| {
         let rect = travel::frame_at_rest(session, session.windows.record(*id)?);
         let at = rect.loc + rect.size.downscale(2).to_point();
         Some((*id, (at.x, at.y)))
     };
     let mut layout = Layout::default();
-    for count in (1..=tiles.len().min(limits.most)).rev() {
+    for count in (1..=tiles.len().min(most(session))).rev() {
         // The one used last counts as the newest.
         let chosen = tiles[..count]
             .iter()
@@ -668,9 +672,7 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
             .filter_map(middle_of)
             .collect::<Vec<_>>();
         layout = Layout::around(chosen, &room);
-        let useful = |(_, frame): &(WindowId, Frame)| {
-            frame.w >= limits.smallest.0 && frame.h >= limits.smallest.1
-        };
+        let useful = |(_, frame): &(WindowId, Frame)| room.useful(*frame);
         if count == 1 || (layout.fits(&room) && layout.frames(&room).iter().all(useful)) {
             break;
         }
@@ -1195,9 +1197,27 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
             put_in_place(session, &place);
         }
     }
+    clip_to_tiles(session);
     stack(session);
     step_back(session, output, now);
     drag::refresh(session, output, now);
+}
+
+/// An app that got a smaller tile than it asks for may go on drawing at its own
+/// size. Only what is inside the tile shows, so that it never covers another.
+fn clip_to_tiles<D: SessionDriver>(session: &Session<D>) {
+    for record in session.windows.records() {
+        let tile = session
+            .tilings
+            .holding(record.id)
+            .and_then(|place| session.tilings.get(&place)?.placed.get(&record.id))
+            .map(|client| client.size)
+            .filter(|size| {
+                let asked = asked(&record.window);
+                size.w < asked.w || size.h < asked.h
+            });
+        crate::window::clip::set(&record.window, tile);
+    }
 }
 
 /// Tiles make way for a window that covers the monitor by shrinking and fading
@@ -1346,7 +1366,7 @@ fn float_what_no_longer_fits<D: SessionDriver>(session: &mut Session<D>, place: 
             return;
         };
         let layout = &tiling.layout;
-        if layout.len() <= 1 || (layout.fits(&room) && layout.len() <= limits(session).most) {
+        if layout.len() <= 1 || (layout.fits(&room) && layout.len() <= most(session)) {
             return;
         }
         let used = session.windows.last_focus_ms();

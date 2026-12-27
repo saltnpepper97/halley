@@ -21,6 +21,11 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Give apps such as Steam a tile even if it is smaller than the size they ask for.
+  They floated instead. They still get that size while there is room, and are cut
+  off at the edges of the tile otherwise.
+- Allow up to 12 tiles on a workspace by default instead of 6. `min-width` and
+  `min-height` still keep every tile big enough to work in.
 - Give windows that opened as tiles a size of their own once they float. They kept
   the size of the tile, which could fill the monitor. The new `float-size` under
   `tiling:` sets how big they are.

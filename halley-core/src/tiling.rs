@@ -2,8 +2,11 @@
 //!
 //! A [`Layout`] is a tree of splits. Every split divides its room among two or
 //! more parts, side by side or one above the other, by the share each one has.
-//! Nothing here knows about monitors or apps: callers bring the area, the gap
-//! and the smallest size of every window.
+//! Nothing here knows about monitors or apps: callers bring the area, the gap,
+//! the smallest size every app asks for and the smallest useful one.
+//!
+//! What an app asks for is a wish. A split grants it while every tile
+//! in it keeps a useful size. Otherwise nobody is promised more than that.
 
 use std::collections::HashMap;
 
@@ -139,21 +142,37 @@ pub struct Room {
     pub area: Frame,
     /// Space between tiles.
     pub gap: i32,
-    /// The smallest frame each app accepts.
+    /// The smallest frame each app asks for.
     pub least: HashMap<WindowId, (i32, i32)>,
+    /// How small a new tile may make any, whatever its app asks for.
+    pub smallest: (i32, i32),
+}
+
+/// How much room apps get at least.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Need {
+    /// What they ask for, and no less than the smallest useful size.
+    Roomy,
+    /// What they ask for.
+    Wished,
+    /// That, but no more than the smallest useful size.
+    Firm,
 }
 
 impl Room {
-    fn least(&self, id: WindowId) -> (i32, i32) {
-        self.least.get(&id).copied().unwrap_or((1, 1))
+    fn least(&self, id: WindowId, need: Need) -> (i32, i32) {
+        let (w, h) = self.least.get(&id).copied().unwrap_or((1, 1));
+        match need {
+            Need::Roomy => (w.max(self.smallest.0), h.max(self.smallest.1)),
+            Need::Wished => (w, h),
+            Need::Firm => (w.min(self.smallest.0), h.min(self.smallest.1)),
+        }
     }
-}
 
-/// How many tiles there may be, and how small a new one may make any.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    pub most: usize,
-    pub smallest: (i32, i32),
+    /// Whether a tile is big enough to work in.
+    pub fn useful(&self, frame: Frame) -> bool {
+        frame.w >= self.smallest.0 && frame.h >= self.smallest.1
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -214,13 +233,13 @@ impl Node {
         }
     }
 
-    /// The smallest room every app in it still accepts.
-    fn least(&self, room: &Room) -> (i32, i32) {
+    /// The smallest room that gives every app in it what it needs.
+    fn least(&self, room: &Room, need: Need) -> (i32, i32) {
         match self {
-            Self::Tile(id) => room.least(*id),
+            Self::Tile(id) => room.least(*id, need),
             Self::Split { axis, parts } => {
                 let gaps = room.gap * (parts.len() as i32 - 1);
-                let least = parts.iter().map(|part| part.node.least(room));
+                let least = parts.iter().map(|part| part.node.least(room, need));
                 match axis {
                     Axis::Horizontal => {
                         least.fold((gaps, 0), |sum, (w, h)| (sum.0 + w, sum.1.max(h)))
@@ -233,8 +252,8 @@ impl Node {
         }
     }
 
-    fn least_along(&self, axis: Axis, room: &Room) -> i32 {
-        let (w, h) = self.least(room);
+    fn least_along(&self, axis: Axis, room: &Room, need: Need) -> i32 {
+        let (w, h) = self.least(room, need);
         match axis {
             Axis::Horizontal => w,
             Axis::Vertical => h,
@@ -401,8 +420,9 @@ impl Node {
             .map(|frame| frame.length(*axis))
             .collect::<Vec<_>>();
         let both = lengths[first] + lengths[first + 1];
-        let least = parts[first].node.least_along(*axis, room);
-        let most = both - parts[first + 1].node.least_along(*axis, room);
+        let needed = needed(*axis, parts, lengths.iter().sum(), room);
+        let least = needed[first];
+        let most = both - needed[first + 1];
         if least > most {
             return;
         }
@@ -436,13 +456,30 @@ impl Node {
     }
 }
 
+/// How long each part of a split has to be: what its apps ask for, if that
+/// leaves the others in `length` a useful size.
+fn needed(axis: Axis, parts: &[Part], length: i32, room: &Room) -> Vec<i32> {
+    let least = |need| {
+        parts
+            .iter()
+            .map(|part| part.node.least_along(axis, room, need))
+            .collect::<Vec<_>>()
+    };
+    if fit(&least(Need::Roomy), length) {
+        least(Need::Wished)
+    } else {
+        least(Need::Firm)
+    }
+}
+
+fn fit(least: &[i32], length: i32) -> bool {
+    least.iter().map(|least| i64::from(*least)).sum::<i64>() <= i64::from(length)
+}
+
 /// Where each part of a split is.
 fn part_frames(axis: Axis, parts: &[Part], frame: Frame, room: &Room) -> Vec<Frame> {
     let length = frame.length(axis) - room.gap * (parts.len() as i32 - 1);
-    let least = parts
-        .iter()
-        .map(|part| part.node.least_along(axis, room))
-        .collect::<Vec<_>>();
+    let least = needed(axis, parts, length, room);
     let mut start = 0;
     divide(parts, &least, length.max(0))
         .into_iter()
@@ -458,7 +495,7 @@ fn part_frames(axis: Axis, parts: &[Part], frame: Frame, room: &Room) -> Vec<Fra
 /// and the others give way.
 fn divide(parts: &[Part], least: &[i32], length: i32) -> Vec<i32> {
     let mut held = vec![false; parts.len()];
-    if least.iter().map(|least| i64::from(*least)).sum::<i64>() <= i64::from(length) {
+    if fit(least, length) {
         while let Some(short) = {
             let (room, sum) = left_over(parts, least, &held, length);
             (0..parts.len()).find(|&index| {
@@ -524,15 +561,12 @@ impl Layout {
         // The shape is the one they would get by opening one after another.
         let shape = Room {
             least: HashMap::new(),
-            ..room.clone()
-        };
-        let no_limits = Limits {
-            most: usize::MAX,
             smallest: (0, 0),
+            ..room.clone()
         };
         let mut layout = Self::default();
         for index in 0..windows.len() {
-            if let Some(next) = layout.with(WindowId::new(index as u64), None, &shape, no_limits) {
+            if let Some(next) = layout.with(WindowId::new(index as u64), None, &shape, usize::MAX) {
                 layout = next;
             }
         }
@@ -575,10 +609,14 @@ impl Layout {
         find(&self.frames(room), id)
     }
 
-    /// Whether every app gets the room it needs.
+    /// Whether there is room for every tile, if not for all an app asks for.
     pub fn fits(&self, room: &Room) -> bool {
+        self.gives(Need::Firm, room)
+    }
+
+    fn gives(&self, need: Need, room: &Room) -> bool {
         self.root.as_ref().is_none_or(|root| {
-            let (w, h) = root.least(room);
+            let (w, h) = root.least(room, need);
             w <= room.area.w && h <= room.area.h
         })
     }
@@ -592,15 +630,16 @@ impl Layout {
 
     /// With one more tile: it takes half of the one in use. When that has no
     /// room, or none is, it takes half of the biggest one, or of the newest of
-    /// several that big. `None` when there is no room at all.
+    /// several that big. A place where every app gets the size it asks for goes
+    /// first. `None` when there is no room at all, or `most` tiles already.
     pub fn with(
         &self,
         id: WindowId,
         in_use: Option<WindowId>,
         room: &Room,
-        limits: Limits,
+        most: usize,
     ) -> Option<Self> {
-        if self.len() >= limits.most || self.contains(id) {
+        if self.len() >= most || self.contains(id) {
             return None;
         }
         let before = self.frames(room);
@@ -627,20 +666,27 @@ impl Layout {
             next.frames(room).iter().all(|(tile, frame)| {
                 let shrank = find(&before, *tile)
                     .is_none_or(|before| frame.w < before.w || frame.h < before.h);
-                !shrank || (frame.w >= limits.smallest.0 && frame.h >= limits.smallest.1)
+                !shrank || room.useful(*frame)
             })
         };
-        biggest.into_iter().find_map(|(at, frame)| {
-            let longer = match Axis::longer(frame) {
-                Axis::Horizontal => [Side::Right, Side::Down],
-                Axis::Vertical => [Side::Down, Side::Right],
-            };
+        let sides = |frame| match Axis::longer(frame) {
+            Axis::Horizontal => [Side::Right, Side::Down],
+            Axis::Vertical => [Side::Down, Side::Right],
+        };
+        let roomy = biggest.iter().find_map(|(at, frame)| {
             // The shorter side is only for an app that does not fit otherwise.
-            longer
+            sides(*frame)
                 .into_iter()
-                .map(|side| self.beside(at, id, side))
-                .find(|next| next.fits(room))
+                .map(|side| self.beside(*at, id, side))
+                .find(|next| next.gives(Need::Roomy, room))
                 .filter(useful)
+        });
+        // Better a tile that is smaller than its app asks for than none.
+        roomy.or_else(|| {
+            biggest
+                .iter()
+                .map(|(at, frame)| self.beside(*at, id, sides(*frame)[0]))
+                .find(|next| next.fits(room) && useful(next))
         })
     }
 

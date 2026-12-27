@@ -160,7 +160,7 @@ impl Tilings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_core::tiling::{Frame, Limits, Room};
+    use halley_core::tiling::{Frame, Room};
 
     #[test]
     fn a_window_that_opened_as_a_tile_floats_at_a_share_of_the_monitor() {
@@ -191,16 +191,13 @@ mod tests {
                 w: 1600,
                 h: 900,
             },
-            ..Room::default()
-        };
-        let limits = Limits {
-            most: 6,
             smallest: (100, 100),
+            ..Room::default()
         };
         let id = WindowId::new;
         let place = ("DP-1".to_string(), WorkspaceNumber::FIRST);
         let layout = (1..=3).fold(Layout::default(), |layout, new| {
-            layout.with(id(new), None, &room, limits).unwrap()
+            layout.with(id(new), None, &room, 6).unwrap()
         });
         let mut tilings = Tilings::default();
         tilings.start(place.clone(), Point::default(), 1.0, layout.clone());

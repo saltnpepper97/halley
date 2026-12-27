@@ -1,3 +1,4 @@
+pub(crate) mod clip;
 pub(crate) mod closing;
 pub(crate) mod dialog;
 pub(crate) mod games;

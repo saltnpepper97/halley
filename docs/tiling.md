@@ -37,6 +37,11 @@ There is a limit, so that every tile stays big enough to work in: at most
 does not fit opens floating on top of the tiles, and nothing that is already
 there moves.
 
+Some apps, such as Steam, ask for a size of their own that is bigger than that.
+They get it while there is room. Otherwise they get an ordinary tile, and what
+they draw beyond its edges is cut off. To let such an app float instead, set
+`tile false` in a [window rule](window-rules.md).
+
 While a window is maximized or fullscreen, new windows open floating on top of
 it, and it stays as it is. They keep floating afterwards; `Mod+Shift+G` gives one
 a tile.
@@ -131,7 +136,7 @@ end
 | Setting | Accepts | Default | What it does |
 |---|---|---|---|
 | `gap` | 0 to 256 | `field.gap` | Space between tiles, and around them |
-| `max-tiles` | 1 to 20 | 6 | The most tiles on a workspace |
+| `max-tiles` | 1 to 20 | 12 | The most tiles on a workspace |
 | `min-width` | 1 to 10000 | 440 | A new tile never makes any tile narrower than this |
 | `min-height` | 1 to 10000 | 300 | Or lower than this |
 | `visible` | 0.0 to 1.0 | 0.15 | How much of a window must show for it to be tiled when you turn tiling on |
