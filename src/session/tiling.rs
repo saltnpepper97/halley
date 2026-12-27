@@ -25,7 +25,7 @@ use super::{Session, SessionDriver, browse, travel};
 use crate::animation::{StepBack, Way};
 use crate::window::Layer;
 use crate::window::records::{Behind, Carried, WindowRecord};
-use crate::window::tilings::{Floating, Place};
+use crate::window::tilings::{self, Floating, Place};
 
 /// The workspace a window is on, unless it is carried or closed.
 pub(super) fn place_of<D: SessionDriver>(
@@ -233,17 +233,76 @@ fn remember<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
     let Some(record) = session.windows.record(id) else {
         return;
     };
-    // One that opened as a tile was never another size.
-    let size = (!session.tilings.offered.contains(&record.surface))
-        .then(|| travel::client_at_rest(session, record).size);
-    let spot = size.and_then(|_| {
-        let origin = travel::output_named(session, &record.output)
-            .map(|output| travel::origin_of(session, &output))?;
-        let at = travel::client_at_rest(session, record).loc - origin;
-        Some((place_of(session, record)?, at))
-    });
+    // One that opened as a tile was never another size, or anywhere else.
+    let opened_as_tile = session.tilings.offered.contains(&record.surface);
+    let own = travel::client_at_rest(session, record);
+    let size = if opened_as_tile {
+        first_size(session, record).unwrap_or(own.size)
+    } else {
+        own.size
+    };
+    let spot = (!opened_as_tile)
+        .then(|| {
+            let output = travel::output_named(session, &record.output)?;
+            let at = own.loc - travel::origin_of(session, &output);
+            Some((place_of(session, record)?, at))
+        })
+        .flatten();
     session.tilings.offered.remove(&record.surface.clone());
     session.tilings.remember(id, Floating { size, spot });
+}
+
+/// How big a window that opened as a tile is once it floats.
+fn first_size<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+) -> Option<Size<i32, Logical>> {
+    let output = travel::output_named(session, &record.output)?;
+    let monitor = smithay::desktop::layer_map_for_output(&output)
+        .non_exclusive_zone()
+        .size;
+    let frame = tilings::first_frame(
+        monitor,
+        session.settings.tiling.float_size,
+        least(session, &record.window),
+    );
+    let share = crate::titlebar::client_rect_for_outer(
+        &record.window,
+        Rectangle::from_size(frame),
+        &session.settings.decorations,
+        &session.settings.font,
+    )
+    .size;
+    let (width, height) = session.window_rules.applied(&record.surface).opening_size();
+    Some((width.unwrap_or(share.w), height.unwrap_or(share.h)).into())
+}
+
+/// Where a window that never floated goes when it stops being a tile.
+fn first_spot<D: SessionDriver>(
+    session: &Session<D>,
+    record: &WindowRecord,
+    size: Size<i32, Logical>,
+) -> Option<Point<i32, Logical>> {
+    let output = travel::output_named(session, &record.output)?;
+    let view = travel::view(session, &output)?;
+    let middle = view.loc + view.size.downscale(2).to_point();
+    let area = rectangle(room(session, &output, middle.to_f64(), [])?.area);
+    let frame = |client| {
+        crate::titlebar::outer_rect_for_client(
+            &record.window,
+            client,
+            &session.settings.decorations,
+            &session.settings.font,
+        )
+    };
+    let tile = Rectangle::new(record.geometry.loc, record.window.geometry().size);
+    let place = tilings::in_place_of(frame(tile), frame(Rectangle::from_size(size)).size, area);
+    Some(crate::titlebar::client_location_for_outer(
+        &record.window,
+        place.loc,
+        &session.settings.decorations,
+        &session.settings.font,
+    ))
 }
 
 /// What a window that is no longer a tile goes back to.
@@ -254,16 +313,16 @@ fn resting<D: SessionDriver>(
 ) -> Option<Target> {
     let floating = session.tilings.take_floating(id)?;
     let record = session.windows.record(id)?;
-    let mut client = Rectangle::new(record.geometry.loc, record.window.geometry().size);
-    if let Some(size) = floating.size {
-        client.size = size;
-    }
-    if to_its_spot
-        && let Some((place, spot)) = floating.spot
-        && Some(place) == place_of(session, record)
-        && let Some(output) = travel::output_named(session, &record.output)
-    {
-        client.loc = travel::origin_of(session, &output) + spot;
+    let mut client = Rectangle::new(record.geometry.loc, floating.size);
+    if to_its_spot {
+        let spot = match floating.spot {
+            Some((place, spot)) => (Some(place) == place_of(session, record))
+                .then(|| travel::output_named(session, &record.output))
+                .flatten()
+                .map(|output| travel::origin_of(session, &output) + spot),
+            None => first_spot(session, record, client.size),
+        };
+        client.loc = spot.unwrap_or(client.loc);
     }
     Some(Target {
         id,

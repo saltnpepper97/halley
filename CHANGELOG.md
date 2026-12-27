@@ -18,6 +18,9 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Give windows that opened as tiles a size of their own once they float. They kept
+  the size of the tile, which could fill the monitor. The new `float-size` under
+  `tiling:` sets how big they are.
 - Turn tiling off when the last window of a workspace closes or goes somewhere
   else. An empty workspace gave no sign that it was still tiled.
 - The carry drawer is now open or hidden on all monitors alike, and only you change
@@ -32,6 +35,8 @@ All notable changes to this project will be documented in this file.
 - Turn a maximized window into a tile in one movement. It first shrank to its
   floating size and then grew again.
 - Show the cursor when Browse opens over a game that hides and holds the mouse.
+- Pull a carried tile out of the drawer at the size it will have where you put it down.
+  It was as big as the tile until you let go.
 
 ## [0.10.2] - 2026-12-25
 

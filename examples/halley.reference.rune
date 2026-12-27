@@ -772,6 +772,11 @@ tiling:
   # show.
   visible 0.15
 
+  # How much of the monitor's width and height a window that opened as a tile
+  # gets when it floats for the first time, from 0.1 to 1. A window rule with
+  # `width` or `height` goes first.
+  float-size 0.6
+
   # Keep the view on the tiles: no panning or zooming on a tiled workspace. A
   # window out of view comes to you when you choose it.
   lock-view true

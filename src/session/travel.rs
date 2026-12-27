@@ -636,11 +636,10 @@ pub(super) fn floating_size<D: SessionDriver>(
     session: &Session<D>,
     record: &WindowRecord,
 ) -> Size<i32, Logical> {
-    let size = session
-        .tilings
-        .floating(record.id)
-        .and_then(|floating| floating.size)
-        .unwrap_or_else(|| client_at_rest(session, record).size);
+    let size = session.tilings.floating(record.id).map_or_else(
+        || client_at_rest(session, record).size,
+        |floating| floating.size,
+    );
     crate::titlebar::outer_size_for_client(
         &record.window,
         size,

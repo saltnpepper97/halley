@@ -15,6 +15,9 @@ pub struct Tiling {
     /// How much of a window must show for it to become a tile when tiling is
     /// turned on, from 0 to 1.
     pub visible: f32,
+    /// How much of the monitor's width and height a window that opened as a tile
+    /// gets when it floats for the first time, from 0 to 1.
+    pub float_size: f32,
     /// Whether the view stays on the tiles instead of panning and zooming.
     pub lock_view: bool,
     /// Whether tiles fade away behind a maximized or fullscreen window.
@@ -46,6 +49,7 @@ impl Default for Tiling {
             min_width: 440,
             min_height: 300,
             visible: 0.15,
+            float_size: 0.6,
             lock_view: true,
             hide_covered: true,
             covered_scale: 0.9,
@@ -76,6 +80,7 @@ pub(crate) fn parse_tiling(config: &Reader) -> Tiling {
         min_width: config.ranged("tiling.min-width", defaults.min_width, 1..=10_000),
         min_height: config.ranged("tiling.min-height", defaults.min_height, 1..=10_000),
         visible: config.ranged("tiling.visible", defaults.visible, 0.0..=1.0),
+        float_size: config.ranged("tiling.float-size", defaults.float_size, 0.1..=1.0),
         lock_view: config.get("tiling.lock-view", defaults.lock_view),
         hide_covered: config.get("tiling.hide-covered", defaults.hide_covered),
         covered_scale: config.ranged("tiling.covered-scale", defaults.covered_scale, 0.2..=1.0),
@@ -123,6 +128,7 @@ tiling:
   min-width 640
   min-height 400
   visible 0.25
+  float-size 0.5
   lock-view false
   hide-covered false
   covered-scale 0.5
@@ -143,6 +149,7 @@ end
                 min_width: 640,
                 min_height: 400,
                 visible: 0.25,
+                float_size: 0.5,
                 lock_view: false,
                 hide_covered: false,
                 covered_scale: 0.5,
