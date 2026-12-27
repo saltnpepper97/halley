@@ -1,5 +1,6 @@
 mod act;
 mod capture;
+pub mod completions;
 mod control;
 mod events;
 pub mod portal;
@@ -17,6 +18,8 @@ pub use workspace::WorkspaceCommand;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    Completions(completions::Shell),
+    CompletionsHelp,
     Outputs,
     Reload,
     Capture {
@@ -91,6 +94,7 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         }
         Some("reload") => Action::Reload,
         Some("capture") => return capture::parse(&args[1..]),
+        Some("completions") => return completions::parse(&args[1..]),
         Some("dpms") => return parse_dpms(&args[1..]),
         // `node` is what this command was called up to 0.9.
         Some("window" | "node") => return window::parse(&args[1..]),
@@ -232,6 +236,30 @@ mod tests {
         assert_eq!(parse(&args(&["quit"])), Ok(Action::Quit));
         assert!(parse(&args(&["output"])).is_err());
         assert!(parse(&args(&["outputs", "extra"])).is_err());
+    }
+
+    #[test]
+    fn parser_covers_completions() {
+        use completions::Shell;
+
+        for (name, shell) in [
+            ("bash", Shell::Bash),
+            ("zsh", Shell::Zsh),
+            ("fish", Shell::Fish),
+        ] {
+            assert_eq!(
+                parse(&args(&["completions", name])),
+                Ok(Action::Completions(shell))
+            );
+        }
+        for tail in [&[][..], &["-h"], &["--help"]] {
+            assert_eq!(
+                parse(&args(&[&["completions"][..], tail].concat())),
+                Ok(Action::CompletionsHelp)
+            );
+        }
+        assert!(parse(&args(&["completions", "BASH"])).is_err());
+        assert!(parse(&args(&["completions", "fish", "bash"])).is_err());
     }
 
     #[test]

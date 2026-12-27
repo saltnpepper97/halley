@@ -11,6 +11,7 @@ apt-get install --no-install-recommends -y \
     build-essential \
     clang \
     dbus \
+    fish \
     libclang-dev \
     libegl1-mesa-dev \
     libgbm-dev \
@@ -24,4 +25,5 @@ apt-get install --no-install-recommends -y \
     libxi-dev \
     libxkbcommon-dev \
     libxkbcommon-x11-dev \
-    pkg-config
+    pkg-config \
+    zsh

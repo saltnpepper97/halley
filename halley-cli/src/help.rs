@@ -19,6 +19,7 @@ Commands:
   events         Print changes as they happen, one JSON object a line
   portal         Inspect the desktop portal backend
   config         Edit or verify the selected configuration
+  completions    Print a shell completion script for bash, zsh or fish
   quit           Open Halley's exit confirmation
 
 Retrieval in the compositor:
@@ -217,4 +218,12 @@ Usage:
 pub const DPMS_HELP: &str = "\
 Usage:
   halleyctl dpms off|on|toggle [-o OUTPUT]
+";
+
+pub const COMPLETIONS_HELP: &str = "\
+Usage:
+  halleyctl completions bash|zsh|fish
+
+Print a shell completion script to standard output. For example, in Bash:
+  source <(halleyctl completions bash)
 ";
