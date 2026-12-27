@@ -11,7 +11,8 @@ const ASPECTS: std::ops::RangeInclusive<f64> = 0.4..=3.2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Room {
     pub rect: Rectangle<i32, Physical>,
-    /// All of the monitor that is free, for what goes above and below.
+    /// For what goes above and below, in the middle of the monitor also when
+    /// the drawer takes one side of it.
     pub area: Rectangle<i32, Physical>,
     pub gap: i32,
     /// Kept free under every picture for its title.
@@ -186,6 +187,21 @@ pub(crate) fn clear_of(
     Rectangle::new(
         from,
         ((to.x - from.x).max(1), (to.y - from.y).max(1)).into(),
+    )
+}
+
+/// The part of `area` with the same middle from left to right that keeps clear
+/// of whatever leaves only `free` of it.
+pub(crate) fn centred(
+    area: Rectangle<i32, Physical>,
+    free: Rectangle<i32, Physical>,
+) -> Rectangle<i32, Physical> {
+    let left = free.loc.x - area.loc.x;
+    let right = area.size.w - left - free.size.w;
+    let inset = left.max(right).clamp(0, (area.size.w - 1).max(0) / 2);
+    Rectangle::new(
+        (area.loc.x + inset, free.loc.y).into(),
+        ((area.size.w - 2 * inset).max(1), free.size.h).into(),
     )
 }
 

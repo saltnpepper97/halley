@@ -1,5 +1,7 @@
 use super::field::Reach;
-use super::layout::{Room, at_the_edge, beside, mosaic, neighbour, share_in_view};
+use super::layout::{
+    Room, at_the_edge, beside, centred, clear_of, mosaic, neighbour, share_in_view,
+};
 use super::*;
 
 const NOW: Duration = Duration::from_secs(10);
@@ -352,4 +354,34 @@ fn carried_windows_are_chosen_in_the_drawer() {
     assert!(ids(&state, done).is_empty());
     state.tick("one", done);
     assert!(state.in_drawer(WindowId::new(4), done).is_none());
+}
+
+#[test]
+fn the_search_and_the_keys_stay_in_the_middle_beside_the_drawer() {
+    use halley_config::CarrySide;
+    let area = Rectangle::new((0, 30).into(), (1920, 1050).into());
+    let middle = |rect: Rectangle<i32, Physical>| rect.loc.x + rect.size.w / 2;
+    for (side, taken) in [
+        (
+            CarrySide::Left,
+            Rectangle::new((10, 200).into(), (240, 600).into()),
+        ),
+        (
+            CarrySide::Right,
+            Rectangle::new((1670, 200).into(), (240, 600).into()),
+        ),
+        (
+            CarrySide::Top,
+            Rectangle::new((600, 40).into(), (700, 160).into()),
+        ),
+        (
+            CarrySide::Bottom,
+            Rectangle::new((600, 900).into(), (700, 160).into()),
+        ),
+    ] {
+        let around = centred(area, clear_of(area, taken, side));
+        assert_eq!(middle(around), middle(area), "{side:?}");
+        assert!(!around.overlaps(taken), "{side:?}");
+    }
+    assert_eq!(centred(area, area), area);
 }
