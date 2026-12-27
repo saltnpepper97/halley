@@ -5,7 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Generate Bash, Zsh and Fish completion scripts with `halleyctl completions`.
+- Complete `halleyctl` commands with Tab in Bash, Zsh and Fish. The Nix package
+  installs the scripts, and `halleyctl completions` prints them for any other
+  setup. See `docs/scripting.md`.
 - Add `halleyctl events screen`, which says what each monitor shows: the part of
   the Field, the zoom, and where every window is on screen. `halleyctl window
   list` has that place too. Until now they only had places in the Field. See
