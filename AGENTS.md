@@ -129,6 +129,9 @@ update this section in the same branch so it always describes Halley as it is.
 - **For work, so there is a limit:** New windows take a tile only while every
   tile stays a useful size and the most tiles is not reached. After that they
   float on top. An arriving window never makes a tile float.
+- **An app's own minimum is a wish:** An app that asks for more than a useful size
+  gets it while there is room. Otherwise it gets a smaller tile and is cut off at
+  its edges, neither drawn nor clickable beyond them, rather than floating.
 - **Over a maximized or fullscreen window:** A new window floats on top of it, and
   it stays as it is. The new one keeps floating afterwards.
 - **One rule:** The tile in use is split across its longer side. If that is too

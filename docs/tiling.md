@@ -37,6 +37,11 @@ There is a limit, so that every tile stays big enough to work in: at most
 does not fit opens floating on top of the tiles, and nothing that is already
 there moves.
 
+Some apps, such as Steam, ask for a size of their own that is bigger than that.
+They get it while there is room. Otherwise they get an ordinary tile, and what
+they draw beyond its edges is cut off. To let such an app float instead, set
+`tile false` in a [window rule](window-rules.md).
+
 While a window is maximized or fullscreen, new windows open floating on top of
 it, and it stays as it is. They keep floating afterwards; `Mod+Shift+G` gives one
 a tile.

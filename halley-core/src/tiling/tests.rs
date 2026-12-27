@@ -9,19 +9,15 @@ fn room(w: i32, h: i32) -> Room {
         area: Frame { x: 0, y: 0, w, h },
         gap: 10,
         least: HashMap::new(),
+        smallest: (400, 300),
     }
 }
 
-const LIMITS: Limits = Limits {
-    most: 6,
-    smallest: (400, 300),
-};
+const MOST: usize = 6;
 
 fn grown(count: u64, room: &Room) -> Layout {
     (1..=count).fold(Layout::default(), |layout, new| {
-        layout
-            .with(id(new), None, room, LIMITS)
-            .expect("room for it")
+        layout.with(id(new), None, room, MOST).expect("room for it")
     })
 }
 
@@ -58,31 +54,31 @@ fn a_new_tile_halves_the_biggest_one_across_its_longer_side() {
 #[test]
 fn a_new_tile_halves_the_one_in_use() {
     let room = room(1610, 1010);
-    let with = |layout: &Layout, new, used, limits| {
-        let next = layout.with(id(new), Some(id(used)), &room, limits);
-        shown(&next.expect("room for it"), &room)
+    let with = |layout: &Layout, new, used, room: &Room| {
+        let next = layout.with(id(new), Some(id(used)), room, MOST);
+        shown(&next.expect("room for it"), room)
     };
     let two = grown(2, &room);
     assert_eq!(
-        with(&two, 3, 1, LIMITS),
+        with(&two, 3, 1, &room),
         [
             (1, 0, 0, 800, 500),
             (3, 0, 510, 800, 500),
             (2, 810, 0, 800, 1010)
         ]
     );
-    assert_eq!(with(&two, 3, 2, LIMITS), shown(&grown(3, &room), &room));
+    assert_eq!(with(&two, 3, 2, &room), shown(&grown(3, &room), &room));
     // Not the biggest, but the one in use.
     let three = grown(3, &room);
-    let small = Limits {
+    let small = Room {
         smallest: (300, 300),
-        ..LIMITS
+        ..room.clone()
     };
-    let tiles = with(&three, 4, 3, small);
+    let tiles = with(&three, 4, 3, &small);
     assert_eq!(tiles[0], (1, 0, 0, 800, 1010));
     assert_eq!(tiles[2], (3, 810, 510, 395, 500));
     // It is too small to halve, so the biggest is.
-    let tiles = with(&three, 4, 3, LIMITS);
+    let tiles = with(&three, 4, 3, &room);
     assert_eq!(tiles[..2], [(1, 0, 0, 800, 500), (4, 0, 510, 800, 500)]);
 }
 
@@ -101,15 +97,15 @@ fn only_so_many_fit() {
     let small = room(1610, 1010);
     // Four tiles of 800 by 500 cannot be halved again.
     let four = grown(4, &small);
-    let limits = Limits {
+    let small = Room {
         smallest: (480, 300),
-        ..LIMITS
+        ..small
     };
-    assert!(four.with(id(5), None, &small, limits).is_none());
+    assert!(four.with(id(5), None, &small, MOST).is_none());
     let large = room(5000, 3000);
-    assert!(grown(6, &large).with(id(7), None, &large, LIMITS).is_none());
+    assert!(grown(6, &large).with(id(7), None, &large, MOST).is_none());
     // A window is only ever one tile.
-    assert!(four.with(id(1), None, &large, LIMITS).is_none());
+    assert!(four.with(id(1), None, &large, MOST).is_none());
 }
 
 #[test]
@@ -149,7 +145,7 @@ fn sizes_set_by_hand_survive_a_new_tile() {
     let room = room(3040, 1000);
     let layout = grown(2, &room).gap_moved(id(1), Side::Right, 500, &room);
     let before = layout.frame(id(2), &room).unwrap().w;
-    let next = layout.with(id(3), None, &room, LIMITS).unwrap();
+    let next = layout.with(id(3), None, &room, MOST).unwrap();
     // All it gives up is its part of the new gap.
     assert!((next.frame(id(2), &room).unwrap().w - before).abs() <= room.gap);
     assert!(next.frame(id(1), &room).unwrap().w < 1010);
@@ -227,13 +223,41 @@ fn an_app_that_needs_more_room_gets_it() {
     assert_eq!(layout.frame(id(1), &room).unwrap().w, 1000);
     assert_eq!(layout.frame(id(2), &room).unwrap().w, 600);
     room.least.insert(id(2), (900, 100));
-    assert!(!layout.fits(&room));
+    assert!(!layout.gives(Need::Roomy, &room));
     // Side by side is impossible, so one goes above the other.
     let stacked = Layout::default()
-        .with(id(1), None, &room, LIMITS)
-        .and_then(|layout| layout.with(id(2), None, &room, LIMITS))
+        .with(id(1), None, &room, MOST)
+        .and_then(|layout| layout.with(id(2), None, &room, MOST))
         .unwrap();
     assert_eq!(stacked.frame(id(2), &room).unwrap().w, 1610);
+}
+
+#[test]
+fn an_app_that_asks_for_too_much_gets_a_smaller_tile() {
+    let mut room = room(1610, 1010);
+    room.least.insert(id(5), (1010, 600));
+    let four = grown(4, &room);
+    // No split leaves it that much, so it takes an ordinary one.
+    room.smallest = (390, 300);
+    let five = four.with(id(5), Some(id(4)), &room, MOST).unwrap();
+    assert_eq!(five.frame(id(5), &room).unwrap().w, 395);
+    assert!(five.fits(&room) && !five.gives(Need::Roomy, &room));
+    // The smallest useful size stays firm.
+    room.smallest = (480, 300);
+    assert!(four.with(id(5), None, &room, MOST).is_none());
+}
+
+#[test]
+fn a_gap_moves_beside_an_app_that_asks_for_too_much() {
+    let mut room = room(1610, 1010);
+    let layout = grown(2, &room);
+    room.least.insert(id(1), (1200, 100));
+    room.least.insert(id(2), (900, 100));
+    let width = |layout: &Layout, tile| layout.frame(id(tile), &room).unwrap().w;
+    let moved = layout.gap_moved(id(1), Side::Right, 100, &room);
+    assert_eq!((width(&moved, 1), width(&moved, 2)), (900, 700));
+    let far = layout.gap_moved(id(1), Side::Right, 5000, &room);
+    assert_eq!(width(&far, 2), 400);
 }
 
 #[test]

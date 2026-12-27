@@ -150,8 +150,12 @@ pub(crate) fn window_visual_state(
     } = context;
     let output_geometry = space.output_geometry(output)?;
     let output_size = output_geometry.size.to_physical(1);
-    let source_geometry = space.element_geometry(window)?;
     let window_surface = window.wl_surface()?;
+    let fullscreen_presentation = fullscreen.presentation(window_surface.as_ref(), output, now);
+    let maximize_presentation = fullscreen_presentation
+        .is_none()
+        .then(|| maximize.presentation(window_surface.as_ref(), output, output_geometry, now))
+        .flatten();
     let step_back = window_animations.stepping_back(window_surface.as_ref());
     // It steps back on the spot, while the camera goes to the window that covers
     // the monitor.
@@ -160,6 +164,30 @@ pub(crate) fn window_visual_state(
         .and_then(|_| cameras.field_restore_view(&output.name()))
         .or_else(|| cameras.view_of(&output.name(), window))?;
     let camera_center = crate::presentation::camera::global_center(view.center, output_geometry);
+    let own_geometry = space.element_geometry(window)?;
+    let source_geometry = crate::window::clip::of(window)
+        .filter(|_| fullscreen_presentation.is_none() && maximize_presentation.is_none())
+        .map_or(own_geometry, |clip| {
+            let on_the_way = window_animations
+                .landing_ahead(window_surface.as_ref())
+                .and_then(|place| {
+                    let place = output_local_or_field_rect(
+                        None,
+                        place,
+                        camera_center,
+                        output_size,
+                        view.scale,
+                    );
+                    window_animations.landing_visual(window_surface.as_ref(), now, place)
+                })
+                .map(|rect| {
+                    rect.size
+                        .to_f64()
+                        .to_logical(f64::from(view.scale))
+                        .to_i32_round()
+                });
+            crate::window::clip::shown_part(own_geometry, clip, on_the_way)
+        });
     // Unparented override-redirect surfaces are positioned by the X11 client
     // in root-screen coordinates. Keep their size and position independent of
     // the Field camera; attached menus still inherit their owner's transform.
@@ -179,11 +207,6 @@ pub(crate) fn window_visual_state(
     let opening_visual = window_animations
         .visual(window_surface.as_ref(), now, camera_rect)
         .unwrap_or_default();
-    let fullscreen_presentation = fullscreen.presentation(window_surface.as_ref(), output, now);
-    let maximize_presentation = fullscreen_presentation
-        .is_none()
-        .then(|| maximize.presentation(window_surface.as_ref(), output, output_geometry, now))
-        .flatten();
     let mut presentation_rect = fullscreen_presentation
         .map(|presentation| {
             let windowed = presentation.windowed_geometry.map_or_else(
@@ -428,6 +451,11 @@ impl WindowPresentation {
             crate::animation::map_rect(camera_bbox, visual.camera_rect, visual.animated_rect)
         };
         let visual_geometry = global_geometry(visual.animated_rect);
+        // What a tile cuts off is not there to be clicked either.
+        let hit_rect = match crate::window::clip::of(window) {
+            Some(_) => hit_rect.intersection(visual.animated_rect)?,
+            None => hit_rect,
+        };
         let hit_geometry = global_geometry(hit_rect);
 
         Some(Self {

@@ -236,7 +236,7 @@ fn with_frame<D: SessionDriver>(
     if session.fullscreen.suppresses_window_chrome(&record.window) {
         return Some(contents(&visual));
     }
-    let client = Rectangle::from_size(record.window.geometry().size);
+    let client = Rectangle::from_size(crate::window::clip::shown_size(&record.window));
     Some(crate::animation::map_rect(
         body(session, record, client).to_physical(1),
         client.to_physical(1),
@@ -660,7 +660,7 @@ pub(super) fn client_at_rest<D: SessionDriver>(
         .fullscreen
         .restore_location(&record.surface)
         .map_or(record.geometry.loc, |(location, _)| location);
-    Rectangle::new(location, record.window.geometry().size)
+    Rectangle::new(location, crate::window::clip::shown_size(&record.window))
 }
 
 /// A place at or near `wanted` where the window does not exactly cover

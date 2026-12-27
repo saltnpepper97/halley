@@ -12,9 +12,7 @@ use smithay::wayland::seat::WaylandFocus;
 
 use super::super::resizing::{self, Target};
 use super::super::{Session, SessionDriver, carry, travel};
-use super::{
-    at_ease, frame, in_sight, limits, may_tile, on_monitor, rectangle, room_at, tile_place,
-};
+use super::{at_ease, frame, in_sight, may_tile, most, on_monitor, rectangle, room_at, tile_place};
 use crate::input::grab::{Grab, ResizeHandle, ResizeState, TileResize};
 use crate::shell::tiling::Gap;
 use crate::window::tilings::Place;
@@ -75,9 +73,8 @@ fn landing<D: SessionDriver>(
     if !in_sight(session, &place) {
         return None;
     }
-    let limits = limits(session);
     let new = !layout.contains(id);
-    if new && layout.len() >= limits.most {
+    if new && layout.len() >= most(session) {
         return None;
     }
     let room = room_at(session, &place, Some(id))?;
@@ -93,7 +90,7 @@ fn landing<D: SessionDriver>(
         let shrank = layout
             .frame(*tile, &room)
             .is_none_or(|before| frame.w < before.w || frame.h < before.h);
-        !shrank || (frame.w >= limits.smallest.0 && frame.h >= limits.smallest.1)
+        !shrank || room.useful(*frame)
     });
     (!new || useful).then_some((output, place, next))
 }

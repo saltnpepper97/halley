@@ -762,7 +762,8 @@ tiling:
   # gap 20
 
   # The most tiles on a workspace, and the size below which a new tile never
-  # brings any of them. A window that does not fit floats.
+  # brings any of them. A window that does not fit floats. An app that asks for a
+  # bigger size gets it while there is room, and is cut off at its tile otherwise.
   max-tiles 6
   min-width 440
   min-height 300
