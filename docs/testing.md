@@ -197,9 +197,9 @@ Game rules and ordinary-app controls cover:
 
 - Output-sized fullscreen geometry, same-size transitions, and partial repaints.
 - Smooth fullscreen motion with live game frames and ordinary-app crossfades.
-- Game mode changes after Mod+F, unchanged-mode replies, consistent EWMH
+- Game mode changes after Mod+Shift+F, unchanged-mode replies, consistent EWMH
   state/frame extents, and cleanup when an XID is unmapped and reused.
-- Mod+F clears the fullscreen protocol state and restores the client's windowed
+- Mod+Shift+F clears the fullscreen protocol state and restores the client's windowed
   size. Later client mode requests remain authoritative, without a persistent
   compositor override or a separate scaled-buffer window mode.
 - Ordinary windowed game frames, titlebar close, and refused minimize

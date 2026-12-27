@@ -96,7 +96,7 @@ keybinds:
   # Basics. `quit` asks before leaving.
   "$var.mod+shift+e" "quit"
   "$var.mod+q" "close-focused"
-  "$var.mod+f" "toggle-fullscreen"
+  "$var.mod+shift+f" "toggle-fullscreen"
   "$var.mod+m" "maximize-focused"
   "$var.mod+p" "toggle-focused-pin"
   "$var.mod+shift+p" "toggle-pins-hidden"
@@ -134,8 +134,6 @@ keybinds:
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
   "$var.mod+shift+x" "fetch-behind"
-  "$var.mod+e" "tile-rotate"
-  "$var.mod+ctrl+r" "tile-even"
   "$var.mod+shift+left" "tile-move left"
   "$var.mod+shift+right" "tile-move right"
   "$var.mod+shift+up" "tile-move up"
