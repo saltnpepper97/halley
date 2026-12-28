@@ -15,6 +15,12 @@ nodes, physics, Bearings and the old decay are gone; workspaces, the new Decay,
 Carry, Browse and Tiling are in; docks are still to come. As each change lands,
 update this section in the same branch so it always describes Halley as it is.
 
+### Halley and shells
+- **Who does what:** Halley handles windows and workspaces. A shell, such as Giotto,
+  shows information: clock, calendar, weather, status.
+- **A key means one thing:** What a key of Halley's does never depends on which shell
+  runs or how it is laid out. Mod+O is zoom to fit for everyone.
+
 ### Workspaces
 - **Fixed set per monitor:** Every monitor has its own workspaces, numbered
   from 1 to at most 10. They always exist; nothing creates, renames or deletes
