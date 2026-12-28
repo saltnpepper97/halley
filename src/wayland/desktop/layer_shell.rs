@@ -110,10 +110,7 @@ pub fn send_frames(output: &Output, elapsed: Duration, sequence: u32) {
     }
 }
 
-pub(crate) fn layer_for_root(
-    wayland: &WaylandState,
-    root: &WlSurface,
-) -> Option<(Output, LayerSurface)> {
+fn layer_for_root(wayland: &WaylandState, root: &WlSurface) -> Option<(Output, LayerSurface)> {
     wayland.space.outputs().find_map(|output| {
         let map = layer_map_for_output(output);
         map.layer_for_surface(root, WindowSurfaceType::TOPLEVEL)

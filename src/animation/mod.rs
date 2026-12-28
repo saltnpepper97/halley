@@ -15,7 +15,6 @@ mod fade;
 mod glide;
 mod motion;
 mod movement;
-pub(crate) mod panel;
 mod rise;
 
 pub(crate) use decay::scale_in_frame;

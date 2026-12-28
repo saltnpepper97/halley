@@ -60,8 +60,6 @@ pub(crate) mod output;
 mod output_power;
 #[path = "display/output_rebase.rs"]
 mod output_rebase;
-#[path = "display/panels.rs"]
-mod panels;
 #[path = "windows/parking.rs"]
 pub(crate) mod parking;
 #[path = "windows/pins.rs"]

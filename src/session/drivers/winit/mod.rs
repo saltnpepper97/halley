@@ -563,10 +563,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     .render
                     .window_close_animations
                     .is_animating_on_output(&output, target_presentation_time);
-                let panel_animating = app
-                    .render
-                    .panel_animations
-                    .is_animating_on_output(&output.name(), target_presentation_time);
                 let workspace_animating = app
                     .render
                     .workspace_slides
@@ -830,9 +826,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 app.render
                     .window_close_animations
                     .cleanup(target_presentation_time);
-                app.render
-                    .panel_animations
-                    .cleanup(target_presentation_time);
                 let fullscreen_cleanup = app.cleanup_fullscreen(target_presentation_time);
                 if fullscreen_cleanup {
                     // Cleanup retires the transition and drops its crossfade
@@ -858,7 +851,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                     || fullscreen_camera_changed
                     || window_animating
                     || closing_animating
-                    || panel_animating
                     || workspace_animating
                     || focus_cycle_animating
                     || drawer_or_pins_animating

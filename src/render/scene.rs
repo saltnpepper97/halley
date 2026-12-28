@@ -280,8 +280,6 @@ fn build_logical(
             block_screencast: privacy.redact_layers(),
 
             blur: request.visuals.blur,
-            panels: request.resources.panel_animations,
-            now: request.frame.target_presentation_time,
         },
         request.resources.backdrop_blur_renderer,
     )?);
@@ -427,8 +425,6 @@ fn build_logical(
                 block_screencast: privacy.redact_layers(),
 
                 blur: request.visuals.blur,
-                panels: request.resources.panel_animations,
-                now: request.frame.target_presentation_time,
             },
             request.resources.backdrop_blur_renderer,
         )?);
@@ -526,8 +522,6 @@ fn build_logical(
             block_screencast: privacy.redact_layers(),
 
             blur: request.visuals.blur,
-            panels: request.resources.panel_animations,
-            now: request.frame.target_presentation_time,
         },
         request.resources.backdrop_blur_renderer,
     )?);
@@ -543,8 +537,6 @@ fn build_logical(
             block_screencast: privacy.redact_layers(),
 
             blur: request.visuals.blur,
-            panels: request.resources.panel_animations,
-            now: request.frame.target_presentation_time,
         },
         request.resources.backdrop_blur_renderer,
     )?);

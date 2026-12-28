@@ -9,7 +9,6 @@ pub mod effects;
 pub mod fullscreen_texture;
 pub mod ids;
 pub mod overlays;
-pub(crate) mod panel;
 pub mod pin;
 pub mod rescale;
 pub mod resize;

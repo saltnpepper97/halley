@@ -153,37 +153,12 @@ its own. `type "fold"` closes the window into a line, like `unfold` backward.
 
 The intended open/close pairs are `rise`/`sink`, `unfold`/`fold`,
 `center-out`/`shrink` and `fade`/`fade`. Closing snapshots preserve the window's
-current opening opacity and track camera motion while they finish. X11
-override-redirect popups are not window-close animation targets, and launchers and
-other panels have [their own animation](#panels).
+current opening opacity and track camera motion while they finish. Layer-shell
+surfaces and X11 override-redirect popups are not window-close animation targets.
 
 An optional `custom-shader` path on `window-open` or `window-close` replaces
 the type's scale and fade with a user fragment shader. This is an
 advanced feature; see `docs/window-shaders.md`.
-
-## Panels
-
-Launchers, menus and other panels that take the keyboard fade in and grow a little
-into place, and go away the same way:
-
-```rune
-animations:
-  panel:
-    enabled true
-    scale 0.97
-    open-duration-ms 140
-    close-duration-ms 110
-    curve "ease-out-cubic"
-  end
-end
-```
-
-`scale` is the size they start and end at. `motion "spring"` works here too. Bars and
-docks, which keep space for themselves, stay still, and so do notifications,
-tooltips and anything else that never takes the keyboard. If your launcher already
-animates itself, set `enabled false`.
-
-## Maximizing and fullscreen
 
 Maximizing during a fullscreen exit takes over at the current animated window
 rectangle and retains the original windowed restore placement.

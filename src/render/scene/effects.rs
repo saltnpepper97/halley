@@ -1,5 +1,3 @@
-use smithay::backend::renderer::Renderer as _;
-
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -95,8 +93,6 @@ pub(super) struct LayerSceneStyle<'a> {
     pub layer_rules: &'a [halley_config::LayerRule],
     pub block_screencast: bool,
     pub blur: halley_config::Blur,
-    pub panels: &'a crate::render::panel::PanelAnimations,
-    pub now: std::time::Duration,
 }
 
 pub(super) fn layer_surface_scene_elements(
@@ -111,52 +107,11 @@ pub(super) fn layer_surface_scene_elements(
         layer_rules,
         block_screencast,
         blur: blur_config,
-        panels,
-        now,
     } = style;
     let map = layer_map_for_output(output);
     let scale = Scale::from(1.0);
+    let output_bounds = Rectangle::<i32, Physical>::from_size(output_geometry.size.to_physical(1));
     let mut elements = Vec::new();
-    let rule_for = |namespace: &str| {
-        layer_rules
-            .iter()
-            .find(|rule| rule.matches(namespace, layer_shell_layer(layer)))
-    };
-
-    let output_name = output.name();
-    for panel in panels.closing_on(&output_name, layer, now) {
-        let picture = &panel.picture;
-        let rule = rule_for(&picture.namespace);
-        if block_screencast && rule.is_some_and(|rule| rule.block_screencast)
-            || picture.texture.context != renderer.context_id()
-        {
-            continue;
-        }
-        let bounds = picture.geometry.to_physical(1);
-        let visual = panel.visual_at(now);
-        elements.push(SceneElement::Closing(picture.texture.render_element(
-            panel.id.clone(),
-            visual.place(bounds, bounds),
-            visual.alpha,
-        )));
-        append_backdrop_blur(
-            renderer,
-            output,
-            output_geometry.size,
-            panel.id.clone(),
-            blurred_rects(
-                rule.and_then(|rule| rule.blur),
-                picture.geometry.size,
-                || picture.blur.clone(),
-            )
-            .into_iter()
-            .map(|rect| Rectangle::new(picture.geometry.loc + rect.loc, rect.size)),
-            Some((visual, bounds)),
-            blur_config,
-            backdrop_blur_renderer,
-            &mut elements,
-        )?;
-    }
 
     for surface in map.layers_on(layer).rev() {
         // A layer-shell object remains in Smithay's map after a null-buffer
@@ -172,22 +127,13 @@ pub(super) fn layer_surface_scene_elements(
         let Some(geometry) = map.layer_geometry(surface) else {
             continue;
         };
-        let rule = rule_for(surface.namespace());
+        let rule = layer_rules
+            .iter()
+            .find(|rule| rule.matches(surface.namespace(), layer_shell_layer(surface.layer())));
         if block_screencast && rule.is_some_and(|rule| rule.block_screencast) {
             continue;
         }
         let rule_blur = rule.and_then(|rule| rule.blur);
-        let opening = panels
-            .opening(surface.wl_surface(), now)
-            .map(|visual| (visual, geometry.to_physical(1)));
-        let alpha = opening.map_or(1.0, |(visual, _)| visual.alpha);
-        let place = |element: WaylandSurfaceRenderElement<GlesRenderer>| match opening {
-            Some((visual, bounds)) => {
-                let place = visual.place(element.geometry(scale), bounds);
-                SceneElement::Rescaled(crate::render::rescale::RescaledElement::new(element, place))
-            }
-            None => SceneElement::Layer(element),
-        };
         for (popup, popup_offset) in PopupManager::popups_for_surface(surface.wl_surface()) {
             let popup_origin = geometry.loc + popup_offset - popup.geometry().loc;
             let location = popup_origin.to_f64().to_physical(scale).to_i32_round();
@@ -197,20 +143,21 @@ pub(super) fn layer_surface_scene_elements(
                     popup.wl_surface(),
                     location,
                     scale,
-                    alpha,
+                    1.0,
                     Kind::ScanoutCandidate,
                 )
                 .into_iter()
-                .map(place),
+                .map(SceneElement::Layer),
             );
             append_surface_backdrop_blur(
                 renderer,
                 output,
                 output_geometry.size,
+                output_bounds,
                 popup.wl_surface(),
                 popup_origin,
+                scale,
                 rule_blur,
-                opening,
                 blur_config,
                 backdrop_blur_renderer,
                 &mut elements,
@@ -224,20 +171,21 @@ pub(super) fn layer_surface_scene_elements(
                 surface.wl_surface(),
                 location,
                 scale,
-                alpha,
+                1.0,
                 Kind::ScanoutCandidate,
             )
             .into_iter()
-            .map(place),
+            .map(SceneElement::Layer),
         );
         append_surface_backdrop_blur(
             renderer,
             output,
             output_geometry.size,
+            output_bounds,
             surface.wl_surface(),
             geometry.loc,
+            scale,
             rule_blur,
-            opening,
             blur_config,
             backdrop_blur_renderer,
             &mut elements,
@@ -256,39 +204,16 @@ fn layer_shell_layer(layer: Layer) -> halley_config::LayerShellLayer {
     }
 }
 
-/// How a panel looks while it opens or closes, and its bounds at rest.
-type Moving = Option<(
-    crate::animation::panel::PanelVisual,
-    Rectangle<i32, Physical>,
-)>;
-
-/// The parts of a surface that blur what is behind them. A rule goes before
-/// what the app asks for.
-fn blurred_rects(
-    rule: Option<bool>,
-    size: smithay::utils::Size<i32, Logical>,
-    asked: impl FnOnce() -> Vec<Rectangle<i32, Logical>>,
-) -> Vec<Rectangle<i32, Logical>> {
-    let mut rects = if rule != Some(false) {
-        asked()
-    } else {
-        Vec::new()
-    };
-    if rects.is_empty() && rule == Some(true) {
-        rects.push(Rectangle::from_size(size));
-    }
-    rects
-}
-
 #[allow(clippy::too_many_arguments)]
-fn append_surface_backdrop_blur(
+pub(super) fn append_surface_backdrop_blur(
     renderer: &mut GlesRenderer,
     output: &Output,
     output_size: smithay::utils::Size<i32, Logical>,
+    output_bounds: Rectangle<i32, Physical>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
     surface_origin: smithay::utils::Point<i32, Logical>,
+    scale: Scale<f64>,
     rule_blur: Option<bool>,
-    moving: Moving,
     blur_config: halley_config::Blur,
     backdrop_blur_renderer: &mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
     elements: &mut Vec<SceneElement>,
@@ -298,50 +223,26 @@ fn append_surface_backdrop_blur(
     else {
         return Ok(());
     };
-    let rects = blurred_rects(rule_blur, surface_size, || {
+    let mut requested = if rule_blur != Some(false) {
         crate::wayland::background_effect::blur_rects(surface, surface_size)
-    });
-    append_backdrop_blur(
-        renderer,
-        output,
-        output_size,
-        Id::from_wayland_resource(surface),
-        rects
-            .into_iter()
-            .map(|rect| Rectangle::new(surface_origin + rect.loc, rect.size)),
-        moving,
-        blur_config,
-        backdrop_blur_renderer,
-        elements,
-    )
-}
-
-/// Blur what is behind some parts of a monitor.
-#[allow(clippy::too_many_arguments)]
-fn append_backdrop_blur(
-    renderer: &mut GlesRenderer,
-    output: &Output,
-    output_size: smithay::utils::Size<i32, Logical>,
-    id: Id,
-    rects: impl Iterator<Item = Rectangle<i32, Logical>>,
-    moving: Moving,
-    blur_config: halley_config::Blur,
-    backdrop_blur_renderer: &mut crate::render::effects::backdrop_blur::BackdropBlurRenderer,
-    elements: &mut Vec<SceneElement>,
-) -> Result<(), Box<dyn Error>> {
-    let output_bounds = Rectangle::<i32, Physical>::from_size(output_size.to_physical(1));
-    let patches = rects
+    } else {
+        Vec::new()
+    };
+    if requested.is_empty() && rule_blur == Some(true) {
+        requested.push(Rectangle::from_size(surface_size));
+    }
+    let patches = requested
+        .into_iter()
         .filter_map(|rect| {
-            let rect = rect.to_physical(1);
-            let (rect, alpha) = match moving {
-                Some((visual, bounds)) => (visual.place(rect, bounds), visual.alpha),
-                None => (rect, 1.0),
-            };
+            let rect = Rectangle::<i32, Logical>::new(surface_origin + rect.loc, rect.size)
+                .to_f64()
+                .to_physical(scale)
+                .to_i32_up();
             rect.intersection(output_bounds).map(|rect| {
                 crate::render::effects::backdrop_blur::BlurPatch {
                     rect,
                     radius: 0.0,
-                    alpha,
+                    alpha: 1.0,
                     clip: None,
                 }
             })
@@ -350,7 +251,9 @@ fn append_backdrop_blur(
     if let Some(blur) = backdrop_blur_renderer.blur_element(
         renderer,
         &output.name(),
-        crate::render::effects::backdrop_blur::BlurIdentity::Layer(id),
+        crate::render::effects::backdrop_blur::BlurIdentity::Layer(Id::from_wayland_resource(
+            surface,
+        )),
         output_size,
         patches,
         blur_config,

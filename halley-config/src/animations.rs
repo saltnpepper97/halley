@@ -206,28 +206,6 @@ impl Default for PinsAnimation {
     }
 }
 
-/// Launchers and other panels that take the keyboard, opening and closing. Bars
-/// stay still.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PanelAnimation {
-    pub enabled: bool,
-    /// The size they start and end at, as a share of their own.
-    pub scale: f64,
-    pub open: AnimationMotion,
-    pub close: AnimationMotion,
-}
-
-impl Default for PanelAnimation {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            scale: 0.97,
-            open: AnimationMotion::easing(140, AnimationCurve::EaseOutCubic),
-            close: AnimationMotion::easing(110, AnimationCurve::EaseOutCubic),
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AltTabAnimation {
     pub enabled: bool,
@@ -269,7 +247,6 @@ pub struct Animations {
     pub workspace: WorkspaceAnimation,
     pub overlay: OverlayAnimation,
     pub pins: PinsAnimation,
-    pub panel: PanelAnimation,
     pub alt_tab: AltTabAnimation,
 }
 
@@ -287,7 +264,6 @@ impl Default for Animations {
             workspace: WorkspaceAnimation::default(),
             overlay: OverlayAnimation::default(),
             pins: PinsAnimation::default(),
-            panel: PanelAnimation::default(),
             alt_tab: AltTabAnimation::default(),
         }
     }
@@ -303,7 +279,6 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
         open_motion = AnimationMotion::easing(300, AnimationCurve::Linear);
     }
     let alt_tab = MotionStyle::read(config, "animations.alt-tab");
-    let panel = MotionStyle::read(config, "animations.panel");
     Animations {
         enabled: config.get("animations.enabled", defaults.enabled),
         window_open: WindowOpenAnimation {
@@ -435,12 +410,6 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
             enabled: config.get("animations.pins.enabled", defaults.pins.enabled),
             motion: AnimationMotion::parse(config, "animations.pins", defaults.pins.motion),
             distance: config.ranged("animations.pins.distance", defaults.pins.distance, 0..=2000),
-        },
-        panel: PanelAnimation {
-            enabled: config.get("animations.panel.enabled", defaults.panel.enabled),
-            scale: config.ranged("animations.panel.scale", defaults.panel.scale, 0.0..=1.0),
-            open: panel.motion(config, "open-duration-ms", 0..=2000, defaults.panel.open),
-            close: panel.motion(config, "close-duration-ms", 0..=2000, defaults.panel.close),
         },
         alt_tab: AltTabAnimation {
             enabled: config.get("animations.alt-tab.enabled", defaults.alt_tab.enabled),
