@@ -6,7 +6,7 @@
 //! says, before the next frame. Everything that brings a window to a workspace
 //! ends in [`arrive`], which gives it a tile or lets it float.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use halley_core::field::WindowId;
@@ -26,7 +26,7 @@ use super::{Session, SessionDriver, browse, travel};
 use crate::animation::{StepBack, Way};
 use crate::window::Layer;
 use crate::window::records::{Behind, Carried, WindowRecord};
-use crate::window::tilings::{self, Change, Floating, Place, Tiling};
+use crate::window::tilings::{self, Change, Floating, Kept, Place, Tiling};
 
 /// The workspace a window is on, unless it is carried or closed.
 pub(super) fn place_of<D: SessionDriver>(
@@ -241,7 +241,8 @@ fn remember<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
     };
     // One that opened as a tile was never another size, or anywhere else.
     let opened_as_tile = session.tilings.offered.contains(&record.surface);
-    let own = travel::client_at_rest(session, record);
+    let own = resizing::destination(session, id)
+        .unwrap_or_else(|| travel::client_at_rest(session, record));
     let size = if opened_as_tile {
         first_size(session, record).unwrap_or(own.size)
     } else {
@@ -664,6 +665,11 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     let Some(room) = room(session, output, middle, tiles.iter().copied()) else {
         return;
     };
+    let kept = session.tilings.take_kept(&place);
+    if let Some(kept) = kept.filter(|kept| can_resume(session, &place, output, middle, kept)) {
+        resume(session, output, place, middle, kept, now);
+        return;
+    }
     let middle_of = |id: &WindowId| {
         let rect = travel::frame_at_rest(session, session.windows.record(*id)?);
         let at = rect.loc + rect.size.downscale(2).to_point();
@@ -703,7 +709,17 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     for id in buried {
         put_behind(session, id, false, true);
     }
-    hold_view(session, &name);
+    begun(session, output, maximized, now);
+}
+
+/// The last of turning tiling on.
+fn begun<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    maximized: Option<WlSurface>,
+    now: Duration,
+) {
+    hold_view(session, &output.name());
     // Last, because until now it counted as covering the others.
     if let Some(surface) = maximized
         && !straight_to_its_tile(session, output, &surface, now)
@@ -711,6 +727,85 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
         super::set_surface_field_maximized(session, &surface, false);
     }
     travel::settle(session);
+}
+
+/// The windows of a workspace, without their dialogs and pinned ones.
+fn residents<D: SessionDriver>(session: &Session<D>, place: &Place) -> HashSet<WindowId> {
+    session
+        .windows
+        .records()
+        .filter(|record| place_of(session, record).as_ref() == Some(place))
+        .filter(|record| !super::pins::is_pinned(record))
+        .filter(|record| {
+            travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
+        })
+        .map(|record| record.id)
+        .collect()
+}
+
+/// Whether the tiles from before can come back: nothing there changed, and the
+/// user looks at the same part of the Field.
+fn can_resume<D: SessionDriver>(
+    session: &Session<D>,
+    place: &Place,
+    output: &Output,
+    middle: Point<f64, Logical>,
+    kept: &Kept,
+) -> bool {
+    let spot = |id| {
+        resizing::destination(session, id)
+            .or_else(|| Some(travel::client_at_rest(session, session.windows.record(id)?)))
+            .map(|client| client.loc)
+    };
+    let layout = &kept.tiling.layout;
+    let Some(monitor) = session.wayland.space.output_geometry(output) else {
+        return false;
+    };
+    let away = middle - kept.tiling.middle;
+    let same_view = away.x.abs() < f64::from(monitor.size.w) / 2.0
+        && away.y.abs() < f64::from(monitor.size.h) / 2.0;
+    same_view
+        && kept.still_holds(&residents(session, place), spot)
+        && layout.len() <= most(session)
+        && layout.tiles().into_iter().all(|id| {
+            session
+                .windows
+                .record(id)
+                .is_some_and(|record| may_tile(session, record))
+        })
+        && room(session, output, middle, layout.tiles()).is_some_and(|room| layout.fits(&room))
+}
+
+/// Turn tiling on with everything as it was when it was turned off.
+fn resume<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    place: Place,
+    middle: Point<f64, Logical>,
+    kept: Kept,
+    now: Duration,
+) {
+    let name = output.name();
+    let zoom = session.cameras.zoom(&name).unwrap_or(1.0);
+    session.cameras.zoom_to(&name, 1.0);
+    for id in kept.tiling.layout.tiles() {
+        remember(session, id);
+    }
+    let maximized = session.maximize.surface_on(&name, place.1).cloned();
+    session
+        .tilings
+        .resume(place.clone(), middle, zoom, kept.tiling);
+    let focused = session.windows.focused();
+    let mut hides_focused = false;
+    for (id, behind) in kept.behind {
+        hides_focused |= travel::family(session, id)
+            .is_some_and(|(_, family)| focused.is_some_and(|focused| family.contains(&focused)));
+        put_behind(session, id, behind.by_hand, behind.tiles);
+    }
+    if hides_focused {
+        focus_last_tile(session, &place);
+    }
+    begun(session, output, maximized, now);
 }
 
 /// Let a maximized window that is a tile now go there from where it is, without
@@ -739,6 +834,7 @@ fn straight_to_its_tile<D: SessionDriver>(
 }
 
 fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
+    let windows = residents(session, place);
     let Some(tiling) = session.tilings.stop(place) else {
         return;
     };
@@ -747,16 +843,13 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     session
         .cameras
         .zoom_from_rest(&place.0, place.1, tiling.zoom);
-    let behind = session
-        .windows
-        .records()
-        .filter(|record| {
-            record.behind.is_some() && place_of(session, record).as_ref() == Some(place)
-        })
-        .map(|record| record.id)
+    let mut behind = windows
+        .iter()
+        .filter_map(|id| Some((*id, session.windows.record(*id)?.behind?)))
         .collect::<Vec<_>>();
-    for id in behind {
-        bring_out(session, id);
+    behind.sort_by_key(|(_, behind)| behind.order);
+    for (id, _) in &behind {
+        bring_out(session, *id);
     }
     let targets = tiling
         .layout
@@ -774,7 +867,17 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     let targets = targets
         .into_iter()
         .filter_map(|id| resting(session, id, true))
-        .collect();
+        .collect::<Vec<_>>();
+    if !tiling.layout.is_empty() {
+        let spots = targets.iter().map(|go| (go.id, go.client.loc)).collect();
+        let kept = Kept {
+            tiling,
+            windows,
+            behind,
+            spots,
+        };
+        session.tilings.keep(place.clone(), kept);
+    }
     resizing::start(session, place, targets, glide(session));
     travel::settle(session);
 }

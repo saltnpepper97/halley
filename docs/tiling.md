@@ -19,6 +19,11 @@ A maximized window goes straight to its tile. Alone, it stays where it is.
 had, the view zooms back to where it was, and those that waited behind are
 visible again.
 
+Turn it on again and the tiles are back just as you left them, so you can take a
+quick look at the windows as they float. Those that floated or waited behind do so
+again. If a window came or went, or you moved one that was a tile, or look at
+another part of the Field, the tiles are made anew.
+
 Tiling also turns off when the last window of the workspace closes or goes
 somewhere else, floating ones and those behind the tiles included. One that you
 [carry](carry.md), or [brought](browse.md) somewhere and can still send back,

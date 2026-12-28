@@ -8,6 +8,8 @@ use halley_core::workspace::WorkspaceNumber;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
+use super::records::Behind;
+
 /// One workspace of one monitor.
 pub type Place = (String, WorkspaceNumber);
 
@@ -97,6 +99,39 @@ impl Tiling {
     }
 }
 
+/// How far a window may be from where it was put and still count as there.
+const SAME_SPOT: i32 = 2;
+
+/// The tiles of a workspace whose tiling was turned off, for when it is turned on
+/// again.
+#[derive(Clone, Debug)]
+pub struct Kept {
+    pub tiling: Tiling,
+    /// Every window that was there, tile or not.
+    pub windows: HashSet<WindowId>,
+    /// Those behind the tiles, the last one last.
+    pub behind: Vec<(WindowId, Behind)>,
+    /// Where the tiles went to float.
+    pub spots: HashMap<WindowId, Point<i32, Logical>>,
+}
+
+impl Kept {
+    /// Whether the same windows are there and the user has not moved one that was
+    /// a tile.
+    pub fn still_holds(
+        &self,
+        windows: &HashSet<WindowId>,
+        spot: impl Fn(WindowId) -> Option<Point<i32, Logical>>,
+    ) -> bool {
+        *windows == self.windows
+            && self.spots.iter().all(|(id, was)| {
+                spot(*id).is_some_and(|now| {
+                    (now.x - was.x).abs() <= SAME_SPOT && (now.y - was.y).abs() <= SAME_SPOT
+                })
+            })
+    }
+}
+
 /// What a window was like before it became a tile.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Floating {
@@ -142,6 +177,7 @@ pub struct Tilings {
     floating: HashMap<WindowId, Floating>,
     /// The layout each window was last taken out of.
     left: HashMap<WindowId, (Place, Layout)>,
+    kept: HashMap<Place, Kept>,
     /// New windows whose app was told the size of a tile.
     pub offered: HashSet<WlSurface>,
 }
@@ -188,6 +224,28 @@ impl Tilings {
     pub fn stop(&mut self, place: &Place) -> Option<Tiling> {
         self.left.retain(|_, (known, _)| known != place);
         self.tilings.remove(place)
+    }
+
+    pub fn keep(&mut self, place: Place, kept: Kept) {
+        self.kept.insert(place, kept);
+    }
+
+    pub fn take_kept(&mut self, place: &Place) -> Option<Kept> {
+        self.kept.remove(place)
+    }
+
+    /// Start with the tiles that were there before, and what can be undone.
+    pub fn resume(&mut self, place: Place, middle: Point<f64, Logical>, zoom: f32, was: Tiling) {
+        self.tilings.insert(
+            place,
+            Tiling {
+                middle,
+                zoom,
+                used: false,
+                placed: HashMap::new(),
+                ..was
+            },
+        );
     }
 
     /// Take a tile out, remembering the layout it was in.
@@ -311,6 +369,31 @@ mod tests {
         tiling.change(start.swapped(id(1), id(3)), Change::Moved);
         tilings.take_out(&place, id(1));
         assert!(!tilings.get_mut(&place).unwrap().undo());
+    }
+
+    #[test]
+    fn a_layout_is_kept_until_a_window_comes_goes_or_moves() {
+        let id = WindowId::new;
+        let (_, layout) = three_tiles();
+        let windows = HashSet::from([1, 2, 3, 4].map(id));
+        let at = |x| Point::from((x, 50));
+        let kept = Kept {
+            tiling: Tiling {
+                layout,
+                ..Tiling::default()
+            },
+            windows: windows.clone(),
+            behind: Vec::new(),
+            spots: HashMap::from([(id(1), at(10)), (id(2), at(400))]),
+        };
+        let spots = |second| move |tile| Some(at(if tile == id(1) { 10 } else { second }));
+        assert!(kept.still_holds(&windows, spots(400)));
+        assert!(!kept.still_holds(&windows, spots(440)), "one was moved");
+        assert!(!kept.still_holds(&windows, |_| None));
+        let fewer = HashSet::from([1, 2, 3].map(id));
+        assert!(!kept.still_holds(&fewer, spots(400)));
+        let more = HashSet::from([1, 2, 3, 4, 5].map(id));
+        assert!(!kept.still_holds(&more, spots(400)));
     }
 
     #[test]

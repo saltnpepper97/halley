@@ -136,7 +136,8 @@ update this section in the same branch so it always describes Halley as it is.
 ### Tiling
 - **A mode of one workspace:** The user turns it on and off. On, it takes the
   windows they can see; off, every window goes back to its floating size and
-  place. Nothing else turns it on.
+  place. Nothing else turns it on. On again, everything is as it was when it was
+  turned off, unless a window came or went or the user moved one that was a tile.
 - **Ends when empty:** It also turns off once the last window of the workspace is
   gone, since an empty one does not show the mode. Floating windows and those
   behind the tiles count, and so does one that may still come back (carried, or

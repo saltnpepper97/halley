@@ -34,6 +34,9 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Get the tiles back just as they were when you turn tiling off and on again with
+  `Mod+G`. They were made anew each time. They still are if a window came or went, or
+  you moved one meanwhile.
 - Put a tile below, above or beside a bigger one with `Mod+Shift+Arrow`. It only ever
   traded places, so a small window took over the big tile. Now it trades places with
   what lines up with it, also with several tiles at once, and shares the space of a
