@@ -112,6 +112,22 @@ pub(crate) fn switch<D: SessionDriver>(
     show(session, output, to)
 }
 
+/// What the key of a workspace does: show it, or go back to the one before if
+/// it is showing already. Bars and scripts say where to go and use [`switch`].
+pub(crate) fn switch_by_key<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    to: WorkspaceNumber,
+) -> bool {
+    let before = session
+        .workspaces
+        .model
+        .previous(output)
+        .filter(|_| session.settings.workspaces.back_and_forth)
+        .filter(|_| session.workspaces.showing(output) == to);
+    switch(session, output, before.unwrap_or(to))
+}
+
 fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNumber) -> bool {
     let Some(output) = output_named(session, name) else {
         return false;

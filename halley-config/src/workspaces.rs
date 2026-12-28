@@ -7,12 +7,25 @@ use crate::problem::{Place, Problem};
 use crate::reader::Reader;
 
 /// Numbered workspaces. Every monitor has its own set.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Workspaces {
     /// How many each monitor has, and their names.
     pub layouts: Layouts,
     /// Whether sending a window to another workspace also takes you there.
     pub follow_moved_window: bool,
+    /// Whether the key of the workspace that is showing goes back to the one
+    /// before.
+    pub back_and_forth: bool,
+}
+
+impl Default for Workspaces {
+    fn default() -> Self {
+        Self {
+            layouts: Layouts::default(),
+            follow_moved_window: false,
+            back_and_forth: true,
+        }
+    }
 }
 
 /// What a `view.output` block says about the workspaces of its monitor. The
@@ -75,6 +88,7 @@ pub(crate) fn parse_workspaces(
             "workspaces.follow-moved-window",
             defaults.follow_moved_window,
         ),
+        back_and_forth: config.get("workspaces.back-and-forth", defaults.back_and_forth),
     }
 }
 
@@ -155,9 +169,12 @@ mod tests {
         );
         assert_eq!(count("workspaces:\n  count 0\nend\n"), 1);
         assert_eq!(count("workspaces:\n  count 99\nend\n"), MAX_WORKSPACES);
-        let some = parse("workspaces:\n  count 4\n  follow-moved-window true\nend\n").workspaces;
+        let some = parse(
+            "workspaces:\n  count 4\n  follow-moved-window true\n  back-and-forth false\nend\n",
+        )
+        .workspaces;
         assert_eq!(some.layouts.common.count(), 4);
-        assert!(some.follow_moved_window);
+        assert!(some.follow_moved_window && !some.back_and_forth);
     }
 
     #[test]

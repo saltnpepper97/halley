@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Go back to the workspace before by pressing the key of the one you are on, such as
+  `Mod+3` twice to look something up. `back-and-forth false` under `workspaces:`
+  turns it off.
 - Complete `halleyctl` commands with Tab in Bash, Zsh and Fish. The Nix package
   installs the scripts, and `halleyctl completions` prints them for any other
   setup. See `docs/scripting.md`.

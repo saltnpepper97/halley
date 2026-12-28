@@ -14,6 +14,11 @@ zoom. It comes back exactly as you left it.
 | `Super+1` … `Super+9`, `Super+0` | `workspace-1` … `workspace-10` | Show that workspace on the current monitor |
 | `Super+Shift+1` … `Super+Shift+9`, `Super+Shift+0` | `move-to-workspace-1` … `move-to-workspace-10` | Send the focused window there |
 
+Press the key of the workspace you are on to go back to the one before. `Super+3`
+and then `Super+3` again is enough to look something up and return.
+`back-and-forth false` turns that off. Bars and `halleyctl` never go back by
+themselves.
+
 Sending a window leaves you where you are. Its dialogs go with it, and it keeps
 its place on the screen.
 
@@ -27,6 +32,7 @@ workspaces:
   count 10
   names []
   follow-moved-window false
+  back-and-forth true
 end
 ```
 
@@ -35,6 +41,8 @@ end
 - `names` are their [names](#names).
 - `follow-moved-window true` takes you along when you send a window to another
   workspace.
+- `back-and-forth` is whether the key of the workspace you are on goes back to the
+  one before.
 
 ### Names
 

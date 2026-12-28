@@ -31,6 +31,9 @@ update this section in the same branch so it always describes Halley as it is.
   along unless `follow-moved-window` is set. An app asking for attention on a
   hidden workspace is marked urgent and never switches to it; only the user
   choosing that window does.
+- **Back and forth:** The key of the workspace that is showing goes back to the one
+  before on that monitor, unless `back-and-forth` is off. Only keys do that; bars and
+  scripts go where they say.
 - **Calling from out of sight:** A window the user cannot see whose app asks for
   attention gets an icon on the monitor in use, beside the sign for hidden pins.
   One per window and its dialogs, first to ask first. A click goes there, a

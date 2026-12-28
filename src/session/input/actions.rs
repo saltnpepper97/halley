@@ -174,7 +174,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
             if let Some(output) = action_output {
                 match session.workspaces.on(&output).find(&target) {
                     Some(number) => {
-                        super::super::workspaces::switch(session, &output, number);
+                        super::super::workspaces::switch_by_key(session, &output, number);
                     }
                     None => super::super::workspaces::report_missing(session, &target),
                 }

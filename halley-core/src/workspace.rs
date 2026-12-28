@@ -169,6 +169,8 @@ impl Layouts {
 pub struct Workspaces {
     layouts: Layouts,
     active: HashMap<String, WorkspaceNumber>,
+    /// The one each monitor showed before that.
+    previous: HashMap<String, WorkspaceNumber>,
 }
 
 impl Workspaces {
@@ -176,6 +178,7 @@ impl Workspaces {
         Self {
             layouts,
             active: HashMap::new(),
+            previous: HashMap::new(),
         }
     }
 
@@ -192,6 +195,12 @@ impl Workspaces {
         self.active.get(output).copied().unwrap_or_default()
     }
 
+    /// The workspace a monitor showed before this one, if it still exists.
+    pub fn previous(&self, output: &str) -> Option<WorkspaceNumber> {
+        let previous = *self.previous.get(output)?;
+        (self.on(output).contains(previous) && previous != self.active(output)).then_some(previous)
+    }
+
     /// Show `number` on `output`. `None` when it is already showing or does
     /// not exist.
     pub fn activate(&mut self, output: &str, number: WorkspaceNumber) -> Option<Switch> {
@@ -200,6 +209,7 @@ impl Workspaces {
             return None;
         }
         self.active.insert(output.to_string(), number);
+        self.previous.insert(output.to_string(), from);
         Some(Switch { from, to: number })
     }
 
@@ -258,6 +268,22 @@ mod tests {
         assert_eq!(workspaces.activate("DP-1", WorkspaceNumber::FIRST), None);
         assert_eq!(workspaces.activate("DP-1", number(5)), None);
         assert_eq!(workspaces.active("DP-1"), WorkspaceNumber::FIRST);
+    }
+
+    #[test]
+    fn every_monitor_knows_the_workspace_before() {
+        let mut workspaces = counted(5);
+        assert_eq!(workspaces.previous("DP-1"), None);
+        workspaces.activate("DP-1", number(5));
+        workspaces.activate("DP-1", number(3));
+        workspaces.activate("DP-1", number(3));
+        assert_eq!(workspaces.previous("DP-1"), Some(number(5)));
+        assert_eq!(workspaces.previous("DP-2"), None);
+        workspaces.set_layouts(Layouts {
+            common: Layout::new(4, Vec::new()),
+            outputs: BTreeMap::new(),
+        });
+        assert_eq!(workspaces.previous("DP-1"), None, "it is gone");
     }
 
     #[test]
