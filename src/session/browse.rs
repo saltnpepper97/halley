@@ -734,23 +734,9 @@ fn fetch<D: SessionDriver>(
     let landed = Landed {
         output: output.name(),
         workspace: session.workspaces.showing(&output.name()),
-        location: session
-            .windows
-            .record(id)
-            .map(|record| record.geometry.loc)
-            .unwrap_or_default()
-            - origin_of(session, output),
     };
-    let order = session
-        .windows
-        .records()
-        .filter_map(|record| record.brought.as_ref())
-        .map(|brought| brought.order + 1)
-        .max()
-        .unwrap_or(0);
     if let Some(record) = session.windows.record_mut(id) {
         record.brought = Some(Brought {
-            order,
             members: came_from,
             landed,
         });
@@ -790,34 +776,20 @@ fn with_origins(
         .collect()
 }
 
-/// Where a brought window came from, unless it has made itself at home: moved
-/// well away from where it came down, or to another workspace or monitor.
+/// Where a brought window came from, unless it has made itself at home on
+/// another workspace or monitor, or is carried. Moving it about does not count.
 pub(super) fn remembered<D: SessionDriver>(session: &Session<D>, id: WindowId) -> Option<Brought> {
     let record = session.windows.record(id)?;
     let brought = record.brought.as_ref()?;
-    let output = output_named(session, &record.output)?;
-    let frame = travel::frame_at_rest(session, record);
-    let moved = travel::client_at_rest(session, record).loc
-        - origin_of(session, &output)
-        - brought.landed.location;
-    let reach = session.settings.browse.forget_distance;
     let still_there = record.attached
         && record.carried.is_none()
         && record.output == brought.landed.output
-        && session.workspaces.of(record) == brought.landed.workspace
-        // The tiles decide where a tile is, not the user.
-        && (super::tiling::is_tile(session, id) || near(moved, frame.size, reach));
+        && session.workspaces.of(record) == brought.landed.workspace;
     still_there.then(|| brought.clone())
 }
 
-/// Whether something moved no more than `reach` times its own size.
-fn near(moved: Point<i32, Logical>, size: smithay::utils::Size<i32, Logical>, reach: f32) -> bool {
-    let within = |moved: i32, length: i32| moved.abs() as f32 <= length as f32 * reach;
-    within(moved.x, size.w) && within(moved.y, size.h)
-}
-
-/// Send the focused window back where it was brought from, or else the one
-/// brought last that still knows.
+/// Send a window, or else the focused one, back where it was brought from. It
+/// never picks another one instead.
 pub(super) fn send_back<D: SessionDriver>(
     session: &mut Session<D>,
     chosen: Option<WindowId>,
@@ -826,26 +798,24 @@ pub(super) fn send_back<D: SessionDriver>(
         return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
-    let first = chosen
+    let Some((id, _)) = chosen
         .or_else(|| session.windows.focused())
         .and_then(|id| family(session, id))
-        .map(|(root, _)| root);
-    let last = || {
-        session
-            .windows
-            .records()
-            .filter_map(|record| Some((remembered(session, record.id)?.order, record.id)))
-            .max_by_key(|(order, _)| *order)
-            .map(|(_, id)| id)
-    };
-    let Some(id) = first
-        .filter(|id| remembered(session, *id).is_some())
-        .or_else(|| chosen.is_none().then(last).flatten())
     else {
         return false;
     };
+    if remembered(session, id).is_none() {
+        return false;
+    }
     return_unit(session, id);
     true
+}
+
+/// Send the focused window back, or say why it stays.
+pub(super) fn send_focused_back<D: SessionDriver>(session: &mut Session<D>) {
+    if !send_back(session, None) && allowed(session) && session.windows.focused().is_some() {
+        session.show_message("This window was not brought here, so it stays");
+    }
 }
 
 fn return_unit<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
@@ -896,16 +866,6 @@ mod tests {
     use super::*;
     use crate::window::records::Origin;
     use halley_core::workspace::WorkspaceNumber;
-
-    #[test]
-    fn a_nudge_is_not_a_new_home() {
-        let size = (800, 600).into();
-        assert!(near((0, 0).into(), size, 0.5));
-        assert!(near((-400, 300).into(), size, 0.5));
-        assert!(!near((401, 0).into(), size, 0.5));
-        assert!(!near((0, -301).into(), size, 0.5));
-        assert!(near((900, 0).into(), size, 2.0));
-    }
 
     #[test]
     fn a_dialog_opened_since_goes_back_with_its_window() {

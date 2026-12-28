@@ -200,7 +200,7 @@ pub(crate) fn browse<D: SessionDriver>(
                 .transpose()?;
             done(
                 super::browse::send_back(session, id),
-                "there is no brought window to send back",
+                "that window was not brought here",
             )
         }
     })

@@ -127,9 +127,11 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     settle();
     assert!(fixture.window("red").focused);
     tap(&input, BACK);
-    assert_eq!(fixture.window("green").workspace, 1);
-    tap(&input, BACK);
     assert_eq!(fixture.window("red").workspace, 2);
+    assert_eq!(fixture.window("green").workspace, 2, "not the one in use");
+    request_native_focus(&mut fixture, green_id);
+    tap(&input, BACK);
+    assert_eq!(fixture.window("green").workspace, 1);
 
     // Going there instead, and bringing with the mouse.
     tap(&input, BROWSE);

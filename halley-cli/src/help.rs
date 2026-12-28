@@ -135,7 +135,7 @@ Usage:
 
 bring gets a window from wherever it is to the selected monitor, or to OUTPUT.
 Your view stays where it is. send-back puts a brought window back where it was:
-the focused one, or otherwise the last one brought.
+the focused one, unless you name another.
 
 Selectors:
   focused, latest, ID, id:ID, title:TEXT, app:APP_ID
