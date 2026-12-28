@@ -81,6 +81,7 @@ cases=(
     x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_refuses_minimize
     workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
     commands::events_say_what_is_on_screen
+    window_movement::a_window_takes_the_view_along_at_the_edge
     workspaces::workspaces_have_names_and_each_monitor_its_own
     browse::windows_out_of_sight_come_here_and_go_back_where_they_were
     carry::carried_windows_travel_come_down_and_go_back_where_they_were

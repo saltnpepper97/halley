@@ -347,6 +347,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             launch_path.as_deref(),
         ),
         key_repeat: super::input::repeat::Policy::new(event_loop.handle()),
+        key_move: None,
         launch: super::launch::LaunchState::new(
             launch_environment,
             super::autostart::Autostart::disabled(),
@@ -504,17 +505,20 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             WinitEvent::Redraw => {
                 let now = Instant::now();
                 let target_presentation_time = crate::frame_clock::monotonic_now();
-                let edge_pan_output =
-                    super::input::tick_grabbed_window_edge_pan(app, target_presentation_time);
                 let dt = now
                     .duration_since(app.driver.last_camera_tick)
                     .as_secs_f32();
                 app.driver.last_camera_tick = now;
                 let output = app.driver.backend.output().clone();
                 let output_name = output.name();
-                let edge_pan_animating = edge_pan_output.as_deref() == Some(output_name.as_str());
                 crate::window::enforce_dialog_stacking(&mut app.wayland);
                 let view_before = app.cameras.view(&output_name);
+                let mut carrying_view = false;
+                for output in app.wayland.space.outputs().cloned().collect::<Vec<_>>() {
+                    carrying_view |=
+                        super::input::tick_edge_pan(app, &output, target_presentation_time);
+                    carrying_view |= super::key_move::tick(app, &output, target_presentation_time);
+                }
                 let fullscreen_camera_changed =
                     app.sync_fullscreen_camera(&output, target_presentation_time);
                 let zoom_scale_before =
@@ -842,7 +846,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 let contents_fading = app.render.content_fades.cleanup(target_presentation_time);
                 if camera_animating
                     || contents_fading
-                    || edge_pan_animating
+                    || carrying_view
                     || fullscreen_camera_changed
                     || window_animating
                     || closing_animating

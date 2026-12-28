@@ -64,14 +64,45 @@ pub struct EdgePan {
     pub delay_ms: u32,
     /// Screen pixels per second.
     pub speed: f32,
+    /// How long it takes to get to that speed.
+    pub ramp_ms: u32,
 }
 
 impl Default for EdgePan {
     fn default() -> Self {
         Self {
             enabled: true,
-            delay_ms: 450,
-            speed: 240.0,
+            delay_ms: 150,
+            speed: 1400.0,
+            ramp_ms: 500,
+        }
+    }
+}
+
+/// Moving a window with the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyMove {
+    /// Whether the view goes along with a window at its edge.
+    pub follow: bool,
+    /// Whether a window glides while the key is held, instead of going step by
+    /// step.
+    pub glide: bool,
+    /// How long the key has to be held first.
+    pub delay_ms: u32,
+    /// Screen pixels per second.
+    pub speed: f32,
+    /// How long it takes to get to that speed, and to stop again.
+    pub ramp_ms: u32,
+}
+
+impl Default for KeyMove {
+    fn default() -> Self {
+        Self {
+            follow: true,
+            glide: true,
+            delay_ms: 200,
+            speed: 1400.0,
+            ramp_ms: 120,
         }
     }
 }
@@ -104,6 +135,7 @@ pub struct Field {
     pub min_window_width: i32,
     pub min_window_height: i32,
     pub edge_pan: EdgePan,
+    pub key_move: KeyMove,
     pub zoom_fit: ZoomFit,
     pub pins: Pins,
     pub close_restore_focus: bool,
@@ -120,6 +152,7 @@ impl Default for Field {
             min_window_width: 96,
             min_window_height: 72,
             edge_pan: EdgePan::default(),
+            key_move: KeyMove::default(),
             zoom_fit: ZoomFit::default(),
             pins: Pins::default(),
             close_restore_focus: true,
@@ -165,6 +198,30 @@ pub(crate) fn parse_field(config: &Reader) -> Field {
                 "field.edge-pan.speed",
                 defaults.edge_pan.speed,
                 1.0..=10_000.0,
+            ),
+            ramp_ms: config.ranged(
+                "field.edge-pan.ramp-ms",
+                defaults.edge_pan.ramp_ms,
+                0..=10_000,
+            ),
+        },
+        key_move: KeyMove {
+            follow: config.get("field.key-move.follow", defaults.key_move.follow),
+            glide: config.get("field.key-move.glide", defaults.key_move.glide),
+            delay_ms: config.ranged(
+                "field.key-move.delay-ms",
+                defaults.key_move.delay_ms,
+                0..=10_000,
+            ),
+            speed: config.ranged(
+                "field.key-move.speed",
+                defaults.key_move.speed,
+                1.0..=10_000.0,
+            ),
+            ramp_ms: config.ranged(
+                "field.key-move.ramp-ms",
+                defaults.key_move.ramp_ms,
+                0..=10_000,
             ),
         },
         zoom_fit: ZoomFit {
@@ -297,6 +354,14 @@ field:
   edge-pan:
     enabled false
     delay-ms 100
+    ramp-ms 50
+  end
+  key-move:
+    follow false
+    glide false
+    delay-ms 90
+    speed 700
+    ramp-ms 0
   end
   zoom-fit:
     margin 12
@@ -316,7 +381,15 @@ end
                 edge_pan: EdgePan {
                     enabled: false,
                     delay_ms: 100,
+                    ramp_ms: 50,
                     ..defaults.edge_pan
+                },
+                key_move: KeyMove {
+                    follow: false,
+                    glide: false,
+                    delay_ms: 90,
+                    speed: 700.0,
+                    ramp_ms: 0,
                 },
                 zoom_fit: ZoomFit {
                     margin: 12.0,

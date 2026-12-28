@@ -56,6 +56,9 @@ update this section in the same branch so it always describes Halley as it is.
   ask are refused in a way they understand. Only the user carries.
 - **No collisions:** Windows overlap freely, except tiles. Nothing on the Field
   pushes or blocks a window.
+- **The view goes along:** A window moved with the keyboard, or dragged with
+  Mod+Shift, takes the view with it at the edge of the monitor. The view never
+  jumps to it, and scripts never move the view.
 - **Pinned windows:** A pinned window belongs to its monitor, not to the Field or
   a workspace. It keeps its place on the screen while panning, zooming and
   switching workspaces, above tiled, floating and maximized windows, and can be

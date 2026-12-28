@@ -137,3 +137,121 @@ fn window_movement_exact_placement_rejects_overflow_without_displacement() {
         assert_eq!((after.pos_x, after.pos_y), (saved.pos_x, saved.pos_y));
     }
 }
+
+/// Where the view and the window are on screen, for every frame until nothing
+/// moves any more.
+fn frames(events: &mut halley_ipc::Connection, id: u64) -> Vec<(f32, halley_ipc::ScreenRect)> {
+    let mut frames = Vec::new();
+    while let Ok(envelope) = events.receive() {
+        let Response::Event(halley_ipc::ApiEvent::ScreenChanged { screen, .. }) = envelope.response
+        else {
+            panic!("another event");
+        };
+        if screen.output == "winit"
+            && let Some(window) = screen.windows.iter().find(|window| window.id == id)
+        {
+            frames.push((screen.view.x, window.rect));
+        }
+    }
+    frames
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; moves a window past the edge with keys and the mouse"]
+fn a_window_takes_the_view_along_at_the_edge() {
+    use super::fullscreen_multi_output::{Input, place};
+
+    const ALT: u32 = 56;
+    const SHIFT: u32 = 42;
+    const RIGHT: u32 = 106;
+    const LEFT_BUTTON: u32 = 272;
+    let mut fixture = Fixture::with_two_outputs("");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_queue, _red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    let id = fixture.window("red").id;
+    place(&mut fixture, id, false);
+    request_native_focus(&mut fixture, id);
+    thread::sleep(Duration::from_millis(600));
+
+    let socket = fixture.path.join("halley/halley.sock");
+    let mut events = halley_ipc::Connection::connect_to(&socket).unwrap();
+    let request = Request::Subscribe(halley_ipc::SubscribeRequest {
+        api_version: halley_ipc::HALLEY_API_VERSION,
+        topics: vec![halley_ipc::EventTopic::Screen],
+    });
+    let Response::Subscribed(first) = events.request(&request, &[]).unwrap().response else {
+        panic!("not subscribed");
+    };
+    events
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let start = first
+        .screens
+        .iter()
+        .find(|screen| screen.output == "winit")
+        .unwrap()
+        .view;
+    let hold = |key, time| {
+        for (key, down) in [(ALT, true), (SHIFT, true), (key, true)] {
+            input.key(key, down);
+        }
+        thread::sleep(Duration::from_millis(time));
+        for key in [key, SHIFT, ALT] {
+            input.key(key, false);
+        }
+    };
+
+    // Held, it glides to the edge, and from there the view goes along.
+    hold(RIGHT, 1500);
+    let seen = frames(&mut events, id);
+    let right = |rect: &halley_ipc::ScreenRect| rect.x + rect.width;
+    let edge = start.width as i32;
+    assert!(seen.len() > 20, "{seen:?}");
+    for pair in seen.windows(2) {
+        assert!(pair[1].1.x >= pair[0].1.x - 1, "back: {pair:?}");
+        assert!(pair[1].0 >= pair[0].0, "the view went back: {pair:?}");
+    }
+    assert!(
+        seen.iter().all(|(_, rect)| right(rect) <= edge + 1),
+        "{seen:?}"
+    );
+    let last = *seen.last().unwrap();
+    // The border is not part of the place on screen.
+    assert!((right(&last.1) - edge).abs() <= 4, "at the edge: {last:?}");
+    assert!(last.0 > start.x + 300.0, "the view came along: {last:?}");
+    // It stays still on screen while the view moves.
+    let carried = seen.iter().filter(|(view, _)| *view > start.x + 5.0);
+    for (_, rect) in carried {
+        assert_eq!(*rect, last.1);
+    }
+
+    // One press is one step, which takes the view along as well.
+    hold(RIGHT, 40);
+    let step = *frames(&mut events, id).last().unwrap();
+    assert!(
+        (step.0 - last.0 - 80.0).abs() <= 1.0,
+        "{last:?} to {step:?}"
+    );
+    assert!((step.1.x - last.1.x).abs() <= 1, "{step:?}");
+
+    // The mouse does the same at the other edge, until it lets go.
+    let (x, y) = (step.1.x + step.1.width / 2, step.1.y + step.1.height / 2);
+    input.motion(f64::from(x), f64::from(y));
+    input.key(ALT, true);
+    input.key(SHIFT, true);
+    input.button(LEFT_BUTTON, true);
+    input.motion(f64::from(x) / 2.0, f64::from(y));
+    input.motion(1.0, f64::from(y));
+    thread::sleep(Duration::from_millis(1200));
+    input.button(LEFT_BUTTON, false);
+    input.key(SHIFT, false);
+    input.key(ALT, false);
+    let seen = frames(&mut events, id);
+    let end = *seen.last().unwrap();
+    assert!(end.0 < step.0 - 300.0, "the view came along: {end:?}");
+    assert!(end.1.x.abs() <= 4, "at the edge: {end:?}");
+    for (_, rect) in seen.iter().filter(|(view, _)| *view < step.0 - 5.0) {
+        assert_eq!(*rect, end.1);
+    }
+}

@@ -58,7 +58,9 @@ pub use diagnostic::ConfigDiagnostic;
 pub use effects::{
     Blur, BlurMethod, Effects, ShadowColor, ShadowLayer, Shadows, window_blur_enabled,
 };
-pub use field::{CloseRestorePan, EdgePan, Field, PinBadgeCorner, Pins, ScreenCorner, ZoomFit};
+pub use field::{
+    CloseRestorePan, EdgePan, Field, KeyMove, PinBadgeCorner, Pins, ScreenCorner, ZoomFit,
+};
 pub use font::Font;
 pub use halley_core::workspace::{
     Layout as WorkspaceLayout, Layouts as WorkspaceLayouts, MAX_WORKSPACES, WorkspaceNumber,

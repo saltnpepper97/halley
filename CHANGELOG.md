@@ -21,6 +21,13 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Let a window glide while you hold a key such as `Mod+Shift+Left`, and take the view
+  along at the edge of the monitor. It went step by step and out of sight. The new
+  `key-move` under `field:` has the speed and turns either off.
+- Scroll the Field sooner, faster and more smoothly when you drag a window against the
+  edge of a monitor with `Mod+Shift`. It waited 450 ms and then crept at 240 pixels
+  per second; now it waits 150 ms and speeds up to 1400. `ramp-ms` under `edge-pan:`
+  is how long that takes.
 - Type spaces in the search of Browse. `Space` marked a window and cleared the
   search; `Tab` marks now, and the arrows select.
 - Send only the focused window back with `Mod+Shift+B`. If it had not been brought,

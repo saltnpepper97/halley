@@ -509,6 +509,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
             launch_path.as_deref(),
         ),
         key_repeat: super::input::repeat::Policy::new(loop_handle.clone()),
+        key_move: None,
         launch: super::launch::LaunchState::new(
             launch_environment,
             super::autostart::Autostart::enabled(),
@@ -1338,8 +1339,6 @@ fn apply_tty_output_config(app: &mut TtyApp, outputs_config: &[halley_config::Ou
 }
 
 fn redraw_queued_outputs(app: &mut TtyApp, loop_handle: &LoopHandle<'_, TtyApp>) {
-    let now = crate::frame_clock::monotonic_now();
-    let _ = super::input::tick_grabbed_window_edge_pan(app, now);
     // Match startup's connector/CRTC activation order. Iterating the
     // `HashMap` made a multi-output DPMS wake nondeterministic, so the
     // primary could intermittently queue its modeset before the secondary
@@ -1383,6 +1382,9 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let view_before = pointer_is_on_output
         .then(|| app.cameras.view(&output.name()))
         .flatten();
+    // Timed for the frame that will show it, so that its speed looks even.
+    let edge_panning = super::input::tick_edge_pan(app, output, target_presentation_time);
+    let key_moving = super::key_move::tick(app, output, target_presentation_time);
     let fullscreen_camera_changed = app.sync_fullscreen_camera(output, target_presentation_time);
     let zoom_tick =
         app.cameras
@@ -1399,7 +1401,6 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 (animating, (before != after).then_some(after))
             });
     let camera_animating = zoom_tick.is_some_and(|(animating, _)| animating);
-    let edge_pan_animating = super::input::grabbed_window_edge_pan_active_on(app, &output.name());
     if let Some(after) = zoom_tick.and_then(|(_, changed)| changed) {
         app.shell.overlays.show_zoom_indicator(
             &output.name(),
@@ -1485,7 +1486,8 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     // Camera and window transitions move geometry under the damage tracker, so
     // they ask for full-scene redraws; local overlays report their own damage.
     let geometry_animating = camera_animating
-        || edge_pan_animating
+        || edge_panning
+        || key_moving
         || fullscreen_camera_changed
         || window_animating
         || closing_animating

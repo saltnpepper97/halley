@@ -44,6 +44,8 @@ mod hints;
 #[path = "capture/image_copy_capture.rs"]
 mod image_copy_capture;
 pub(crate) mod input;
+#[path = "windows/key_move.rs"]
+pub(crate) mod key_move;
 #[path = "startup/state.rs"]
 mod launch;
 #[path = "windows/lifecycle.rs"]

@@ -107,6 +107,7 @@ pub struct Session<D: SessionDriver> {
     pub driver: D,
     pub keyboard: Keyboard,
     pub(super) key_repeat: super::input::repeat::Policy<D>,
+    pub(super) key_move: Option<super::key_move::KeyMove>,
     pub(super) launch: super::launch::LaunchState,
     /// One-time onboarding state, persisted outside the configuration.
     pub(super) user_state: super::basics::UserState,

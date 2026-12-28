@@ -500,11 +500,17 @@ fn start_field_pan_grab<D: SessionDriver>(
     true
 }
 
-pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
+/// Move the view along with a window dragged against the edge of a monitor, for
+/// a frame of that monitor. Returns whether the window presses there.
+pub(crate) fn tick_edge_pan<D: SessionDriver>(
     session: &mut Session<D>,
+    output: &Output,
     now: std::time::Duration,
-) -> Option<String> {
-    let (id, window, drag_size, anchor, edge_pan) = match session.interactions.grab() {
+) -> bool {
+    use std::time::Duration;
+
+    let name = output.name();
+    let (id, window, drag_size, anchor) = match session.interactions.grab() {
         crate::input::grab::Grab::MoveWindow {
             id: Some(id),
             window,
@@ -512,17 +518,12 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
             anchor,
             edge_pan: Some(edge_pan),
             ..
-        } => (*id, window.clone(), *drag_size, *anchor, edge_pan.clone()),
-        _ => return None,
+        } if edge_pan.output == name => (*id, window.clone(), *drag_size, *anchor),
+        _ => return false,
     };
-    let output = session
-        .wayland
-        .space
-        .outputs()
-        .find(|output| output.name() == edge_pan.output)?
-        .clone();
-    let output_geometry = session.wayland.space.output_geometry(&output)?;
-    let camera = session.cameras.camera_of(&edge_pan.output, &window)?;
+    let Some(output_geometry) = session.wayland.space.output_geometry(output) else {
+        return false;
+    };
     let size = drag_size.unwrap_or_else(|| {
         session
             .wayland
@@ -536,81 +537,67 @@ pub(crate) fn tick_grabbed_window_edge_pan<D: SessionDriver>(
         &session.settings.decorations,
         &session.settings.font,
     );
-    let placement = crate::input::grab::window_edge_pan_placement(
-        session.pointer.position(),
-        anchor,
-        size,
-        frame_extents,
-        &camera,
-        output_geometry,
+    let place = |session: &Session<D>| {
+        let camera = session.cameras.camera_of(&name, &window)?;
+        let placement = crate::input::grab::window_edge_pan_placement(
+            session.pointer.position(),
+            anchor,
+            size,
+            frame_extents,
+            &camera,
+            output_geometry,
+        )?;
+        Some((placement, crate::presentation::camera::scale(&camera)))
+    };
+    let placed = place(session);
+    let still = halley_core::field::Vec2 { x: 0.0, y: 0.0 };
+    let config = session.settings.field.edge_pan;
+    let crate::input::grab::Grab::MoveWindow {
+        edge_pan: Some(live),
+        ..
+    } = session.interactions.grab_mut()
+    else {
+        return false;
+    };
+    let contact = placed.map_or(still, |(placement, _)| placement.contact);
+    live.update_contact(contact, now);
+    let time = now
+        .saturating_sub(live.last_tick)
+        .min(Duration::from_millis(50));
+    live.last_tick = now;
+    let Some((_, scale)) = placed.filter(|_| contact != still) else {
+        return false;
+    };
+    let way = live.advance(
+        now,
+        time,
+        Duration::from_millis(u64::from(config.delay_ms)),
+        Duration::from_millis(u64::from(config.ramp_ms)),
+        config.speed / scale.max(0.05),
     );
-    let Some(placement) = placement else {
-        if let crate::input::grab::Grab::MoveWindow {
-            edge_pan: Some(live),
-            ..
-        } = session.interactions.grab_mut()
-        {
-            live.update_contact(halley_core::field::Vec2 { x: 0.0, y: 0.0 }, now);
-            live.last_tick = now;
-        }
-        return None;
-    };
-
-    let edge_pan_settings = session.settings.field.edge_pan;
-    let (ready, dt, contact) = match session.interactions.grab_mut() {
-        crate::input::grab::Grab::MoveWindow {
-            edge_pan: Some(live),
-            last_world,
-            last_update,
-            velocity,
-            ..
-        } => {
-            live.update_contact(placement.contact, now);
-            let ready = live.ready(
-                now,
-                std::time::Duration::from_millis(u64::from(edge_pan_settings.delay_ms)),
-            );
-            let dt = now
-                .saturating_sub(live.last_tick)
-                .as_secs_f32()
-                .min(1.0 / 20.0);
-            live.last_tick = now;
-            *last_world = placement.center;
-            *last_update = now;
-            *velocity = halley_core::field::Vec2 { x: 0.0, y: 0.0 };
-            (ready, dt, live.contact)
-        }
-        _ => return None,
-    };
-    if contact.x == 0.0 && contact.y == 0.0 {
-        return None;
+    if way != still
+        && let Some(camera) = session.cameras.get_mut(&name)
+    {
+        camera.shift(way);
     }
-
+    // The view first, so that the window is where the mouse holds it in this
+    // very frame.
+    let Some((placement, _)) = place(session) else {
+        return false;
+    };
+    if let crate::input::grab::Grab::MoveWindow {
+        last_world,
+        last_update,
+        velocity,
+        ..
+    } = session.interactions.grab_mut()
+    {
+        *last_world = placement.center;
+        *last_update = now;
+        *velocity = still;
+    }
     let _ = crate::session::placement::move_window_center(session, id, placement.center);
-    if ready && dt > 0.0 {
-        let speed = edge_pan_settings.speed / crate::presentation::camera::scale(&camera).max(0.05);
-        if let Some(camera) = session.cameras.get_mut(&edge_pan.output) {
-            camera.pan_target(halley_core::field::Vec2 {
-                x: contact.x * speed * dt,
-                y: contact.y * speed * dt,
-            });
-        }
-    }
-    Some(edge_pan.output)
-}
-
-pub(crate) fn grabbed_window_edge_pan_active_on<D: SessionDriver>(
-    session: &Session<D>,
-    output_name: &str,
-) -> bool {
-    matches!(
-        session.interactions.grab(),
-        crate::input::grab::Grab::MoveWindow {
-            edge_pan: Some(edge_pan),
-            ..
-        } if edge_pan.output == output_name
-            && (edge_pan.contact.x != 0.0 || edge_pan.contact.y != 0.0)
-    )
+    true
 }
 
 fn apply_active_resize<D: SessionDriver>(session: &mut Session<D>) -> bool {

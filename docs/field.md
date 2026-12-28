@@ -24,8 +24,17 @@ field:
 
   edge-pan:
     enabled true
-    delay-ms 450
-    speed 240.0
+    delay-ms 150
+    speed 1400.0
+    ramp-ms 500
+  end
+
+  key-move:
+    follow true
+    glide true
+    delay-ms 200
+    speed 1400.0
+    ramp-ms 120
   end
 
   zoom-fit:
@@ -63,8 +72,18 @@ resize it, by mouse or keyboard; an app may stay larger.
 
 `edge-pan` scrolls the Field while you drag a window against the edge of a
 monitor. The window has to press there for `delay-ms` first, and `speed` is in
-screen pixels per second. `enabled false` keeps the view still. `zoom-fit`
-belongs to [zoom to fit](zoom-fit.md).
+screen pixels per second. It takes `ramp-ms` to get that fast. `enabled false`
+keeps the view still.
+
+`key-move` is for moving a window with the keyboard. A press goes one
+`move-step`. Once you have held the key for `delay-ms`, the window glides at
+`speed` until you let go, and `ramp-ms` is how long it takes to get going and to
+stop. With `glide false`, holding the key repeats the step instead. When the
+window reaches the edge of the monitor, the view goes along with it, unless
+`follow` is `false`. Where the view cannot move, such as on a tiled workspace, a
+gliding window stops at the edge.
+
+`zoom-fit` belongs to [zoom to fit](zoom-fit.md).
 
 ## Pinning
 
