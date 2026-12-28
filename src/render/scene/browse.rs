@@ -16,11 +16,10 @@ fn hints(choice: Choice) -> String {
     if choice.marked > 0 {
         parts.push(format!("{} selected", choice.marked));
     }
-    let several = choice.marked > 1;
     match choice.brings {
         0 => {}
-        count if several => parts.push(format!("Enter  bring {count}")),
-        _ => parts.push("Enter  bring".into()),
+        1 => parts.push("Enter  bring".into()),
+        count => parts.push(format!("Enter  bring {count}")),
     }
     // Enter goes to a pinned window, which cannot come here.
     if choice.goes {

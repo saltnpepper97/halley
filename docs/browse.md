@@ -30,14 +30,14 @@ open or hidden as before.
 |---|---|
 | Letters, `Space` | Show only windows with that in their title or app name |
 | Arrows | Select another window |
-| `Enter` | Bring the selected window, or all marked ones |
+| `Enter` | Bring the selected window, along with any marked ones |
 | `Tab` | Mark or unmark the selected window, to bring several together |
 | `Shift+Enter` | Go to the window instead, if only one is chosen |
 | `Esc` | Leave everything as it was |
 
 Marking is only for several windows: with one, `Enter` or a click is enough. The
-bar at the bottom counts the marked ones and shows the keys that do something
-right now.
+bar at the bottom counts the marked ones, says how many `Enter` would bring, and
+shows the keys that do something right now.
 
 The search is edited like any other text field. Holding a key repeats it, at
 `input.repeat-delay` and `input.repeat-rate`.

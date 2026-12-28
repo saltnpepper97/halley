@@ -35,6 +35,8 @@ All notable changes to this project will be documented in this file.
   in Browse chooses just one window. In the drawer it now does that too.
 - Type spaces in the search of Browse. `Space` marked a window and cleared the
   search; `Tab` marks now, and the arrows select.
+- Bring the selected window along with the marked ones when you press `Enter` in
+  Browse, as a click does. It was left out unless it was marked too.
 - Send only the focused window back with `Mod+Shift+B`. If it had not been brought,
   another one went instead, even from another workspace or monitor.
 - Let a brought window go back however far you moved it. It forgot where it came

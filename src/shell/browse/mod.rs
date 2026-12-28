@@ -168,6 +168,8 @@ struct Mosaic {
     cards: Vec<Card>,
     search: Field,
     selected: Option<WindowId>,
+    /// The selected one was just unmarked, so it does not go with the others.
+    passed_over: bool,
     marks: u32,
     /// Where the pictures that match belong, in order: those in the mosaic, and
     /// then those in the drawer.
@@ -183,7 +185,8 @@ impl Mosaic {
             .filter(|card| card.window.matches(self.search.text()))
     }
 
-    /// The windows to act on: the marked ones, or else the selected one.
+    /// The windows to act on: the marked ones and then the selected one, unless
+    /// it was just unmarked.
     fn chosen(&self) -> Vec<&Card> {
         let mut marked = self
             .cards
@@ -191,13 +194,13 @@ impl Mosaic {
             .filter(|card| card.marked.is_some())
             .collect::<Vec<_>>();
         marked.sort_unstable_by_key(|card| card.marked);
-        if marked.is_empty() {
-            marked.extend(
-                self.cards
-                    .iter()
-                    .find(|card| Some(card.window.id) == self.selected),
-            );
-        }
+        let passed_over = self.passed_over && !marked.is_empty();
+        marked.extend(
+            self.cards
+                .iter()
+                .find(|card| card.marked.is_none() && Some(card.window.id) == self.selected)
+                .filter(|_| !passed_over),
+        );
         marked
     }
 
@@ -223,6 +226,7 @@ impl Mosaic {
     fn select_first(&mut self) {
         let first = self.matching().next().map(|card| card.window.id);
         self.selected = first;
+        self.passed_over = false;
     }
 }
 
@@ -339,6 +343,7 @@ impl BrowseState {
             cards,
             search: Field::default(),
             selected: None,
+            passed_over: false,
             marks: 0,
             slots: Vec::new(),
             in_mosaic: 0,
@@ -645,12 +650,13 @@ impl BrowseState {
             return false;
         };
         let changed = mosaic.selected != Some(id);
+        mosaic.passed_over &= !changed;
         mosaic.selected = Some(id);
         changed
     }
 
-    /// The windows to act on: the marked ones in that order, or else the
-    /// selected one.
+    /// The windows to act on: the marked ones in that order, and then the
+    /// selected one, unless it was just unmarked.
     pub(crate) fn chosen(&self) -> Vec<WindowId> {
         let chosen = self.open.iter().flat_map(Mosaic::chosen);
         chosen.map(|card| card.window.id).collect()
@@ -695,6 +701,7 @@ impl BrowseState {
             });
         if let Some(next) = next {
             mosaic.selected = Some(mosaic.slots[next].0);
+            mosaic.passed_over = false;
         }
     }
 
@@ -716,6 +723,7 @@ impl BrowseState {
             Some(_) => None,
             None => Some(order),
         };
+        mosaic.passed_over = card.marked.is_none();
         mosaic.marks += 1;
         mosaic.search.clear();
     }

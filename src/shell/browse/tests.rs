@@ -184,7 +184,16 @@ fn marked_windows_come_together_in_the_order_they_were_marked() {
     state.mark();
     assert_eq!(state.chosen(), [WindowId::new(3), WindowId::new(1)]);
     state.mark();
-    assert_eq!(state.chosen(), [WindowId::new(3)]);
+    assert_eq!(state.chosen(), [WindowId::new(3)], "not the one let go");
+
+    // The selected one comes along, as with a click.
+    state.select(WindowId::new(2));
+    assert_eq!(state.chosen(), [WindowId::new(3), WindowId::new(2)]);
+    state.select(WindowId::new(1));
+    assert_eq!(state.chosen(), [WindowId::new(3), WindowId::new(1)]);
+    state.select(WindowId::new(3));
+    state.mark();
+    assert_eq!(state.chosen(), [WindowId::new(3)], "with no marks left");
 }
 
 #[test]
@@ -202,9 +211,9 @@ fn the_keys_say_what_they_would_do() {
         (choice.marked, choice.brings, choice.goes, choice.here)
     };
     assert_eq!(choice(2), (0, 1, true, Some(false)));
-    assert_eq!(choice(3), (1, 1, true, Some(false)), "one is marked");
+    assert_eq!(choice(3), (1, 1, false, Some(false)), "one is marked");
     // The pinned one stays, and nobody goes to two places.
-    assert_eq!(choice(1), (2, 1, false, Some(false)));
+    assert_eq!(choice(1), (2, 2, false, Some(false)));
     assert_eq!(choice(2), (3, 2, false, Some(true)));
 
     // One in the drawer is already here.
