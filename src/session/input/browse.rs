@@ -65,16 +65,14 @@ pub(super) fn key(
         Keysym::Down => Key::Move(Direction::Down),
         Keysym::Left => Key::Move(Direction::Left),
         Keysym::Right => Key::Move(Direction::Right),
-        Keysym::Tab | Keysym::ISO_Left_Tab if shift => Key::Previous,
-        Keysym::Tab => Key::Next,
+        // Space belongs to the search.
+        Keysym::Tab if !ctrl && !shift => Key::Mark,
         Keysym::Return | Keysym::KP_Enter if shift => Key::Visit,
         Keysym::Return | Keysym::KP_Enter => Key::Take,
         Keysym::Escape => Key::Leave,
-        Keysym::space => Key::Mark,
         _ if ctrl => return None,
         _ => Key::Edit(Edit::Insert(
-            text.filter(|text| !text.is_control() && !text.is_whitespace())?
-                .to_string(),
+            text.filter(|text| !text.is_control())?.to_string(),
         )),
     })
 }
@@ -90,7 +88,15 @@ mod tests {
             plain(Keysym::s, Some('s')),
             Some(Key::Edit(Edit::Insert("s".into())))
         );
-        assert_eq!(plain(Keysym::space, Some(' ')), Some(Key::Mark));
+        assert_eq!(
+            plain(Keysym::space, Some(' ')),
+            Some(Key::Edit(Edit::Insert(" ".into())))
+        );
+        assert_eq!(plain(Keysym::Tab, Some('\t')), Some(Key::Mark));
+        assert_eq!(
+            key(Some(Keysym::ISO_Left_Tab), Some('\t'), true, false, false),
+            None
+        );
         assert_eq!(plain(Keysym::Return, Some('\r')), Some(Key::Take));
         assert_eq!(plain(Keysym::F5, None), None);
         assert_eq!(

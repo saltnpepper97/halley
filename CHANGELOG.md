@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Type spaces in the search of Browse. `Space` marked a window and cleared the
+  search; `Tab` marks now, and the arrows select.
 - Give apps such as Steam a tile even if it is smaller than the size they ask for.
   They floated instead. They still get that size while there is room, and are cut
   off at the edges of the tile otherwise.

@@ -449,8 +449,6 @@ fn line_height<D: SessionDriver>(session: &Session<D>) -> i32 {
 pub(crate) enum Key {
     Edit(Edit),
     Move(Direction),
-    Next,
-    Previous,
     Mark,
     /// Bring what is chosen.
     Take,
@@ -464,7 +462,7 @@ impl Key {
     pub(super) fn repeats(&self) -> bool {
         match self {
             Self::Edit(edit) => *edit != Edit::SelectAll,
-            Self::Move(_) | Self::Next | Self::Previous => true,
+            Self::Move(_) => true,
             Self::Mark | Self::Take | Self::Visit | Self::Leave => false,
         }
     }
@@ -475,8 +473,6 @@ pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
     match key {
         Key::Edit(edit) => browse.edit(edit),
         Key::Move(direction) => browse.go(direction),
-        Key::Next => browse.cycle(true),
-        Key::Previous => browse.cycle(false),
         Key::Mark => browse.mark(),
         Key::Take => {
             let chosen = browse.chosen();

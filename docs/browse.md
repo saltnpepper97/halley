@@ -21,17 +21,17 @@ windows you cannot see from here as live pictures:
 Each one flies in from where it is. The one you used last comes first and is
 already selected, so `Mod+B`, `Enter` brings it straight here.
 
-Carried windows are chosen in the drawer itself: the arrows and `Tab` go on into
+Carried windows are chosen in the drawer itself: the arrows go on into
 it, and clicking, marking and searching work there too. The ones the search does
 not match fade. Only what you bring leaves the drawer, and afterwards it is as
 open or hidden as before.
 
 | Key | What it does |
 |---|---|
-| Letters | Show only windows with that in their title or app name |
-| Arrows, `Tab` | Select another window |
+| Letters, `Space` | Show only windows with that in their title or app name |
+| Arrows | Select another window |
 | `Enter` | Bring the selected window, or all marked ones |
-| `Space` | Mark or unmark the selected window, to bring several together |
+| `Tab` | Mark or unmark the selected window, to bring several together |
 | `Shift+Enter` | Go to the window instead, if only one is chosen |
 | `Esc` | Leave everything as it was |
 
@@ -55,7 +55,7 @@ The search at the top grows a little while you type and counts what is left. Wha
 matches stands out in the titles, and an app's name is added when it is the name
 that matches. When nothing does, a card in the middle says so.
 
-Since `Space` marks, type words without spaces: `newtab` finds "New Tab".
+Spaces do not matter: `new tab` and `newtab` both find "New Tab".
 
 With the mouse, click a window to bring it along with any marked ones,
 right-click to mark it, and click beside the pictures to bring nothing. In a game
