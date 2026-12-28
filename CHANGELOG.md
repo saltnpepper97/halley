@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Show a small sign that counts the windows behind the tiles. Turning tiling on could
+  put some there without a word. Click it to get the last one back, or rest the mouse
+  on it to see which one that is. `behind-sign` under `tiling:` turns it off.
 - Go back to the workspace before by pressing the key of the one you are on, such as
   `Mod+3` twice to look something up. `back-and-forth false` under `workspaces:`
   turns it off.

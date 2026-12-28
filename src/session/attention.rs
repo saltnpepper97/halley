@@ -36,12 +36,15 @@ pub(super) fn refresh<D: SessionDriver>(
         return false;
     }
     let config = &session.settings.attention;
+    let signs = [
+        super::pins::sign_on(session, output).map(|sign| sign.rect.size.w),
+        session.shell.tiling.behind.width(&name),
+    ];
     let place = Place::beside(
-        super::pins::sign_on(session, output),
+        signs.iter().flatten().map(|width| width + config.gap).sum(),
         &session.settings.field.pins,
         session.settings.font.size,
         output,
-        config.gap,
     );
     let pointer = pointer_on(session, output, session.pointer.position().into());
     let animate = session.settings.animations.enabled;

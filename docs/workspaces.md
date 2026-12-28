@@ -155,7 +155,8 @@ Its workspace is marked urgent for taskbars instead, and the window has the
 Clicking the window in a taskbar does take you to it.
 
 A window you cannot see gets a small icon in a corner of the monitor you are
-using, beside the sign for [hidden pins](field.md#hiding-pins). That goes for one
+using, beside the signs for [hidden pins](field.md#hiding-pins) and for windows
+[behind the tiles](tiling.md#windows-behind-the-tiles). That goes for one
 on another workspace, out of view, covered, or behind the tiles.
 
 - **Left-click** it to go to the window.

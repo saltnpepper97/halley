@@ -18,6 +18,7 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
+pub(super) mod behind;
 pub(super) mod drag;
 
 use super::resizing::{self, Target};
@@ -989,23 +990,32 @@ pub(super) fn drop_behind<D: SessionDriver>(session: &mut Session<D>, output: &s
     true
 }
 
+/// The windows behind the tiles of the workspace a monitor shows, without their
+/// dialogs. The last one is the next to come back.
+fn behind<'a, D: SessionDriver>(session: &'a Session<D>, output: &str) -> Vec<&'a WindowRecord> {
+    let place = showing(session, output);
+    let mut waiting = session
+        .windows
+        .records()
+        .filter_map(|record| Some((record.behind?, record)))
+        .filter(|(_, record)| place_of(session, record).as_ref() == Some(&place))
+        .filter(|(_, record)| {
+            travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
+        })
+        .collect::<Vec<_>>();
+    waiting.sort_by_key(|(behind, _)| (behind.by_hand, behind.order));
+    waiting.into_iter().map(|(_, record)| record).collect()
+}
+
 /// Get the window back that went behind the tiles last, if there is one.
 pub(super) fn fetch_behind<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
     if !travel::allowed(session) {
         return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
-    let place = showing(session, output);
-    let last = session
-        .windows
-        .records()
-        .filter(|record| place_of(session, record).as_ref() == Some(&place))
-        .filter_map(|record| Some((record.behind?, record)))
-        .filter(|(_, record)| {
-            travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
-        })
-        .max_by_key(|(behind, _)| (behind.by_hand, behind.order))
-        .map(|(_, record)| record.window.clone());
+    let last = behind(session, output)
+        .pop()
+        .map(|record| record.window.clone());
     let Some(window) = last else {
         return false;
     };

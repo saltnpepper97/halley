@@ -230,6 +230,7 @@ where
     }
     if super::carry::tap(session, screen)
         || super::pins::press(session, screen)
+        || super::tiling::behind::press(session, screen)
         || super::attention::go(session, screen)
     {
         session

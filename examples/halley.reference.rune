@@ -800,6 +800,11 @@ tiling:
   hide-covered true
   covered-scale 0.9
 
+  # A small sign in a corner that counts the windows behind the tiles. Click it to
+  # get the last one back. It is beside the one for hidden pins, and opens and
+  # moves like the icons under `attention:`.
+  behind-sign true
+
   # How close to the edge of the monitor a dragged tile takes that whole side,
   # in screen pixels.
   edge-distance 24

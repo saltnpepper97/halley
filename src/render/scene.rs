@@ -22,6 +22,7 @@ use crate::presentation::window::window_visual_state;
 #[cfg(test)]
 mod animation_pixels;
 mod attention;
+mod behind;
 mod browse;
 mod browse_search;
 mod capture_ui;
@@ -463,6 +464,22 @@ fn build_logical(
             request.visuals.decorations,
         )?);
     }
+    elements.extend(behind::sign_elements(
+        &mut crate::render::draw::DrawContext {
+            renderer,
+            ui: request.resources.ui_renderer,
+            text: request.resources.ui_text,
+        },
+        behind::BehindRenderContext {
+            state: &request.overlays.tiling.behind,
+            windows: request.desktop.windows,
+            window_rules: request.desktop.window_rules,
+            privacy,
+            overlays: request.overlays.overlay_config,
+            output: &output.name(),
+            now: request.frame.target_presentation_time,
+        },
+    )?);
     elements.extend(attention::attention_elements(
         &mut crate::render::draw::DrawContext {
             renderer,

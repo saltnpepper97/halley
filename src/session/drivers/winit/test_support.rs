@@ -199,6 +199,12 @@ pub(super) fn install(app: &mut App, handle: &LoopHandle<'static, App>) {
                         "output": name.clone(), "id": sign.call.id.as_u64(), "title": sign.call.title, "alpha": sign.alpha,
                         "rect": [sign.rect.loc.x, sign.rect.loc.y, sign.rect.size.w, sign.rect.size.h]})).collect::<Vec<_>>()
                 }).collect::<Vec<_>>(),
+                "behind": app.wayland.space.outputs().filter_map(|output| {
+                    let name = output.name();
+                    app.shell.tiling.behind.picture(&name, now).map(|sign| serde_json::json!({
+                        "output": name, "count": sign.waiting.count, "title": sign.waiting.title, "key": sign.waiting.key, "alpha": sign.alpha,
+                        "rect": [sign.rect.loc.x, sign.rect.loc.y, sign.rect.size.w, sign.rect.size.h]}))
+                }).collect::<Vec<_>>(),
                 "selected_output": app.wayland.focused_output,
                 "pointer": app.pointer.position(), "moving": matches!(*app.interactions.grab(), crate::input::grab::Grab::MoveWindow { .. }),
                 "pending_move": matches!(*app.interactions.grab(), crate::input::grab::Grab::PendingWindowMove(_)),

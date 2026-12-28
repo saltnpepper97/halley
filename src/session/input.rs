@@ -774,6 +774,7 @@ where
         return;
     }
     super::attention::pointer_moved(session);
+    super::tiling::behind::pointer_moved(session);
     if super::zoom_fit::handle_pointer(session, event) {
         return;
     }
@@ -808,7 +809,9 @@ fn press_sign<D: SessionDriver>(session: &mut Session<D>, button: u32) -> bool {
     let position = session.pointer.position().into();
     match button {
         BTN_LEFT => {
-            super::pins::press(session, position) || super::attention::go(session, position)
+            super::pins::press(session, position)
+                || super::tiling::behind::press(session, position)
+                || super::attention::go(session, position)
         }
         crate::input::buttons::BTN_RIGHT => super::attention::wave_away(session, position),
         _ => false,

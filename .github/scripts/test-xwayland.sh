@@ -96,6 +96,7 @@ cases=(
     tiling::a_brought_window_finds_its_way_back_from_any_tile
     tiling::a_tile_sent_back_to_another_monitor_lands_on_top_there
     tiling::a_dropped_window_comes_back_the_way_it_was
+    tiling::a_sign_counts_the_windows_behind_the_tiles_and_gets_them_back
     tiling::tiles_step_back_for_a_window_that_covers_the_monitor
     tiling::a_new_window_floats_on_top_of_one_that_covers_the_monitor
     tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it

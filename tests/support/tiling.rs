@@ -283,7 +283,9 @@ fn windows_share_the_monitor_and_get_their_own_places_back() {
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
 fn a_dropped_window_comes_back_the_way_it_was() {
-    let mut desk = Desk::new();
+    let mut desk = Desk::with(
+        "tiling:\n  min-width 150\n  min-height 100\n  max-tiles 3\n  behind-sign false\nend\n",
+    );
     let full = u32::MAX;
     desk.open("green", [0, full, 0, full]);
     let red = desk.open("red", [full, 0, 0, full]);
@@ -830,6 +832,58 @@ fn old_contents_fade_into_the_new_size() {
         "{seen:?}"
     );
     assert_eq!(seen.last(), Some(&(255, 0)));
+}
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn a_sign_counts_the_windows_behind_the_tiles_and_gets_them_back() {
+    let mut desk = Desk::with(
+        "tiling:\n  min-width 150\n  min-height 100\n  max-tiles 3\nend\nattention:\n  duration-ms 0\n  hover-delay-ms 300\nend\n",
+    );
+    let sign = |desk: &Desk| {
+        let state = desk.input.state();
+        let signs = state["behind"].as_array().unwrap().clone();
+        assert!(signs.len() <= 1, "only where the tiles are");
+        signs.first().map(|sign| {
+            let rect: [f64; 4] = std::array::from_fn(|at| sign["rect"][at].as_f64().unwrap());
+            let title = sign["title"].as_str().unwrap().to_string();
+            (sign["count"].as_u64().unwrap(), title, rect)
+        })
+    };
+    let full = u32::MAX;
+    let red = desk.open("red", [full, 0, 0, full]);
+    desk.focus(red);
+    desk.tap(TILING);
+    let green = desk.open("green", [0, full, 0, full]);
+    assert!(sign(&desk).is_none());
+    desk.focus(green);
+    desk.chord(X);
+    let (count, title, rect) = sign(&desk).expect("green is behind");
+    assert_eq!((count, title.as_str()), (1, "green"));
+    // Red fills the space, and the sign is on top of it.
+    let (pixels, width) = capture_frame_pixels_on(&mut desk.fixture, Some("winit"));
+    let middle = (rect[1] + rect[3] / 2.0) as usize * width + (rect[0] + 4.0) as usize;
+    assert_ne!(pixels.as_chunks::<4>().0[middle][..3], RED, "it is drawn");
+    desk.focus(red);
+    desk.chord(X);
+    let (count, title, closed) = sign(&desk).expect("both are");
+    assert_eq!((count, title.as_str()), (2, "red"));
+
+    // Resting on it opens it.
+    let middle = (closed[0] + closed[3] / 2.0, closed[1] + closed[3] / 2.0);
+    desk.input.motion(middle.0, middle.1);
+    desk.settle();
+    let (_, _, open) = sign(&desk).unwrap();
+    assert!(open[2] > closed[2] && open[0] == closed[0], "{open:?}");
+
+    // A click gets one back at a time, and the sign goes with the last.
+    for (id, left) in [(red, 1), (green, 0)] {
+        desk.input.button(LEFT, true);
+        desk.input.button(LEFT, false);
+        desk.settle();
+        assert_eq!(sign(&desk).map_or(0, |(count, ..)| count), left);
+        assert!(desk.drawn(if id == red { RED } else { GREEN }));
+    }
 }
 
 #[test]
