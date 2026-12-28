@@ -5,8 +5,7 @@ use std::ops::Range;
 /// Space between the field and the text in it.
 pub(crate) const PADDING: (i32, i32) = (18, 11);
 
-/// Where `query` is in `text`. Case and spaces do not count, because Space marks
-/// a window instead.
+/// Where `query` is in `text`. Case and spaces do not count.
 pub(crate) fn find(text: &str, query: &str) -> Option<Range<usize>> {
     let query = query
         .chars()
@@ -120,6 +119,8 @@ mod tests {
     #[test]
     fn a_match_is_found_across_spaces_and_case() {
         assert_eq!(find("Open a New Tab", "newt"), Some(7..12));
+        assert_eq!(find("Open a New Tab", "new t"), Some(7..12));
+        assert_eq!(find("Open a New Tab", "new "), Some(7..10));
         assert_eq!(find("Ärger", "är"), Some(0..3));
         assert_eq!(find("Mail", ""), Some(0..0));
         assert_eq!(find("Mail", "x"), None);

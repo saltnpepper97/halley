@@ -698,21 +698,6 @@ impl BrowseState {
         }
     }
 
-    /// Select the next or previous window, round from the end to the start.
-    pub(crate) fn cycle(&mut self, forward: bool) {
-        let Some(mosaic) = self.open.as_mut() else {
-            return;
-        };
-        let ids = mosaic
-            .matching()
-            .map(|card| card.window.id)
-            .collect::<Vec<_>>();
-        if let Some(from) = ids.iter().position(|id| Some(*id) == mosaic.selected) {
-            let step = if forward { 1 } else { ids.len() - 1 };
-            mosaic.selected = Some(ids[(from + step) % ids.len()]);
-        }
-    }
-
     /// Mark the selected window to come with others, or take the mark off.
     /// What was typed is done with then.
     pub(crate) fn mark(&mut self) {

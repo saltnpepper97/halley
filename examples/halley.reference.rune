@@ -723,10 +723,6 @@ browse:
   # Space between a window that was brought and the one you are using.
   landing-gap 16
 
-  # How far you can move a brought window before it forgets where it came from,
-  # as a share of its own width and height.
-  forget-distance 0.5
-
   # The search field above the pictures. It swells to `search-grow` times its
   # size while you type and for `search-grow-ms` after; 1.0 keeps it still. Its
   # colours come from `overlays:`. Its text is a quarter larger than usual unless

@@ -21,17 +21,17 @@ windows you cannot see from here as live pictures:
 Each one flies in from where it is. The one you used last comes first and is
 already selected, so `Mod+B`, `Enter` brings it straight here.
 
-Carried windows are chosen in the drawer itself: the arrows and `Tab` go on into
+Carried windows are chosen in the drawer itself: the arrows go on into
 it, and clicking, marking and searching work there too. The ones the search does
 not match fade. Only what you bring leaves the drawer, and afterwards it is as
 open or hidden as before.
 
 | Key | What it does |
 |---|---|
-| Letters | Show only windows with that in their title or app name |
-| Arrows, `Tab` | Select another window |
+| Letters, `Space` | Show only windows with that in their title or app name |
+| Arrows | Select another window |
 | `Enter` | Bring the selected window, or all marked ones |
-| `Space` | Mark or unmark the selected window, to bring several together |
+| `Tab` | Mark or unmark the selected window, to bring several together |
 | `Shift+Enter` | Go to the window instead, if only one is chosen |
 | `Esc` | Leave everything as it was |
 
@@ -55,7 +55,7 @@ The search at the top grows a little while you type and counts what is left. Wha
 matches stands out in the titles, and an app's name is added when it is the name
 that matches. When nothing does, a card in the middle says so.
 
-Since `Space` marks, type words without spaces: `newtab` finds "New Tab".
+Spaces do not matter: `new tab` and `newtab` both find "New Tab".
 
 With the mouse, click a window to bring it along with any marked ones,
 right-click to mark it, and click beside the pictures to bring nothing. In a game
@@ -78,20 +78,18 @@ are hidden are listed too, and going to one shows them.
 ## Sending back
 
 `Mod+Shift+B` sends the focused window back to the exact workspace and place it
-came from. If it was maximized or fullscreen, it is again. If the focused window
-was not brought, the one you brought last goes back. If there is none, nothing
-happens.
+came from. If it was maximized or fullscreen, it is again. It never sends another
+window instead: if the focused one was not brought, a message says so and
+everything stays.
 
 A brought window is an ordinary window and stays as long as you like. It forgets
 where it came from when you:
 
-- move it well away from where it landed, by default more than half its own width
-  or height
 - send it to another workspace or monitor
 - carry it
 
-Resizing it, using it or moving it a little does not count, and neither does
-taking a [tile](tiling.md).
+Moving it about, resizing it and using it do not count, and neither does taking
+a [tile](tiling.md).
 
 ## Keys
 
@@ -105,7 +103,7 @@ These are the default keys:
 | Action | What it does |
 |---|---|
 | `browse` | Browse windows out of sight; press again to leave |
-| `bring-back` | Send a brought window back |
+| `bring-back` | Send the focused window back, if it was brought |
 
 `halleyctl browse bring app:firefox` brings a window without opening the mosaic; see
 [Window control](window-control.md#tiling-browse-and-carry).
@@ -116,7 +114,6 @@ These are the default keys:
 browse:
   gap 28
   max-height 0.42
-  forget-distance 0.5
 end
 ```
 
@@ -134,7 +131,6 @@ end
 | `hints` | `true`, `false` | `true` | Show the keys at the bottom |
 | `in-view` | 0.0 to 1.0 | 0.35 | A window is left out when at least this share of it already shows |
 | `landing-gap` | 0 to 512 | 16 | Space between a brought window and the one beside it |
-| `forget-distance` | 0.0 to 100.0 | 0.5 | How far a brought window can be moved before it forgets where it came from, as a share of its own size |
 | `search-width` | 120 to 4000 | 460 | Width of the search; a long search makes it wider |
 | `search-text-size` | 6 to 96 | a quarter over `font.size` | Size of its text |
 | `search-grow` | 1.0 to 1.5 | 1.06 | How large it gets while you type; `1.0` keeps it still |

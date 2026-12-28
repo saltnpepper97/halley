@@ -113,9 +113,10 @@ update this section in the same branch so it always describes Halley as it is.
   Nothing times out, pulls it back or asks whether to keep it.
 - **Fullscreen and maximized stay:** A brought window lands on top of one that
   covers the monitor, game or not, which neither pauses nor steps back.
-- **The way back:** It can be sent back exactly where it was until the user makes
-  it at home: moved well away from where it landed, sent to another workspace or
-  monitor, or carried. Resizing, focusing and a nudge do not count.
+- **The way back:** It can be sent back exactly where it was until the user sends
+  it to another workspace or monitor, or carries it. Moving it about, resizing
+  and focusing do not count. The key acts only on the focused window, never on
+  another one instead.
 - **Units and pins:** Windows move with their dialogs, by the same rules as Carry
   (`session::travel`). Pinned windows cannot be brought, only gone to.
 

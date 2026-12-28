@@ -32,8 +32,8 @@ fn hints(choice: Choice) -> String {
         parts.push(format!("{key}  go to"));
     }
     match choice.here {
-        Some(true) => parts.push("Space  unmark".into()),
-        Some(false) => parts.push("Space  mark".into()),
+        Some(true) => parts.push("Tab  unmark".into()),
+        Some(false) => parts.push("Tab  mark".into()),
         None => {}
     }
     parts.push("Esc  cancel".into());

@@ -108,11 +108,10 @@ pub struct Origin {
 /// A window the user brought from somewhere else.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Brought {
-    /// Position in the order things were brought.
-    pub order: u64,
     /// Where it and its dialogs came from.
     pub members: Vec<(WindowId, Carried)>,
-    /// Where it came down. It forgets the rest once it is moved away from here.
+    /// Where it came down. It cannot go back once it is on another workspace or
+    /// monitor.
     pub landed: Landed,
 }
 
@@ -120,8 +119,6 @@ pub struct Brought {
 pub struct Landed {
     pub output: String,
     pub workspace: WorkspaceNumber,
-    /// From its monitor's top-left corner in the Field.
-    pub location: Point<i32, Logical>,
 }
 
 /// A fullscreen change asked for while a window was parked.

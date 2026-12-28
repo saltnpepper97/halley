@@ -27,9 +27,6 @@ pub struct Browse {
     pub in_view: f32,
     /// Space left between a window that was brought and the one beside it.
     pub landing_gap: i32,
-    /// How far a brought window can be moved before it forgets where it came
-    /// from, as a share of its own size.
-    pub forget_distance: f32,
     /// The search field above the pictures.
     pub search_width: i32,
     /// `None` is a quarter larger than the usual text.
@@ -61,7 +58,6 @@ impl Default for Browse {
             hints: true,
             in_view: 0.35,
             landing_gap: 16,
-            forget_distance: 0.5,
             search_width: 460,
             search_text_size: None,
             search_grow: 1.06,
@@ -95,11 +91,6 @@ pub(crate) fn parse_browse(config: &Reader) -> Browse {
         hints: config.get("browse.hints", defaults.hints),
         in_view: config.ranged("browse.in-view", defaults.in_view, 0.0..=1.0),
         landing_gap: config.ranged("browse.landing-gap", defaults.landing_gap, 0..=512),
-        forget_distance: config.ranged(
-            "browse.forget-distance",
-            defaults.forget_distance,
-            0.0..=100.0,
-        ),
         search_width: config.ranged("browse.search-width", defaults.search_width, 120..=4000),
         search_text_size: config
             .optional_ranged::<u32>("browse.search-text-size", 6..=96)
@@ -156,7 +147,6 @@ browse:
   hints false
   in-view 0.5
   landing-gap 8
-  forget-distance 1.5
   unmatched-opacity 0.5
   search-width 300
   search-text-size 20
@@ -180,7 +170,6 @@ end
                 hints: false,
                 in_view: 0.5,
                 landing_gap: 8,
-                forget_distance: 1.5,
                 unmatched_opacity: 0.5,
                 search_width: 300,
                 search_text_size: Some(20),
