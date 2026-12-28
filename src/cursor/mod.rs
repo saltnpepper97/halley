@@ -139,10 +139,6 @@ impl CursorManager {
         self.frame(CursorIcon::Default, output_scale, time)
     }
 
-    pub fn is_animated(&self, icon: CursorIcon, output_scale: i32) -> bool {
-        self.prepared(icon, output_scale).is_animated()
-    }
-
     pub fn next_frame_in(
         &self,
         icon: CursorIcon,
@@ -221,20 +217,6 @@ impl CursorManager {
             CursorImageStatus::Surface(_) => {
                 RenderCursor::Named(self.default_frame(output_scale, time))
             }
-        }
-    }
-
-    pub fn current_is_animated_with_override(
-        &self,
-        output_scale: i32,
-        presentation_override: Option<CursorIcon>,
-    ) -> bool {
-        if let Some(icon) = self.overrides.resolve(presentation_override) {
-            return self.is_animated(icon, output_scale);
-        }
-        match &self.image {
-            CursorImageStatus::Named(icon) => self.is_animated(*icon, output_scale),
-            CursorImageStatus::Surface(_) | CursorImageStatus::Hidden => false,
         }
     }
 

@@ -116,6 +116,7 @@ pub(crate) const ACTION_ALIASES: &[(OldSpelling, &str)] = {
         (Name("field-jump"), "drag-pan"),
         (Name("reload-config"), "reload"),
         (Name("open-terminal"), "default-terminal"),
+        (Name("tile-rotate"), "tile-flip"),
         (Words("focus"), "focus-"),
         (Name("node-move"), "window-move"),
         (Words("node-move"), "window-move"),
@@ -331,6 +332,9 @@ fn parse_current(s: &str) -> Action {
         ["tile-move", direction] if let Some(direction) = parse_direction(direction) => {
             return Action::TileMove(direction);
         }
+        ["tile-trade", direction] if let Some(direction) = parse_direction(direction) => {
+            return Action::TileTrade(direction);
+        }
         ["monitor-focus", target] => {
             return Action::MonitorFocus(
                 parse_direction(target)
@@ -362,8 +366,9 @@ const ACTIONS: &[(&str, Action)] = &[
     ("tile-toggle", Action::TileToggle),
     ("drop-behind", Action::DropBehind),
     ("fetch-behind", Action::FetchBehind),
-    ("tile-rotate", Action::TileRotate),
+    ("tile-flip", Action::TileFlip),
     ("tile-even", Action::TileEven),
+    ("tile-undo", Action::TileUndo),
     ("carry", Action::CarryPickUp),
     ("carry-drop", Action::CarryDrop),
     ("carry-scatter", Action::CarryScatter),
@@ -405,6 +410,7 @@ const ACTION_FAMILIES: &[&str] = &[
     "resize-window-down",
     "window-transfer",
     "tile-move",
+    "tile-trade",
 ];
 
 const WORKSPACE_ACTIONS: &[&str] = &["workspace-", "move-to-workspace-"];

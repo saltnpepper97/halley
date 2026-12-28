@@ -561,7 +561,8 @@ pub enum TilingRequest {
         selector: Option<WindowSelector>,
         output: Option<String>,
     },
-    /// Trade places with the tile on a side, or take that whole side.
+    /// Trade places with what lines up on a side, share the room of a tile that
+    /// does not, or take that whole side.
     Move {
         direction: ControlDirection,
         selector: Option<WindowSelector>,
@@ -573,10 +574,21 @@ pub enum TilingRequest {
     FetchBehind {
         output: Option<String>,
     },
-    Rotate {
+    /// Stack the focused tile and its neighbour, or put them side by side.
+    Flip {
         output: Option<String>,
     },
     Even {
+        output: Option<String>,
+    },
+    /// Trade places with the tile on a side, whatever its size.
+    Trade {
+        direction: ControlDirection,
+        selector: Option<WindowSelector>,
+        output: Option<String>,
+    },
+    /// Undo the last change to the tiles.
+    Undo {
         output: Option<String>,
     },
 }

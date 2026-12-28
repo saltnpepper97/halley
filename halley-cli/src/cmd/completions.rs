@@ -47,7 +47,7 @@ fn rules(mut add: impl FnMut(&str, &str)) {
         ("workspace", "list switch move"),
         (
             "tiling",
-            "on off toggle tile float move rotate even drop-behind fetch-behind",
+            "on off toggle tile float move trade flip even undo drop-behind fetch-behind",
         ),
         ("browse", "open close toggle bring send-back"),
         ("carry", "pick-up put-down drawer"),

@@ -6,7 +6,7 @@
 //! says, before the next frame. Everything that brings a window to a workspace
 //! ends in [`arrive`], which gives it a tile or lets it float.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use halley_core::field::WindowId;
@@ -26,7 +26,7 @@ use super::{Session, SessionDriver, browse, travel};
 use crate::animation::{StepBack, Way};
 use crate::window::Layer;
 use crate::window::records::{Behind, Carried, WindowRecord};
-use crate::window::tilings::{self, Floating, Place};
+use crate::window::tilings::{self, Change, Floating, Kept, Place, Tiling};
 
 /// The workspace a window is on, unless it is carried or closed.
 pub(super) fn place_of<D: SessionDriver>(
@@ -241,7 +241,8 @@ fn remember<D: SessionDriver>(session: &mut Session<D>, id: WindowId) {
     };
     // One that opened as a tile was never another size, or anywhere else.
     let opened_as_tile = session.tilings.offered.contains(&record.surface);
-    let own = travel::client_at_rest(session, record);
+    let own = resizing::destination(session, id)
+        .unwrap_or_else(|| travel::client_at_rest(session, record));
     let size = if opened_as_tile {
         first_size(session, record).unwrap_or(own.size)
     } else {
@@ -458,7 +459,7 @@ fn take_tile<D: SessionDriver>(session: &mut Session<D>, id: WindowId) -> bool {
         return false;
     };
     remember(session, id);
-    set_layout(session, &place, next);
+    set_layout(session, &place, next, Change::Windows);
     true
 }
 
@@ -475,9 +476,14 @@ fn in_use<D: SessionDriver>(session: &Session<D>, layout: &Layout) -> Option<Win
     })
 }
 
-fn set_layout<D: SessionDriver>(session: &mut Session<D>, place: &Place, layout: Layout) {
+fn set_layout<D: SessionDriver>(
+    session: &mut Session<D>,
+    place: &Place,
+    layout: Layout,
+    how: Change,
+) {
     if let Some(tiling) = session.tilings.get_mut(place) {
-        tiling.layout = layout;
+        tiling.change(layout, how);
     }
     session.request_redraw();
 }
@@ -659,6 +665,11 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     let Some(room) = room(session, output, middle, tiles.iter().copied()) else {
         return;
     };
+    let kept = session.tilings.take_kept(&place);
+    if let Some(kept) = kept.filter(|kept| can_resume(session, &place, output, middle, kept)) {
+        resume(session, output, place, middle, kept, now);
+        return;
+    }
     let middle_of = |id: &WindowId| {
         let rect = travel::frame_at_rest(session, session.windows.record(*id)?);
         let at = rect.loc + rect.size.downscale(2).to_point();
@@ -698,7 +709,17 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
     for id in buried {
         put_behind(session, id, false, true);
     }
-    hold_view(session, &name);
+    begun(session, output, maximized, now);
+}
+
+/// The last of turning tiling on.
+fn begun<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    maximized: Option<WlSurface>,
+    now: Duration,
+) {
+    hold_view(session, &output.name());
     // Last, because until now it counted as covering the others.
     if let Some(surface) = maximized
         && !straight_to_its_tile(session, output, &surface, now)
@@ -706,6 +727,85 @@ fn turn_on<D: SessionDriver>(session: &mut Session<D>, output: &Output, place: P
         super::set_surface_field_maximized(session, &surface, false);
     }
     travel::settle(session);
+}
+
+/// The windows of a workspace, without their dialogs and pinned ones.
+fn residents<D: SessionDriver>(session: &Session<D>, place: &Place) -> HashSet<WindowId> {
+    session
+        .windows
+        .records()
+        .filter(|record| place_of(session, record).as_ref() == Some(place))
+        .filter(|record| !super::pins::is_pinned(record))
+        .filter(|record| {
+            travel::family(session, record.id).is_some_and(|(root, _)| root == record.id)
+        })
+        .map(|record| record.id)
+        .collect()
+}
+
+/// Whether the tiles from before can come back: nothing there changed, and the
+/// user looks at the same part of the Field.
+fn can_resume<D: SessionDriver>(
+    session: &Session<D>,
+    place: &Place,
+    output: &Output,
+    middle: Point<f64, Logical>,
+    kept: &Kept,
+) -> bool {
+    let spot = |id| {
+        resizing::destination(session, id)
+            .or_else(|| Some(travel::client_at_rest(session, session.windows.record(id)?)))
+            .map(|client| client.loc)
+    };
+    let layout = &kept.tiling.layout;
+    let Some(monitor) = session.wayland.space.output_geometry(output) else {
+        return false;
+    };
+    let away = middle - kept.tiling.middle;
+    let same_view = away.x.abs() < f64::from(monitor.size.w) / 2.0
+        && away.y.abs() < f64::from(monitor.size.h) / 2.0;
+    same_view
+        && kept.still_holds(&residents(session, place), spot)
+        && layout.len() <= most(session)
+        && layout.tiles().into_iter().all(|id| {
+            session
+                .windows
+                .record(id)
+                .is_some_and(|record| may_tile(session, record))
+        })
+        && room(session, output, middle, layout.tiles()).is_some_and(|room| layout.fits(&room))
+}
+
+/// Turn tiling on with everything as it was when it was turned off.
+fn resume<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &Output,
+    place: Place,
+    middle: Point<f64, Logical>,
+    kept: Kept,
+    now: Duration,
+) {
+    let name = output.name();
+    let zoom = session.cameras.zoom(&name).unwrap_or(1.0);
+    session.cameras.zoom_to(&name, 1.0);
+    for id in kept.tiling.layout.tiles() {
+        remember(session, id);
+    }
+    let maximized = session.maximize.surface_on(&name, place.1).cloned();
+    session
+        .tilings
+        .resume(place.clone(), middle, zoom, kept.tiling);
+    let focused = session.windows.focused();
+    let mut hides_focused = false;
+    for (id, behind) in kept.behind {
+        hides_focused |= travel::family(session, id)
+            .is_some_and(|(_, family)| focused.is_some_and(|focused| family.contains(&focused)));
+        put_behind(session, id, behind.by_hand, behind.tiles);
+    }
+    if hides_focused {
+        focus_last_tile(session, &place);
+    }
+    begun(session, output, maximized, now);
 }
 
 /// Let a maximized window that is a tile now go there from where it is, without
@@ -734,6 +834,7 @@ fn straight_to_its_tile<D: SessionDriver>(
 }
 
 fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
+    let windows = residents(session, place);
     let Some(tiling) = session.tilings.stop(place) else {
         return;
     };
@@ -742,16 +843,13 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     session
         .cameras
         .zoom_from_rest(&place.0, place.1, tiling.zoom);
-    let behind = session
-        .windows
-        .records()
-        .filter(|record| {
-            record.behind.is_some() && place_of(session, record).as_ref() == Some(place)
-        })
-        .map(|record| record.id)
+    let mut behind = windows
+        .iter()
+        .filter_map(|id| Some((*id, session.windows.record(*id)?.behind?)))
         .collect::<Vec<_>>();
-    for id in behind {
-        bring_out(session, id);
+    behind.sort_by_key(|(_, behind)| behind.order);
+    for (id, _) in &behind {
+        bring_out(session, *id);
     }
     let targets = tiling
         .layout
@@ -769,7 +867,17 @@ fn turn_off<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     let targets = targets
         .into_iter()
         .filter_map(|id| resting(session, id, true))
-        .collect();
+        .collect::<Vec<_>>();
+    if !tiling.layout.is_empty() {
+        let spots = targets.iter().map(|go| (go.id, go.client.loc)).collect();
+        let kept = Kept {
+            tiling,
+            windows,
+            behind,
+            spots,
+        };
+        session.tilings.keep(place.clone(), kept);
+    }
     resizing::start(session, place, targets, glide(session));
     travel::settle(session);
 }
@@ -1078,6 +1186,7 @@ fn focused_tile<D: SessionDriver>(session: &Session<D>, output: &str) -> Option<
 fn rearrange<D: SessionDriver>(
     session: &mut Session<D>,
     place: &Place,
+    how: Change,
     change: impl FnOnce(&Layout, &Room) -> Option<Layout>,
 ) -> bool {
     let Some((tiling, room)) = session
@@ -1094,17 +1203,34 @@ fn rearrange<D: SessionDriver>(
         session.show_message("These windows can't fit that way");
         return false;
     }
-    set_layout(session, place, next);
+    set_layout(session, place, next, how);
     true
 }
 
-/// Turn the split around the focused tile. Returns whether there is one.
-pub(super) fn rotate<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
+/// Stack the focused tile and its neighbour, or put them side by side. Returns
+/// whether a tile is focused.
+pub(super) fn flip<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
     let Some((place, id)) = focused_tile(session, output) else {
         return false;
     };
-    rearrange(session, &place, |layout, _| Some(layout.turned(id)));
+    rearrange(session, &place, Change::Moved, |layout, room| {
+        Some(layout.flipped(id, room))
+    });
     true
+}
+
+/// Undo the last change to the tiles a monitor shows. Returns whether there was
+/// one.
+pub(super) fn undo<D: SessionDriver>(session: &mut Session<D>, output: &str) -> bool {
+    let place = showing(session, output);
+    if !travel::allowed(session) || covered(session, &place, None) {
+        return false;
+    }
+    let undone = session.tilings.get_mut(&place).is_some_and(Tiling::undo);
+    if undone {
+        session.request_redraw();
+    }
+    undone
 }
 
 /// Give all tiles equal shares. Returns whether one is focused.
@@ -1112,7 +1238,9 @@ pub(super) fn even_out<D: SessionDriver>(session: &mut Session<D>, output: &str)
     let Some((place, _)) = focused_tile(session, output) else {
         return false;
     };
-    rearrange(session, &place, |layout, _| Some(layout.equalized()));
+    rearrange(session, &place, Change::Moved, |layout, _| {
+        Some(layout.equalized())
+    });
     true
 }
 
@@ -1125,12 +1253,31 @@ pub(super) fn side(direction: halley_config::Direction) -> Side {
     }
 }
 
-/// Trade places with the tile on a side. Without one there, take that whole
-/// side.
+/// Move a tile to a side (see [`Layout::moved`]).
 pub(super) fn move_tile<D: SessionDriver>(
     session: &mut Session<D>,
     id: WindowId,
     side: Side,
+) -> bool {
+    rearrange_around(session, id, |layout, room| layout.moved(id, side, room))
+}
+
+/// Trade places with the tile on a side, whatever its size.
+pub(super) fn trade_tile<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    side: Side,
+) -> bool {
+    rearrange_around(session, id, |layout, room| {
+        Some(layout.swapped(id, layout.neighbour(id, side, room)?))
+    })
+}
+
+/// Rearrange the tiles of the workspace a tile is on.
+fn rearrange_around<D: SessionDriver>(
+    session: &mut Session<D>,
+    id: WindowId,
+    change: impl FnOnce(&Layout, &Room) -> Option<Layout>,
 ) -> bool {
     let ready = session
         .windows
@@ -1139,19 +1286,18 @@ pub(super) fn move_tile<D: SessionDriver>(
     let Some(place) = tile_place(session, id).filter(|_| ready) else {
         return false;
     };
-    let used = session.windows.last_focus_ms().clone();
-    let recency = |id: WindowId| used.get(&id).copied().unwrap_or(0);
-    rearrange(session, &place, |layout, room| {
-        match layout.neighbour(id, side, room, recency) {
-            Some(other) => Some(layout.swapped(id, other)),
-            None => layout.along_side(id, side, room),
-        }
-    })
+    rearrange(session, &place, Change::Moved, change)
 }
 
 pub(super) fn move_focused<D: SessionDriver>(session: &mut Session<D>, output: &str, side: Side) {
     if let Some((_, id)) = focused_tile(session, output) {
         move_tile(session, id, side);
+    }
+}
+
+pub(super) fn trade_focused<D: SessionDriver>(session: &mut Session<D>, output: &str, side: Side) {
+    if let Some((_, id)) = focused_tile(session, output) {
+        trade_tile(session, id, side);
     }
 }
 
@@ -1177,7 +1323,7 @@ pub(super) fn resize_by_step<D: SessionDriver>(
         (toward.opposite(), toward)
     };
     let travel = if toward.after() { step } else { -step };
-    rearrange(session, &place, |layout, room| {
+    rearrange(session, &place, Change::Resized(id), |layout, room| {
         if layout.has_gap(id, after) {
             Some(layout.gap_moved(id, after, travel, room))
         } else {

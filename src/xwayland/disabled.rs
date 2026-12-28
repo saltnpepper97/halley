@@ -158,10 +158,6 @@ pub fn is_override_redirect(_window: &Window) -> bool {
     false
 }
 
-pub fn server_geometry(_window: &Window) -> Option<(u32, Rectangle<i32, Logical>)> {
-    None
-}
-
 pub fn is_x11(_window: &Window) -> bool {
     false
 }

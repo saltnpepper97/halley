@@ -38,7 +38,6 @@ bound to `Super+Alt+Shift+Arrow`.
 | Zoom to fit | `Super+O` | Zoom out until every window fits, or zoom back in |
 | Focus | `Alt+Tab` / `Alt+Shift+Tab` | Recent-work navigation: cycle the focus carousel forward/backward |
 | Focus | `Super+Arrow` | Nearby spatial navigation: directional focus in the active context |
-| Focus | `Super+H` | Center the last-focused Field window |
 | Browse | `Super+B` / `Super+Shift+B` | [Browse](browse.md) windows out of sight, or send a brought one back |
 | Carry | `Super+C` / `Super+Shift+C` | [Carry](carry.md) the focused window, or put the last one down |
 | Carry | `Super+Ctrl+C` | Open the drawer |
@@ -46,7 +45,7 @@ bound to `Super+Alt+Shift+Arrow`.
 | Tiling | `Super+Shift+G` | Let the focused tile float, or give a window a tile |
 | Tiling | `Super+X` | Drop the focused window behind the tiles |
 | Tiling | `Super+Shift+X` | Get the last one back |
-| Tiling | `Super+E` / `Super+Ctrl+R` | On a tile: rotate, or give all tiles equal shares |
+| Tiling | `Super+Z` | Undo the last change to the tiles |
 | Tiling | `Super+Shift+Arrow` | On a tile: move it that way |
 | Workspace | `Super+1` … `Super+0` | Show [workspace](workspaces.md) 1 to 10 on this monitor |
 | Workspace | `Super+Shift+1` … `Super+Shift+0` | Send the focused window to workspace 1 to 10 |
@@ -338,8 +337,8 @@ The built-in action strings are `quit`, `close-focused`, `toggle-fullscreen`,
 `decay-bounce-toggle`,
 `browse`, `bring-back` (see [Browse](browse.md)), `carry`, `carry-drop`,
 `carry-drawer`, `carry-scatter` (see [Carry](carry.md)), `tiling`,
-`tile-toggle`, `drop-behind`, `fetch-behind`, `tile-rotate`, `tile-even`,
-`tile-move DIRECTION` (see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
+`tile-toggle`, `drop-behind`, `fetch-behind`, `tile-flip`, `tile-even`,
+`tile-undo`, `tile-move DIRECTION`, `tile-trade DIRECTION` (see [Tiling](tiling.md)), `cycle-focus`, `cycle-focus-backward`,
 `center-last-focused`, `default-terminal`, `reload`,
 `zoom-in`, `zoom-out`, `zoom-reset`, and `screenshot`. The pointer-drag actions
 are `move-window`, `resize-window`, `pan-field`, `pan-field-always`, and
@@ -422,8 +421,8 @@ gestures, and preview performance.
 
 The default `Mod+Arrow` bindings focus the nearest window in that
 direction in the Field.
-`Mod+H` focuses the output's most recently focused Field window and pans the
-camera to its center without changing client geometry. It is inert while fullscreen or maximize owns the output
+`center-last-focused`, which has no key by default, focuses the output's most
+recently focused Field window and pans the camera to its center without changing client geometry. It is inert while fullscreen or maximize owns the output
 camera.
 `Mod+Alt+Arrow` selects the adjacent monitor in that direction and focuses that monitor's most recently focused
 window. Monitor selection follows configured output geometry, so non-row
@@ -474,6 +473,7 @@ written with `_` in place of `-` in its first word, so `close_focused` is
 | `field-jump` | `drag-pan` |
 | `reload-config` | `reload` |
 | `open-terminal` | `default-terminal` |
+| `tile-rotate` | `tile-flip` |
 | `focus DIRECTION` | `focus-DIRECTION` |
 | `node-move DIRECTION`, `node move DIRECTION`, `move DIRECTION`, `move-DIRECTION`, `node-move-DIRECTION` (each with optional `UNITS`) | `window-move DIRECTION [UNITS]` |
 | `resize DIRECTION`, `resize-window DIRECTION` | `resize-window-DIRECTION` |

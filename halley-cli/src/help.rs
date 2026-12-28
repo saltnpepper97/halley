@@ -110,16 +110,19 @@ pub const TILING_HELP: &str = "\
 Usage:
   halleyctl tiling on|off|toggle [-o OUTPUT]
   halleyctl tiling tile|float [SELECTOR] [-o OUTPUT]
-  halleyctl tiling move left|right|up|down [SELECTOR] [-o OUTPUT]
-  halleyctl tiling rotate|even [-o OUTPUT]
+  halleyctl tiling move|trade left|right|up|down [SELECTOR] [-o OUTPUT]
+  halleyctl tiling flip|even|undo [-o OUTPUT]
   halleyctl tiling drop-behind|fetch-behind [-o OUTPUT]
 
 on       Tile the windows you see on the workspace that is showing.
 tile     Give a window a tile, if there is room for another.
 float    Let a tile float again.
-move     Trade places with the tile on that side, or take that whole side.
-rotate   Turn the split around the focused tile by a quarter.
+move     Trade places with what lines up on that side, or share the space of a
+         tile that does not. With nothing there, take that whole side.
+trade    Trade places with the tile on that side, whatever its size.
+flip     Stack the focused tile and its neighbour, or put them side by side.
 even     Give all tiles equal shares.
+undo     Undo the last move, trade, flip or resize.
 drop-behind   Drop the focused window behind the tiles.
 fetch-behind  Get the last one back.
 

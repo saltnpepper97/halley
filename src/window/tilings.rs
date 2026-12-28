@@ -8,8 +8,60 @@ use halley_core::workspace::WorkspaceNumber;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
+use super::records::Behind;
+
 /// One workspace of one monitor.
 pub type Place = (String, WorkspaceNumber);
+
+/// How many changes to the tiles of a workspace can be undone.
+const MOST_UNDONE: usize = 50;
+
+/// What brought a new layout about.
+#[derive(Clone, Debug)]
+pub enum Change {
+    /// A window came or went. What was before does not fit the windows any more.
+    Windows,
+    /// The user moved tiles about.
+    Moved,
+    /// The user resized a tile a step. Steps in a row are undone together.
+    Resized(WindowId),
+    /// The user is dragging a gap, and this was before.
+    Dragged(Layout),
+}
+
+/// The layouts the user can go back to.
+#[derive(Clone, Debug, Default)]
+struct Past {
+    layouts: Vec<Layout>,
+    /// The tile that was resized last, if nothing else changed since.
+    resized: Option<WindowId>,
+}
+
+impl Past {
+    fn add(&mut self, now: &Layout, change: Change) {
+        let resized = match change {
+            Change::Resized(id) => Some(id),
+            _ => None,
+        };
+        let again = resized.is_some() && self.resized == resized;
+        self.resized = resized;
+        let before = match change {
+            Change::Windows => {
+                self.layouts.clear();
+                return;
+            }
+            Change::Dragged(before) => before,
+            Change::Moved | Change::Resized(_) => now.clone(),
+        };
+        if again || self.layouts.last() == Some(&before) {
+            return;
+        }
+        if self.layouts.len() == MOST_UNDONE {
+            self.layouts.remove(0);
+        }
+        self.layouts.push(before);
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Tiling {
@@ -21,8 +73,63 @@ pub struct Tiling {
     /// Whether there was a window here since tiling was turned on.
     pub used: bool,
     pub layout: Layout,
+    past: Past,
     /// Where each app was last put. A tile missing here is still to be placed.
     pub placed: HashMap<WindowId, Rectangle<i32, Logical>>,
+}
+
+impl Tiling {
+    pub fn change(&mut self, layout: Layout, change: Change) {
+        self.past.add(&self.layout, change);
+        self.layout = layout;
+    }
+
+    /// Go back to how the tiles were before the last change. Returns whether
+    /// there was one.
+    pub fn undo(&mut self) -> bool {
+        self.past.resized = None;
+        while let Some(before) = self.past.layouts.pop() {
+            // A gap can be dragged back to where it was.
+            if before != self.layout {
+                self.layout = before;
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// How far a window may be from where it was put and still count as there.
+const SAME_SPOT: i32 = 2;
+
+/// The tiles of a workspace whose tiling was turned off, for when it is turned on
+/// again.
+#[derive(Clone, Debug)]
+pub struct Kept {
+    pub tiling: Tiling,
+    /// Every window that was there, tile or not.
+    pub windows: HashSet<WindowId>,
+    /// Those behind the tiles, the last one last.
+    pub behind: Vec<(WindowId, Behind)>,
+    /// Where the tiles went to float.
+    pub spots: HashMap<WindowId, Point<i32, Logical>>,
+}
+
+impl Kept {
+    /// Whether the same windows are there and the user has not moved one that was
+    /// a tile.
+    pub fn still_holds(
+        &self,
+        windows: &HashSet<WindowId>,
+        spot: impl Fn(WindowId) -> Option<Point<i32, Logical>>,
+    ) -> bool {
+        *windows == self.windows
+            && self.spots.iter().all(|(id, was)| {
+                spot(*id).is_some_and(|now| {
+                    (now.x - was.x).abs() <= SAME_SPOT && (now.y - was.y).abs() <= SAME_SPOT
+                })
+            })
+    }
 }
 
 /// What a window was like before it became a tile.
@@ -70,6 +177,7 @@ pub struct Tilings {
     floating: HashMap<WindowId, Floating>,
     /// The layout each window was last taken out of.
     left: HashMap<WindowId, (Place, Layout)>,
+    kept: HashMap<Place, Kept>,
     /// New windows whose app was told the size of a tile.
     pub offered: HashSet<WlSurface>,
 }
@@ -107,6 +215,7 @@ impl Tilings {
                 zoom,
                 used: false,
                 layout,
+                past: Past::default(),
                 placed: HashMap::new(),
             },
         );
@@ -115,6 +224,28 @@ impl Tilings {
     pub fn stop(&mut self, place: &Place) -> Option<Tiling> {
         self.left.retain(|_, (known, _)| known != place);
         self.tilings.remove(place)
+    }
+
+    pub fn keep(&mut self, place: Place, kept: Kept) {
+        self.kept.insert(place, kept);
+    }
+
+    pub fn take_kept(&mut self, place: &Place) -> Option<Kept> {
+        self.kept.remove(place)
+    }
+
+    /// Start with the tiles that were there before, and what can be undone.
+    pub fn resume(&mut self, place: Place, middle: Point<f64, Logical>, zoom: f32, was: Tiling) {
+        self.tilings.insert(
+            place,
+            Tiling {
+                middle,
+                zoom,
+                used: false,
+                placed: HashMap::new(),
+                ..was
+            },
+        );
     }
 
     /// Take a tile out, remembering the layout it was in.
@@ -126,7 +257,8 @@ impl Tilings {
             return;
         }
         let next = tiling.layout.without(id);
-        let before = std::mem::replace(&mut tiling.layout, next);
+        let before = tiling.layout.clone();
+        tiling.change(next, Change::Windows);
         tiling.placed.remove(&id);
         self.left.insert(id, (place.clone(), before));
     }
@@ -160,7 +292,7 @@ impl Tilings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halley_core::tiling::{Frame, Room};
+    use halley_core::tiling::{Frame, Room, Side};
 
     #[test]
     fn a_window_that_opened_as_a_tile_floats_at_a_share_of_the_monitor() {
@@ -182,8 +314,7 @@ mod tests {
         assert_eq!(huge.loc, area.loc);
     }
 
-    #[test]
-    fn a_window_finds_its_way_back_until_something_changes() {
+    fn three_tiles() -> (Room, Layout) {
         let room = Room {
             area: Frame {
                 x: 0,
@@ -194,11 +325,82 @@ mod tests {
             smallest: (100, 100),
             ..Room::default()
         };
+        let layout = (1..=3).fold(Layout::default(), |layout, new| {
+            layout.with(WindowId::new(new), None, &room, 6).unwrap()
+        });
+        (room, layout)
+    }
+
+    #[test]
+    fn changes_are_undone_one_by_one_until_a_window_comes_or_goes() {
+        let id = WindowId::new;
+        let (room, start) = three_tiles();
+        let place = ("DP-1".to_string(), WorkspaceNumber::FIRST);
+        let mut tilings = Tilings::default();
+        tilings.start(place.clone(), Point::default(), 1.0, start.clone());
+        let tiling = tilings.get_mut(&place).unwrap();
+        assert!(!tiling.undo());
+
+        let swapped = start.swapped(id(1), id(2));
+        tiling.change(swapped.clone(), Change::Moved);
+        // Steps in a row are one change.
+        let mut wider = swapped.clone();
+        for _ in 0..3 {
+            wider = wider.gap_moved(id(2), Side::Right, 20, &room);
+            tiling.change(wider.clone(), Change::Resized(id(2)));
+        }
+        // So is a whole drag.
+        for travel in [10, 30, 60] {
+            let dragged = wider.gap_moved(id(2), Side::Right, travel, &room);
+            tiling.change(dragged, Change::Dragged(wider.clone()));
+        }
+        for before in [&wider, &swapped, &start] {
+            assert!(tiling.undo());
+            assert_eq!(tiling.layout, *before);
+        }
+        assert!(!tiling.undo());
+
+        // A gap that ended up where it was is nothing to undo.
+        tiling.change(swapped.clone(), Change::Moved);
+        tiling.change(swapped.clone(), Change::Dragged(swapped));
+        assert!(tiling.undo());
+        assert_eq!(tiling.layout, start);
+
+        tiling.change(start.swapped(id(1), id(3)), Change::Moved);
+        tilings.take_out(&place, id(1));
+        assert!(!tilings.get_mut(&place).unwrap().undo());
+    }
+
+    #[test]
+    fn a_layout_is_kept_until_a_window_comes_goes_or_moves() {
+        let id = WindowId::new;
+        let (_, layout) = three_tiles();
+        let windows = HashSet::from([1, 2, 3, 4].map(id));
+        let at = |x| Point::from((x, 50));
+        let kept = Kept {
+            tiling: Tiling {
+                layout,
+                ..Tiling::default()
+            },
+            windows: windows.clone(),
+            behind: Vec::new(),
+            spots: HashMap::from([(id(1), at(10)), (id(2), at(400))]),
+        };
+        let spots = |second| move |tile| Some(at(if tile == id(1) { 10 } else { second }));
+        assert!(kept.still_holds(&windows, spots(400)));
+        assert!(!kept.still_holds(&windows, spots(440)), "one was moved");
+        assert!(!kept.still_holds(&windows, |_| None));
+        let fewer = HashSet::from([1, 2, 3].map(id));
+        assert!(!kept.still_holds(&fewer, spots(400)));
+        let more = HashSet::from([1, 2, 3, 4, 5].map(id));
+        assert!(!kept.still_holds(&more, spots(400)));
+    }
+
+    #[test]
+    fn a_window_finds_its_way_back_until_something_changes() {
         let id = WindowId::new;
         let place = ("DP-1".to_string(), WorkspaceNumber::FIRST);
-        let layout = (1..=3).fold(Layout::default(), |layout, new| {
-            layout.with(id(new), None, &room, 6).unwrap()
-        });
+        let (_, layout) = three_tiles();
         let mut tilings = Tilings::default();
         tilings.start(place.clone(), Point::default(), 1.0, layout.clone());
 

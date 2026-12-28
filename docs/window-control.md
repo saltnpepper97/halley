@@ -95,7 +95,9 @@ them.
 | `halleyctl tiling on\|off\|toggle` | Tile the windows you see, or stop |
 | `halleyctl tiling tile\|float [SELECTOR]` | Give a window a tile, or let it float |
 | `halleyctl tiling move left\|right\|up\|down [SELECTOR]` | Move a tile that way |
-| `halleyctl tiling rotate`, `even` | Turn the split around the focused tile, or give all tiles equal shares |
+| `halleyctl tiling trade left\|right\|up\|down [SELECTOR]` | Trade places with the tile on that side |
+| `halleyctl tiling flip`, `even` | Stack the focused tile and its neighbour or put them side by side, or give all tiles equal shares |
+| `halleyctl tiling undo` | Undo the last change to the tiles |
 | `halleyctl tiling drop-behind`, `fetch-behind` | Drop the focused window behind the tiles, or get the last one back |
 | `halleyctl browse bring SELECTOR` | Bring a window here from wherever it is |
 | `halleyctl browse send-back [SELECTOR]` | Send a brought window back where it was |

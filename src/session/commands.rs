@@ -168,9 +168,28 @@ pub(crate) fn tiling<D: SessionDriver>(
                 "no window is behind the tiles",
             )
         }
-        TilingRequest::Rotate { output } => {
+        TilingRequest::Trade {
+            direction: toward,
+            selector,
+            output,
+        } => {
+            let id = window(session, selector.as_ref(), output.as_deref())?;
+            let side = super::tiling::side(direction(toward));
+            done(
+                super::tiling::trade_tile(session, id, side),
+                "that window is not a tile with another one on that side",
+            )
+        }
+        TilingRequest::Flip { output } => {
             let output = output_or_selected(session, output)?;
-            done(super::tiling::rotate(session, &output), NO_TILE)
+            done(super::tiling::flip(session, &output), NO_TILE)
+        }
+        TilingRequest::Undo { output } => {
+            let output = output_or_selected(session, output)?;
+            done(
+                super::tiling::undo(session, &output),
+                "there is no change to the tiles to undo",
+            )
         }
         TilingRequest::Even { output } => {
             let output = output_or_selected(session, output)?;

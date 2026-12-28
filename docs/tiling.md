@@ -19,6 +19,11 @@ A maximized window goes straight to its tile. Alone, it stays where it is.
 had, the view zooms back to where it was, and those that waited behind are
 visible again.
 
+Turn it on again and the tiles are back just as you left them, so you can take a
+quick look at the windows as they float. Those that floated or waited behind do so
+again. If a window came or went, or you moved one that was a tile, or look at
+another part of the Field, the tiles are made anew.
+
 Tiling also turns off when the last window of the workspace closes or goes
 somewhere else, floating ones and those behind the tiles included. One that you
 [carry](carry.md), or [brought](browse.md) somewhere and can still send back,
@@ -54,8 +59,8 @@ one fixed size. The `tile` [window rule](window-rules.md) decides for an app.
 ## The view stays put
 
 While a workspace is tiled, its view does not pan or zoom, so the tiles always
-fill the monitor. `Mod+H` and zoom to fit do nothing there. If you choose a
-window that is out of view, such as with Alt+Tab, it comes to you.
+fill the monitor. `center-last-focused` and zoom to fit do nothing there. If you
+choose a window that is out of view, such as with Alt+Tab, it comes to you.
 
 With `lock-view false`, the view moves as anywhere else. The tiles stay at their
 place, and windows you open away from them float.
@@ -114,15 +119,31 @@ the gap nearest to the mouse. Double-click a gap to give all tiles equal shares.
 | `Mod+Shift+G` | `tile-toggle` | Let the focused tile float, or give the window a tile |
 | `Mod+X` | `drop-behind` | Drop the focused window behind the tiles |
 | `Mod+Shift+X` | `fetch-behind` | Get the last one back |
-| `Mod+Shift+Arrow` | `tile-move DIRECTION` | Trade places with the tile on that side, or take that whole side |
+| `Mod+Shift+Arrow` | `tile-move DIRECTION` | Move the tile that way, see below |
+| `Mod+Z` | `tile-undo` | Undo the last move, trade, flip or resize |
 | `Mod+Ctrl+Arrow` | `resize-window-DIRECTION` | Move the gap beside the tile that way |
 
-Two more actions have no key until you give them one:
+What `Mod+Shift+Arrow` does shows on the screen before you press it:
 
-- `tile-rotate` turns the split around the focused tile by a quarter
+- What **lines up** with the tile on that side trades places with it. That can be
+  one tile as high or as wide, or several that are together.
+- A tile that does **not line up** shares its space: yours takes the half it was
+  already nearest to. A small tile goes below or above a tall one this way.
+- With **nothing there**, the tile takes that whole side of the monitor.
+
+`Mod+Z` goes back one change at a time, whether you made it with the keyboard or
+the mouse. It starts afresh when a tile comes or goes.
+
+Three more actions have no key until you give them one:
+
+- `tile-flip` stacks the focused tile and the one after it if they are side by
+  side, and puts them side by side if they are stacked. The last one goes with the
+  one before it. The other tiles stay as they are.
 - `tile-even` gives all tiles equal shares, as double-clicking a gap does
+- `tile-trade DIRECTION` trades places with the tile on that side, whatever its
+  size
 
-`tile-rotate`, `tile-even` and `tile-move` only work while the focused window is
+`tile-flip`, `tile-even`, `tile-trade` and `tile-move` only work while the focused window is
 a tile. Their keys can do something else the rest of the time: `Mod+Shift+Arrow`
 moves a tile, and otherwise the floating window. Use `with scope "tile"` to bind any other action only
 for tiles.

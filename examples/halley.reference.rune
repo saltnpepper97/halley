@@ -1094,8 +1094,8 @@ keybinds:
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
   # Focus the most recently used Field window and pan it to the center without
-  # changing its geometry.
-  "$var.mod+h" "center-last-focused"
+  # changing its geometry. Without a key by default.
+  # "$var.mod+h" "center-last-focused"
 
   # Jump to the adjacent monitor and focus its most recently focused window.
   "$var.mod+alt+left" "monitor-focus left"
@@ -1109,6 +1109,12 @@ keybinds:
   "$var.mod+right" "focus-right"
   "$var.mod+up" "focus-up"
   "$var.mod+down" "focus-down"
+  # The same with the keys of Vim. Add Shift, Ctrl and Alt to them for the other
+  # actions that take a direction.
+  # "$var.mod+h" "focus-left"
+  # "$var.mod+j" "focus-down"
+  # "$var.mod+k" "focus-up"
+  # "$var.mod+l" "focus-right"
 
   # Browse windows out of sight to bring them here or go to one, and send a
   # brought one back where it came from.
@@ -1130,10 +1136,21 @@ keybinds:
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
   "$var.mod+shift+x" "fetch-behind"
-  # Without a key by default: turn the split around the focused tile by a quarter,
-  # and give all tiles equal shares, as double-clicking a gap does.
-  # "$var.mod+ctrl+e" "tile-rotate"
+  # Undo the last move, trade, flip or resize of tiles. Works while a floating
+  # window is focused too.
+  "$var.mod+z" "tile-undo"
+  # Without a key by default: stack the focused tile and its neighbour or put them
+  # side by side, give all tiles equal shares, as double-clicking a gap does, and
+  # trade places with the tile on a side, whatever its size.
+  # "$var.mod+s" "tile-flip"
   # "$var.mod+alt+e" "tile-even"
+  # "$var.mod+ctrl+shift+left" "tile-trade left"
+  # "$var.mod+ctrl+shift+right" "tile-trade right"
+  # "$var.mod+ctrl+shift+up" "tile-trade up"
+  # "$var.mod+ctrl+shift+down" "tile-trade down"
+  # Move a tile: it trades places with what lines up with it on that side, and
+  # shares the space of a tile that does not. With nothing there, it takes that
+  # whole side.
   "$var.mod+shift+left" "tile-move left"
   "$var.mod+shift+right" "tile-move right"
   "$var.mod+shift+up" "tile-move up"

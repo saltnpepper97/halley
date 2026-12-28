@@ -97,13 +97,21 @@ fn example_config_parses_end_to_end() {
     assert_eq!(field_left.key, "left");
     assert!(field_left.modifiers.super_key);
 
-    let center = keybinds
+    let undo = keybinds
         .binds
         .iter()
-        .find(|bind| bind.action == Action::CenterLastFocused)
-        .expect("center-last-focused bind present");
-    assert_eq!(center.key, "h");
-    assert!(center.modifiers.super_key);
+        .find(|bind| bind.action == Action::TileUndo)
+        .expect("tile-undo bind present");
+    assert_eq!(undo.key, "z");
+    assert!(undo.modifiers.super_key);
+    // Free for the keys of Vim.
+    let vim = ["h", "j", "k", "l"];
+    assert!(
+        keybinds
+            .binds
+            .iter()
+            .all(|bind| !vim.contains(&bind.key.as_str()))
+    );
 
     let monitor_right = keybinds
         .binds

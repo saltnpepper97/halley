@@ -226,9 +226,9 @@ pub(crate) fn dispatch<D: SessionDriver>(
                 tiling::fetch_behind(session, &output);
             }
         }
-        super::dispatch::SessionControl::TileRotate => {
+        super::dispatch::SessionControl::TileFlip => {
             if let Some(output) = action_output {
-                tiling::rotate(session, &output);
+                tiling::flip(session, &output);
             }
         }
         super::dispatch::SessionControl::TileEven => {
@@ -236,9 +236,19 @@ pub(crate) fn dispatch<D: SessionDriver>(
                 tiling::even_out(session, &output);
             }
         }
+        super::dispatch::SessionControl::TileUndo => {
+            if let Some(output) = action_output {
+                tiling::undo(session, &output);
+            }
+        }
         super::dispatch::SessionControl::TileMove(direction) => {
             if let Some(output) = action_output {
                 tiling::move_focused(session, &output, tiling::side(direction));
+            }
+        }
+        super::dispatch::SessionControl::TileTrade(direction) => {
+            if let Some(output) = action_output {
+                tiling::trade_focused(session, &output, tiling::side(direction));
             }
         }
         super::dispatch::SessionControl::CarryPickUp => {

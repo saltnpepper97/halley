@@ -176,24 +176,181 @@ fn windows_keep_their_order_when_they_become_tiles() {
     assert!(Layout::around(Vec::new(), &room).is_empty());
 }
 
+/// The tiles as they look, whatever order they are kept in.
+fn picture(layout: &Layout, room: &Room) -> Vec<(u64, i32, i32, i32, i32)> {
+    let mut shown = shown(layout, room);
+    shown.sort_unstable();
+    shown
+}
+
+fn moved(layout: &Layout, tile: u64, side: Side, room: &Room) -> Layout {
+    layout.moved(id(tile), side, room).expect("it can move")
+}
+
 #[test]
-fn four_turns_go_all_the_way_round() {
+fn a_flip_stacks_a_pair_or_puts_it_side_by_side() {
     let room = room(1610, 1010);
     let start = grown(3, &room);
-    let mut layout = start.clone();
-    let mut places = Vec::new();
-    for _ in 0..4 {
-        let own = layout.frame(id(2), &room).unwrap();
-        places.push((own.x, own.y));
-        layout = layout.turned(id(2));
-    }
-    assert_eq!(places, [(810, 0), (1215, 0), (810, 510), (810, 0)]);
-    assert_eq!(layout, start);
-    // The other side of the screen never moved.
+    let columns = start.flipped(id(2), &room);
     assert_eq!(
-        start.turned(id(2)).frame(id(1), &room),
-        start.frame(id(1), &room)
+        shown(&columns, &room),
+        [
+            (1, 0, 0, 800, 1010),
+            (2, 810, 0, 395, 1010),
+            (3, 1215, 0, 395, 1010)
+        ]
     );
+    // Again, and all is as it was, from either of the two.
+    for tile in [2, 3] {
+        let back = columns.flipped(id(tile), &room);
+        assert_eq!(shown(&back, &room), shown(&start, &room));
+    }
+    // A tile beside several goes above them, and they go side by side.
+    let above = start.flipped(id(1), &room);
+    assert_eq!(
+        shown(&above, &room),
+        [
+            (1, 0, 0, 1610, 500),
+            (2, 0, 510, 800, 500),
+            (3, 810, 510, 800, 500)
+        ]
+    );
+    assert_eq!(above.flipped(id(1), &room), start);
+    let alone = grown(1, &room);
+    assert_eq!(alone.flipped(id(1), &room), alone);
+}
+
+#[test]
+fn what_lines_up_trades_places() {
+    let room = room(1610, 1010);
+    let layout = grown(3, &room);
+    // Two above each other.
+    let up = moved(&layout, 3, Side::Up, &room);
+    assert_eq!(up, layout.swapped(id(2), id(3)));
+    assert_eq!(up, moved(&layout, 2, Side::Down, &room));
+    // A tile as high as two together.
+    let right = moved(&layout, 1, Side::Right, &room);
+    assert_eq!(
+        shown(&right, &room),
+        [
+            (2, 0, 0, 800, 500),
+            (3, 0, 510, 800, 500),
+            (1, 810, 0, 800, 1010)
+        ]
+    );
+    assert_eq!(moved(&right, 1, Side::Left, &room), layout);
+}
+
+#[test]
+fn some_of_a_column_line_up_too() {
+    let room = room(1610, 1010);
+    // 1 is as high as 3 and 4 together, with 5 below them and 2 below 1.
+    let column = |parts: Vec<(f64, u64)>| {
+        let parts = parts
+            .into_iter()
+            .map(|(share, tile)| Part::new(share, Node::Tile(id(tile))))
+            .collect();
+        Node::split(Axis::Vertical, parts)
+    };
+    let layout = Layout {
+        root: Some(Node::halves(
+            Axis::Horizontal,
+            column(vec![(670.0, 1), (330.0, 2)]),
+            column(vec![(330.0, 3), (330.0, 4), (330.0, 5)]),
+        )),
+        order: (1..=5).map(id).collect(),
+    };
+    let next = moved(&layout, 1, Side::Right, &room);
+    assert_eq!(next.tiles(), [3, 4, 2, 1, 5].map(id));
+    assert_eq!(next.frame(id(1), &room).unwrap().h, 670);
+    assert_eq!(next.frame(id(3), &room).unwrap().h, 330);
+    let back = moved(&next, 1, Side::Left, &room);
+    assert_eq!(picture(&back, &room), picture(&layout, &room));
+}
+
+#[test]
+fn what_does_not_line_up_shares_its_room() {
+    let room = room(1610, 1010);
+    let layout = grown(3, &room);
+    // Below or above, as it was.
+    let below = moved(&layout, 3, Side::Left, &room);
+    assert_eq!(
+        shown(&below, &room),
+        [
+            (1, 0, 0, 800, 500),
+            (3, 0, 510, 800, 500),
+            (2, 810, 0, 800, 1010)
+        ]
+    );
+    let above = moved(&layout, 2, Side::Left, &room);
+    assert_eq!(above.tiles(), [2, 1, 3].map(id));
+    // And back.
+    assert_eq!(moved(&below, 3, Side::Right, &room), layout);
+    // Only the tile it joins gives up room.
+    let wide = Room {
+        area: Frame {
+            x: 0,
+            y: 0,
+            w: 1610,
+            h: 2010,
+        },
+        ..room
+    };
+    let two_by_one = moved(&layout, 3, Side::Left, &wide);
+    let four = two_by_one.beside(id(2), id(4), Side::Down);
+    let three_left = moved(&four, 4, Side::Left, &wide);
+    assert_eq!(three_left, four.swapped(id(3), id(4)));
+    let taller = four.gap_moved(id(2), Side::Down, 300, &wide);
+    let joined = moved(&taller, 2, Side::Left, &wide);
+    assert_eq!(joined.tiles(), [1, 2, 3, 4].map(id));
+    let height = |layout: &Layout, tile| layout.frame(id(tile), &wide).unwrap().h;
+    assert_eq!(height(&joined, 3), height(&taller, 3));
+    assert_eq!((height(&joined, 1), height(&joined, 2)), (495, 495));
+}
+
+/// A split inside another that goes the same way looks like one and must not
+/// act like two.
+#[test]
+fn what_looks_the_same_acts_the_same() {
+    fn tidy(node: &Node) -> bool {
+        let Node::Split { axis, parts } = node else {
+            return true;
+        };
+        parts.len() > 1
+            && parts.iter().all(|part| {
+                let same_way = matches!(&part.node, Node::Split { axis: own, .. } if own == axis);
+                !same_way && tidy(&part.node)
+            })
+    }
+    let room = room(3000, 2000);
+    let mut layout = grown(6, &room);
+    let mut dice = 7_u64;
+    for _ in 0..2000 {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let roll = dice >> 33;
+        let tile = id(roll % 6 + 1);
+        let side = Side::ALL[(roll / 6 % 4) as usize];
+        let next = match roll / 24 % 4 {
+            0 => Some(layout.flipped(tile, &room)),
+            1 => layout.neighbour(tile, side, &room).map(|at| {
+                let without = layout.without(tile);
+                without.beside(at, tile, side)
+            }),
+            _ => layout.moved(tile, side, &room),
+        };
+        let Some(next) = next else {
+            continue;
+        };
+        assert!(tidy(next.root.as_ref().unwrap()), "{next:?}");
+        let mut tiles = next.tiles();
+        tiles.sort_unstable_by_key(|id| id.as_u64());
+        assert_eq!(tiles, [1, 2, 3, 4, 5, 6].map(id));
+        layout = if next.fits(&room) {
+            next
+        } else {
+            grown(6, &room)
+        };
+    }
 }
 
 #[test]
@@ -264,7 +421,7 @@ fn a_gap_moves_beside_an_app_that_asks_for_too_much() {
 fn frames_always_fill_the_area() {
     for width in 1500..1530 {
         let room = room(width, 1000);
-        for layout in [grown(3, &room), grown(3, &room).turned(id(2))] {
+        for layout in [grown(3, &room), grown(3, &room).flipped(id(2), &room)] {
             let frames = layout.frames(&room);
             let right = frames.iter().map(|(_, frame)| frame.x + frame.w).max();
             assert_eq!(right, Some(width));
@@ -273,17 +430,25 @@ fn frames_always_fill_the_area() {
 }
 
 #[test]
-fn moving_swaps_or_takes_the_side() {
+fn a_neighbour_shares_the_most_of_an_edge() {
     let room = room(1610, 1010);
     let layout = grown(3, &room);
-    let next = |id, side| layout.neighbour(id, side, &room, |id| id.as_u64());
+    let next = |id, side| layout.neighbour(id, side, &room);
     assert_eq!(next(id(2), Side::Left), Some(id(1)));
     assert_eq!(next(id(2), Side::Down), Some(id(3)));
-    // Of two beside it, the one used last.
-    assert_eq!(next(id(1), Side::Right), Some(id(3)));
+    // Of two beside it, the first, unless the other is bigger.
+    assert_eq!(next(id(1), Side::Right), Some(id(2)));
+    let lower = layout.gap_moved(id(2), Side::Down, -100, &room);
+    assert_eq!(lower.neighbour(id(1), Side::Right, &room), Some(id(3)));
     assert_eq!(next(id(1), Side::Left), None);
     assert_eq!(layout.swapped(id(1), id(3)).tiles(), [id(3), id(2), id(1)]);
 
+    // With nothing there, a tile takes the whole side.
+    assert_eq!(layout.moved(id(1), Side::Left, &room), None);
+    assert_eq!(
+        layout.moved(id(2), Side::Right, &room),
+        layout.along_side(id(2), Side::Right, &room)
+    );
     assert_eq!(layout.along_side(id(1), Side::Left, &room), None);
     let right = layout.along_side(id(2), Side::Right, &room).unwrap();
     assert_eq!(right.tiles(), [id(1), id(3), id(2)]);
