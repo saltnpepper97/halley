@@ -226,10 +226,12 @@ where
             .screenshot_touches
             .suppress(event.slot());
         super::browse::press(session, screen, false);
+        super::browse::release(session);
         return;
     }
     if super::carry::tap(session, screen)
         || super::pins::press(session, screen)
+        || super::tiling::behind::press(session, screen)
         || super::attention::go(session, screen)
     {
         session

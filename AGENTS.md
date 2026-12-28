@@ -31,6 +31,9 @@ update this section in the same branch so it always describes Halley as it is.
   along unless `follow-moved-window` is set. An app asking for attention on a
   hidden workspace is marked urgent and never switches to it; only the user
   choosing that window does.
+- **Back and forth:** The key of the workspace that is showing goes back to the one
+  before on that monitor, unless `back-and-forth` is off. Only keys do that; bars and
+  scripts go where they say.
 - **Calling from out of sight:** A window the user cannot see whose app asks for
   attention gets an icon on the monitor in use, beside the sign for hidden pins.
   One per window and its dialogs, first to ask first. A click goes there, a
@@ -109,6 +112,10 @@ update this section in the same branch so it always describes Halley as it is.
   carried. Carried ones are chosen in the drawer, which shows while Browse is
   open and is then as it was. It opens by a key, never by a corner or an edge, and only chooses:
   nothing is closed or rearranged in it.
+- **The keys go to one place:** Either the search or the windows, which shows by the
+  caret and the border of the selected window. Typing goes to the search, down to
+  the windows, and up from the top row to the search; no key only switches. Choosing
+  works the same from both.
 - **An ordinary window:** A brought window stays for as long as the user likes.
   Nothing times out, pulls it back or asks whether to keep it.
 - **Fullscreen and maximized stay:** A brought window lands on top of one that
@@ -148,6 +155,9 @@ update this section in the same branch so it always describes Halley as it is.
   one back. Windows behind the tiles are hidden, not minimized, and focusing one
   brings it out. However it comes back, one that floated floats again, and a
   tile gets a tile if there is room.
+- **Never lost behind:** A sign beside the one for hidden pins counts the windows
+  behind the tiles for as long as there are any. A click gets the last one back,
+  like the key, and resting on it says which. Fullscreen hides it.
 - **The outline is the truth:** A dragged tile lands exactly where it shows.
 - **Together:** Tiles that change size show it in the same frame.
 - **At once:** Tiles set off the moment the user lets go or presses a key, and

@@ -28,27 +28,40 @@ open or hidden as before.
 
 | Key | What it does |
 |---|---|
-| Letters, `Space` | Show only windows with that in their title or app name |
-| Arrows | Select another window |
-| `Enter` | Bring the selected window, or all marked ones |
-| `Tab` | Mark or unmark the selected window, to bring several together |
+| Letters | Show only windows with that in their title or app name |
+| Arrows | Select another window; `Up` from the top row goes to the search |
+| `Enter` | Bring the selected window, along with any marked ones |
+| `Space` or `Tab` | Mark or unmark the selected window, to bring several together |
 | `Shift+Enter` | Go to the window instead, if only one is chosen |
 | `Esc` | Leave everything as it was |
 
-Marking is only for several windows: with one, `Enter` or a click is enough. The
-bar at the bottom counts the marked ones and shows the keys that do something
-right now.
+Marking leaves your search as it is, so you can mark several of what it found.
+Typing something else then starts a new search.
 
-The search is edited like any other text field. Holding a key repeats it, at
+Marking is only for several windows: with one, `Enter` or a click is enough. The
+bar at the bottom counts the marked ones, says how many `Enter` would bring, and
+shows the keys that do something right now.
+
+### Searching
+
+Typing takes you to the search, where the keys edit the text as in any other text
+field. A caret shows there, its border is in the accent colour, and that of the
+selected window is fainter.
+`Down` goes back to the windows, and so does deleting everything you typed.
+`Enter`, `Shift+Enter` and `Tab` work the same from there, so you can type a few
+letters and press `Enter`. `Space` types a space.
+
+You can also click in the search, and drag to select. Holding a key repeats it, at
 `input.repeat-delay` and `input.repeat-rate`.
 
 | Key | What it does |
 |---|---|
+| `Left`, `Right` | Go a letter back or on; with `Shift`, selecting |
+| `Down` | Go to the windows |
 | `Backspace`, `Delete` | Delete a letter; with `Ctrl`, a word |
 | `Ctrl+A` | Select all of it |
 | `Home`, `End` | Go to the beginning or the end; with `Shift`, selecting |
 | `Ctrl+Left`, `Ctrl+Right` | Go a word back or on; with `Shift`, selecting |
-| `Shift+Left`, `Shift+Right` | Select a letter |
 | `Ctrl+U` | Delete everything before the caret |
 
 The search at the top grows a little while you type and counts what is left. What
@@ -58,7 +71,7 @@ that matches. When nothing does, a card in the middle says so.
 Spaces do not matter: `new tab` and `newtab` both find "New Tab".
 
 With the mouse, click a window to bring it along with any marked ones,
-right-click to mark it, and click beside the pictures to bring nothing. In a game
+right-click to mark it, and click beside the pictures and the search to bring nothing. In a game
 that hides and holds the mouse, the cursor shows while you browse, and the game
 has it back where it was if you leave without choosing.
 
@@ -126,6 +139,7 @@ end
 | `border-width` | 0 to 16 | 3 | Border of pictures |
 | `border-colour` | hex colour | unfocused border | Its colour |
 | `active-border-colour` | hex colour | focused border | Its colour when selected |
+| `typing-border-opacity` | 0.0 to 1.0 | 0.45 | How strong the border of the selected one is while the keys edit the search |
 | `marked-border-colour` | hex colour | focused border | Its colour when marked |
 | `titles` | `true`, `false` | `true` | Show titles under pictures |
 | `hints` | `true`, `false` | `true` | Show the keys at the bottom |

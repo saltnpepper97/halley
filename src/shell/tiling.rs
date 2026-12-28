@@ -1,5 +1,5 @@
-//! What is drawn of tiling: where a dragged window goes, and the handle of the
-//! gap under the mouse.
+//! What is drawn of tiling: where a dragged window goes, the handle of the gap
+//! under the mouse, and the sign for windows behind the tiles.
 
 use std::time::Duration;
 
@@ -24,4 +24,5 @@ pub(crate) struct TilingState {
     pub handle: Option<(String, LocalRect)>,
     /// The last press on a gap, for telling a double click.
     pub last_press: Option<(Gap, Duration)>,
+    pub behind: super::behind::BehindState,
 }

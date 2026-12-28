@@ -8,7 +8,7 @@ use super::*;
 use crate::render::overlays::icons::{self, Icon};
 use crate::render::overlays::preview::OverlayPreviewRenderers;
 use crate::render::overlays::shell::{OverlayRgb, OverlayVisuals, card_element};
-use crate::shell::browse::{Line, search};
+use crate::shell::browse::{Bar, Line, search};
 
 const PROMPT: &str = "Type to find a window";
 const NOTHING_LEFT: (&str, &str) = (
@@ -100,13 +100,13 @@ fn field(
     let height = search::height(config, usual);
     let icon = i32::from(size) * 5 / 4;
     let missed = !line.query.is_empty() && line.found == 0;
-    // What the field is about: nothing yet, a search, or one without a result.
+    // Whether the keys are for it, or that it finds nothing.
     let mood = if missed {
         visuals.error
-    } else if line.query.is_empty() {
-        visuals.subtext
-    } else {
+    } else if line.choice.in_bar {
         palette.accent.into()
+    } else {
+        visuals.subtext
     };
     let count = match (line.query, line.found, line.total) {
         (_, _, 0) => String::new(),
@@ -224,19 +224,35 @@ fn field(
     };
     let caret_height = i32::from(size) * 5 / 4;
     let caret = OverlayRgb::from(palette.accent);
-    elements.push(SceneElement::UiCard(card_element(
-        renderer,
-        renderers.ui,
-        swell.rect(Rectangle::new(
-            (caret_x, centered(caret_height)).into(),
-            (CARET_WIDTH, caret_height).into(),
-        )),
-        visuals.outlined(caret, 0, 1),
-        caret,
-        strength,
-    )?));
+    // Where a click goes.
+    let letters = line.query[seen.clone()]
+        .char_indices()
+        .map(|(at, _)| seen.start + at)
+        .chain([seen.end])
+        .map(|at| {
+            let x = f64::from(text_x + reach(renderer, at)?);
+            Ok((at, (x - swell.middle.x) * swell.scale + swell.middle.x))
+        })
+        .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+    *line.bar.borrow_mut() = Bar {
+        rect: swell.rect(place),
+        letters,
+    };
+    if line.choice.in_bar {
+        elements.push(SceneElement::UiCard(card_element(
+            renderer,
+            renderers.ui,
+            swell.rect(Rectangle::new(
+                (caret_x, centered(caret_height)).into(),
+                (CARET_WIDTH, caret_height).into(),
+            )),
+            visuals.outlined(caret, 0, 1),
+            caret,
+            strength,
+        )?));
+    }
 
-    if selected.1 > selected.0 {
+    if line.choice.in_bar && selected.1 > selected.0 {
         let fill = visuals.fill.mix(caret, SELECTION);
         elements.push(SceneElement::UiCard(card_element(
             renderer,

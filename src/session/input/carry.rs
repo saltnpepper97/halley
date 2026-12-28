@@ -95,18 +95,20 @@ pub(super) fn pointer_moved<D: SessionDriver>(session: &mut Session<D>) {
 /// drawer still reach keybinds, so workspaces can be switched meanwhile.
 pub(super) fn select_key(
     sym: Option<Keysym>,
-    shift: bool,
+    ctrl: bool,
     other_modifier: bool,
 ) -> Option<SelectKey> {
-    if other_modifier {
+    let sym = sym?;
+    if other_modifier || ctrl && !matches!(sym, Keysym::Return | Keysym::KP_Enter) {
         return None;
     }
-    Some(match sym? {
+    Some(match sym {
         Keysym::Up => SelectKey::Move(Direction::Up),
         Keysym::Down => SelectKey::Move(Direction::Down),
         Keysym::Left => SelectKey::Move(Direction::Left),
         Keysym::Right => SelectKey::Move(Direction::Right),
-        Keysym::Return | Keysym::KP_Enter if shift => SelectKey::Scatter,
+        Keysym::Return | Keysym::KP_Enter if ctrl => SelectKey::Scatter,
+        // With Shift too, as in Browse, where that never brings more than one.
         Keysym::Return | Keysym::KP_Enter => SelectKey::Drop,
         Keysym::BackSpace => SelectKey::SendBack,
         Keysym::Escape => SelectKey::Leave,
@@ -120,13 +122,14 @@ mod tests {
 
     #[test]
     fn selection_keys_leave_keybinds_alone() {
-        let key = |sym, shift, other| select_key(Some(sym), shift, other);
+        let key = |sym, ctrl, other| select_key(Some(sym), ctrl, other);
         assert_eq!(key(Keysym::Return, false, false), Some(SelectKey::Drop));
         assert_eq!(key(Keysym::Return, true, false), Some(SelectKey::Scatter));
         assert_eq!(
             key(Keysym::BackSpace, false, false),
             Some(SelectKey::SendBack)
         );
+        assert_eq!(key(Keysym::Left, true, false), None, "a bound chord");
         assert_eq!(key(Keysym::Left, false, true), None, "a bound chord");
         assert_eq!(key(Keysym::a, false, false), None);
     }

@@ -657,6 +657,10 @@ workspaces:
 
   # Whether sending a window to another workspace also takes you there.
   follow-moved-window false
+
+  # Whether the key of the workspace you are on goes back to the one before:
+  # `Super+3` to look something up, and `Super+3` again to return.
+  back-and-forth true
 end
 
 # Quietens the windows you are not using while you type in one: they shrink into
@@ -712,6 +716,10 @@ browse:
   # border-colour "#474d59"
   # active-border-colour "#e8773a"
   # marked-border-colour "#83a598"
+
+  # How strong the border of the selected picture is while the keys edit the
+  # search.
+  typing-border-opacity 0.45
 
   # Titles under the pictures, and the list of keys at the bottom.
   titles true
@@ -795,6 +803,11 @@ tiling:
   # back with it. The scale is how small they get, from 0.2 to 1.
   hide-covered true
   covered-scale 0.9
+
+  # A small sign in a corner that counts the windows behind the tiles. Click it to
+  # get the last one back. It is beside the one for hidden pins, and opens and
+  # moves like the icons under `attention:`.
+  behind-sign true
 
   # How close to the edge of the monitor a dragged tile takes that whole side,
   # in screen pixels.

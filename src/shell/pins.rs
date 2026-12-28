@@ -132,13 +132,19 @@ pub(super) fn empty_place(
     (place(1, pins, text_size, free).rect, free)
 }
 
-fn free_part(output: &Output) -> Rectangle<i32, Physical> {
+pub(super) fn free_part(output: &Output) -> Rectangle<i32, Physical> {
     smithay::desktop::layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1)
 }
 
-fn place(count: usize, pins: &Pins, text_size: u16, free: Rectangle<i32, Physical>) -> Sign {
+/// The sign for a number of windows, in its corner.
+pub(super) fn place(
+    count: usize,
+    pins: &Pins,
+    text_size: u16,
+    free: Rectangle<i32, Physical>,
+) -> Sign {
     let pin = 2 * crate::render::pin::scaled_radius(pins, 12);
     let digits = count.to_string().len() as f32;
     let text = (digits * f32::from(text_size) * DIGIT).ceil() as i32;

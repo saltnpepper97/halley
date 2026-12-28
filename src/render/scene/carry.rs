@@ -143,7 +143,13 @@ pub(super) fn carry_elements(
                 } else {
                     quiet
                 },
-                border_alpha: alpha * thumbnail.frame.clamp(0.0, 1.0),
+                border_alpha: alpha
+                    * thumbnail.frame.clamp(0.0, 1.0)
+                    * look
+                        .filter(|look| thumbnail.active && !look.marked)
+                        .map_or(1.0, |look| {
+                            browse_config.selected_strength(look.stepped_back)
+                        }),
             },
             &mut renderers,
         )?);

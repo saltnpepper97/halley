@@ -229,6 +229,7 @@ fn route_client_at<D: SessionDriver>(
     let on_drawer = position == session.pointer.position()
         && (super::carry::hit(session).is_some()
             || super::pins::sign_at(session, position.into()).is_some()
+            || super::tiling::behind::sign_at(session, position.into()).is_some()
             || super::attention::sign_at(session, position.into()).is_some());
     if on_drawer || super::screenshot::hit(session, Point::from(position)).is_some() {
         route.location = Point::from(position);

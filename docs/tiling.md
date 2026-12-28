@@ -10,7 +10,9 @@ is.
 `Mod+G` tiles the windows you can see. Windows on the left stay on the left, and
 those above stay above. A little of a window is enough, whether other windows or
 the edge of the monitor hide the rest. Windows you could hardly see wait out of
-sight behind the tiles. With only one window in view, it fills the space.
+sight behind the tiles, and so do those there is no room for. A
+[sign](#windows-behind-the-tiles) counts them. With only one window in view, it
+fills the space.
 A maximized window goes straight to its tile. Alone, it stays where it is.
 
 `Mod+G` again turns tiling off. Every window goes back to the size and place it
@@ -74,6 +76,19 @@ a [window rule](window-rules.md) gives it.
 - `Mod+Shift+X` gets the last one back. [Browse](browse.md) and Alt+Tab find them
   too. One that floated floats again, where it was. One that was a tile gets a
   tile if there is room.
+
+## Windows behind the tiles
+
+A small sign in a corner says how many windows are behind the tiles. It is there
+for as long as there are any.
+
+- **Click** it to get the last one back, as `Mod+Shift+X` does.
+- **Rest the mouse on it** and it opens to show which one that is, and the key.
+
+It stands beside the sign for [hidden pins](field.md#hiding-pins), in the corner
+that `field.pins.hidden-corner` sets, and opens and moves like the icons for
+windows that [want attention](workspaces.md#when-an-app-wants-attention). There is
+none over a fullscreen window. `behind-sign false` turns it off.
 
 ## Moving tiles
 
@@ -144,6 +159,7 @@ end
 | `lock-view` | `true`, `false` | `true` | Whether the view stays on the tiles |
 | `hide-covered` | `true`, `false` | `true` | Whether tiles fade away behind a maximized or fullscreen window |
 | `covered-scale` | 0.2 to 1.0 | 0.9 | How small they get as they do, and a window you drop behind; `1` only fades them |
+| `behind-sign` | `true`, `false` | `true` | Whether a sign counts the windows behind the tiles |
 | `edge-distance` | 0 to 400 | 24 | How close to the edge of the monitor a tile takes that whole side, in screen pixels |
 | `outline-width` | 0 to 16 | 3 | Outline of where a dragged tile goes |
 | `outline-colour` | hex colour | focused border | Its colour |

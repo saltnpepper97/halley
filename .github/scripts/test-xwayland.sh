@@ -84,6 +84,7 @@ cases=(
     window_movement::a_window_takes_the_view_along_at_the_edge
     workspaces::workspaces_have_names_and_each_monitor_its_own
     browse::windows_out_of_sight_come_here_and_go_back_where_they_were
+    browse::the_search_is_edited_with_the_arrows_and_the_mouse
     carry::carried_windows_travel_come_down_and_go_back_where_they_were
     tiling::windows_share_the_monitor_and_get_their_own_places_back
     tiling::new_and_brought_windows_take_tiles_while_there_is_room
@@ -96,6 +97,7 @@ cases=(
     tiling::a_brought_window_finds_its_way_back_from_any_tile
     tiling::a_tile_sent_back_to_another_monitor_lands_on_top_there
     tiling::a_dropped_window_comes_back_the_way_it_was
+    tiling::a_sign_counts_the_windows_behind_the_tiles_and_gets_them_back
     tiling::tiles_step_back_for_a_window_that_covers_the_monitor
     tiling::a_new_window_floats_on_top_of_one_that_covers_the_monitor
     tiling::a_floating_window_glides_to_the_size_and_place_the_keys_give_it

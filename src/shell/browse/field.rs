@@ -21,6 +21,8 @@ pub(crate) enum Reach {
     WordForward,
     Start,
     End,
+    /// A place in the text, as from the mouse.
+    At(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,6 +110,13 @@ impl Field {
             }
             Reach::Start => 0,
             Reach::End => self.text.len(),
+            Reach::At(at) => {
+                let mut at = at.min(self.text.len());
+                while !self.text.is_char_boundary(at) {
+                    at -= 1;
+                }
+                at
+            }
         }
     }
 
@@ -167,6 +176,15 @@ mod tests {
         field.edit(Edit::SelectAll);
         field.edit(Edit::Move(Reach::Back, false));
         assert_eq!((field.caret(), field.selection()), (0, 0..0));
+    }
+
+    #[test]
+    fn the_mouse_never_lands_inside_a_letter() {
+        let mut field = typed("aÄb");
+        field.edit(Edit::Move(Reach::At(2), false));
+        assert_eq!(field.caret(), 1);
+        field.edit(Edit::Move(Reach::At(99), true));
+        assert_eq!(field.selection(), 1..4);
     }
 
     #[test]

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Show a small sign that counts the windows behind the tiles. Turning tiling on could
+  put some there without a word. Click it to get the last one back, or rest the mouse
+  on it to see which one that is. `behind-sign` under `tiling:` turns it off.
+- Go back to the workspace before by pressing the key of the one you are on, such as
+  `Mod+3` twice to look something up. `back-and-forth false` under `workspaces:`
+  turns it off.
 - Complete `halleyctl` commands with Tab in Bash, Zsh and Fish. The Nix package
   installs the scripts, and `halleyctl completions` prints them for any other
   setup. See `docs/scripting.md`.
@@ -28,8 +34,16 @@ All notable changes to this project will be documented in this file.
   edge of a monitor with `Mod+Shift`. It waited 450 ms and then crept at 240 pixels
   per second; now it waits 150 ms and speeds up to 1400. `ramp-ms` under `edge-pan:`
   is how long that takes.
-- Type spaces in the search of Browse. `Space` marked a window and cleared the
-  search; `Tab` marks now, and the arrows select.
+- Put everything in the drawer down with `Ctrl+Enter` instead of `Shift+Enter`, which
+  in Browse chooses just one window. In the drawer it now does that too.
+- Edit the search of Browse like any other text. Once you type, the arrows move through
+  what you typed and `Space` types a space, where it marked a window and cleared the
+  search. `Down` goes to the windows, where the arrows select and `Space` marks, and
+  `Up` from the top row goes back. `Tab` marks in both, and what you typed stays.
+  The mouse can place the caret and select. `typing-border-opacity` under `browse:` is how far the selected
+  window steps back meanwhile.
+- Bring the selected window along with the marked ones when you press `Enter` in
+  Browse, as a click does. It was left out unless it was marked too.
 - Send only the focused window back with `Mod+Shift+B`. If it had not been brought,
   another one went instead, even from another workspace or monitor.
 - Let a brought window go back however far you moved it. It forgot where it came

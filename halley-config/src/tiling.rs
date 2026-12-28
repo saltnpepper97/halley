@@ -24,6 +24,8 @@ pub struct Tiling {
     pub hide_covered: bool,
     /// Their size once they are gone, and that of a window dropped behind them.
     pub covered_scale: f32,
+    /// Whether a sign in a corner counts the windows behind the tiles.
+    pub behind_sign: bool,
     /// How close to the edge of the monitor a tile is let go to take that
     /// whole side, in screen pixels.
     pub edge_distance: u32,
@@ -53,6 +55,7 @@ impl Default for Tiling {
             lock_view: true,
             hide_covered: true,
             covered_scale: 0.9,
+            behind_sign: true,
             edge_distance: 24,
             outline_width: 3,
             outline_color: None,
@@ -84,6 +87,7 @@ pub(crate) fn parse_tiling(config: &Reader) -> Tiling {
         lock_view: config.get("tiling.lock-view", defaults.lock_view),
         hide_covered: config.get("tiling.hide-covered", defaults.hide_covered),
         covered_scale: config.ranged("tiling.covered-scale", defaults.covered_scale, 0.2..=1.0),
+        behind_sign: config.get("tiling.behind-sign", defaults.behind_sign),
         edge_distance: config.ranged("tiling.edge-distance", defaults.edge_distance, 0..=400),
         outline_width: config.ranged("tiling.outline-width", defaults.outline_width, 0..=16),
         outline_color: color("tiling.outline-colour"),
@@ -132,6 +136,7 @@ tiling:
   lock-view false
   hide-covered false
   covered-scale 0.5
+  behind-sign false
   edge-distance 40
   outline-width 2
   outline-colour "#ffffff"
@@ -153,6 +158,7 @@ end
                 lock_view: false,
                 hide_covered: false,
                 covered_scale: 0.5,
+                behind_sign: false,
                 edge_distance: 40,
                 outline_width: 2,
                 outline_color: Some([1.0; 3]),

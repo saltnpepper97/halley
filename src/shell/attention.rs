@@ -13,7 +13,7 @@ use halley_core::field::WindowId;
 use smithay::output::Output;
 use smithay::utils::{Physical, Point, Rectangle};
 
-use super::pins::{self, DIGIT, GAP, PADDING, Sign as PinSign};
+use super::pins::{self, DIGIT, GAP, PADDING};
 use crate::animation::{MotionTimeline, RectGlide};
 
 /// A window that asks for attention.
@@ -39,20 +39,14 @@ pub(crate) struct Place {
 }
 
 impl Place {
-    /// In the corner of the sign for hidden pins, after it if there is one.
-    pub(crate) fn beside(
-        sign: Option<PinSign>,
-        pins: &Pins,
-        text_size: u16,
-        output: &Output,
-        gap: i32,
-    ) -> Self {
+    /// In the corner of the sign for hidden pins, after the signs there, which
+    /// take up `taken`.
+    pub(crate) fn beside(taken: i32, pins: &Pins, text_size: u16, output: &Output) -> Self {
         let (corner, free) = pins::empty_place(pins, text_size, output);
         let leftwards = matches!(
             pins.hidden_corner,
             ScreenCorner::TopRight | ScreenCorner::BottomRight
         );
-        let taken = sign.map_or(0, |sign| sign.rect.size.w + gap);
         let left = if leftwards {
             corner.loc.x + corner.size.w - taken
         } else {
