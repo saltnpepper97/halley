@@ -939,9 +939,6 @@ animations:
     #   "center-out" - scale the window outward from its final center.
     #   "fade"       - keep the final geometry and fade from transparent to
     #                  opaque.
-    #   "launch"     - travel along a short arc from the launcher, cursor,
-    #                  focused window, or output center. The travel distance
-    #                  is capped and the window settles after a tiny overshoot.
     type "rise"
 
     # Where "rise" starts: the share of the window's size, and how far below its
@@ -954,9 +951,7 @@ animations:
     # "linear" advances evenly; "ease-out-quad", "ease-out-cubic", and
     # "ease-out-expo" cover increasingly more distance near the beginning;
     # "settle" and "elastic" cross the destination, then settle back. A curve
-    # can also be one of your own, or four numbers right here. Launch applies
-    # the curve once to travel while keeping its opacity and scale phases
-    # anchored to the configured duration.
+    # can also be one of your own, or four numbers right here.
     duration-ms 240
     curve "settle"
 
@@ -965,11 +960,6 @@ animations:
     # before enabling it. See docs/window-shaders.md for the 900 ms wave setup.
     # custom-shader "shaders/open-wave.frag"
 
-    # Recommended launch motion:
-    # type "launch"
-    # duration-ms 220
-    # curve "ease-out-cubic"
-    #
     # Window-open motion also accepts `motion "spring"`. With spring motion,
     # use damping-ratio and stiffness as documented below instead of
     # duration-ms and curve.
@@ -984,8 +974,6 @@ animations:
     #   "fold"    - reverse "unfold" into a line.
     #   "shrink"  - reverse "center-out" into the window's center.
     #   "fade"    - reverse "fade" without changing geometry.
-    #   "retract" - reverse "launch" along the same restrained arc toward its
-    #               remembered launch origin (or the current fallback origin).
     type "sink"
 
     # Where "sink" ends, like "rise" above.

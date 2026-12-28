@@ -13,7 +13,6 @@ pub(crate) mod close;
 mod decay;
 mod fade;
 mod glide;
-mod launch;
 mod motion;
 mod movement;
 mod rise;
@@ -30,7 +29,6 @@ struct WindowOpenTimeline {
     motion_config: AnimationMotion,
     animation_type: WindowOpenAnimationType,
     rise: rise::Rise,
-    launch_origin: Option<Point<f64, Physical>>,
     geometry: Option<RectTransition>,
     shader_pixels: bool,
     random_seed: f32,
@@ -52,7 +50,6 @@ impl WindowOpenTimeline {
                     (raw_progress.clamp(0.0, MAX_OVERSHOOT_SCALE), 1.0)
                 }
                 WindowOpenAnimationType::Fade => (1.0, progress.clamp(0.0, 1.0) as f32),
-                WindowOpenAnimationType::Launch => (1.0, launch::alpha(sample.linear_progress)),
                 WindowOpenAnimationType::Rise => (1.0, rise::alpha(self.motion_config, sample)),
                 // Its shader did not load.
                 WindowOpenAnimationType::Unfold => (1.0, 1.0),
@@ -64,17 +61,6 @@ impl WindowOpenTimeline {
             .or_else(|| {
                 let rises = self.animation_type == WindowOpenAnimationType::Rise && !shader_pixels;
                 rises.then(|| self.rise.rect(bounds, raw_progress).round())
-            })
-            .or_else(|| {
-                let traveling = self.animation_type == WindowOpenAnimationType::Launch
-                    && !self.motion.is_finished_at(now);
-                traveling.then(|| {
-                    if shader_pixels {
-                        launch::path_rect(bounds, self.launch_origin, sample).round()
-                    } else {
-                        launch::rect(bounds, self.launch_origin, sample).round()
-                    }
-                })
             });
         let (scale, destination) = if self.in_hand {
             (1.0, None)
@@ -107,21 +93,6 @@ impl WindowOpenTimeline {
     ) {
         let (current, velocity) = match self.geometry {
             Some(geometry) => (geometry.rect_at(now), geometry.velocity_at(now)),
-            None if self.animation_type == WindowOpenAnimationType::Launch => {
-                if self.shader_pixels {
-                    launch::path_rect_and_velocity(
-                        current_bounds,
-                        self.launch_origin,
-                        self.motion.sample_at(now),
-                    )
-                } else {
-                    launch::rect_and_velocity(
-                        current_bounds,
-                        self.launch_origin,
-                        self.motion.sample_at(now),
-                    )
-                }
-            }
             None if self.animation_type == WindowOpenAnimationType::Rise && !self.shader_pixels => {
                 (
                     self.rise.rect(current_bounds, self.motion.value_at(now)),
@@ -392,15 +363,6 @@ impl WindowAnimations {
     }
 
     pub fn start(&mut self, surface: WlSurface, now: Duration) -> bool {
-        self.start_with_origin(surface, now, None)
-    }
-
-    pub fn start_with_origin(
-        &mut self,
-        surface: WlSurface,
-        now: Duration,
-        launch_origin: Option<Point<f64, Physical>>,
-    ) -> bool {
         let config = &self.config.window_open;
         if !self.config.enabled || !config.enabled {
             return false;
@@ -414,7 +376,6 @@ impl WindowAnimations {
             motion_config: config.motion,
             animation_type: config.animation_type,
             rise: rise::Rise::new(config.scale, config.distance),
-            launch_origin,
             geometry: None,
             shader_pixels: config.custom_shader.is_some()
                 || config.animation_type == WindowOpenAnimationType::Unfold,
@@ -599,7 +560,6 @@ mod tests {
             motion_config,
             animation_type,
             rise: rise::Rise::new(0.9, 20),
-            launch_origin: None,
             geometry: None,
             shader_pixels: false,
             random_seed: 0.0,
@@ -612,7 +572,6 @@ mod tests {
         for animation_type in [
             WindowOpenAnimationType::Rise,
             WindowOpenAnimationType::CenterOut,
-            WindowOpenAnimationType::Launch,
             WindowOpenAnimationType::Fade,
         ] {
             let mut opening = timeline(animation_type, AnimationCurve::Linear);
@@ -642,12 +601,6 @@ mod tests {
         let end = rising.visual_at(Duration::from_secs(3), target);
         assert_eq!(end.transform_rect(target, target), target);
         assert_eq!(end.alpha(), 1.0);
-    }
-
-    fn launch_timeline(origin: Point<f64, Physical>) -> WindowOpenTimeline {
-        let mut timeline = timeline(WindowOpenAnimationType::Launch, AnimationCurve::Linear);
-        timeline.launch_origin = Some(origin);
-        timeline
     }
 
     fn rect(width: i32, height: i32) -> Rectangle<i32, Physical> {
@@ -700,11 +653,9 @@ mod tests {
         let mut animations = WindowAnimations::new(config);
         let requested = Duration::from_secs(1);
         let bounds = rect(800, 600);
-        let origin = Some(Point::from((150.0, 200.0)));
-        assert!(animations.start_with_origin(previous.clone(), requested, origin));
+        assert!(animations.start(previous.clone(), requested));
         animations.reassociate_opening(&previous, &restored);
         assert!(animations.visual(&previous, requested, bounds).is_none());
-        assert_eq!(animations.opening[&restored].launch_origin, origin);
         assert!(animations.is_opening(&restored, requested));
         let middle = requested + Duration::from_millis(150);
         assert_eq!(
@@ -737,26 +688,6 @@ mod tests {
         assert_eq!(
             visual.transform_rect(subsurface, bounds),
             Rectangle::new((305, 205).into(), (50, 25).into())
-        );
-    }
-
-    #[test]
-    fn launch_retarget_starts_from_the_current_visual_rect() {
-        let windowed = Rectangle::new((100, 50).into(), (800, 600).into());
-        let fullscreen = Rectangle::new((0, 0).into(), (1920, 1080).into());
-        let now = Duration::from_millis(1120);
-        let mut animation = launch_timeline(Point::from((50.0, 900.0)));
-        let before = animation
-            .visual_at(now, windowed)
-            .transform_rect(windowed, windowed);
-
-        animation.retarget(now, windowed, fullscreen);
-
-        assert_eq!(
-            animation
-                .visual_at(now, fullscreen)
-                .transform_rect(fullscreen, fullscreen),
-            before
         );
     }
 
@@ -884,21 +815,5 @@ mod tests {
         assert_eq!(middle.alpha(), 1.0);
         assert_eq!(middle.transform_rect(bounds, bounds), bounds);
         assert_eq!(middle.clamped_progress(), 0.5);
-    }
-
-    #[test]
-    fn shader_pixels_launch_travels_at_native_size() {
-        let bounds = Rectangle::new((100, 50).into(), (800, 600).into());
-        let mut animation = launch_timeline(Point::from((200.0, 350.0)));
-        animation.shader_pixels = true;
-        let start = animation.visual_at(Duration::from_secs(1), bounds);
-        let destination = start.transform_rect(bounds, bounds);
-
-        assert_eq!(destination.size, bounds.size);
-        assert_eq!(start.alpha(), 1.0);
-        assert_eq!(
-            launch::rect_center(destination),
-            Point::from((200.0, 350.0))
-        );
     }
 }

@@ -54,8 +54,6 @@ mod lifecycle;
 mod monitor_crossing;
 #[path = "workspace/navigation.rs"]
 mod navigation;
-#[path = "windows/opening.rs"]
-pub(crate) mod opening;
 #[path = "display/output.rs"]
 pub(crate) mod output;
 #[path = "display/output_power.rs"]

@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use halley_config::{WindowCloseAnimation, WindowCloseAnimationType};
-use smithay::utils::{Physical, Point, Rectangle};
+use smithay::utils::{Physical, Rectangle};
 
-use super::motion::{MotionSample, MotionTimeline};
+use super::motion::MotionTimeline;
 use super::rise::Rise;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,29 +15,14 @@ pub(crate) struct CloseVisual {
     /// Halley's own follow the curve.
     pub(crate) shader_progress: f64,
     sink: Option<Rise>,
-    retract_sample: Option<MotionSample>,
 }
 
 impl CloseVisual {
-    pub(crate) fn destination(
-        self,
-        bounds: Rectangle<i32, Physical>,
-        origin: Option<Point<f64, Physical>>,
-    ) -> Rectangle<i32, Physical> {
-        self.retract_sample
-            .map(|sample| super::launch::rect(bounds, origin, sample).round())
-            .or_else(|| Some(self.sink?.rect(bounds, 1.0 - self.progress).round()))
-            .unwrap_or_else(|| super::scale_rect_from_center(bounds, bounds, self.scale))
-    }
-
-    pub(crate) fn shader_geo(
-        self,
-        bounds: Rectangle<i32, Physical>,
-        origin: Option<Point<f64, Physical>>,
-    ) -> Rectangle<i32, Physical> {
-        self.retract_sample
-            .map(|sample| super::launch::path_rect(bounds, origin, sample).round())
-            .unwrap_or(bounds)
+    pub(crate) fn destination(self, bounds: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+        match self.sink {
+            Some(sink) => sink.rect(bounds, 1.0 - self.progress).round(),
+            None => super::scale_rect_from_center(bounds, bounds, self.scale),
+        }
     }
 }
 
@@ -83,7 +68,6 @@ impl CloseTimeline {
                 gone
             },
             sink: None,
-            retract_sample: None,
         };
         match self.animation_type {
             WindowCloseAnimationType::Shrink => CloseVisual {
@@ -100,19 +84,6 @@ impl CloseTimeline {
                 sink: Some(self.sink),
                 ..visual
             },
-            WindowCloseAnimationType::Retract => {
-                let reverse_linear = 1.0 - linear_progress;
-                CloseVisual {
-                    alpha: self.start_alpha * super::launch::alpha(reverse_linear),
-                    retract_sample: Some(MotionSample {
-                        linear_progress: reverse_linear,
-                        linear_velocity: 0.0,
-                        value: 1.0 - progress,
-                        velocity: 0.0,
-                    }),
-                    ..visual
-                }
-            }
         }
     }
 
@@ -133,33 +104,6 @@ mod tests {
             motion: AnimationMotion::easing(200, AnimationCurve::EaseInOutCubic),
             ..WindowCloseAnimation::default()
         }
-    }
-
-    #[test]
-    fn retract_reverses_launch_geometry_and_opacity_toward_its_origin() {
-        let timeline = CloseTimeline::new(
-            config(WindowCloseAnimationType::Retract),
-            Duration::from_secs(1),
-            1.0,
-        );
-        let bounds = Rectangle::new((500, 300).into(), (800, 600).into());
-        let origin = Point::from((100.0, 100.0));
-
-        let start = timeline.visual_at(Duration::from_secs(1));
-        assert_eq!(start.destination(bounds, Some(origin)), bounds);
-        assert_eq!(start.alpha, 1.0);
-
-        let end = timeline.visual_at(Duration::from_millis(1200));
-        let destination = end.destination(bounds, Some(origin));
-        assert_eq!(destination.size, (640, 480).into());
-        assert_eq!(
-            (
-                destination.loc.x + destination.size.w / 2,
-                destination.loc.y + destination.size.h / 2,
-            ),
-            (629, 430)
-        );
-        assert_eq!(end.alpha, super::super::launch::START_ALPHA);
     }
 
     #[test]
@@ -193,46 +137,14 @@ mod tests {
     }
 
     #[test]
-    fn shader_geo_keeps_in_place_bounds_and_retract_size() {
-        let bounds = Rectangle::new((500, 300).into(), (800, 600).into());
-        let origin = Point::from((100.0, 100.0));
-        let shrink = CloseTimeline::new(
-            WindowCloseAnimation {
-                custom_shader: Some("close.frag".into()),
-                ..config(WindowCloseAnimationType::Shrink)
-            },
-            Duration::from_secs(1),
-            1.0,
-        );
-        assert!(shrink.shader_pixels());
-        let middle = shrink.visual_at(Duration::from_millis(1100));
-        assert_eq!(middle.destination(bounds, None).size, (400, 300).into());
-        assert_eq!(middle.shader_geo(bounds, None), bounds);
-
-        let retract = CloseTimeline::new(
-            WindowCloseAnimation {
-                custom_shader: Some("close.frag".into()),
-                ..config(WindowCloseAnimationType::Retract)
-            },
-            Duration::from_secs(1),
-            1.0,
-        );
-        let start = retract.visual_at(Duration::from_secs(1));
-        assert_eq!(start.shader_geo(bounds, Some(origin)).size, bounds.size);
-        let end = retract.visual_at(Duration::from_millis(1200));
-        assert_eq!(end.shader_geo(bounds, Some(origin)).size, bounds.size);
-        assert_ne!(end.destination(bounds, Some(origin)).size, bounds.size);
-    }
-
-    #[test]
     fn sinking_goes_down_and_fades_and_folding_follows_its_curve() {
         let bounds = Rectangle::new((500, 300).into(), (800, 600).into());
         let start = Duration::from_secs(1);
         let sink = CloseTimeline::new(config(WindowCloseAnimationType::Sink), start, 1.0);
         assert!(!sink.shader_pixels());
-        assert_eq!(sink.visual_at(start).destination(bounds, None), bounds);
+        assert_eq!(sink.visual_at(start).destination(bounds), bounds);
         let end = sink.visual_at(Duration::from_millis(1200));
-        let below = end.destination(bounds, None);
+        let below = end.destination(bounds);
         assert!(below.size.w < 800 && below.loc.y > 312, "{below:?}");
         assert_eq!(end.alpha, 0.0);
 

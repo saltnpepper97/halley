@@ -125,33 +125,10 @@ Window opening separates visual style from motion:
   stay in place and are never stretched.
 - `type "center-out"` scales the window outward from its final center.
 - `type "fade"` keeps the final geometry and animates opacity.
-- `type "launch"` moves from a meaningful origin to the final geometry along
-  a restrained arc. It starts at 80% scale and low opacity, briefly reaches
-  102%, then settles at full size.
-
-The launch origin is the activating launcher's visual center when the client
-uses `xdg-activation`. Otherwise Halley uses the cursor on the target output,
-the focused window center, then the output center. Travel is capped so a new
-window cannot fly across an entire display. A 220 ms `ease-out-cubic` motion is
-the recommended starting point:
-
-```rune
-animations:
-  window-open:
-    enabled true
-    type "launch"
-    duration-ms 220
-    curve "ease-out-cubic"
-  end
-end
-```
 
 Every type can use any easing curve through `duration-ms` and `curve`, or
 select `motion "spring"` and use the same spring fields. Changing the type
-never selects a different curve or duration implicitly. Launch applies the
-selected curve once to spatial travel; its opacity and 80% -> 102% -> 100%
-scale choreography remain anchored to elapsed time so they finish exactly at
-`duration-ms`.
+never selects a different curve or duration implicitly.
 
 Once a client actually unmaps, window closing freezes its last visible frame,
 removes the real window from input, then animates the inert snapshot. A close
@@ -173,21 +150,16 @@ end
 its own. `type "fold"` closes the window into a line, like `unfold` backward.
 `type "shrink"` collapses the snapshot into its center without fading.
 `type "fade"` keeps the final geometry and fades to transparent.
-`type "retract"` is the close counterpart to `launch`: it follows the launch
-arc backward, returns from 100% through the same 102%/80% scale choreography,
-and reduces opacity toward the launch state. Halley remembers the window's
-actual launch origin for its lifetime; if none was recorded, retract uses the
-same cursor, focused-window, then output-center fallback chain as launch.
-Travel remains capped at 320 pixels.
 
 The intended open/close pairs are `rise`/`sink`, `unfold`/`fold`,
-`center-out`/`shrink`, `fade`/`fade`, and `launch`/`retract`. Closing snapshots preserve the window's current opening opacity and
-track camera motion while they finish. Layer-shell surfaces and X11
-override-redirect popups are not window-close animation targets.
+`center-out`/`shrink` and `fade`/`fade`. Closing snapshots preserve the window's
+current opening opacity and track camera motion while they finish. X11
+override-redirect popups are not window-close animation targets, and launchers and
+other panels have [their own animation](#panels).
 
 An optional `custom-shader` path on `window-open` or `window-close` replaces
-the type's scale and fade with a user fragment shader. Launch and retract
-still travel. This is an advanced feature; see `docs/window-shaders.md`.
+the type's scale and fade with a user fragment shader. This is an
+advanced feature; see `docs/window-shaders.md`.
 
 Maximizing during a fullscreen exit takes over at the current animated window
 rectangle and retains the original windowed restore placement.

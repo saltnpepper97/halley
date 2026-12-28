@@ -256,26 +256,12 @@ fn capture_window_inner<D: SessionDriver>(
             captured_camera_rect: visual.camera_rect,
         }
     };
-    let retract_origin = session
-        .opening_origins
-        .active(&surface)
-        .or_else(|| super::opening::fallback_origin(session, &output))
-        .and_then(|origin| {
-            let output_geometry = session.wayland.space.output_geometry(&output)?;
-            Some(
-                smithay::utils::Point::<f64, smithay::utils::Physical>::from((
-                    origin.x - f64::from(output_geometry.loc.x),
-                    origin.y - f64::from(output_geometry.loc.y),
-                )),
-            )
-        });
     let decorated_metadata = crate::render::close::CloseSnapshotMetadata {
         output_name: output.name(),
         initial_destination,
         anchor,
         stack_index,
         start_alpha: visual.opening_alpha * session.window_rules.opacity(&surface),
-        retract_origin,
         // The snapshot includes the complete compositor decoration, so the
         // closing scene must not synthesize a second border or clip pass.
         border: None,

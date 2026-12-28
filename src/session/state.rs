@@ -150,7 +150,6 @@ pub struct Session<D: SessionDriver> {
     pub(super) gestures: super::gesture::GestureState,
     pub(super) window_trace: super::trace::WindowTrace,
     pub keyboard_monitor: Option<crate::accessibility::KeyboardMonitorService>,
-    pub opening_origins: super::opening::OpeningOrigins,
     pub window_animations: crate::animation::WindowAnimations,
     pub render: crate::render::resources::RenderState,
     pub fullscreen: crate::wayland::fullscreen::FullscreenManager,
