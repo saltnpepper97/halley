@@ -156,7 +156,9 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
     state.arrange(room(), &[], over(200), SWELLED, NOW);
     assert_eq!(state.chosen(), [WindowId::new(2)]);
     assert_eq!(ids(&state, LATER), [2]);
-    // Words can run together, since Space is taken.
+    // Words can run together or not.
+    state.edit(Edit::Insert("tify pre".into()));
+    assert_eq!(state.chosen(), [WindowId::new(2)]);
     state.edit(Edit::Delete(Reach::Start));
     state.edit(Edit::Insert("spotifyprem".into()));
     assert_eq!(state.chosen(), [WindowId::new(2)]);
@@ -176,7 +178,7 @@ fn the_most_recent_window_is_selected_and_typing_narrows_them() {
 #[test]
 fn marked_windows_come_together_in_the_order_they_were_marked() {
     let mut state = opened(&["a", "b", "c"]);
-    state.cycle(false);
+    state.select(WindowId::new(3));
     state.mark();
     state.edit(Edit::Insert("a".into()));
     state.mark();
@@ -192,18 +194,18 @@ fn the_keys_say_what_they_would_do() {
     windows[1].pinned = true;
     windows[2].carried = true;
     state.open("one".into(), windows, over(200), NOW);
-    let mut choice = || {
+    let mut choice = |next| {
         state.arrange(room(), &[], over(200), SWELLED, NOW);
         let choice = state.shade("one", NOW).unwrap().1.choice;
         state.mark();
-        state.cycle(true);
+        state.select(WindowId::new(next));
         (choice.marked, choice.brings, choice.goes, choice.here)
     };
-    assert_eq!(choice(), (0, 1, true, Some(false)));
-    assert_eq!(choice(), (1, 1, true, Some(false)), "one is marked");
+    assert_eq!(choice(2), (0, 1, true, Some(false)));
+    assert_eq!(choice(3), (1, 1, true, Some(false)), "one is marked");
     // The pinned one stays, and nobody goes to two places.
-    assert_eq!(choice(), (2, 1, false, Some(false)));
-    assert_eq!(choice(), (3, 2, false, Some(true)));
+    assert_eq!(choice(1), (2, 1, false, Some(false)));
+    assert_eq!(choice(2), (3, 2, false, Some(true)));
 
     // One in the drawer is already here.
     let mut state = BrowseState::default();

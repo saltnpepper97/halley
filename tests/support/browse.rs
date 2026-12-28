@@ -16,7 +16,7 @@ const FULLSCREEN: u32 = 68; // F10
 const MAXIMIZE: u32 = 62; // F4
 const ENTER: u32 = 28;
 const ESCAPE: u32 = 1;
-const SPACE: u32 = 57;
+const TAB: u32 = 15;
 const SHIFT: u32 = 42;
 const R: u32 = 19;
 const Z: u32 = 44;
@@ -113,9 +113,9 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     assert!(!fixture.window("red").visible && !fixture.window("green").visible);
     tap(&input, ESCAPE);
     tap(&input, BROWSE);
-    tap(&input, SPACE);
+    tap(&input, TAB);
     tap(&input, 106); // Right
-    tap(&input, SPACE);
+    tap(&input, TAB);
     tap(&input, ENTER);
     assert!(fixture.window("red").visible && fixture.window("green").visible);
 
@@ -127,9 +127,11 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
     settle();
     assert!(fixture.window("red").focused);
     tap(&input, BACK);
-    assert_eq!(fixture.window("green").workspace, 1);
-    tap(&input, BACK);
     assert_eq!(fixture.window("red").workspace, 2);
+    assert_eq!(fixture.window("green").workspace, 2, "not the one in use");
+    request_native_focus(&mut fixture, green_id);
+    tap(&input, BACK);
+    assert_eq!(fixture.window("green").workspace, 1);
 
     // Going there instead, and bringing with the mouse.
     tap(&input, BROWSE);

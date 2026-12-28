@@ -68,6 +68,7 @@ const RETIRED: &[&str] = &[
     "animations.node",
     "apogee",
     "bearings",
+    "browse.forget-distance",
     "clusters",
     "debug.show-decay-zone",
     "debug.show-focus-ring",
@@ -391,6 +392,9 @@ end
 field:
   close-restore-nodes true
 end
+browse:
+  forget-distance 0.5
+end
 animations:
   node:
     enabled false
@@ -415,6 +419,7 @@ end
         assert_eq!(runtime.window_rules.len(), 1);
         assert_eq!(runtime.animations, crate::Animations::default());
         assert_eq!(runtime.field, crate::Field::default());
+        assert_eq!(runtime.browse, crate::Browse::default());
         assert_eq!(runtime.effects, crate::Effects::default());
     }
 

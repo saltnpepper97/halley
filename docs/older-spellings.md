@@ -70,6 +70,8 @@ These are no longer read. A config that still has them loads normally;
   now a [different feature](decay.md) with one `delay-seconds`. With only the
   old settings it stays off, whatever `decay.enabled` says.
 - `decay.pinned`: pinned windows never decay.
+- `browse.forget-distance`: a brought window can go back however far you move
+  it.
 - `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
   because windows no longer collapse into nodes.
 - `zoom.max`, `zoom.smooth`, `zoom.filter` and `zoom.sharpen` in a top-level
