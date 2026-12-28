@@ -20,7 +20,9 @@ pub use workspace::WorkspaceCommand;
 pub enum Action {
     Completions(completions::Shell),
     CompletionsHelp,
-    Outputs,
+    Outputs {
+        json: bool,
+    },
     Reload,
     Capture {
         target: CaptureTarget,
@@ -87,10 +89,11 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         None | Some("--help") | Some("-h") => Action::Help,
         Some("--version") | Some("-V") => Action::Version,
         Some("outputs") => {
-            if let Some(unexpected) = args.get(1) {
+            let json = args.get(1).is_some_and(|arg| arg == "--json");
+            if let Some(unexpected) = args.get(1 + usize::from(json)) {
                 return Err(format!("unexpected argument {unexpected:?}"));
             }
-            Action::Outputs
+            return Ok(Action::Outputs { json });
         }
         Some("reload") => Action::Reload,
         Some("capture") => return capture::parse(&args[1..]),
@@ -230,7 +233,10 @@ mod tests {
     #[test]
     fn parser_accepts_top_level_commands() {
         assert_eq!(parse(&[]), Ok(Action::Help));
-        assert_eq!(parse(&args(&["outputs"])), Ok(Action::Outputs));
+        let outputs = |json| Ok(Action::Outputs { json });
+        assert_eq!(parse(&args(&["outputs"])), outputs(false));
+        assert_eq!(parse(&args(&["outputs", "--json"])), outputs(true));
+        assert!(parse(&args(&["outputs", "--json", "extra"])).is_err());
         assert_eq!(parse(&args(&["--help"])), Ok(Action::Help));
         assert_eq!(parse(&args(&["--version"])), Ok(Action::Version));
         assert_eq!(parse(&args(&["quit"])), Ok(Action::Quit));

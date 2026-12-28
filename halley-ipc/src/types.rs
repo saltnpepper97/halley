@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// solved here (this first pass has nothing to negotiate against yet).
 /// Variants added at the end leave it alone; `ServerInfo::capabilities` tells a
 /// newer client whether the compositor knows them.
-pub const HALLEY_IPC_VERSION: u32 = 30;
+pub const HALLEY_IPC_VERSION: u32 = 31;
 pub const HALLEY_API_VERSION: u32 = 2;
 
 /// A request from `halleyctl`, the portal backend, or another local client.
@@ -394,6 +394,9 @@ pub struct WindowInfo {
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,
+    /// When it last got the focus, only for comparing: more is more recent.
+    /// `None` if it never had it.
+    pub last_focus: Option<u64>,
     pub pinned: bool,
     pub role: WindowRole,
     pub protocol_family: WindowProtocolFamily,
@@ -776,6 +779,8 @@ pub struct OutputInfo {
     pub vrr_supported: bool,
     /// Effective hardware state for the next submitted frame.
     pub vrr_active: bool,
+    /// Whether it is the one in use, where new windows open.
+    pub focused: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

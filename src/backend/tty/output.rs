@@ -125,6 +125,7 @@ pub(super) fn connector_output_info(
         vrr: crate::ipc::vrr_str(vrr.configured).to_string(),
         vrr_supported: vrr.supported,
         vrr_active: vrr.active,
+        focused: false,
         scale,
     }
 }

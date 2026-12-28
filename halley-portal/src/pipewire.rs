@@ -1772,6 +1772,7 @@ mod tests {
             vrr: "off".into(),
             vrr_supported: false,
             vrr_active: false,
+            focused: false,
         }
     }
 

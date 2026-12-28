@@ -154,6 +154,10 @@ pub struct WindowInfo {
     pub visible: bool,
     pub focused: bool,
     pub latest: bool,
+    /// When it last got the focus, only for comparing: more is more recent.
+    /// `None` if it never had it.
+    #[serde(default)]
+    pub last_focus: Option<u64>,
     pub pinned: bool,
     pub role: WindowRole,
     pub protocol_family: WindowProtocolFamily,
@@ -233,6 +237,9 @@ pub struct OutputInfo {
     pub vrr: String,
     pub vrr_supported: bool,
     pub vrr_active: bool,
+    /// Whether it is the one in use, where new windows open.
+    #[serde(default)]
+    pub focused: bool,
 }
 
 fn default_output_scale() -> f64 {
@@ -328,6 +335,7 @@ impl From<halley_ipc::OutputInfo> for OutputInfo {
             vrr: v.vrr,
             vrr_supported: v.vrr_supported,
             vrr_active: v.vrr_active,
+            focused: v.focused,
         }
     }
 }
@@ -346,6 +354,7 @@ impl From<halley_ipc::WindowInfo> for WindowInfo {
             visible: v.visible,
             focused: v.focused,
             latest: v.latest,
+            last_focus: v.last_focus,
             pinned: v.pinned,
             role: match v.role {
                 halley_ipc::WindowRole::NormalToplevel => WindowRole::NormalToplevel,

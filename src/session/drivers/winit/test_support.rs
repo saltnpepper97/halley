@@ -37,6 +37,7 @@ pub(super) fn output_info(output: &Output) -> halley_ipc::OutputInfo {
         vrr: "off".into(),
         vrr_supported: false,
         vrr_active: false,
+        focused: false,
     }
 }
 

@@ -2,7 +2,7 @@ pub const HELP: &str = "\
 Usage: halleyctl <command>
 
 Commands:
-  outputs        List connected monitors and their current mode/position
+  outputs        List connected monitors, with their modes and positions [--json]
   reload         Reload the selected configuration immediately
   basics         Show Halley's one-time basics card again
   capture        Capture a screen, window, or region
