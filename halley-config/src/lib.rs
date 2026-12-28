@@ -38,9 +38,9 @@ pub mod zoom;
 pub use alt_tab::AltTab;
 pub use animations::{
     AltTabAnimation, Animations, FullscreenAnimation, MaximizeAnimation, OverlayAnimation,
-    PinsAnimation, SmoothResizeAnimation, WindowCloseAnimation, WindowCloseAnimationType,
-    WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType, WindowResizeAnimation,
-    WorkspaceAnimation,
+    PanelAnimation, PinsAnimation, SmoothResizeAnimation, WindowCloseAnimation,
+    WindowCloseAnimationType, WindowMoveAnimation, WindowOpenAnimation, WindowOpenAnimationType,
+    WindowResizeAnimation, WorkspaceAnimation,
 };
 pub use attention::Attention;
 pub use background::{Background, BackgroundColor, BackgroundFit, BackgroundMode};

@@ -310,6 +310,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
         }
         let unmap = wayland::xdg_shell::will_unmap(&self.wayland, &root)
             .then(|| super::prepare_window_unmap(self, &root));
+        let panel_was_away = self.wayland.unmapped_layers.contains(&root);
         let primary_output = self.driver.primary_output().clone();
         let toplevel_commit = wayland::compositor::commit(
             &mut self.wayland,
@@ -383,6 +384,9 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 // `_NET_WORKAREA` is derived from may have moved. The control
                 // connection dedups, so an unchanged zone writes nothing.
                 self.xwayland.sync_desktop_geometry(&self.wayland.space);
+                if panel_was_away && !self.wayland.unmapped_layers.contains(&root) {
+                    super::panels::opened(self, &root);
+                }
             }
             wayland::xdg_shell::ToplevelCommit::None => {}
         }
@@ -542,6 +546,7 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
         super::gesture::cancel_surface(self, surface);
         let root = wayland::compositor::root_surface(surface);
         super::closing::capture_surface(self, &root);
+        super::panels::leaving(self, surface);
         if self.cursor.surface_destroyed(surface) {
             self.request_redraw();
         }
@@ -1029,23 +1034,19 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
             self.wayland.xdg_activation_state.remove_token(&token);
             return;
         }
-        if activation_token_is_fresh(token_data.timestamp, Instant::now()) {
-            let mapped = self
-                .wayland
-                .space
-                .elements()
-                .find(|window| {
-                    window
-                        .wl_surface()
-                        .is_some_and(|candidate| candidate.as_ref() == &root)
-                })
-                .cloned();
-            if let Some(window) = mapped {
-                if token_data.user_data.get::<WithoutInput>().is_none() {
-                    super::focus_window(self, &window, SERIAL_COUNTER.next_serial());
-                    self.request_redraw();
-                }
-            }
+        let mapped = self
+            .wayland
+            .space
+            .elements()
+            .find(|window| {
+                window
+                    .wl_surface()
+                    .is_some_and(|candidate| candidate.as_ref() == &root)
+            })
+            .cloned();
+        if let Some(window) = mapped.filter(|_| launched) {
+            super::focus_window(self, &window, SERIAL_COUNTER.next_serial());
+            self.request_redraw();
         }
         self.wayland.xdg_activation_state.remove_token(&token);
     }
@@ -1069,6 +1070,22 @@ impl<D: SessionDriver> WlrLayerShellHandler for Session<D> {
             requested,
             self.driver.primary_output(),
         );
+        // The picture has to be taken before the buffer is gone.
+        add_pre_commit_hook::<Self, _>(surface.wl_surface(), |session, _display, surface| {
+            let hides = with_states(surface, |states| {
+                matches!(
+                    states
+                        .cached_state
+                        .get::<SurfaceAttributes>()
+                        .pending()
+                        .buffer,
+                    Some(BufferAssignment::Removed)
+                )
+            });
+            if hides {
+                super::panels::leaving(session, surface);
+            }
+        });
         wayland::layer_shell::new_surface(&mut self.wayland, surface, Some(output), namespace);
         self.request_redraw();
     }
@@ -1076,6 +1093,7 @@ impl<D: SessionDriver> WlrLayerShellHandler for Session<D> {
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
         super::touch::cancel_surface(self, surface.wl_surface());
         super::gesture::cancel_surface(self, surface.wl_surface());
+        super::panels::leaving(self, surface.wl_surface());
         wayland::layer_shell::destroyed(&mut self.wayland, &surface);
         // Unmapping a panel gives its exclusive zone back to the work area.
         self.xwayland.sync_desktop_geometry(&self.wayland.space);

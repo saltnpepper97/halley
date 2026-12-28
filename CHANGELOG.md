@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Launchers and other panels that take the keyboard fade in and grow a little, and
+  go away the same way. Bars and notifications stay still. `panel` under
+  `animations:` changes it or turns it off.
 - Tell bars and launchers which monitor is in use, with `focused` in `halleyctl
   outputs --json` and `halleyctl events outputs`, and the order windows were used in,
   with `last_focus` in `halleyctl window list --json`. See `docs/scripting.md`.

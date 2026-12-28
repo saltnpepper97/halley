@@ -1420,6 +1420,10 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         .render
         .window_close_animations
         .is_animating_on_output(output, target_presentation_time);
+    let panel_animating = app
+        .render
+        .panel_animations
+        .is_animating_on_output(&output.name(), target_presentation_time);
     let workspace_animating = app
         .render
         .workspace_slides
@@ -1491,6 +1495,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || fullscreen_camera_changed
         || window_animating
         || closing_animating
+        || panel_animating
         || workspace_animating
         || background_animating
         || fullscreen_animating
@@ -1603,6 +1608,9 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     }
     app.render
         .window_close_animations
+        .cleanup(target_presentation_time);
+    app.render
+        .panel_animations
         .cleanup(target_presentation_time);
     if app.cleanup_fullscreen(target_presentation_time) {
         // Cleanup retires the transition and drops its crossfade textures, so

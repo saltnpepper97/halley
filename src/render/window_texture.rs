@@ -11,6 +11,7 @@ use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::{CommitCounter, draw_render_elements};
 use smithay::backend::renderer::{Bind, Color32F, ContextId, Frame, Offscreen, Renderer, Texture};
 use smithay::desktop::Window;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer, Logical, Physical, Rectangle, Scale, Size, Transform};
 use smithay::wayland::seat::WaylandFocus;
 
@@ -136,16 +137,32 @@ fn capture_at_scale(
         return Err("window snapshot has empty geometry".into());
     }
 
+    capture_tree(renderer, surface.as_ref(), geometry, reusable, scale)
+}
+
+/// A launcher or another panel, without its popups.
+pub fn capture_panel(
+    renderer: &mut GlesRenderer,
+    surface: &WlSurface,
+    size: Size<i32, Logical>,
+    scale: f64,
+) -> Result<WindowTexture, Box<dyn Error>> {
+    if size.is_empty() {
+        return Err("panel has no size".into());
+    }
+    capture_tree(renderer, surface, Rectangle::from_size(size), None, scale)
+}
+
+fn capture_tree(
+    renderer: &mut GlesRenderer,
+    surface: &WlSurface,
+    geometry: Rectangle<i32, Logical>,
+    reusable: Option<GlesTexture>,
+    scale: f64,
+) -> Result<WindowTexture, Box<dyn Error>> {
     let location = smithay::utils::Point::from((-geometry.loc.x, -geometry.loc.y)).to_physical(1);
     let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-        render_elements_from_surface_tree(
-            renderer,
-            surface.as_ref(),
-            location,
-            1.0,
-            1.0,
-            Kind::Unspecified,
-        );
+        render_elements_from_surface_tree(renderer, surface, location, 1.0, 1.0, Kind::Unspecified);
     let elements = elements
         .into_iter()
         .map(|element| {

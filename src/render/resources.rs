@@ -8,6 +8,7 @@ use super::effects::shadow::ShadowRenderer;
 use super::fullscreen_texture::FullscreenTextureTransitions;
 use super::overlays::fps::DebugFpsOverlay;
 use super::overlays::preview::OverlayPreviewCache;
+use super::panel::PanelAnimations;
 use super::pin::PinRenderer;
 use super::text::UiTextRenderer;
 use super::titlebar::TitlebarRenderer;
@@ -23,6 +24,7 @@ use super::workspace_slide::WorkspaceSlides;
 /// contains only presentation resources that must survive across frames.
 pub struct RenderState {
     pub(crate) window_close_animations: WindowCloseAnimations,
+    pub(crate) panel_animations: PanelAnimations,
     pub(crate) background_renderer: BackgroundRenderer,
     pub(crate) fullscreen_textures: FullscreenTextureTransitions,
     pub(crate) content_fades: ContentFades,
@@ -45,6 +47,7 @@ pub struct RenderState {
 /// borrow independent caches without exposing many session-level fields.
 pub struct RenderResources<'a> {
     pub window_close_animations: &'a mut WindowCloseAnimations,
+    pub(crate) panel_animations: &'a PanelAnimations,
     pub background_renderer: &'a mut BackgroundRenderer,
     pub fullscreen_textures: &'a mut FullscreenTextureTransitions,
     pub content_fades: &'a mut ContentFades,
@@ -65,6 +68,7 @@ impl<'a> From<&'a mut RenderState> for RenderResources<'a> {
     fn from(state: &'a mut RenderState) -> Self {
         Self {
             window_close_animations: &mut state.window_close_animations,
+            panel_animations: &state.panel_animations,
             background_renderer: &mut state.background_renderer,
             fullscreen_textures: &mut state.fullscreen_textures,
             content_fades: &mut state.content_fades,
@@ -87,6 +91,7 @@ impl RenderState {
     pub fn new(animations: Animations, font: &Font) -> Self {
         Self {
             window_close_animations: WindowCloseAnimations::new(animations.clone()),
+            panel_animations: PanelAnimations::new(&animations),
             background_renderer: BackgroundRenderer::default(),
             fullscreen_textures: FullscreenTextureTransitions::default(),
             content_fades: ContentFades::default(),

@@ -1054,6 +1054,18 @@ animations:
     distance 60
   end
 
+  # Launchers and other panels that take the keyboard fade in and grow a little
+  # from `scale` of their size, and go away the same way. Bars, docks and
+  # notifications stay still.
+  panel:
+    enabled true
+    scale 0.97
+    motion "easing"
+    open-duration-ms 140
+    close-duration-ms 110
+    curve "ease-out-cubic"
+  end
+
   # The Alt+Tab rail opening, moving to the next window, and closing. `motion`
   # and `curve` apply to all three. Without `curve`, opening slows down towards
   # the end and the others also start slowly.
