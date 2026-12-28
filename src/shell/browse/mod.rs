@@ -850,7 +850,7 @@ impl BrowseState {
     }
 
     /// Mark the selected window to come with others, or take the mark off.
-    /// What was typed is done with then.
+    /// What was typed stays, but typing on starts a new search.
     pub(crate) fn mark(&mut self) {
         let Some(mosaic) = self.open.as_mut() else {
             return;
@@ -869,8 +869,7 @@ impl BrowseState {
         };
         mosaic.passed_over = card.marked.is_none();
         mosaic.marks += 1;
-        mosaic.search.clear();
-        mosaic.in_bar = false;
+        mosaic.search.edit(Edit::SelectAll);
     }
 }
 

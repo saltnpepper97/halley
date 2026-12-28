@@ -35,6 +35,9 @@ open or hidden as before.
 | `Shift+Enter` | Go to the window instead, if only one is chosen |
 | `Esc` | Leave everything as it was |
 
+Marking leaves your search as it is, so you can mark several of what it found.
+Typing something else then starts a new search.
+
 Marking is only for several windows: with one, `Enter` or a click is enough. The
 bar at the bottom counts the marked ones, says how many `Enter` would bring, and
 shows the keys that do something right now.

@@ -434,9 +434,21 @@ fn the_keys_go_to_the_search_or_to_the_windows() {
     state.go(Direction::Right);
     assert_eq!(selected(&state), 3);
     state.space();
-    assert!(!state.in_bar() && search(&mut state).0.is_empty());
+    assert!(!state.in_bar());
+    assert_eq!(search(&mut state).0, "ma ", "the search stays");
     state.go(Direction::Left);
     assert_eq!(state.chosen().len(), 2);
+
+    // Typing on starts a new one, also after marking from the search.
+    state.edit(Edit::Insert("mu".into()));
+    assert_eq!(search(&mut state).0, "mu");
+    state.mark();
+    assert!(state.in_bar());
+    assert_eq!(search(&mut state).0, "mu");
+    state.edit(Edit::Insert("x".into()));
+    assert_eq!(search(&mut state).0, "x");
+    state.edit(Edit::SelectAll);
+    state.edit(Edit::Delete(Reach::Back));
 
     // Without text or windows there is one place to be.
     state.edit(Edit::Insert("m".into()));

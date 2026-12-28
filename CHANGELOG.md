@@ -39,8 +39,8 @@ All notable changes to this project will be documented in this file.
 - Edit the search of Browse like any other text. Once you type, the arrows move through
   what you typed and `Space` types a space, where it marked a window and cleared the
   search. `Down` goes to the windows, where the arrows select and `Space` marks, and
-  `Up` from the top row goes back. `Tab` marks in both, and the mouse can place the
-  caret and select. `typing-border-opacity` under `browse:` is how far the selected
+  `Up` from the top row goes back. `Tab` marks in both, and what you typed stays.
+  The mouse can place the caret and select. `typing-border-opacity` under `browse:` is how far the selected
   window steps back meanwhile.
 - Bring the selected window along with the marked ones when you press `Enter` in
   Browse, as a click does. It was left out unless it was marked too.
