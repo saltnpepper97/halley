@@ -156,6 +156,7 @@ impl crate::ipc::OutputInfoSource for WinitBackend {
             vrr: "off".to_string(),
             vrr_supported: false,
             vrr_active: false,
+            focused: false,
         }]
     }
 }

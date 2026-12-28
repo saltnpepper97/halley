@@ -84,6 +84,7 @@ fn wait_reply<T>(
 /// existing shape (one small trait, implemented once per backend) rather
 /// than threading backend-specific types through the IPC layer.
 pub trait OutputInfoSource {
+    /// Every connected output. Which one is in use is not for a backend to say.
     fn output_info(&self) -> Vec<halley_ipc::OutputInfo>;
 }
 
@@ -635,7 +636,7 @@ pub fn handle_request<D: crate::session::SessionDriver>(
     let response = match request {
         halley_ipc::Request::Outputs => {
             halley_ipc::Response::Outputs(halley_ipc::OutputsResponse {
-                outputs: app.driver.output_info(),
+                outputs: outputs(app),
             })
         }
         halley_ipc::Request::Version => halley_ipc::Response::Version(version_info()),
@@ -942,6 +943,17 @@ pub(crate) fn categorize(message: String) -> halley_ipc::ServerError {
     halley_ipc::ServerError::new(kind, message)
 }
 
+fn outputs<D: crate::session::SessionDriver>(
+    app: &crate::session::Session<D>,
+) -> Vec<halley_ipc::OutputInfo> {
+    let mut outputs = app.driver.output_info();
+    let in_use = crate::wayland::focus::selected_output(&app.wayland).map(|output| output.name());
+    for output in &mut outputs {
+        output.focused = in_use.as_ref() == Some(&output.name);
+    }
+    outputs
+}
+
 fn api_snapshot<D: crate::session::SessionDriver>(
     app: &mut crate::session::Session<D>,
 ) -> halley_ipc::StateSnapshot {
@@ -959,7 +971,7 @@ fn api_snapshot<D: crate::session::SessionDriver>(
     halley_ipc::StateSnapshot {
         sequence: 0,
         screens: crate::session::windows_ipc::screens(app, &windows),
-        outputs: app.driver.output_info(),
+        outputs: outputs(app),
         windows,
         workspaces: crate::session::workspaces_ipc::list(app, None),
         config_path: app

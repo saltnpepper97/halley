@@ -65,7 +65,10 @@ fn print_line(out: &mut impl std::io::Write, value: &impl Serialize) -> bool {
         && out.flush().is_ok()
 }
 
-pub fn outputs(outputs: Vec<OutputInfo>) -> ExitCode {
+pub fn outputs(outputs: Vec<OutputInfo>, json: bool) -> ExitCode {
+    if json {
+        return print_json(&outputs, "output list");
+    }
     if outputs.is_empty() {
         println!("(no outputs)");
         return ExitCode::SUCCESS;
@@ -273,7 +276,8 @@ fn window_protocol(protocol: WindowProtocolFamily) -> &'static str {
 
 fn format_output(output: &OutputInfo) -> Result<String, String> {
     let mut formatted = String::new();
-    writeln!(formatted, "{}", output.name).unwrap();
+    let focused = if output.focused { " (focused)" } else { "" };
+    writeln!(formatted, "{}{focused}", output.name).unwrap();
     if let Some(current_index) = output.current_mode {
         let current = output.modes.get(current_index).ok_or_else(|| {
             format!(
@@ -362,6 +366,7 @@ mod tests {
             visible: true,
             focused,
             latest,
+            last_focus: None,
             pinned: false,
             role: WindowRole::NormalToplevel,
             protocol_family: WindowProtocolFamily::XdgToplevel,
@@ -426,6 +431,7 @@ mod tests {
             vrr: "off".into(),
             vrr_supported: false,
             vrr_active: false,
+            focused: false,
         };
         assert_eq!(
             format_output(&output),

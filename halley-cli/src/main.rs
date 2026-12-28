@@ -12,7 +12,9 @@ use cmd::{Action, Topic, WindowCommand, WorkspaceCommand};
 fn main() -> ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match cmd::parse(&args) {
-        Ok(Action::Outputs) => with_client(|client| Ok(print::outputs(client.outputs()?))),
+        Ok(Action::Outputs { json }) => {
+            with_client(|client| Ok(print::outputs(client.outputs()?, json)))
+        }
         Ok(Action::Reload) => with_client(|client| {
             client.reload_config()?;
             Ok(ExitCode::SUCCESS)

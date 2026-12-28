@@ -76,6 +76,7 @@ Try typing `halleyctl capture region --r` and pressing Tab to complete
 ```sh
 halleyctl window list --json
 halleyctl window info focused --json
+halleyctl outputs --json
 halleyctl workspace list --json
 ```
 
@@ -94,6 +95,28 @@ halleyctl tiling on
 
 A command that asks for what is already so succeeds. One that could do nothing
 says why and ends with an error.
+
+### The monitor in use
+
+`halleyctl outputs --json` says with `focused` which monitor is in use. New windows
+open there. A bar can follow it: when another one is used, both send an
+`output-changed`.
+
+```sh
+halleyctl events outputs | jq --unbuffered -r \
+  '(.outputs // [.output])[]? | select(.focused) | .name'
+```
+
+### Windows by last use
+
+`last_focus` of a window grows with every window you use, so sorting by it gives the
+order of Alt+Tab. It is only for comparing, and `null` for a window that never had
+the focus.
+
+```sh
+halleyctl window list --json | jq -r \
+  '[.[].windows[]] | sort_by(.last_focus // 0) | reverse[] | .title'
+```
 
 ## Following changes
 

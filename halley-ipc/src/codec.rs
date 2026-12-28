@@ -557,6 +557,7 @@ mod tests {
                         vrr: "auto".to_string(),
                         vrr_supported: true,
                         vrr_active: true,
+                        focused: true,
                     }],
                 }),
             ),

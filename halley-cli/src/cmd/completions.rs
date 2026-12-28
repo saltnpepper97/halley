@@ -35,7 +35,7 @@ const OUTPUT: &str = "-o --output";
 // arguments, so flags remain available after a selector or coordinates.
 fn rules(mut add: impl FnMut(&str, &str)) {
     let commands = [
-        ("outputs", ""),
+        ("outputs", "--json"),
         ("reload", ""),
         ("basics", ""),
         ("capture", "menu region screen window"),
@@ -66,6 +66,8 @@ fn rules(mut add: impl FnMut(&str, &str)) {
         write!(root, " {name}").unwrap();
         if !matches!(name, "outputs" | "reload" | "quit" | "events") {
             add(name, &format!("{choices} -h --help"));
+        } else if !choices.is_empty() {
+            add(name, choices);
         }
     }
     add("", &root);

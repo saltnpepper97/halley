@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Tell bars and launchers which monitor is in use, with `focused` in `halleyctl
+  outputs --json` and `halleyctl events outputs`, and the order windows were used in,
+  with `last_focus` in `halleyctl window list --json`. See `docs/scripting.md`.
 - Show a small sign that counts the windows behind the tiles. Turning tiling on could
   put some there without a word. Click it to get the last one back, or rest the mouse
   on it to see which one that is. `behind-sign` under `tiling:` turns it off.

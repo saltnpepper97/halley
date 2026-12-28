@@ -246,3 +246,51 @@ fn workspaces_have_names_and_each_monitor_its_own() {
     assert_eq!(showing(&mut fixture, "winit"), 3);
     assert_eq!(list(&mut fixture, "winit-2"), ["games", "2"]);
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; two monitors with real clients"]
+fn others_learn_the_monitor_in_use_and_the_order_of_windows() {
+    let mut fixture = Fixture::with_two_outputs("");
+    let in_use = |fixture: &mut Fixture| {
+        let Response::Outputs(response) = fixture.request(Request::Outputs) else {
+            panic!("missing outputs")
+        };
+        let mut focused = response
+            .outputs
+            .into_iter()
+            .filter(|output| output.focused)
+            .map(|output| output.name)
+            .collect::<Vec<_>>();
+        assert_eq!(focused.len(), 1, "always one: {focused:?}");
+        focused.remove(0)
+    };
+    let mut other = in_use(&mut fixture);
+    for _ in 0..2 {
+        other = if other == "winit" { "winit-2" } else { "winit" }.to_string();
+        let target = halley_ipc::MonitorFocusTarget::Output(other.clone());
+        fixture.ack(Request::Control(halley_ipc::ControlRequest::MonitorFocus(
+            target,
+        )));
+        assert_eq!(in_use(&mut fixture), other);
+    }
+
+    let full = u32::MAX;
+    let (_red_queue, _red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    let red = fixture.window("red").id;
+    request_native_focus(&mut fixture, red);
+    settle();
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    let green = fixture.window("green").id;
+    for (used, before) in [(green, "red"), (red, "green")] {
+        request_native_focus(&mut fixture, used);
+        settle();
+        let used = fixture
+            .windows()
+            .into_iter()
+            .find(|window| window.id == used)
+            .unwrap();
+        assert!(used.last_focus.is_some());
+        assert!(used.last_focus > fixture.window(before).last_focus);
+    }
+}

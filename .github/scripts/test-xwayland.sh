@@ -80,6 +80,7 @@ cases=(
     x11_fullscreen_negotiation::fullscreen_off_on_with_the_same_buffer_does_not_freeze_partial_repaints
     x11_fullscreen_negotiation::windowed_game_has_an_ordinary_frame_and_refuses_minimize
     workspaces::workspaces_hide_restore_and_receive_windows_on_one_output
+    workspaces::others_learn_the_monitor_in_use_and_the_order_of_windows
     commands::events_say_what_is_on_screen
     window_movement::a_window_takes_the_view_along_at_the_edge
     workspaces::workspaces_have_names_and_each_monitor_its_own
