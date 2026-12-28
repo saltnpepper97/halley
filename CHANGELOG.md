@@ -31,6 +31,8 @@ All notable changes to this project will be documented in this file.
   edge of a monitor with `Mod+Shift`. It waited 450 ms and then crept at 240 pixels
   per second; now it waits 150 ms and speeds up to 1400. `ramp-ms` under `edge-pan:`
   is how long that takes.
+- Put everything in the drawer down with `Ctrl+Enter` instead of `Shift+Enter`, which
+  in Browse chooses just one window. In the drawer it now does that too.
 - Type spaces in the search of Browse. `Space` marked a window and cleared the
   search; `Tab` marks now, and the arrows select.
 - Send only the focused window back with `Mod+Shift+B`. If it had not been brought,

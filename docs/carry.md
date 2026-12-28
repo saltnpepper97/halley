@@ -44,7 +44,7 @@ With the keyboard, open the drawer to select in it:
 |---|---|
 | Arrows | Select another window |
 | `Enter` | Put the selected window down here |
-| `Shift+Enter` | Put everything down, spread out so every titlebar shows |
+| `Ctrl+Enter` | Put everything down, spread out so every titlebar shows |
 | `Backspace` | Send the selected window back where it came from |
 | `Mod+Q` | Close the selected window |
 | `Esc` | Go back to work and leave the drawer open |

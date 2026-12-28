@@ -259,11 +259,8 @@ pub(super) fn handle<D, B>(
             let selecting =
                 data.shell.carry.selecting.is_some() && data.wayland.focused_layer.is_none();
             if selecting
-                && let Some(key) = super::carry::select_key(
-                    sym,
-                    modifiers.shift,
-                    modifiers.ctrl || modifiers.alt || modifiers.logo,
-                )
+                && let Some(key) =
+                    super::carry::select_key(sym, modifiers.ctrl, modifiers.alt || modifiers.logo)
             {
                 return FilterResult::Intercept(KeyboardOutcome::Carry(key));
             }
