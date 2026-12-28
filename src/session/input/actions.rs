@@ -111,7 +111,7 @@ pub(crate) fn dispatch<D: SessionDriver>(
             }
         }
         super::dispatch::SessionControl::ZoomFit => {
-            crate::session::zoom_fit::toggle(session);
+            crate::session::overview::toggle(session);
         }
         super::dispatch::SessionControl::FocusCycle(direction) => {
             crate::shell::focus_cycle::start_or_step(session, direction);

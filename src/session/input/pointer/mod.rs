@@ -201,6 +201,55 @@ pub(super) fn route_client<D: SessionDriver>(
     )
 }
 
+/// What is at a place on the screen, as for the mouse.
+pub(super) fn route_at<D: SessionDriver>(
+    session: &Session<D>,
+    position: Point<f64, Logical>,
+) -> Option<crate::input::pointer::PointerRoute> {
+    route_client_at(
+        session,
+        position.into(),
+        crate::frame_clock::monotonic_now(),
+    )
+}
+
+/// The window at a place on a monitor's desktop, wherever that desktop is drawn.
+pub(super) fn window_at<D: SessionDriver>(
+    session: &Session<D>,
+    output: &smithay::output::Output,
+    place: Point<f64, Logical>,
+    now: std::time::Duration,
+) -> Option<smithay::desktop::Window> {
+    crate::input::pointer::window_at(
+        routing_context(session, now, &|surface| {
+            crate::session::tiling::drag::gaps(session, surface)
+        }),
+        output,
+        place,
+    )
+}
+
+fn routing_context<'a, D: SessionDriver>(
+    session: &'a Session<D>,
+    now: std::time::Duration,
+    gaps: &'a dyn Fn(&WlSurface) -> Vec<(crate::input::grab::ResizeHandle, i32)>,
+) -> crate::input::pointer::PointerRoutingContext<'a> {
+    crate::input::pointer::PointerRoutingContext {
+        space: &session.wayland.space,
+        cameras: &session.cameras,
+        window_animations: &session.window_animations,
+        primary: session.driver.primary_output(),
+        fullscreen: &session.fullscreen,
+        maximize: &session.maximize,
+        overview: &session.shell.overview,
+        decorations: &session.settings.decorations,
+        font: &session.settings.font,
+        focused: session.wayland.focused_window.as_ref(),
+        gaps,
+        now,
+    }
+}
+
 fn route_client_at<D: SessionDriver>(
     session: &Session<D>,
     position: (f64, f64),
@@ -210,19 +259,9 @@ fn route_client_at<D: SessionDriver>(
         return Some(route);
     }
     let mut route = crate::input::pointer::route_to_client(
-        crate::input::pointer::PointerRoutingContext {
-            space: &session.wayland.space,
-            cameras: &session.cameras,
-            window_animations: &session.window_animations,
-            primary: session.driver.primary_output(),
-            fullscreen: &session.fullscreen,
-            maximize: &session.maximize,
-            decorations: &session.settings.decorations,
-            font: &session.settings.font,
-            focused: session.wayland.focused_window.as_ref(),
-            gaps: &|surface| crate::session::tiling::drag::gaps(session, surface),
-            now,
-        },
+        routing_context(session, now, &|surface| {
+            crate::session::tiling::drag::gaps(session, surface)
+        }),
         position,
     )?;
     // The drawer and the signs in the corner are asked about the mouse itself, not a place it might be.

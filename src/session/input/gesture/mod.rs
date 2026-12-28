@@ -225,12 +225,10 @@ fn dispatch_gesture_action<D: SessionDriver>(
 ) {
     match action {
         GestureAction::ZoomFitOpen => {
-            if !crate::session::zoom_fit::is_active(session) {
-                crate::session::zoom_fit::enter(session);
-            }
+            crate::session::overview::open(session);
         }
         GestureAction::ZoomFitClose => {
-            crate::session::zoom_fit::leave(session);
+            crate::session::overview::close(session);
         }
         GestureAction::Compositor(action) => {
             let Some(socket_name) = session.wayland_display.clone() else {
@@ -256,7 +254,7 @@ where
     let settings = session.settings.input.gestures.clone();
     let fingers = event.fingers();
     let pan = settings.pan_fingers > 0 && fingers == settings.pan_fingers;
-    let zoom_fit_context = crate::session::zoom_fit::is_active(session);
+    let zoom_fit_context = crate::session::overview::showing(session);
     let bindings = if zoom_fit_context {
         &settings.zoom_fit_swipe_bindings
     } else {

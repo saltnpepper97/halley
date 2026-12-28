@@ -18,6 +18,7 @@ use crate::effects::parse_effects;
 use crate::field::parse_field;
 use crate::font::parse_font;
 use crate::overlays::parse_overlays;
+use crate::overview::parse_overview;
 use crate::problem::Problem;
 use crate::reader::{Findings, Reader};
 use crate::screenshot::parse_screenshot;
@@ -51,6 +52,7 @@ pub struct RuntimeConfig {
     pub alt_tab: crate::AltTab,
     pub decay: Decay,
     pub attention: Attention,
+    pub overview: crate::Overview,
     pub browse: Browse,
     pub carry: Carry,
     pub tiling: Tiling,
@@ -131,6 +133,7 @@ pub(crate) fn parse(config: &RuneConfig) -> Result<(RuntimeConfig, Findings), ru
         alt_tab: parse_alt_tab(&reader),
         decay: parse_decay(&reader),
         attention: parse_attention(&reader),
+        overview: parse_overview(&reader),
         browse: parse_browse(&reader),
         carry: parse_carry(&reader, carry_sides),
         tiling: parse_tiling(&reader),

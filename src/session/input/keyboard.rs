@@ -150,7 +150,7 @@ pub(super) fn handle<D, B>(
             }
             if state == KeyState::Pressed
                 && handle.raw_latin_sym_or_raw_current_sym() == Some(Keysym::Escape)
-                && crate::session::zoom_fit::showing(data)
+                && crate::session::overview::showing(data)
             {
                 return FilterResult::Intercept(KeyboardOutcome::ZoomFitLeave);
             }
@@ -337,7 +337,7 @@ pub(super) fn handle<D, B>(
         Some(KeyboardOutcome::AccessibilityIntercept) => {}
         Some(KeyboardOutcome::ZoomFitLeave) => {
             session.interactions.suppressed_keys.suppress(keycode);
-            crate::session::zoom_fit::leave(session);
+            crate::session::overview::close(session);
         }
         Some(KeyboardOutcome::FocusCycleCancel) => {
             session.interactions.suppressed_keys.suppress(keycode);

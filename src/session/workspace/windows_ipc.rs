@@ -218,7 +218,9 @@ fn on_screen<D: SessionDriver>(
     let output = travel::output_named(session, &record.output)?;
     let screen = session.wayland.space.output_geometry(&output)?.size;
     let now = crate::frame_clock::monotonic_now();
+    let shrunk = session.shell.overview.shrunk(&record.output, now);
     travel::place_on_screen(session, record, &output, now)
+        .map(|rect| shrunk.map_or(rect, |shrunk| shrunk.rect(rect)))
         .filter(|rect| rect.overlaps(Rectangle::from_size(screen.to_physical(1))))
         .map(|rect| halley_ipc::ScreenRect {
             x: rect.loc.x,
@@ -233,6 +235,7 @@ pub(crate) fn screens<D: SessionDriver>(
     session: &Session<D>,
     windows: &[halley_ipc::WindowInfo],
 ) -> Vec<halley_ipc::ScreenInfo> {
+    let now = crate::frame_clock::monotonic_now();
     let stacked = session
         .wayland
         .space
@@ -255,13 +258,27 @@ pub(crate) fn screens<D: SessionDriver>(
             let center = crate::presentation::camera::global_center(view.center, geometry);
             let zoom = view.scale.max(f32::EPSILON);
             let (width, height) = (geometry.size.w as f32 / zoom, geometry.size.h as f32 / zoom);
+            let (x, y) = (center.x - width / 2.0, center.y - height / 2.0);
+            // In the overview all of that is in the frame, and more would be around it.
+            let (at, shrink) =
+                session
+                    .shell
+                    .overview
+                    .shrunk(&name, now)
+                    .map_or(((0.0, 0.0), 1.0), |shrunk| {
+                        (
+                            (shrunk.at.x as f32, shrunk.at.y as f32),
+                            shrunk.scale as f32,
+                        )
+                    });
+            let zoom = zoom * shrink;
             Some(halley_ipc::ScreenInfo {
                 workspace: session.workspaces.showing(&name).get(),
                 view: halley_ipc::ViewInfo {
-                    x: center.x - width / 2.0,
-                    y: center.y - height / 2.0,
-                    width,
-                    height,
+                    x: x - at.0 / zoom,
+                    y: y - at.1 / zoom,
+                    width: width / shrink,
+                    height: height / shrink,
                     zoom,
                 },
                 windows: stacked

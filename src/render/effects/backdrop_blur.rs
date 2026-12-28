@@ -169,6 +169,7 @@ pub struct BackdropBlurRenderer {
     unsupported_context: Option<ContextId<GlesTexture>>,
     outputs: HashMap<String, OutputResources>,
     display_scales: HashMap<String, (f64, Size<i32, Physical>)>,
+    shrunk: HashMap<String, crate::shell::overview::Shrunk>,
 }
 
 pub struct BackdropBlurElement {
@@ -198,6 +199,18 @@ impl BackdropBlurRenderer {
         self.display_scales
             .insert(output.to_string(), (scale, size));
     }
+    /// Blur what is asked for next in a smaller desktop, until told otherwise.
+    pub(crate) fn set_shrunk(
+        &mut self,
+        output: &str,
+        shrunk: Option<crate::shell::overview::Shrunk>,
+    ) {
+        match shrunk {
+            Some(shrunk) => self.shrunk.insert(output.to_string(), shrunk),
+            None => self.shrunk.remove(output),
+        };
+    }
+
     pub fn begin_scene(&mut self, output: &str) {
         if let Some(resources) = self.outputs.get_mut(output) {
             resources.scene_identities.clear();
@@ -241,8 +254,26 @@ impl BackdropBlurRenderer {
             .get(output)
             .copied()
             .unwrap_or((1.0, size.to_physical(1)));
+        let shrunk = self.shrunk.get(output).copied();
         let patches = patches
             .into_iter()
+            .map(|patch| match shrunk {
+                None => patch,
+                Some(shrunk) => BlurPatch {
+                    rect: shrunk.rect(patch.rect),
+                    radius: patch.radius * shrunk.scale as f32,
+                    alpha: patch.alpha,
+                    clip: patch.clip.map(|(rect, radii)| {
+                        (
+                            shrunk.rect(rect),
+                            crate::render::window_decoration::CornerRadii {
+                                top: radii.top * shrunk.scale as f32,
+                                bottom: radii.bottom * shrunk.scale as f32,
+                            },
+                        )
+                    }),
+                },
+            })
             .map(|patch| BlurPatch {
                 rect: crate::render::display_scale::scale_rect(patch.rect, display_scale),
                 radius: patch.radius * display_scale as f32,

@@ -634,6 +634,7 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 app.request_redraw();
             }
             app.api_subscriptions.disconnect(client_id);
+            super::overview::client_gone(app, client_id);
         },
     ) {
         tracing::error!("ipc: failed to start listener: {err}");
@@ -1430,6 +1431,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
     let behind_animating = super::tiling::behind::refresh(app, output, target_presentation_time);
     let attention_animating = super::attention::refresh(app, output, target_presentation_time);
     let browse_animating = super::browse::refresh(app, output, target_presentation_time);
+    let overview_animating = super::overview::refresh(app, output, target_presentation_time);
     super::tiling::refresh(app, output, target_presentation_time);
     super::hints::refresh(app, output, target_presentation_time);
     // Only now, because the steps above can set windows moving. Asked any
@@ -1501,6 +1503,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
         || behind_animating
         || attention_animating
         || browse_animating
+        || overview_animating
         || overlay_animating;
     let mut frame_demand = FrameDemand::new(
         geometry_animating,
@@ -1560,6 +1563,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 attention: &app.shell.attention,
                 browse: &app.shell.browse,
                 carry: &app.shell.carry,
+                overview: &app.shell.overview,
                 tiling: &app.shell.tiling,
                 overlays: &app.shell.overlays,
                 overlay_config: &app.settings.overlays,
@@ -1570,6 +1574,7 @@ fn redraw_output(app: &mut TtyApp, output: &Output, loop_handle: &LoopHandle<'_,
                 decay: &app.settings.decay,
                 browse: &app.settings.browse,
                 carry: &app.settings.carry,
+                overview: &app.settings.overview,
                 tiling: &app.settings.tiling,
                 font: &app.settings.font,
                 debug: app.settings.debug,

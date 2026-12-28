@@ -60,6 +60,11 @@ impl Client {
     /// Ask for something a compositor may be too old for. `capability` is the
     /// name under which newer ones announce it.
     pub fn act(&self, capability: &str, request: halley_ipc::Request) -> Result<()> {
+        self.require(capability)?;
+        self.ack(request)
+    }
+
+    fn require(&self, capability: &str) -> Result<()> {
         if !self
             .server_info
             .capabilities
@@ -71,7 +76,7 @@ impl Client {
                 "this Halley does not know that yet; log out and in again after upgrading",
             ));
         }
-        self.ack(request)
+        Ok(())
     }
 
     pub fn outputs(&self) -> Result<Vec<OutputInfo>> {
@@ -409,6 +414,18 @@ impl Client {
         })
     }
 
+    /// Have the desktop shrink into a frame in the overview, for as long as the
+    /// connection this returns lasts.
+    pub fn frame_overview(&self, room: halley_ipc::OverviewRoom) -> Result<halley_ipc::Connection> {
+        self.require("overview-v1")?;
+        let mut connection = halley_ipc::Connection::connect_to(&self.socket_path)?;
+        let request = halley_ipc::Request::Overview(halley_ipc::OverviewRequest::Frame(room));
+        match request_on(&mut connection, request)? {
+            halley_ipc::Response::Ack => Ok(connection),
+            other => Err(unexpected("acknowledgement", other)),
+        }
+    }
+
     fn window_query(&self, request: halley_ipc::WindowRequest) -> Result<WindowInfo> {
         match self.request(halley_ipc::Request::Window(request))? {
             halley_ipc::Response::WindowInfo(v) => Ok(v.into()),
@@ -479,6 +496,7 @@ fn topic_wire(v: EventTopic) -> halley_ipc::EventTopic {
         EventTopic::Config => halley_ipc::EventTopic::Config,
         EventTopic::Workspaces => halley_ipc::EventTopic::Workspaces,
         EventTopic::Screen => halley_ipc::EventTopic::Screen,
+        EventTopic::Overview => halley_ipc::EventTopic::Overview,
     }
 }
 

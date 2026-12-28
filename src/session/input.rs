@@ -775,6 +775,9 @@ where
     }
     super::attention::pointer_moved(session);
     super::tiling::behind::pointer_moved(session);
+    if super::overview::handle_pointer(session, event) {
+        return;
+    }
     if super::zoom_fit::handle_pointer(session, event) {
         return;
     }

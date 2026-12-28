@@ -115,7 +115,7 @@ pub(crate) fn fit(bounds: Bounds, screen: Vec2, settings: &halley_config::ZoomFi
 }
 
 /// Whether any monitor is currently zoomed to fit.
-pub(crate) fn is_active<D: SessionDriver>(session: &mut Session<D>) -> bool {
+fn is_active<D: SessionDriver>(session: &mut Session<D>) -> bool {
     session.interactions.zoom_fit.prune(&session.cameras);
     !session.interactions.zoom_fit.by_output.is_empty()
 }
@@ -136,14 +136,6 @@ pub(crate) fn showing<D: SessionDriver>(session: &Session<D>) -> bool {
         })
 }
 
-/// Zooms every Field monitor out to fit, or returns if already fitted.
-pub(crate) fn toggle<D: SessionDriver>(session: &mut Session<D>) -> bool {
-    if is_active(session) {
-        return leave(session);
-    }
-    enter(session)
-}
-
 /// Zooms every Field monitor out to fit everything on it.
 pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
     if !session.settings.zoom.enabled {
@@ -151,50 +143,78 @@ pub(crate) fn enter<D: SessionDriver>(session: &mut Session<D>) -> bool {
         return false;
     }
     session.windows.sync_from_space(&session.wayland.space);
-    let outputs = session.wayland.space.outputs().cloned().collect::<Vec<_>>();
     let mut changed = false;
-    for output in outputs {
-        let name = output.name();
-        let Some(geometry) = session.wayland.space.output_geometry(&output) else {
-            continue;
-        };
-        let Some(bounds) = content_bounds(session, &name) else {
-            continue;
-        };
-        let Some(camera) = session.cameras.get_mut_for_pan(&name) else {
-            continue;
-        };
-        let (center, scale) = fit(
-            bounds,
-            Vec2 {
-                x: geometry.size.w as f32,
-                y: geometry.size.h as f32,
-            },
-            &session.settings.field.zoom_fit,
-        );
-        let fitted = Fitted {
-            saved_center: camera.target_center,
-            saved_view_size: camera.target_view_size,
-            fitted_center: Vec2 {
-                x: center.x - geometry.loc.x as f32,
-                y: center.y - geometry.loc.y as f32,
-            },
-            fitted_view_size: Vec2 {
-                x: camera.base_size.x / scale,
-                y: camera.base_size.y / scale,
-            },
-        };
-        camera.zoom_log_vel = 0.0;
-        camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
-        camera.target_center = fitted.fitted_center;
-        camera.target_view_size = fitted.fitted_view_size;
-        session.interactions.zoom_fit.by_output.insert(name, fitted);
-        changed = true;
+    for output in session.wayland.space.outputs().cloned().collect::<Vec<_>>() {
+        changed |= fit_output(session, &output);
     }
     if changed {
         session.request_redraw();
     }
     changed
+}
+
+/// Shows a workspace that just came to a monitor fitted from the start.
+pub(super) fn enter_shown<D: SessionDriver>(session: &mut Session<D>, name: &str) {
+    if !session.settings.zoom.enabled {
+        return;
+    }
+    let Some(output) = session
+        .wayland
+        .space
+        .outputs()
+        .find(|output| output.name() == name)
+        .cloned()
+    else {
+        return;
+    };
+    if fit_output(session, &output)
+        && let Some(camera) = session.cameras.get_mut_for_pan(name)
+    {
+        camera.center = camera.target_center;
+        camera.view_size = camera.target_view_size;
+    }
+}
+
+fn fit_output<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &smithay::output::Output,
+) -> bool {
+    let name = output.name();
+    let Some(geometry) = session.wayland.space.output_geometry(output) else {
+        return false;
+    };
+    let Some(bounds) = content_bounds(session, &name) else {
+        return false;
+    };
+    let Some(camera) = session.cameras.get_mut_for_pan(&name) else {
+        return false;
+    };
+    let (center, scale) = fit(
+        bounds,
+        Vec2 {
+            x: geometry.size.w as f32,
+            y: geometry.size.h as f32,
+        },
+        &session.settings.field.zoom_fit,
+    );
+    let fitted = Fitted {
+        saved_center: camera.target_center,
+        saved_view_size: camera.target_view_size,
+        fitted_center: Vec2 {
+            x: center.x - geometry.loc.x as f32,
+            y: center.y - geometry.loc.y as f32,
+        },
+        fitted_view_size: Vec2 {
+            x: camera.base_size.x / scale,
+            y: camera.base_size.y / scale,
+        },
+    };
+    camera.zoom_log_vel = 0.0;
+    camera.pan_vel = Vec2 { x: 0.0, y: 0.0 };
+    camera.target_center = fitted.fitted_center;
+    camera.target_view_size = fitted.fitted_view_size;
+    session.interactions.zoom_fit.by_output.insert(name, fitted);
+    true
 }
 
 /// Returns every fitted monitor to the view it had before.
@@ -245,58 +265,47 @@ fn content_bounds<D: SessionDriver>(session: &Session<D>, output: &str) -> Optio
         .reduce(Bounds::union)
 }
 
-/// What a plain click at `position` picks while its monitor is fitted.
-enum Pick {
-    Window(WindowId),
-    Field,
-}
-
+/// The window a plain click at `position` picks while its monitor is fitted.
 fn pick_at<D: SessionDriver>(
     session: &Session<D>,
     output: &smithay::output::Output,
     geometry: Rectangle<i32, Logical>,
     camera: &Camera,
     position: Point<f64, Logical>,
-) -> Pick {
+) -> Option<WindowId> {
     let world =
         crate::input::grab::screen_to_world_on_output((position.x, position.y), camera, geometry);
     let world = Point::<i32, Logical>::from((world.x.round() as i32, world.y.round() as i32));
-    session
-        .wayland
-        .space
-        .elements()
-        .rev()
-        .find_map(|window| {
-            let id = session
-                .windows
-                .id_for_surface(window.wl_surface()?.as_ref())?;
-            let record = session.windows.record(id)?;
-            if record.output != output.name() || !record.in_sight() {
-                return None;
-            }
-            let client = session.wayland.space.element_geometry(window)?;
-            let client = super::pins::in_field(session, record, client);
-            crate::titlebar::outer_rect_for_client(
-                window,
-                client,
-                &session.settings.decorations,
-                &session.settings.font,
-            )
-            .contains(world)
-            .then_some(Pick::Window(id))
-        })
-        .unwrap_or(Pick::Field)
+    session.wayland.space.elements().rev().find_map(|window| {
+        let id = session
+            .windows
+            .id_for_surface(window.wl_surface()?.as_ref())?;
+        let record = session.windows.record(id)?;
+        if record.output != output.name() || !record.in_sight() {
+            return None;
+        }
+        let client = session.wayland.space.element_geometry(window)?;
+        let client = super::pins::in_field(session, record, client);
+        crate::titlebar::outer_rect_for_client(
+            window,
+            client,
+            &session.settings.decorations,
+            &session.settings.font,
+        )
+        .contains(world)
+        .then_some(id)
+    })
 }
 
 /// Zooms back in on the picked window and focuses it. An empty-Field pick just returns to the saved views.
-fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
-    let target = match pick {
-        Pick::Window(id) => Some(id),
-        Pick::Field => None,
-    };
+pub(super) fn go<D: SessionDriver>(
+    session: &mut Session<D>,
+    output: &str,
+    target: Option<WindowId>,
+) {
     let saved = session.interactions.zoom_fit.by_output.get(output).copied();
     leave(session);
-    let (Some(id), Some(saved)) = (target, saved) else {
+    let Some(id) = target else {
         return;
     };
     // Zoom back in around the picked item, not around the old view.
@@ -304,6 +313,12 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         .windows
         .field()
         .window(id)
+        .filter(|_| {
+            session
+                .windows
+                .record(id)
+                .is_some_and(|record| !super::pins::is_pinned(record))
+        })
         .map(|field_window| field_window.pos);
     let geometry = session
         .wayland
@@ -311,9 +326,13 @@ fn open<D: SessionDriver>(session: &mut Session<D>, output: &str, pick: Pick) {
         .outputs()
         .find(|candidate| candidate.name() == output)
         .and_then(|candidate| session.wayland.space.output_geometry(candidate));
-    if let (Some(center), Some(geometry), Some(camera)) =
-        (center, geometry, session.cameras.get_mut_for_pan(output))
-    {
+    // A view that did not zoom out, such as that of tiles, has nowhere to go back to.
+    if let (Some(saved), Some(center), Some(geometry), Some(camera)) = (
+        saved,
+        center,
+        geometry,
+        session.cameras.get_mut_for_pan(output),
+    ) {
         camera.target_view_size = saved.saved_view_size;
         camera.target_center = Vec2 {
             x: center.x - geometry.loc.x as f32,
@@ -376,7 +395,7 @@ where
         .interactions
         .screenshot_buttons
         .suppress(event.button_code());
-    open(session, &name, pick);
+    go(session, &name, pick);
     true
 }
 

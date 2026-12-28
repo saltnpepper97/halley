@@ -136,8 +136,9 @@ and `config_path`, whatever topics you chose, so there is nothing to ask for fir
 | `config` | `config-reloaded`, with whether it was `accepted` |
 | `geometry` | `window-geometry-changed`, with every step of a move |
 | `screen` | `screen-changed`, with what one monitor shows, at every step |
+| `overview` | `overview-changed`, with where the desktop of a monitor goes in the [overview](overview.md) |
 
-Without a topic you get all of them except `geometry` and `screen`. `sequence` goes up by one
+Without a topic you get all of them except `geometry`, `screen` and `overview`. `sequence` goes up by one
 with every event.
 
 For example, the workspace a monitor shows:

@@ -37,6 +37,7 @@ mod overview;
 mod picture;
 mod pins;
 mod privacy;
+mod surround;
 mod tiling;
 mod window_stack;
 mod windows;
@@ -92,6 +93,7 @@ render_elements! {
     CaptureOverlay=super::overlays::capture::CaptureOverlayElement,
     Border=SolidColorRenderElement,
     Sliding=super::workspace_slide::SlidingElement,
+    Shrunk=super::shrink::ShrunkElement,
     DisplayScaled=super::display_scale::DisplayScaledElement,
     Layer=WaylandSurfaceRenderElement<GlesRenderer>,
 }
@@ -497,6 +499,15 @@ fn build_logical(
             now: request.frame.target_presentation_time,
         },
     )?);
+    let shrunk = request
+        .overlays
+        .overview
+        .shrunk(&output.name(), request.frame.target_presentation_time);
+    let desktop_index = elements.len();
+    request
+        .resources
+        .backdrop_blur_renderer
+        .set_shrunk(&output.name(), shrunk);
     desktop::append_sliding(
         renderer,
         output,
@@ -504,7 +515,11 @@ fn build_logical(
         output_geometry,
         request,
         desktop::DesktopPlacement {
-            popup: popup_foreground_index,
+            popup: if shrunk.is_some() {
+                desktop_index
+            } else {
+                popup_foreground_index
+            },
             privacy,
         },
         &mut elements,
@@ -553,6 +568,25 @@ fn build_logical(
         },
         &mut elements,
     );
+    if let Some(shrunk) = shrunk {
+        request
+            .resources
+            .backdrop_blur_renderer
+            .set_shrunk(&output.name(), None);
+        let desktop = elements.split_off(desktop_index);
+        elements.push(SceneElement::UiCard(surround::surround(
+            renderer,
+            request.resources.ui_renderer,
+            output_geometry.size.to_physical(1),
+            shrunk,
+            request.visuals.overview,
+        )?));
+        elements.extend(
+            desktop
+                .into_iter()
+                .map(|element| crate::render::shrink::element(element, shrunk)),
+        );
+    }
 
     chrome::prepend_common_overlays(
         renderer,

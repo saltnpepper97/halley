@@ -752,6 +752,20 @@ browse:
   curve "ease-out-cubic"
 end
 
+# What Mod+O shows while a desktop shell puts its cards around the windows. Without
+# such a shell it is zoom to fit, and none of this is used. See docs/overview.md.
+overview:
+  # The space around the desktop, and how round the corners of the desktop are.
+  background-colour "#141416"
+  radius 16
+  # Shrink every monitor, or only the one in use.
+  every-monitor false
+  # The smallest the desktop gets, however much room the shell asks for.
+  min-scale 0.3
+  duration-ms 300
+  curve "ease-out-cubic"
+end
+
 # Icons for windows you cannot see whose app asks for attention, beside the sign
 # for hidden pins (`field.pins.hidden-corner`). See docs/workspaces.md.
 attention:

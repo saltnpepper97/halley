@@ -22,6 +22,7 @@ pub mod launch;
 mod motion;
 pub mod output;
 pub mod overlays;
+pub mod overview;
 pub mod parse;
 mod problem;
 mod reader;
@@ -85,6 +86,7 @@ pub use overlays::{
     NotificationPosition, Notifications, OverlayBorders, OverlayColorMode, Overlays, Palette,
     SystemColorScheme, ZoomIndicator,
 };
+pub use overview::Overview;
 pub use parse::{ParseError, parse_keybinds};
 pub use problem::{Place, Problem};
 pub use rules::{

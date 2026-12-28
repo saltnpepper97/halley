@@ -178,6 +178,7 @@ fn show<D: SessionDriver>(session: &mut Session<D>, name: &str, to: WorkspaceNum
     }
     session.sync_fullscreen_camera(&output, now);
     parking::apply_wants(session, wanted);
+    super::overview::workspace_shown(session, name);
     if let Some(outgoing) = outgoing {
         super::workspace_slide::start(session, &output, outgoing, change, now);
     }

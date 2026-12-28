@@ -4,6 +4,9 @@
 Click the one you want and Halley zooms back in on it. Press `Mod+O` again, or
 Escape, to go back to where you were.
 
+A desktop shell can turn this into an [overview](overview.md) with its own cards around
+the windows.
+
 ## Details
 
 Zoom to fit is the Field itself, zoomed out. Nothing moves and no separate

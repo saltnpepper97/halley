@@ -1,5 +1,6 @@
 use super::{
-    Error, ErrorKind, OutputInfo, Result, ScreenInfo, Snapshot, WindowId, WindowInfo, WorkspaceInfo,
+    Error, ErrorKind, OutputInfo, OverviewInfo, Result, ScreenInfo, Snapshot, WindowId, WindowInfo,
+    WorkspaceInfo,
 };
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,7 @@ pub enum EventTopic {
     Config,
     Workspaces,
     Screen,
+    Overview,
 }
 
 /// One change, as `halleyctl events` prints it.
@@ -64,6 +66,11 @@ pub enum Event {
         sequence: u64,
         screen: ScreenInfo,
     },
+    /// The overview of a monitor set off somewhere or came to rest.
+    OverviewChanged {
+        sequence: u64,
+        overview: OverviewInfo,
+    },
 }
 
 impl Event {
@@ -78,7 +85,8 @@ impl Event {
             | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
             | Self::WorkspacesChanged { sequence, .. }
-            | Self::ScreenChanged { sequence, .. } => *sequence,
+            | Self::ScreenChanged { sequence, .. }
+            | Self::OverviewChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -174,6 +182,10 @@ fn convert_event(v: halley_ipc::ApiEvent) -> Event {
         halley_ipc::ApiEvent::ScreenChanged { sequence, screen } => Event::ScreenChanged {
             sequence,
             screen: screen.into(),
+        },
+        halley_ipc::ApiEvent::OverviewChanged { sequence, overview } => Event::OverviewChanged {
+            sequence,
+            overview: overview.into(),
         },
     }
 }

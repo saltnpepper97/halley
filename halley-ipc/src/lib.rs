@@ -18,11 +18,12 @@ pub use types::{
     CaptureFrameResponse, CaptureRect, CaptureRequest, CaptureSource, CarryRequest,
     ControlDirection, ControlRequest, CursorMetadata, CursorMode, DmabufFormat, DmabufPlane,
     DpmsCommand, EventTopic, HALLEY_API_VERSION, HALLEY_IPC_VERSION, HelloRequest,
-    LocalCaptureMode, LocalCaptureRequest, ModeInfo, MonitorFocusTarget, OutputInfo,
-    OutputsResponse, RegisterDmabufRequest, Request, Response, SOURCE_MONITOR, SOURCE_WINDOW,
-    ScreenInfo, ScreenRect, ScreenWindow, ScreenshotRequest, ScreenshotResponse, ScreenshotTarget,
-    ServerError, ServerErrorKind, ServerInfo, SourceChooserRequest, SourceChooserResponse,
-    StateSnapshot, SubscribeRequest, TilingRequest, VersionInfo, ViewInfo, WindowInfo, WindowKind,
+    LocalCaptureMode, LocalCaptureRequest, Margins, ModeInfo, MonitorFocusTarget, OutputInfo,
+    OutputsResponse, OverviewInfo, OverviewRequest, OverviewRoom, OverviewState,
+    RegisterDmabufRequest, Request, Response, SOURCE_MONITOR, SOURCE_WINDOW, ScreenInfo,
+    ScreenRect, ScreenWindow, ScreenshotRequest, ScreenshotResponse, ScreenshotTarget, ServerError,
+    ServerErrorKind, ServerInfo, SourceChooserRequest, SourceChooserResponse, StateSnapshot,
+    SubscribeRequest, TilingRequest, VersionInfo, ViewInfo, WindowInfo, WindowKind,
     WindowListResponse, WindowMoveDirection, WindowOutputGroup, WindowProtocolFamily,
     WindowRelationInfo, WindowRequest, WindowRole, WindowSelector, WindowState, WorkspaceInfo,
     WorkspaceRequest, WorkspaceTarget, ZoomChange,
@@ -107,12 +108,25 @@ impl Connection {
         })
     }
 
+    /// A way to end this connection while something waits for it.
+    pub fn closer(&self) -> io::Result<Closer> {
+        self.stream.try_clone().map(Closer)
+    }
+
     pub fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.stream.set_read_timeout(timeout)
     }
 
     pub fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.stream.set_write_timeout(timeout)
+    }
+}
+
+pub struct Closer(UnixStream);
+
+impl Closer {
+    pub fn close(self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
 }
 

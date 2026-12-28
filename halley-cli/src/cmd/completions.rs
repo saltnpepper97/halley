@@ -53,6 +53,7 @@ fn rules(mut add: impl FnMut(&str, &str)) {
         ("carry", "pick-up put-down drawer"),
         ("pins", "show hide toggle"),
         ("zoom", "in out reset fit"),
+        ("overview", "open close toggle frame"),
         ("pan", DIRECTIONS),
         ("monitor", "focus transfer"),
         ("events", ""),

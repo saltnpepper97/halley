@@ -8,6 +8,7 @@ pub(super) const TOPICS: &[(&str, EventTopic)] = &[
     ("config", EventTopic::Config),
     ("geometry", EventTopic::WindowGeometry),
     ("screen", EventTopic::Screen),
+    ("overview", EventTopic::Overview),
 ];
 
 pub(super) fn parse(args: &[String]) -> Result<Action, String> {
@@ -26,10 +27,15 @@ pub(super) fn parse(args: &[String]) -> Result<Action, String> {
         }
     }
     if topics.is_empty() {
-        // These change with every frame of a move, so they are only sent when
-        // asked for.
+        // The first two change with every frame of a move, and a Halley from before the
+        // last would refuse them all, so they are only sent when asked for.
         topics.extend(TOPICS.iter().map(|(_, topic)| *topic));
-        topics.retain(|topic| !matches!(topic, EventTopic::WindowGeometry | EventTopic::Screen));
+        topics.retain(|topic| {
+            !matches!(
+                topic,
+                EventTopic::WindowGeometry | EventTopic::Screen | EventTopic::Overview
+            )
+        });
     }
     Ok(Action::Events(topics))
 }

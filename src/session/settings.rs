@@ -19,6 +19,7 @@ pub struct RuntimeSettings {
     pub decay: halley_config::Decay,
     pub alt_tab: halley_config::AltTab,
     pub attention: halley_config::Attention,
+    pub overview: halley_config::Overview,
     pub browse: halley_config::Browse,
     pub carry: halley_config::Carry,
     pub tiling: halley_config::Tiling,
@@ -57,6 +58,7 @@ impl RuntimeSettings {
             decay: config.decay,
             alt_tab: config.alt_tab,
             attention: config.attention.clone(),
+            overview: config.overview,
             browse: config.browse.clone(),
             carry: config.carry.clone(),
             tiling: config.tiling.clone(),
@@ -77,6 +79,7 @@ impl RuntimeSettings {
             || self.field.pins != config.field.pins
             || self.decay != config.decay
             || self.attention != config.attention
+            || self.overview != config.overview
             || self.browse != config.browse
             || self.carry != config.carry
             || self.tiling != config.tiling
@@ -99,6 +102,7 @@ impl RuntimeSettings {
         self.decay = config.decay;
         self.alt_tab = config.alt_tab;
         self.attention = config.attention.clone();
+        self.overview = config.overview;
         self.browse = config.browse.clone();
         self.carry = config.carry.clone();
         self.tiling = config.tiling.clone();

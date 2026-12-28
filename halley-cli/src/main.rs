@@ -118,6 +118,8 @@ fn main() -> ExitCode {
             Topic::Browse => help::BROWSE_HELP,
             Topic::Carry => help::CARRY_HELP,
         }),
+        Ok(Action::OverviewFrame) => with_client(cmd::overview::frame),
+        Ok(Action::OverviewHelp) => show(help::OVERVIEW_HELP),
         Ok(Action::WindowTransfer(direction)) => with_client(|client| {
             client.transfer_window(direction)?;
             Ok(ExitCode::SUCCESS)

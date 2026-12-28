@@ -245,6 +245,7 @@ halleyctl portal status
 - [Field behavior, maximize, zoom, and close succession](docs/field.md)
 - [Controlling windows with `halleyctl window`](docs/window-control.md)
 - [Zoom to fit](docs/zoom-fit.md)
+- [Overview](docs/overview.md)
 - [Browse](docs/browse.md)
 - [Carry](docs/carry.md)
 - [Tiling](docs/tiling.md)

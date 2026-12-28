@@ -140,6 +140,15 @@ impl ReplySender {
             .map_err(|err| Box::new(err.0.response))
     }
 
+    /// Agree, and keep the connection for as long as the other end of `stream` lives.
+    fn hold(self, stream: mpsc::Receiver<halley_ipc::Response>) {
+        let _ = self.0.send(ReplyFrame {
+            response: halley_ipc::Response::Ack,
+            fds: Vec::new(),
+            stream: Some(stream),
+        });
+    }
+
     pub fn subscribe(
         self,
         snapshot: halley_ipc::StateSnapshot,
@@ -270,6 +279,7 @@ struct ApiSubscriber {
 #[derive(Default)]
 pub struct ApiSubscriptions {
     previous: Option<halley_ipc::StateSnapshot>,
+    overviews: Vec<halley_ipc::OverviewInfo>,
     subscribers: Vec<ApiSubscriber>,
 }
 
@@ -283,23 +293,57 @@ impl ApiSubscriptions {
         client_id: u64,
         topics: Vec<halley_ipc::EventTopic>,
         snapshot: halley_ipc::StateSnapshot,
+        overviews: Vec<halley_ipc::OverviewInfo>,
     ) -> mpsc::Receiver<halley_ipc::Response> {
         self.previous = Some(snapshot);
+        self.overviews = overviews;
         let (sender, receiver) = mpsc::sync_channel(256);
-        self.subscribers.push(ApiSubscriber {
+        let mut subscriber = ApiSubscriber {
             client_id,
             topics: topics.into_iter().collect(),
             sender,
             sequence: 0,
-        });
+        };
+        // Not in the snapshot, which older clients could no longer read.
+        if subscriber
+            .topics
+            .contains(&halley_ipc::EventTopic::Overview)
+        {
+            for overview in &self.overviews {
+                subscriber.sequence += 1;
+                let _ = subscriber.sender.try_send(halley_ipc::Response::Event(
+                    halley_ipc::ApiEvent::OverviewChanged {
+                        sequence: subscriber.sequence,
+                        overview: overview.clone(),
+                    },
+                ));
+            }
+        }
+        self.subscribers.push(subscriber);
         receiver
     }
 
-    fn publish(&mut self, snapshot: halley_ipc::StateSnapshot) {
+    fn publish(
+        &mut self,
+        snapshot: halley_ipc::StateSnapshot,
+        overviews: Vec<halley_ipc::OverviewInfo>,
+    ) {
         let Some(previous) = self.previous.replace(snapshot.clone()) else {
             return;
         };
-        let changes = api_changes(&previous, &snapshot);
+        let mut changes = api_changes(&previous, &snapshot);
+        for overview in &overviews {
+            if !self.overviews.contains(overview) {
+                changes.push((
+                    halley_ipc::EventTopic::Overview,
+                    halley_ipc::ApiEvent::OverviewChanged {
+                        sequence: 0,
+                        overview: overview.clone(),
+                    },
+                ));
+            }
+        }
+        self.overviews = overviews;
         self.subscribers.retain_mut(|subscriber| {
             for (topic, event) in &changes {
                 if !subscriber.topics.contains(topic) {
@@ -367,6 +411,9 @@ fn event_with_sequence(event: halley_ipc::ApiEvent, sequence: u64) -> halley_ipc
             workspaces,
         },
         ApiEvent::ScreenChanged { screen, .. } => ApiEvent::ScreenChanged { sequence, screen },
+        ApiEvent::OverviewChanged { overview, .. } => {
+            ApiEvent::OverviewChanged { sequence, overview }
+        }
     }
 }
 
@@ -625,10 +672,12 @@ pub fn handle_request<D: crate::session::SessionDriver>(
         }
         publish_api_events(app);
         let snapshot = api_snapshot(app);
+        let overviews = crate::session::overview::infos(app);
         let stream = app.api_subscriptions.subscribe(
             client_id,
             subscription.topics.clone(),
             snapshot.clone(),
+            overviews,
         );
         let _ = reply.subscribe(snapshot, stream);
         return;
@@ -792,6 +841,7 @@ pub fn handle_request<D: crate::session::SessionDriver>(
                         "browse-v1".into(),
                         "carry-v1".into(),
                         "screen-v1".into(),
+                        "overview-v1".into(),
                     ],
                 })
             }
@@ -829,6 +879,15 @@ pub fn handle_request<D: crate::session::SessionDriver>(
         halley_ipc::Request::Tiling(request) => crate::session::commands::tiling(app, request),
         halley_ipc::Request::Browse(request) => crate::session::commands::browse(app, request),
         halley_ipc::Request::Carry(request) => crate::session::commands::carry(app, request),
+        halley_ipc::Request::Overview(halley_ipc::OverviewRequest::Set { open }) => {
+            crate::session::commands::overview(app, open)
+        }
+        halley_ipc::Request::Overview(halley_ipc::OverviewRequest::Frame(room)) => {
+            let (hold, stream) = mpsc::sync_channel(1);
+            crate::session::overview::ask(app, client_id, room, hold);
+            reply.hold(stream);
+            return;
+        }
     };
     let _ = reply.send(response, Vec::new());
 }
@@ -986,7 +1045,8 @@ pub fn publish_api_events<D: crate::session::SessionDriver>(app: &mut crate::ses
         return;
     }
     let snapshot = api_snapshot(app);
-    app.api_subscriptions.publish(snapshot);
+    let overviews = crate::session::overview::infos(app);
+    app.api_subscriptions.publish(snapshot, overviews);
 }
 
 pub fn publish_config_reload<D: crate::session::SessionDriver>(

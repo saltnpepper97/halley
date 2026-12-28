@@ -9,6 +9,7 @@ pub struct ShellState {
     pub(crate) browse: super::browse::BrowseState,
     pub(crate) carry: super::carry::CarryState,
     pub(crate) focus_cycle: super::focus_cycle::FocusCycleState,
+    pub(crate) overview: super::overview::OverviewState,
     pub(crate) pins: super::pins::PinState,
     pub(crate) tiling: super::tiling::TilingState,
 }
@@ -28,6 +29,7 @@ impl ShellState {
             browse: super::browse::BrowseState::default(),
             carry: super::carry::CarryState::default(),
             focus_cycle: super::focus_cycle::FocusCycleState::default(),
+            overview: super::overview::OverviewState::default(),
             pins: super::pins::PinState::default(),
             tiling: super::tiling::TilingState::default(),
         }

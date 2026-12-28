@@ -251,6 +251,8 @@ impl FullscreenPresentation {
 pub struct FullscreenManager {
     animations: Animations,
     windows: HashMap<WlSurface, FullscreenWindow>,
+    /// Monitors that show their panels over a fullscreen window.
+    panels_shown: std::collections::HashSet<String>,
 }
 
 pub(crate) struct WindowReassignment {
@@ -264,6 +266,7 @@ impl FullscreenManager {
         Self {
             animations,
             windows: HashMap::new(),
+            panels_shown: std::collections::HashSet::new(),
         }
     }
 

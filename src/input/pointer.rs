@@ -59,6 +59,7 @@ pub struct PointerRoutingContext<'a> {
     pub primary: &'a Output,
     pub fullscreen: &'a crate::wayland::fullscreen::FullscreenManager,
     pub maximize: &'a crate::presentation::maximize::FieldMaximizeManager,
+    pub overview: &'a crate::shell::overview::OverviewState,
     pub decorations: &'a halley_config::Decorations,
     pub font: &'a halley_config::Font,
     pub focused: Option<&'a WlSurface>,
@@ -319,7 +320,11 @@ pub fn route_to_client(
 
     // Window popup trees occupy the plane immediately below overlay surfaces
     // and above Layer::Top. Route them in the same order in which they render.
-    if let Some(route) = window_under(&context, output, output_local, WindowHitKind::Popup) {
+    // In the overview the windows are drawn elsewhere, and get no input.
+    let shrunk = context.overview.covers(&output.name());
+    if !shrunk
+        && let Some(route) = window_under(&context, output, output_local, WindowHitKind::Popup)
+    {
         return Some(route);
     }
 
@@ -334,6 +339,16 @@ pub fn route_to_client(
             location: screen_location,
             focus: Some(focus),
             target: PointerTarget::Layer(layer),
+            visual_geometry: None,
+        });
+    }
+
+    if shrunk {
+        return Some(PointerRoute {
+            output: output.clone(),
+            location: screen_location,
+            focus: None,
+            target: PointerTarget::Background,
             visual_geometry: None,
         });
     }
@@ -369,6 +384,20 @@ pub fn route_to_client(
         target: PointerTarget::Background,
         visual_geometry: None,
     })
+}
+
+/// The window at a place on an output's desktop, wherever that desktop is drawn.
+pub(crate) fn window_at(
+    context: PointerRoutingContext<'_>,
+    output: &Output,
+    place: Point<f64, Logical>,
+) -> Option<Window> {
+    let route = window_under(&context, output, place, WindowHitKind::Popup)
+        .or_else(|| window_under(&context, output, place, WindowHitKind::Any))?;
+    match route.target {
+        PointerTarget::Window(window) | PointerTarget::Decoration { window, .. } => Some(window),
+        _ => None,
+    }
 }
 
 fn layer_under(

@@ -125,6 +125,27 @@ pub(crate) fn zoom<D: SessionDriver>(
     })
 }
 
+/// Open or close the overview, or whichever it is not.
+pub(crate) fn overview<D: SessionDriver>(session: &mut Session<D>, open: Option<bool>) -> Response {
+    answer(session, |session| {
+        let showing = super::overview::showing(session);
+        let open = open.unwrap_or(!showing);
+        if open == showing {
+            return Ok(());
+        }
+        let done = if open {
+            super::overview::open(session)
+        } else {
+            super::overview::close(session)
+        };
+        if done {
+            Ok(())
+        } else {
+            Err(refused("there is nothing to show"))
+        }
+    })
+}
+
 pub(crate) fn tiling<D: SessionDriver>(
     session: &mut Session<D>,
     request: TilingRequest,

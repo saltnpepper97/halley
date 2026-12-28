@@ -179,6 +179,25 @@ impl AnimationMotion {
         Self::Easing(EasingMotion { duration_ms, curve })
     }
 
+    /// The curve as control points, for a program that moves something along. Those
+    /// that are not one cubic curve are given as near as can be, and a spring has
+    /// none.
+    pub fn control_points(self) -> Option<CubicBezier> {
+        const THIRD: f64 = 1.0 / 3.0;
+        let Self::Easing(easing) = self else {
+            return None;
+        };
+        Some(match easing.curve {
+            AnimationCurve::Linear => CubicBezier(THIRD, THIRD, 2.0 * THIRD, 2.0 * THIRD),
+            AnimationCurve::EaseOutQuad => CubicBezier(THIRD, 2.0 * THIRD, 2.0 * THIRD, 1.0),
+            AnimationCurve::EaseOutCubic => CubicBezier(THIRD, 1.0, 2.0 * THIRD, 1.0),
+            AnimationCurve::Elastic => CubicBezier(THIRD, 4.42 * THIRD, 2.0 * THIRD, 1.0),
+            AnimationCurve::EaseInOutCubic => CubicBezier(0.65, 0.0, 0.35, 1.0),
+            AnimationCurve::EaseOutExpo => CubicBezier(0.16, 1.0, 0.3, 1.0),
+            AnimationCurve::Bezier(bezier) => bezier,
+        })
+    }
+
     pub fn is_immediate(self) -> bool {
         matches!(self, Self::Easing(easing) if easing.duration_ms == 0)
     }

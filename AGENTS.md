@@ -127,6 +127,17 @@ update this section in the same branch so it always describes Halley as it is.
 - **Units and pins:** Windows move with their dialogs, by the same rules as Carry
   (`session::travel`). Pinned windows cannot be brought, only gone to.
 
+### Overview
+- **Only with a shell:** The desktop shrinks into a frame only while a shell asks for it,
+  any shell. Without one, or once it is gone, Mod+O is zoom to fit and nothing else.
+- **Who draws what:** Halley draws the desktop and the space around it, the shell its
+  cards. The shell only says how much room they need. The key stays Halley's.
+- **Only a picture:** The finished desktop is drawn smaller, wallpaper included. Windows,
+  the view and apps are not told, so it works the same over tiled, maximized and
+  fullscreen windows, which stay as they are.
+- **Going back:** A window clicked is gone to. Anywhere else, Escape or the key goes back.
+  Switching workspaces stays in it.
+
 ### Tiling
 - **A mode of one workspace:** The user turns it on and off. On, it takes the
   windows they can see; off, every window goes back to its floating size and

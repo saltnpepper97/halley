@@ -60,6 +60,7 @@ pub enum Request {
     Tiling(TilingRequest),
     Browse(BrowseRequest),
     Carry(CarryRequest),
+    Overview(OverviewRequest),
 }
 
 /// The compositor's reply to a `Request`.
@@ -134,6 +135,7 @@ pub enum EventTopic {
     Config,
     Workspaces,
     Screen,
+    Overview,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,6 +241,11 @@ pub enum ApiEvent {
         sequence: u64,
         screen: ScreenInfo,
     },
+    /// The overview of a monitor set off somewhere or came to rest.
+    OverviewChanged {
+        sequence: u64,
+        overview: OverviewInfo,
+    },
 }
 
 impl ApiEvent {
@@ -253,7 +260,8 @@ impl ApiEvent {
             | Self::WindowRemoved { sequence, .. }
             | Self::ConfigReloaded { sequence, .. }
             | Self::WorkspacesChanged { sequence, .. }
-            | Self::ScreenChanged { sequence, .. } => *sequence,
+            | Self::ScreenChanged { sequence, .. }
+            | Self::OverviewChanged { sequence, .. } => *sequence,
         }
     }
 }
@@ -512,6 +520,52 @@ pub enum ZoomChange {
     Reset,
     /// Show every window of the workspace, or go back.
     Fit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OverviewRequest {
+    /// Open or close it, or whichever it is not.
+    Set { open: Option<bool> },
+    /// Have the desktop shrink into a frame, with this room around it, for as long as
+    /// this connection lasts. The newest one counts.
+    Frame(OverviewRoom),
+}
+
+/// The room to keep free around the frame, in logical pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Margins {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverviewRoom {
+    pub margins: Margins,
+    /// Monitors with margins of their own, by name.
+    pub outputs: Vec<(String, Margins)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OverviewState {
+    Closed,
+    Opening,
+    Open,
+    Closing,
+}
+
+/// Where the desktop of a monitor is in the overview, or is going.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OverviewInfo {
+    pub output: String,
+    pub state: OverviewState,
+    /// Where the desktop will be once it is at rest. All of the monitor when closed.
+    pub frame: ScreenRect,
+    /// How long it takes to get there, from when it set off. 0 is at once.
+    pub duration_ms: u32,
+    /// The control points of its curve, as in CSS. `None` for a spring.
+    pub curve: Option<[f64; 4]>,
 }
 
 /// A workspace of an output, by its number from 1 or by its name.

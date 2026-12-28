@@ -3,6 +3,7 @@ mod capture;
 pub mod completions;
 mod control;
 mod events;
+pub mod overview;
 pub mod portal;
 mod window;
 mod workspace;
@@ -46,6 +47,8 @@ pub enum Action {
         request: Box<halley_ipc::Request>,
     },
     ActHelp(Topic),
+    OverviewFrame,
+    OverviewHelp,
     MonitorFocus(MonitorTarget),
     WindowTransfer(crate::api::Direction),
     PanField(crate::api::Direction),
@@ -104,6 +107,7 @@ pub fn parse(args: &[String]) -> Result<Action, String> {
         Some("workspace") => return workspace::parse(&args[1..]),
         Some("zoom") => return act::zoom(&args[1..]),
         Some("pins") => return act::pins(&args[1..]),
+        Some("overview") => return overview::parse(&args[1..]),
         Some("tiling") => return act::tiling(&args[1..]),
         Some("browse") => return act::browse(&args[1..]),
         Some("carry") => return act::carry(&args[1..]),

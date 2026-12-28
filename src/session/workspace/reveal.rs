@@ -175,6 +175,7 @@ fn focus_navigation_window<D: SessionDriver>(
     if !record.shown() {
         return false;
     }
+    super::overview::step_aside(session);
     if super::tiling::out_of_reach(session, &record) && super::browse::come_here(session, id) {
         return true;
     }
@@ -278,6 +279,7 @@ pub(crate) fn focus_or_reveal_window<D: SessionDriver>(
     if !record.shown() {
         return false;
     }
+    super::overview::step_aside(session);
     if super::tiling::out_of_reach(session, &record) && super::browse::come_here(session, id) {
         return true;
     }

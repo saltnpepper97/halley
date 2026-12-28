@@ -216,6 +216,27 @@ pub struct ScreenWindow {
     pub height: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OverviewState {
+    Closed,
+    Opening,
+    Open,
+    Closing,
+}
+
+/// Where the desktop of a monitor is in the overview, or is going.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OverviewInfo {
+    pub output: String,
+    pub state: OverviewState,
+    /// Where the desktop will be once it is at rest.
+    pub frame: ScreenRect,
+    pub duration_ms: u32,
+    /// The control points of the curve it moves along, as in CSS.
+    pub curve: Option<[f64; 4]>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModeInfo {
     pub width: i32,
@@ -383,6 +404,28 @@ impl From<halley_ipc::WindowInfo> for WindowInfo {
                 width: rect.width,
                 height: rect.height,
             }),
+        }
+    }
+}
+
+impl From<halley_ipc::OverviewInfo> for OverviewInfo {
+    fn from(v: halley_ipc::OverviewInfo) -> Self {
+        Self {
+            output: v.output,
+            state: match v.state {
+                halley_ipc::OverviewState::Closed => OverviewState::Closed,
+                halley_ipc::OverviewState::Opening => OverviewState::Opening,
+                halley_ipc::OverviewState::Open => OverviewState::Open,
+                halley_ipc::OverviewState::Closing => OverviewState::Closing,
+            },
+            frame: ScreenRect {
+                x: v.frame.x,
+                y: v.frame.y,
+                width: v.frame.width,
+                height: v.frame.height,
+            },
+            duration_ms: v.duration_ms,
+            curve: v.curve,
         }
     }
 }

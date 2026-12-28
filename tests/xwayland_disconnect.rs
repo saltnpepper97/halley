@@ -72,6 +72,8 @@ mod offscreen_pointer;
 mod output_management;
 #[path = "support/output_origin.rs"]
 mod output_origin;
+#[path = "support/overview.rs"]
+mod overview;
 #[path = "support/pins.rs"]
 mod pins;
 #[path = "support/pointer_warp.rs"]

@@ -14,6 +14,7 @@ Commands:
   carry          Pick up windows and put them down somewhere else
   pins           Show or hide the pinned windows
   zoom           Zoom the selected Field: in|out|reset|fit
+  overview       See every window at once: open|close|toggle|frame
   pan            Pan the selected Field: left|right|up|down
   monitor        Focus a monitor or transfer the selected Field window
   events         Print changes as they happen, one JSON object a line
@@ -171,6 +172,22 @@ Usage:
 fit zooms every monitor out to show all its windows, or goes back.
 ";
 
+pub const OVERVIEW_HELP: &str = "\
+Usage:
+  halleyctl overview open|close|toggle
+  halleyctl overview frame
+
+open zooms out to show all windows, like Mod+O. While a shell runs `frame`, the
+desktop also shrinks into a frame with room around it for the shell's cards.
+
+frame reads the room to keep free from standard input, in logical pixels, one
+JSON object a line, and each line replaces the one before:
+  {\"margins\":{\"top\":96,\"right\":408,\"bottom\":96,\"left\":408},
+   \"outputs\":{\"DP-2\":{\"left\":300,\"right\":300}}}
+
+It lasts until the input ends or the command is stopped.
+";
+
 pub const EVENTS_HELP: &str = "\
 Usage:
   halleyctl events [TOPIC...]
@@ -179,10 +196,10 @@ Prints one JSON object a line until Halley stops or the reader goes away. The
 first is a `snapshot` of everything, and each one after it is a change.
 
 Topics:
-  workspaces, windows, outputs, config, geometry, screen
+  workspaces, windows, outputs, config, geometry, screen, overview
 
-Without a topic, all of them but geometry and screen, which change with every
-frame while something moves.
+Without a topic, all of them but overview, and geometry and screen, which change
+with every frame while something moves.
 ";
 
 pub const WORKSPACE_HELP: &str = "\

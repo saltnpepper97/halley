@@ -65,9 +65,20 @@ impl FullscreenManager {
     }
 
     pub fn covers_top(&self, _focused: Option<&WlSurface>, output: &Output, now: Duration) -> bool {
-        self.windows.values().any(|entry| {
-            entry_owns_output_presentation(entry) && entry_covers_top(entry, &output.name(), now)
-        })
+        let name = output.name();
+        !self.panels_shown.contains(&name)
+            && self.windows.values().any(|entry| {
+                entry_owns_output_presentation(entry) && entry_covers_top(entry, &name, now)
+            })
+    }
+
+    /// Show the panels of a monitor even over a fullscreen window, or no longer.
+    pub(crate) fn show_panels(&mut self, output: &str, shown: bool) {
+        if shown {
+            self.panels_shown.insert(output.to_string());
+        } else {
+            self.panels_shown.remove(output);
+        }
     }
 
     pub fn is_animating_on_output(&self, output: &Output, now: Duration) -> bool {

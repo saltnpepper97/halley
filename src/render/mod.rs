@@ -14,6 +14,7 @@ pub mod rescale;
 pub mod resize;
 pub mod resources;
 pub mod scene;
+pub mod shrink;
 pub mod text;
 pub mod titlebar;
 pub mod ui;
@@ -222,6 +223,7 @@ pub struct OverlayContext<'a> {
     pub attention: &'a crate::shell::attention::AttentionState,
     pub browse: &'a crate::shell::browse::BrowseState,
     pub carry: &'a crate::shell::carry::CarryState,
+    pub overview: &'a crate::shell::overview::OverviewState,
     pub tiling: &'a crate::shell::tiling::TilingState,
     pub overlays: &'a crate::shell::overlay::OverlayManager,
     pub overlay_config: &'a halley_config::Overlays,
@@ -234,6 +236,7 @@ pub struct VisualContext<'a> {
     pub decay: &'a halley_config::Decay,
     pub browse: &'a halley_config::Browse,
     pub carry: &'a halley_config::Carry,
+    pub overview: &'a halley_config::Overview,
     pub tiling: &'a halley_config::Tiling,
     pub font: &'a halley_config::Font,
     pub debug: halley_config::Debug,

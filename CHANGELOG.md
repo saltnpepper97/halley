@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Let a desktop shell turn `Mod+O` into an overview: the desktop shrinks into a frame,
+  and the shell puts its cards around it. Without such a shell `Mod+O` stays as it is.
+  `overview:` sets the look, and `halleyctl overview` and `halleyctl events overview`
+  are there for shells. See `docs/overview.md`.
 - Tell bars and launchers which monitor is in use, with `focused` in `halleyctl
   outputs --json` and `halleyctl events outputs`, and the order windows were used in,
   with `last_focus` in `halleyctl window list --json`. See `docs/scripting.md`.

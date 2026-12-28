@@ -428,6 +428,7 @@ fn cursor_position<D: SessionDriver>(
                     primary: session.driver.primary_output(),
                     fullscreen: &session.fullscreen,
                     maximize: &session.maximize,
+                    overview: &session.shell.overview,
                     decorations: &session.settings.decorations,
                     font: &session.settings.font,
                     focused: session.wayland.focused_window.as_ref(),
