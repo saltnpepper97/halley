@@ -21,6 +21,13 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Let a window glide while you hold a key such as `Mod+Shift+Left`, and take the view
+  along at the edge of the monitor. It went step by step and out of sight. The new
+  `key-move` under `field:` has the speed and turns either off.
+- Scroll the Field sooner, faster and more smoothly when you drag a window against the
+  edge of a monitor with `Mod+Shift`. It waited 450 ms and then crept at 240 pixels
+  per second; now it waits 150 ms and speeds up to 1400. `ramp-ms` under `edge-pan:`
+  is how long that takes.
 - Give apps such as Steam a tile even if it is smaller than the size they ask for.
   They floated instead. They still get that size while there is room, and are cut
   off at the edges of the tile otherwise.

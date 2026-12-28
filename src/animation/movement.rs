@@ -85,6 +85,17 @@ impl WindowAnimations {
         self.moving.get(surface)?.rect(now, current)
     }
 
+    /// How fast a window is moving, in pixels per second.
+    pub fn movement_velocity(&self, surface: &WlSurface, now: Duration) -> Option<(f64, f64)> {
+        let velocity = self
+            .moving
+            .get(surface)
+            .filter(|timeline| !timeline.finished(now))?
+            .geometry
+            .velocity_at(now);
+        Some((velocity.x, velocity.y))
+    }
+
     pub fn is_moving(&self, surface: &WlSurface, now: Duration) -> bool {
         self.moving.get(surface).is_some_and(|t| !t.finished(now))
     }

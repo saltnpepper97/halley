@@ -561,11 +561,24 @@ field:
   min-window-height 72
 
   # Dragging a window against the edge of a monitor scrolls the Field once the
-  # window has pressed there for the delay. Speed is in screen pixels per second.
+  # window has pressed there for the delay. Speed is in screen pixels per second,
+  # and the ramp is how long it takes to get that fast.
   edge-pan:
     enabled true
-    delay-ms 450
-    speed 240.0
+    delay-ms 150
+    speed 1400.0
+    ramp-ms 500
+  end
+
+  # Moving a window with the keyboard. A press goes one `move-step`. Held for the
+  # delay, the window glides until you let go, with a ramp at both ends. With
+  # `follow`, the view goes along once the window reaches the edge of the monitor.
+  key-move:
+    follow true
+    glide true
+    delay-ms 200
+    speed 1400.0
+    ramp-ms 120
   end
 
   # Zoom to fit (Mod+O): the screen pixels kept clear around the windows, and

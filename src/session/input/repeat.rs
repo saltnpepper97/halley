@@ -8,7 +8,7 @@ use smithay::output::Output;
 
 use super::{Session, SessionDriver};
 use crate::input::keybinds::ResolvedBind;
-use crate::session::browse;
+use crate::session::{browse, key_move};
 
 /// What a held key does again and again.
 #[derive(Clone)]
@@ -57,6 +57,13 @@ impl Tracker {
             interval: repeat_interval(rate),
         });
         Some((generation, Duration::from_millis(delay_ms.max(0) as u64)))
+    }
+
+    /// Whether the key of this action is still down.
+    fn holds(&self, action: &halley_config::Action) -> bool {
+        self.active.as_ref().is_some_and(
+            |active| matches!(&active.held, Held::Bind(bind) if bind.action == *action),
+        )
     }
 
     fn cancel(&mut self) {
@@ -157,6 +164,10 @@ impl<D: SessionDriver> Policy<D> {
         self.cancel_timer();
     }
 
+    pub fn holds(&self, action: &halley_config::Action) -> bool {
+        self.tracker.holds(action)
+    }
+
     fn cancel_timer(&mut self) {
         if let Some(token) = self.timer.take() {
             self.loop_handle.remove(token);
@@ -192,6 +203,9 @@ fn repeat_tick<D: SessionDriver>(session: &mut Session<D>, generation: u64) -> T
             return TimeoutAction::ToDuration(interval);
         }
     };
+    if key_move::hold(session, &action) {
+        return TimeoutAction::ToDuration(key_move::CHECK);
+    }
     let Some(socket_name) = session.wayland_display.clone() else {
         session.key_repeat.tracker.cancel();
         session.key_repeat.timer = None;
@@ -322,8 +336,12 @@ mod tests {
         let (second, _) = tracker
             .start(Keycode::new(113), bind(true), 500, 30)
             .unwrap();
+        let action = |direction| Action::MoveWindow(direction);
+        assert!(tracker.holds(&action(halley_config::Direction::Left)));
+        assert!(!tracker.holds(&action(halley_config::Direction::Right)));
         assert!(!tracker.release(Keycode::new(114)));
         assert!(tracker.release(Keycode::new(113)));
+        assert!(!tracker.holds(&action(halley_config::Direction::Left)));
         assert!(
             tracker
                 .tick(

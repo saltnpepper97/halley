@@ -326,10 +326,14 @@ pub(super) fn handle<D, B>(
                 pointer_output.as_deref(),
                 actions::DispatchOrigin::Keyboard,
             );
+            let delay = crate::session::key_move::delay(session, &bind.action)
+                .map_or(session.settings.input.repeat_delay, |delay| {
+                    delay.as_millis() as i32
+                });
             session.key_repeat.start(
                 keycode,
                 super::repeat::Held::Bind(bind),
-                session.settings.input.repeat_delay,
+                delay,
                 session.settings.input.repeat_rate,
             );
         }

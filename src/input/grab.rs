@@ -8,36 +8,77 @@ use smithay::utils::{Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::seat::WaylandFocus;
 use std::time::Duration;
 
+/// A dragged window pressing against the edge of its monitor. Both directions
+/// count on their own, so sliding into a corner does not start over.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowEdgePan {
     pub output: String,
     pub contact: Vec2,
-    pub contact_since: Option<Duration>,
+    /// Since when, for each direction.
+    since: (Option<Duration>, Option<Duration>),
+    /// What is left of the last whole Field unit.
+    rest: Vec2,
     pub last_tick: Duration,
 }
 
 impl WindowEdgePan {
     pub fn new(output: String, now: Duration) -> Self {
+        let still = Vec2 { x: 0.0, y: 0.0 };
         Self {
             output,
-            contact: Vec2 { x: 0.0, y: 0.0 },
-            contact_since: None,
+            contact: still,
+            since: (None, None),
+            rest: still,
             last_tick: now,
         }
     }
 
     pub fn update_contact(&mut self, contact: Vec2, now: Duration) {
-        if self.contact != contact {
-            self.contact = contact;
-            self.contact_since = (contact.x != 0.0 || contact.y != 0.0).then_some(now);
-        } else if contact.x == 0.0 && contact.y == 0.0 {
-            self.contact_since = None;
-        }
+        let update = |before: f32, contact: f32, since: &mut Option<Duration>, rest: &mut f32| {
+            if before != contact {
+                *since = (contact != 0.0).then_some(now);
+                *rest = 0.0;
+            }
+        };
+        let before = self.contact;
+        update(before.x, contact.x, &mut self.since.0, &mut self.rest.x);
+        update(before.y, contact.y, &mut self.since.1, &mut self.rest.y);
+        self.contact = contact;
     }
 
-    pub fn ready(&self, now: Duration, delay: Duration) -> bool {
-        self.contact_since
-            .is_some_and(|started| now.saturating_sub(started) >= delay)
+    /// How far the view goes in the `time` until `now`, in whole Field units so
+    /// that the window stays still on screen. It waits for `delay`, and then
+    /// takes `ramp` to get to `speed`.
+    pub fn advance(
+        &mut self,
+        now: Duration,
+        time: Duration,
+        delay: Duration,
+        ramp: Duration,
+        speed: f32,
+    ) -> Vec2 {
+        let way = |contact: f32, since: Option<Duration>, rest: &mut f32| {
+            let Some(pressed) = since
+                .map(|since| now.saturating_sub(since))
+                .filter(|pressed| *pressed >= delay)
+            else {
+                return 0.0;
+            };
+            let share = if ramp.is_zero() {
+                1.0
+            } else {
+                ((pressed - delay).as_secs_f32() / ramp.as_secs_f32()).min(1.0)
+            };
+            // Easing in and out of the ramp.
+            let share = share * share * (3.0 - 2.0 * share);
+            let way = contact * speed * share * time.as_secs_f32() + *rest;
+            *rest = way.fract();
+            way.trunc()
+        };
+        Vec2 {
+            x: way(self.contact.x, self.since.0, &mut self.rest.x),
+            y: way(self.contact.y, self.since.1, &mut self.rest.y),
+        }
     }
 }
 
@@ -890,22 +931,45 @@ mod tests {
     }
 
     #[test]
-    fn window_edge_pan_waits_for_dwell_and_resets_on_direction_change() {
-        const DELAY: Duration = Duration::from_millis(450);
+    fn window_edge_pan_waits_and_then_gets_up_to_speed() {
+        const DELAY: Duration = Duration::from_millis(150);
+        const RAMP: Duration = Duration::from_millis(500);
+        const FRAME: Duration = Duration::from_millis(10);
         let start = Duration::from_secs(5);
+        let contact = |x, y| Vec2 { x, y };
         let mut pan = WindowEdgePan::new("DP-1".into(), start);
-        pan.update_contact(Vec2 { x: 1.0, y: 0.0 }, start);
-        assert!(!pan.ready(start + DELAY - Duration::from_millis(1), DELAY));
-        assert!(pan.ready(start + DELAY, DELAY));
+        let go =
+            |pan: &mut WindowEdgePan, after| pan.advance(start + after, FRAME, DELAY, RAMP, 1000.0);
+        pan.update_contact(contact(1.0, 0.0), start);
+        assert_eq!(go(&mut pan, DELAY - FRAME), contact(0.0, 0.0));
+        let slow = go(&mut pan, DELAY + RAMP / 2);
+        assert_eq!(slow, contact(5.0, 0.0));
+        assert_eq!(go(&mut pan, DELAY + RAMP), contact(10.0, 0.0));
 
-        let changed = start + Duration::from_secs(1);
-        pan.update_contact(Vec2 { x: -1.0, y: 0.0 }, changed);
-        assert!(!pan.ready(changed, DELAY));
-        assert!(pan.ready(changed + DELAY, DELAY));
+        // Sliding into the corner keeps the speed it has.
+        pan.update_contact(contact(1.0, -1.0), start + DELAY + RAMP);
+        assert_eq!(go(&mut pan, DELAY + RAMP + FRAME), contact(10.0, 0.0));
+        assert_eq!(go(&mut pan, (DELAY + RAMP) * 2), contact(10.0, -10.0));
 
-        pan.update_contact(Vec2 { x: 0.0, y: 0.0 }, changed + Duration::from_secs(1));
-        assert_eq!(pan.contact_since, None);
-        assert!(!pan.ready(changed + Duration::from_secs(2), DELAY));
+        // The other way, or away from the edge, starts over.
+        pan.update_contact(contact(-1.0, 0.0), start + (DELAY + RAMP) * 2);
+        assert_eq!(go(&mut pan, (DELAY + RAMP) * 2 + FRAME), contact(0.0, 0.0));
+        pan.update_contact(contact(0.0, 0.0), start + (DELAY + RAMP) * 3);
+        assert_eq!(go(&mut pan, (DELAY + RAMP) * 5), contact(0.0, 0.0));
+    }
+
+    #[test]
+    fn window_edge_pan_loses_nothing_between_whole_units() {
+        let mut pan = WindowEdgePan::new("DP-1".into(), Duration::ZERO);
+        pan.update_contact(Vec2 { x: -1.0, y: 0.0 }, Duration::ZERO);
+        let frame = Duration::from_secs(1) / 240;
+        let way: f32 = (1..=240)
+            .map(|at| {
+                pan.advance(frame * at, frame, Duration::ZERO, Duration::ZERO, 100.0)
+                    .x
+            })
+            .sum();
+        assert!((-100.0..=-99.0).contains(&way), "{way}");
     }
 
     #[test]

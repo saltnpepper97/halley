@@ -355,7 +355,9 @@ windows on the active output. It pans each target minimally into view.
 by the positive whole number you add. The default binding is
 `Mod+Shift+Arrow`, which moves the tile when the window is one. Windows animate with
 `animations.window-move`, just like CLI movement; pointer dragging remains
-direct.
+direct. Hold the key and the window glides until you let go. At the edge of the
+monitor the view goes along; see [`key-move`](field.md). With a distance of your
+own, holding the key repeats the step.
 
 ```rune
 # Use these inside keybinds: to move in 10-unit steps.

@@ -200,13 +200,16 @@ fn move_selected<D: SessionDriver>(
     let Ok(id) = resolve_window(session, None, output) else {
         return false;
     };
+    let towards = direction;
     let direction = match direction {
         halley_config::Direction::Left => halley_ipc::WindowMoveDirection::Left,
         halley_config::Direction::Right => halley_ipc::WindowMoveDirection::Right,
         halley_config::Direction::Up => halley_ipc::WindowMoveDirection::Up,
         halley_config::Direction::Down => halley_ipc::WindowMoveDirection::Down,
     };
-    move_window(session, id, direction, distance)
+    super::key_move::step(session, id, towards, |session| {
+        move_window(session, id, direction, distance)
+    })
 }
 
 pub(crate) fn resize_selected_direction<D: SessionDriver>(
@@ -337,12 +340,7 @@ pub(super) fn place_window<D: SessionDriver>(
     let Some(record) = session.windows.record(id).cloned() else {
         return false;
     };
-    if !record.shown()
-        || super::tiling::is_tile(session, id)
-        || session.fullscreen.is_fullscreen_or_pending(&record.surface)
-        || session.maximize.contains(&record.surface)
-        || crate::input::grab::belongs_to_surface(session.interactions.grab(), &record.surface)
-    {
+    if !moves_freely(session, id) {
         return false;
     }
     let Some(current) = session.wayland.space.element_geometry(&record.window) else {
@@ -368,16 +366,54 @@ pub(super) fn place_window<D: SessionDriver>(
             Rectangle::new(next, current.size),
         );
     }
-    session.wayland.space.relocate_element(&record.window, next);
-    if crate::xwayland::is_x11(&record.window) {
-        crate::xwayland::configure_window(
-            session,
-            &record.window,
-            Rectangle::new(next, current.size),
-        );
-    }
+    put_at(session, &record.window, Rectangle::new(next, current.size));
     session.request_redraw();
     true
+}
+
+/// Whether a window is on show and nothing else decides where it is.
+pub(super) fn moves_freely<D: SessionDriver>(session: &Session<D>, id: WindowId) -> bool {
+    session.windows.record(id).is_some_and(|record| {
+        record.shown()
+            && !super::tiling::is_tile(session, id)
+            && !session.fullscreen.is_fullscreen_or_pending(&record.surface)
+            && !session.maximize.contains(&record.surface)
+            && !crate::input::grab::belongs_to_surface(session.interactions.grab(), &record.surface)
+    })
+}
+
+/// Move a window by this much at once.
+pub(super) fn shift<D: SessionDriver>(session: &mut Session<D>, id: WindowId, by: (i32, i32)) {
+    let Some(window) = session
+        .windows
+        .record(id)
+        .map(|record| record.window.clone())
+    else {
+        return;
+    };
+    let Some(mut rect) = session.wayland.space.element_geometry(&window) else {
+        return;
+    };
+    rect.loc = (
+        rect.loc.x.saturating_add(by.0),
+        rect.loc.y.saturating_add(by.1),
+    )
+        .into();
+    if frame_fits_coordinates(session, &window, rect) {
+        put_at(session, &window, rect);
+    }
+}
+
+/// Put a window somewhere without raising it, and tell X11 clients.
+pub(super) fn put_at<D: SessionDriver>(
+    session: &mut Session<D>,
+    window: &smithay::desktop::Window,
+    rect: Rectangle<i32, Logical>,
+) {
+    session.wayland.space.relocate_element(window, rect.loc);
+    if crate::xwayland::is_x11(window) {
+        crate::xwayland::configure_window(session, window, rect);
+    }
 }
 
 /// Whether a window and its frame stay inside the coordinates the compositor

@@ -84,6 +84,14 @@ impl Camera {
         self.target_center.y += delta.y;
     }
 
+    /// Move the view at once, along with something that moves as far. An
+    /// unfinished pan goes on from there.
+    pub fn shift(&mut self, delta: Vec2) {
+        self.center.x += delta.x;
+        self.center.y += delta.y;
+        self.pan_target(delta);
+    }
+
     /// Set the target view size, clamped to the zoom bounds (was
     /// `set_camera_target_view_size`).
     pub fn set_target_view_size(&mut self, size: Vec2, zoom_min: f32, zoom_max: f32) {
@@ -397,6 +405,15 @@ mod tests {
         assert_eq!(cam.target_center, Vec2 { x: 10.0, y: -5.0 });
         // Live center is untouched - that's tick()'s job.
         assert_eq!(cam.center, Vec2 { x: 0.0, y: 0.0 });
+    }
+
+    #[test]
+    fn shift_moves_the_view_at_once_and_keeps_an_unfinished_pan() {
+        let mut cam = Camera::new(Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 800.0, y: 600.0 });
+        cam.pan_target(Vec2 { x: 100.0, y: 0.0 });
+        cam.shift(Vec2 { x: 10.0, y: -5.0 });
+        assert_eq!(cam.center, Vec2 { x: 10.0, y: -5.0 });
+        assert_eq!(cam.target_center, Vec2 { x: 110.0, y: -5.0 });
     }
 
     #[test]
