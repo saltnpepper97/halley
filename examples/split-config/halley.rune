@@ -87,6 +87,7 @@ keybinds:
   # Anywhere else Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
+  "$var.mod+z" "tile-undo"
   "$var.mod+x" "drop-behind"
   "$var.mod+shift+x" "fetch-behind"
   "$var.mod+shift+left" "tile-move left"

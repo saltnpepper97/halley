@@ -15,7 +15,7 @@ use super::super::{Session, SessionDriver, carry, travel};
 use super::{at_ease, frame, in_sight, may_tile, most, on_monitor, rectangle, room_at, tile_place};
 use crate::input::grab::{Grab, ResizeHandle, ResizeState, TileResize};
 use crate::shell::tiling::Gap;
-use crate::window::tilings::Place;
+use crate::window::tilings::{Change, Place};
 
 fn handle_of(side: Side) -> ResizeHandle {
     match side {
@@ -110,10 +110,15 @@ pub(in crate::session) fn finished<D: SessionDriver>(session: &mut Session<D>, i
         if from.is_none() {
             super::remember(session, id);
         }
+        let how = if from.as_ref() == Some(&place) {
+            Change::Moved
+        } else {
+            Change::Windows
+        };
         if let Some(from) = from.filter(|from| *from != place) {
             session.tilings.take_out(&from, id);
         }
-        super::set_layout(session, &place, layout);
+        super::set_layout(session, &place, layout, how);
         return;
     }
     // Let go where it already was, it goes back into its tile.
@@ -251,7 +256,8 @@ pub(in crate::session) fn resize_to<D: SessionDriver>(
         };
         layout = layout.gap_moved(resize.id, *side, travel, &room);
     }
-    super::set_layout(session, &resize.place, layout);
+    let how = Change::Dragged(resize.layout.clone());
+    super::set_layout(session, &resize.place, layout, how);
 }
 
 /// A press on a gap. The second one in a row gives all tiles equal shares.
@@ -281,7 +287,9 @@ pub(in crate::session) fn pressed<D: SessionDriver>(
         .is_some_and(|(last, at)| last == gap && now.saturating_sub(at) <= patience);
     session.shell.tiling.last_press = (!again).then_some((gap, now));
     if again {
-        super::rearrange(session, &place, |layout, _| Some(layout.equalized()));
+        super::rearrange(session, &place, Change::Moved, |layout, _| {
+            Some(layout.equalized())
+        });
     }
     again
 }

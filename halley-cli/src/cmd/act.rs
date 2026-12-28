@@ -182,13 +182,26 @@ pub(super) fn tiling(args: &[String]) -> Result<Action, String> {
                 output,
             }
         }
+        "trade" => {
+            let direction = required_direction(rest, "tiling trade")?;
+            let (selector, output) = flags(&rest[1..], true)?;
+            TilingRequest::Trade {
+                direction,
+                selector,
+                output,
+            }
+        }
         "drop-behind" => TilingRequest::DropBehind {
             output: output(rest)?,
         },
         "fetch-behind" => TilingRequest::FetchBehind {
             output: output(rest)?,
         },
-        "rotate" => TilingRequest::Rotate {
+        // `rotate` is the older name.
+        "flip" | "rotate" => TilingRequest::Flip {
+            output: output(rest)?,
+        },
+        "undo" => TilingRequest::Undo {
             output: output(rest)?,
         },
         "even" => TilingRequest::Even {
@@ -283,6 +296,22 @@ mod tests {
                 "tiling float app:foot",
                 Request::Tiling(TilingRequest::Tile {
                     tiled: false,
+                    selector: Some(app("foot")),
+                    output: None,
+                }),
+            ),
+            (
+                "tiling rotate",
+                Request::Tiling(TilingRequest::Flip { output: None }),
+            ),
+            (
+                "tiling undo -o DP-1",
+                Request::Tiling(TilingRequest::Undo { output: dp1() }),
+            ),
+            (
+                "tiling trade up app:foot",
+                Request::Tiling(TilingRequest::Trade {
+                    direction: ControlDirection::Up,
                     selector: Some(app("foot")),
                     output: None,
                 }),

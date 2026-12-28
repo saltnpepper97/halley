@@ -102,12 +102,17 @@ pub enum Action {
     DropBehind,
     /// Get the window back that went behind the tiles last.
     FetchBehind,
-    /// Turn the split around the focused tile by a quarter.
-    TileRotate,
+    /// Stack the focused tile and its neighbour, or put them side by side.
+    TileFlip,
     /// Give all tiles equal shares.
     TileEven,
-    /// Trade places with the tile on a side, or take that whole side.
+    /// Undo the last change to the tiles on show.
+    TileUndo,
+    /// Trade places with what lines up on a side, share the room of a tile that
+    /// does not, or take that whole side.
     TileMove(Direction),
+    /// Trade places with the tile on a side, whatever its size.
+    TileTrade(Direction),
     /// Pick up the focused window.
     CarryPickUp,
     /// Put down the window picked up last.
@@ -192,7 +197,9 @@ impl Action {
             Self::PointerPanField | Self::PointerPanFieldAlways | Self::PointerDragPan => {
                 BindingScope::Field
             }
-            Self::TileRotate | Self::TileEven | Self::TileMove(_) => BindingScope::Tile,
+            Self::TileFlip | Self::TileEven | Self::TileMove(_) | Self::TileTrade(_) => {
+                BindingScope::Tile
+            }
             _ => BindingScope::Global,
         }
     }

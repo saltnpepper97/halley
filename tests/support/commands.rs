@@ -65,8 +65,8 @@ fn commands_reach_the_window_they_name() {
     assert!(fixture.window("green").tiled, "the other one stays");
     done(&mut fixture, tiling(None));
     assert!(!fixture.window("green").tiled);
-    let rotate = Request::Tiling(TilingRequest::Rotate { output: None });
-    refused(&mut fixture, rotate);
+    let flip = Request::Tiling(TilingRequest::Flip { output: None });
+    refused(&mut fixture, flip);
 
     // Bringing one here leaves the view and the other window alone.
     let send_back = |selector| Request::Browse(BrowseRequest::SendBack { selector });

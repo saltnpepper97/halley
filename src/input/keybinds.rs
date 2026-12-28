@@ -468,7 +468,7 @@ mod tests {
                 super_key: true,
                 ..Modifiers::default()
             },
-            key: "z".to_string(),
+            key: "y".to_string(),
             action: Action::Spawn("fuzzel --show-actions".to_string()),
             repeat: false,
         });
@@ -478,7 +478,7 @@ mod tests {
             .iter()
             .find(|bind| {
                 bind.trigger
-                    == ResolvedTrigger::Keysym(xkb::keysym_from_name("z", xkb::KEYSYM_NO_FLAGS))
+                    == ResolvedTrigger::Keysym(xkb::keysym_from_name("y", xkb::KEYSYM_NO_FLAGS))
             })
             .expect("spawn bind resolves");
         assert!(command.modifiers.alt);

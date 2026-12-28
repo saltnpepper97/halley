@@ -164,6 +164,13 @@ update this section in the same branch so it always describes Halley as it is.
 - **Never lost behind:** A sign beside the one for hidden pins counts the windows
   behind the tiles for as long as there are any. A click gets the last one back,
   like the key, and resting on it says which. Fullscreen hides it.
+- **Moving is plain to see:** What a key does to the tiles follows from what is on the
+  screen, never from how they got there or were used, and never cycles. A tile moved
+  with a key trades places with what lines up with it on that side, one tile or
+  several. It shares the space of a tile that does not, on the half it was nearest to.
+  With nothing there it takes the whole side.
+- **Undo:** A key undoes changes to the tiles one by one, made by key or mouse. It
+  starts afresh when a tile comes or goes.
 - **The outline is the truth:** A dragged tile lands exactly where it shows.
 - **Together:** Tiles that change size show it in the same frame.
 - **At once:** Tiles set off the moment the user lets go or presses a key, and

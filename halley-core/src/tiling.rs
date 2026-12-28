@@ -5,6 +5,10 @@
 //! Nothing here knows about monitors or apps: callers bring the area, the gap,
 //! the smallest size every app asks for and the smallest useful one.
 //!
+//! A split never holds another one that goes the same way: the two are one, since
+//! they look like one. So what a change does follows from what is on the screen,
+//! never from how the tiles came to be there.
+//!
 //! What an app asks for is a wish. A split grants it while every tile
 //! in it keeps a useful size. Otherwise nobody is promised more than that.
 
@@ -15,6 +19,9 @@ use crate::field::WindowId;
 /// How far from the edge of a tile, as a part of its size, a window let go
 /// there goes beside it instead of trading places with it.
 const BESIDE: f64 = 0.28;
+
+/// How many pixels two edges may be apart and still look like one line.
+const LINED_UP: i32 = 4;
 
 /// A window's rectangle, with its titlebar and border.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,6 +82,27 @@ impl Frame {
     fn faces(self, other: Self, axis: Axis) -> bool {
         let across = axis.other();
         self.start(across) < other.end(across) && other.start(across) < self.end(across)
+    }
+
+    /// How far another frame is on a side. Negative if it is not there.
+    fn distance(self, other: Self, side: Side) -> i32 {
+        let axis = side.axis();
+        if side.after() {
+            other.start(axis) - self.end(axis)
+        } else {
+            self.start(axis) - other.end(axis)
+        }
+    }
+
+    /// How much of their edges two frames share when looking along `axis`.
+    fn shared(self, other: Self, axis: Axis) -> i32 {
+        let across = axis.other();
+        self.end(across).min(other.end(across)) - self.start(across).max(other.start(across))
+    }
+
+    /// Twice the middle, to stay with whole numbers.
+    fn middle(self, axis: Axis) -> i32 {
+        self.start(axis) + self.end(axis)
     }
 }
 
@@ -196,7 +224,8 @@ impl Part {
 fn even(parts: &[Part]) -> bool {
     parts
         .iter()
-        .all(|part| (part.share - parts[0].share).abs() <= parts[0].share * 0.001)
+        // Shares taken from pixels are off by one now and then.
+        .all(|part| (part.share - parts[0].share).abs() <= parts[0].share * 0.005)
 }
 
 fn total(parts: &[Part]) -> f64 {
@@ -344,22 +373,162 @@ impl Node {
         }
     }
 
-    /// Turn the split a tile is directly in by a quarter, clockwise.
-    fn turned(self, id: WindowId) -> Self {
-        let Self::Split { axis, mut parts } = self else {
+    /// One split where one was inside another that goes the same way. Nothing
+    /// changes its size.
+    fn tidied(self, frame: Frame, room: &Room) -> Self {
+        let Self::Split { axis, parts } = self else {
             return self;
         };
-        if parts.iter().any(|part| part.node == Self::Tile(id)) {
-            if axis == Axis::Vertical {
-                parts.reverse();
-            }
-            return Self::split(axis.other(), parts);
-        }
+        let frames = part_frames(axis, &parts, frame, room);
         let parts = parts
             .into_iter()
-            .map(|part| Part::new(part.share, part.node.turned(id)))
-            .collect();
+            .zip(&frames)
+            .map(|(part, frame)| Part::new(part.share, part.node.tidied(*frame, room)))
+            .collect::<Vec<_>>();
+        let same_way = |node: &Self| matches!(node, Self::Split { axis: own, .. } if *own == axis);
+        if !parts.iter().any(|part| same_way(&part.node)) {
+            return Self::split(axis, parts);
+        }
+        let mut next = Vec::new();
+        for (part, frame) in parts.into_iter().zip(frames) {
+            match part.node {
+                Self::Split { axis: own, parts } if own == axis => {
+                    next.extend(measured(axis, parts, frame, room));
+                }
+                node => next.push(Part::new(share_of(frame.length(axis)), node)),
+            }
+        }
+        Self::split(axis, next)
+    }
+
+    /// Everything side by side one above the other, and the other way round.
+    fn transposed(self) -> Self {
+        match self {
+            Self::Tile(_) => self,
+            Self::Split { axis, parts } => Self::split(
+                axis.other(),
+                parts
+                    .into_iter()
+                    .map(|part| Part::new(part.share, part.node.transposed()))
+                    .collect(),
+            ),
+        }
+    }
+
+    /// With a tile and the one after it stacked if they were side by side, and
+    /// the other way round. The last one goes with the one before it.
+    fn flipped(self, id: WindowId, frame: Frame, room: &Room) -> Self {
+        let Self::Split { axis, parts } = self else {
+            return self;
+        };
+        let Some(index) = parts.iter().position(|part| part.node == Self::Tile(id)) else {
+            let frames = part_frames(axis, &parts, frame, room);
+            let parts = parts
+                .into_iter()
+                .zip(frames)
+                .map(|(part, frame)| Part::new(part.share, part.node.flipped(id, frame, room)))
+                .collect();
+            return Self::split(axis, parts);
+        };
+        if parts.len() == 2 {
+            return Self::split(axis, parts).transposed();
+        }
+        let first = index.min(parts.len() - 2);
+        let mut parts = measured(axis, parts, frame, room);
+        let pair = parts.drain(first..first + 2).collect::<Vec<_>>();
+        let share = total(&pair) + f64::from(room.gap);
+        parts.insert(
+            first,
+            Part::new(share, Self::split(axis, pair).transposed()),
+        );
         Self::split(axis, parts)
+    }
+
+    /// What lies directly on a side of a frame and lines up with it: a tile, or
+    /// several that do together.
+    fn lined_up(&self, own: Frame, side: Side, frame: Frame, room: &Room) -> Option<Self> {
+        let across = side.axis().other();
+        let fits = |start: Frame, end: Frame| {
+            own.distance(start, side) == room.gap
+                && (own.start(across) - start.start(across)).abs() <= LINED_UP
+                && (own.end(across) - end.end(across)).abs() <= LINED_UP
+        };
+        let Self::Split { axis, parts } = self else {
+            return fits(frame, frame).then(|| self.clone());
+        };
+        let frames = part_frames(*axis, parts, frame, room);
+        let inside = parts
+            .iter()
+            .zip(&frames)
+            .find_map(|(part, frame)| part.node.lined_up(own, side, *frame, room));
+        if inside.is_some() || *axis != across {
+            return inside;
+        }
+        (0..parts.len()).find_map(|first| {
+            let last = (first + 1..parts.len()).find(|last| fits(frames[first], frames[*last]))?;
+            Some(Self::split(across, parts[first..=last].to_vec()))
+        })
+    }
+
+    /// With a tile where a group of others was, and the group in its place.
+    fn traded(self, id: WindowId, group: &Self, frame: Frame, room: &Room) -> Self {
+        let Self::Split { axis, parts } = self else {
+            return if self == Self::Tile(id) {
+                group.clone()
+            } else {
+                self
+            };
+        };
+        let mut tiles = Vec::new();
+        let mut in_group = |part: &Part| {
+            tiles.clear();
+            part.node.collect(&mut tiles);
+            tiles.iter().all(|tile| group.contains(*tile))
+        };
+        let own = parts.iter().map(&mut in_group).collect::<Vec<_>>();
+        let several = own.iter().filter(|own| **own).count() > 1;
+        let frames = part_frames(axis, &parts, frame, room);
+        // The gaps inside the group are part of its size.
+        let parts = if several {
+            measured(axis, parts, frame, room)
+        } else {
+            parts
+        };
+        let mut next: Vec<Part> = Vec::with_capacity(parts.len());
+        for ((part, frame), own) in parts.into_iter().zip(frames).zip(own) {
+            match next.last_mut() {
+                Some(taken) if own && taken.node == Self::Tile(id) => {
+                    taken.share += part.share + f64::from(room.gap);
+                }
+                _ if own => next.push(Part::new(part.share, Self::Tile(id))),
+                _ => next.push(Part::new(
+                    part.share,
+                    part.node.traded(id, group, frame, room),
+                )),
+            }
+        }
+        if next.len() == 1 {
+            return Self::Tile(id);
+        }
+        Self::split(axis, next)
+    }
+
+    /// With the tile `at` giving half of its room to `id`.
+    fn sharing(self, at: WindowId, id: WindowId, side: Side) -> Self {
+        match self {
+            Self::Tile(tile) if tile == at => {
+                let (first, second) = if side.after() { (at, id) } else { (id, at) };
+                Self::halves(side.axis(), Self::Tile(first), Self::Tile(second))
+            }
+            Self::Tile(_) => self,
+            Self::Split { axis, parts } => Self::split(
+                axis,
+                parts
+                    .into_iter()
+                    .map(|part| Part::new(part.share, part.node.sharing(at, id, side)))
+                    .collect(),
+            ),
+        }
     }
 
     fn equalized(self) -> Self {
@@ -429,7 +598,7 @@ impl Node {
         lengths[first] = (lengths[first] + travel).clamp(least, most);
         lengths[first + 1] = both - lengths[first];
         for (part, length) in parts.iter_mut().zip(lengths) {
-            part.share = f64::from(length.max(1));
+            part.share = share_of(length);
         }
     }
 
@@ -474,6 +643,20 @@ fn needed(axis: Axis, parts: &[Part], length: i32, room: &Room) -> Vec<i32> {
 
 fn fit(least: &[i32], length: i32) -> bool {
     least.iter().map(|least| i64::from(*least)).sum::<i64>() <= i64::from(length)
+}
+
+fn share_of(length: i32) -> f64 {
+    f64::from(length.max(1))
+}
+
+/// The parts of a split with their length in pixels as their share.
+fn measured(axis: Axis, parts: Vec<Part>, frame: Frame, room: &Room) -> Vec<Part> {
+    let frames = part_frames(axis, &parts, frame, room);
+    parts
+        .into_iter()
+        .zip(frames)
+        .map(|(part, frame)| Part::new(share_of(frame.length(axis)), part.node))
+        .collect()
 }
 
 /// Where each part of a split is.
@@ -730,9 +913,40 @@ impl Layout {
         })
     }
 
-    /// Turn the split around a tile by a quarter. Four turns change nothing.
-    pub fn turned(&self, id: WindowId) -> Self {
-        self.changed(|root| root.turned(id))
+    /// Stack a tile and its neighbour if they are side by side, or the other way
+    /// round. The other tiles keep their size.
+    pub fn flipped(&self, id: WindowId, room: &Room) -> Self {
+        self.changed(|root| root.flipped(id, room.area, room).tidied(room.area, room))
+    }
+
+    /// Move a tile to a side. It trades places with what lines up with it there,
+    /// and shares the room of a tile that does not. With nothing there it takes
+    /// that whole side. `None` when it has that already.
+    pub fn moved(&self, id: WindowId, side: Side, room: &Room) -> Option<Self> {
+        let Some(at) = self.neighbour(id, side, room) else {
+            return self.along_side(id, side, room);
+        };
+        let root = self.root.as_ref()?;
+        let own = self.frame(id, room)?;
+        let next = match root.lined_up(own, side, room.area, room) {
+            Some(Node::Tile(other)) => return Some(self.swapped(id, other)),
+            Some(group) => self.changed(|root| root.traded(id, &group, room.area, room)),
+            None => {
+                // It stays on the half it was on.
+                let across = side.axis().other();
+                let after = own.middle(across) >= self.frame(at, room)?.middle(across);
+                let half = match (across, after) {
+                    (Axis::Horizontal, true) => Side::Right,
+                    (Axis::Horizontal, false) => Side::Left,
+                    (Axis::Vertical, true) => Side::Down,
+                    (Axis::Vertical, false) => Side::Up,
+                };
+                let mut next = self.without(id).changed(|root| root.sharing(at, id, half));
+                next.order.push(id);
+                next
+            }
+        };
+        Some(next.changed(|root| root.tidied(room.area, room)))
     }
 
     /// Everything back to equal shares.
@@ -757,30 +971,19 @@ impl Layout {
         next
     }
 
-    /// The tile next to another on a side. `recency` decides between several.
-    pub fn neighbour(
-        &self,
-        id: WindowId,
-        side: Side,
-        room: &Room,
-        recency: impl Fn(WindowId) -> u64,
-    ) -> Option<WindowId> {
+    /// The tile next to another on a side: of several, the one that shares most
+    /// of its edge, or the first of those.
+    pub fn neighbour(&self, id: WindowId, side: Side, room: &Room) -> Option<WindowId> {
         let frames = self.frames(room);
         let own = find(&frames, id)?;
         let axis = side.axis();
         frames
             .into_iter()
             .filter(|(other, frame)| *other != id && own.faces(*frame, axis))
-            .filter_map(|(other, frame)| {
-                let distance = if side.after() {
-                    frame.start(axis) - own.end(axis)
-                } else {
-                    own.start(axis) - frame.end(axis)
-                };
-                (distance >= 0).then_some((other, distance))
-            })
-            .min_by_key(|(other, distance)| (*distance, std::cmp::Reverse(recency(*other))))
-            .map(|(other, _)| other)
+            .map(|(other, frame)| (other, own.distance(frame, side), own.shared(frame, axis)))
+            .filter(|(_, distance, _)| *distance >= 0)
+            .min_by_key(|(_, distance, shared)| (*distance, std::cmp::Reverse(*shared)))
+            .map(|(other, ..)| other)
     }
 
     /// With a tile, new or not, along a whole side of the area. `None` when it

@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Undo the last move, trade, flip or resize of tiles with `Mod+Z` (`tile-undo`), one
+  change at a time. Existing configs need the key added.
+- Add `tile-trade DIRECTION`, which trades places with the tile on that side whatever
+  its size, as `tile-move` did. It has no key by default.
 - Tell bars and launchers which monitor is in use, with `focused` in `halleyctl
   outputs --json` and `halleyctl events outputs`, and the order windows were used in,
   with `last_focus` in `halleyctl window list --json`. See `docs/scripting.md`.
@@ -30,6 +34,15 @@ All notable changes to this project will be documented in this file.
   overlay and its main window, so that only the overlay loses its border.
 
 ### Changed
+- Put a tile below, above or beside a bigger one with `Mod+Shift+Arrow`. It only ever
+  traded places, so a small window took over the big tile. Now it trades places with
+  what lines up with it, also with several tiles at once, and shares the space of a
+  tile that does not. Which of several tiles it goes for no longer depends on the one
+  used last.
+- Replace `tile-rotate` with `tile-flip`, which stacks two tiles or puts them side by
+  side, and back when used again. What rotating did depended on how the tiles got
+  there, and it took four turns to get back. The old name and `halleyctl tiling
+  rotate` now flip.
 - Let a window glide while you hold a key such as `Mod+Shift+Left`, and take the view
   along at the edge of the monitor. It went step by step and out of sight. The new
   `key-move` under `field:` has the speed and turns either off.
@@ -67,8 +80,9 @@ All notable changes to this project will be documented in this file.
   between monitors. A window that goes fullscreen still closes it, but only once: you
   can open it again and it stays.
 - In the default config, fullscreen is `Mod+Shift+F` instead of `Mod+F`, which was
-  right beside the key for tiling. `tile-rotate` and `tile-even` no longer have a key:
-  theirs were easy to confuse with those to quit and reload. The actions still work, and
+  right beside the key for tiling. `tile-flip` and `tile-even` have no key: theirs were
+  easy to confuse with those to quit and reload. Nor has `center-last-focused`, so that
+  `Mod+H` is free for those who use the keys of Vim. The actions still work, and
   existing configs keep their keys.
 
 ### Fixed

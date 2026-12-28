@@ -110,7 +110,6 @@ keybinds:
   "$var.mod+o" "zoom-fit"
   "alt+tab" "cycle-focus"
   "alt+shift+tab" "cycle-focus-backward"
-  "$var.mod+h" "center-last-focused"
 
   # Focus the nearest window in a direction.
   "$var.mod+left" "focus-left"
@@ -128,12 +127,13 @@ keybinds:
   "$var.mod+ctrl+c" "carry-drawer"
 
   # Tile the windows you see, float or tile this one, drop it behind the tiles,
-  # and get it back. The rest are for tiles; elsewhere Mod+Shift+Arrow moves the
-  # window.
+  # and get it back. Mod+Z undoes the last change to the tiles. The rest move a
+  # tile; elsewhere Mod+Shift+Arrow moves the window.
   "$var.mod+g" "tiling"
   "$var.mod+shift+g" "tile-toggle"
   "$var.mod+x" "drop-behind"
   "$var.mod+shift+x" "fetch-behind"
+  "$var.mod+z" "tile-undo"
   "$var.mod+shift+left" "tile-move left"
   "$var.mod+shift+right" "tile-move right"
   "$var.mod+shift+up" "tile-move up"
