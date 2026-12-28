@@ -396,3 +396,74 @@ fn the_search_and_the_keys_stay_in_the_middle_beside_the_drawer() {
     }
     assert_eq!(centred(area, area), area);
 }
+
+#[test]
+fn the_keys_go_to_the_search_or_to_the_windows() {
+    let mut state = opened(&["mail", "music", "maps", "main", "misc", "more", "moon"]);
+    let selected = |state: &BrowseState| state.selected().unwrap().as_u64();
+    let search = |state: &mut BrowseState| {
+        state.arrange(room(), &[], over(200), SWELLED, NOW);
+        let line = state.shade("one", NOW).unwrap().1;
+        (line.query.to_string(), line.search.caret())
+    };
+    // It opens on the windows, and up from the top row leads to the search.
+    assert!(!state.in_bar());
+    state.go(Direction::Right);
+    assert_eq!(selected(&state), 2);
+    state.go(Direction::Up);
+    assert!(state.in_bar() && selected(&state) == 2);
+    state.go(Direction::Down);
+    assert!(!state.in_bar() && selected(&state) == 2);
+    // With nothing typed, there is nothing to move through.
+    state.go(Direction::Up);
+    state.go(Direction::Left);
+    assert!(!state.in_bar() && selected(&state) == 1);
+
+    // Typing leads there too, where the arrows and Space edit.
+    state.edit(Edit::Insert("ma".into()));
+    state.go(Direction::Left);
+    assert_eq!(search(&mut state), ("ma".into(), 1));
+    assert_eq!(selected(&state), 1);
+    state.go(Direction::Right);
+    state.space();
+    assert_eq!(search(&mut state), ("ma ".into(), 3));
+    assert!(state.chosen().len() == 1);
+
+    // Down leads out, and there Space marks.
+    state.go(Direction::Down);
+    state.go(Direction::Right);
+    assert_eq!(selected(&state), 3);
+    state.space();
+    assert!(!state.in_bar() && search(&mut state).0.is_empty());
+    state.go(Direction::Left);
+    assert_eq!(state.chosen().len(), 2);
+
+    // Without text or windows there is one place to be.
+    state.edit(Edit::Insert("m".into()));
+    state.edit(Edit::Delete(Reach::Back));
+    assert!(!state.in_bar());
+    state.edit(Edit::Insert("zzz".into()));
+    state.go(Direction::Down);
+    assert!(state.in_bar());
+}
+
+#[test]
+fn the_mouse_places_the_caret_and_selects() {
+    let mut state = opened(&["mail", "music"]);
+    let on = |x: f64| Point::from((x, 20.0));
+    assert!(!state.press_bar(on(120.0)), "not drawn yet");
+    state.edit(Edit::Insert("mus".into()));
+    state.arrange(room(), &[], over(200), SWELLED, NOW);
+    *state.shade("one", NOW).unwrap().1.bar.borrow_mut() = Bar {
+        rect: Rectangle::new((100, 0).into(), (400, 40).into()),
+        letters: vec![(0, 150.0), (1, 160.0), (2, 170.0), (3, 180.0)],
+    };
+    state.go(Direction::Down);
+    assert!(!state.press_bar(on(600.0)));
+    assert!(state.press_bar(on(163.0)) && state.in_bar());
+    assert!(state.drag_bar(on(900.0)), "also beyond the field");
+    state.release_bar();
+    assert!(!state.drag_bar(on(100.0)));
+    state.arrange(room(), &[], over(200), SWELLED, NOW);
+    assert_eq!(state.shade("one", NOW).unwrap().1.search.selection(), 1..3);
+}

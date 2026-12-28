@@ -226,6 +226,7 @@ where
             .screenshot_touches
             .suppress(event.slot());
         super::browse::press(session, screen, false);
+        super::browse::release(session);
         return;
     }
     if super::carry::tap(session, screen)

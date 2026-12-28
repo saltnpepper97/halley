@@ -450,6 +450,8 @@ pub(crate) enum Key {
     Edit(Edit),
     Move(Direction),
     Mark,
+    /// Types in the search and marks among the windows.
+    Space,
     /// Bring what is chosen.
     Take,
     /// Go to the one window chosen instead.
@@ -463,7 +465,7 @@ impl Key {
         match self {
             Self::Edit(edit) => *edit != Edit::SelectAll,
             Self::Move(_) => true,
-            Self::Mark | Self::Take | Self::Visit | Self::Leave => false,
+            Self::Mark | Self::Space | Self::Take | Self::Visit | Self::Leave => false,
         }
     }
 }
@@ -474,6 +476,7 @@ pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
         Key::Edit(edit) => browse.edit(edit),
         Key::Move(direction) => browse.go(direction),
         Key::Mark => browse.mark(),
+        Key::Space => browse.space(),
         Key::Take => {
             let chosen = browse.chosen();
             take(session, chosen);
@@ -489,33 +492,51 @@ pub(super) fn key<D: SessionDriver>(session: &mut Session<D>, key: Key) {
     session.request_redraw();
 }
 
-/// The picture at a place on screen.
-fn hit<D: SessionDriver>(session: &Session<D>, position: Point<f64, Logical>) -> Option<WindowId> {
+/// A place on screen in the pixels of the monitor the mosaic is on.
+fn on_monitor<D: SessionDriver>(
+    session: &Session<D>,
+    position: Point<f64, Logical>,
+) -> Option<Point<f64, Physical>> {
     let output = output_named(session, session.shell.browse.output()?)?;
     let geometry = session.wayland.space.output_geometry(&output)?;
     if !geometry.to_f64().contains(position) {
         return None;
     }
     let local = position - geometry.loc.to_f64();
-    session.shell.browse.hit(local.to_physical(1.0))
+    Some(local.to_physical(1.0))
 }
 
 /// The mouse moved to a place on screen.
 pub(super) fn hover<D: SessionDriver>(session: &mut Session<D>, position: Point<f64, Logical>) {
-    if let Some(id) = hit(session, position) {
-        session.shell.browse.select(id);
+    if let Some(at) = on_monitor(session, position) {
+        let browse = &mut session.shell.browse;
+        if !browse.drag_bar(at)
+            && let Some(id) = browse.hit(at)
+        {
+            browse.select(id);
+        }
     }
     session.request_redraw();
 }
 
+/// The mouse button was let go.
+pub(super) fn release<D: SessionDriver>(session: &mut Session<D>) {
+    session.shell.browse.release_bar();
+}
+
 /// A press at a place on screen. It brings that window along with any marked
-/// ones, or marks it. A press beside the pictures puts them away.
+/// ones, or marks it. On the search it moves the caret. A press beside the pictures puts them away.
 pub(super) fn press<D: SessionDriver>(
     session: &mut Session<D>,
     position: Point<f64, Logical>,
     mark: bool,
 ) {
-    let Some(id) = hit(session, position) else {
+    let at = on_monitor(session, position);
+    if at.is_some_and(|at| session.shell.browse.press_bar(at)) {
+        session.request_redraw();
+        return;
+    }
+    let Some(id) = at.and_then(|at| session.shell.browse.hit(at)) else {
         cancel(session);
         return;
     };

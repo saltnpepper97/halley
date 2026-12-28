@@ -30,10 +30,13 @@ fn hints(choice: Choice) -> String {
         };
         parts.push(format!("{key}  go to"));
     }
-    match choice.here {
-        Some(true) => parts.push("Tab  unmark".into()),
-        Some(false) => parts.push("Tab  mark".into()),
-        None => {}
+    if let Some(marked) = choice.here {
+        let key = if choice.in_bar { "Tab" } else { "Space" };
+        let what = if marked { "unmark" } else { "mark" };
+        parts.push(format!("{key}  {what}"));
+        if choice.in_bar {
+            parts.push("Down  windows".into());
+        }
     }
     parts.push("Esc  cancel".into());
     parts.join("     ")
@@ -196,7 +199,12 @@ pub(super) fn browse_elements(
                 rect,
                 alpha: picture.alpha,
                 border,
-                border_alpha: picture.alpha,
+                border_alpha: picture.alpha
+                    * if picture.marked {
+                        1.0
+                    } else {
+                        config.selected_strength(picture.stepped_back)
+                    },
             },
             &mut renderers,
         )?);

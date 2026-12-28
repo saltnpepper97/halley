@@ -303,3 +303,60 @@ fn carried_windows_are_chosen_in_the_drawer() {
     settle();
     assert!(fixture.window("green").visible && fixture.window("green").focused);
 }
+
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; browse with real clients"]
+fn the_search_is_edited_with_the_arrows_and_the_mouse() {
+    const E: u32 = 18;
+    const X: u32 = 45;
+    const LEFT_ARROW: u32 = 105;
+    const DOWN: u32 = 108;
+    const SPACE: u32 = 57;
+    const BACKSPACE: u32 = 14;
+    const D: u32 = 32;
+    let mut fixture = Fixture::with_two_outputs("");
+    let input = Input::new(&fixture);
+    let full = u32::MAX;
+    let (_green_queue, _green) =
+        native_window_named(&fixture, "green", "test.green", [0, full, 0, full]);
+    let id = fixture.window("green").id;
+    place(&mut fixture, id, false);
+    let (_red_queue, _red) = native_window_named(&fixture, "red", "test.red", [full, 0, 0, full]);
+    let id = fixture.window("red").id;
+    place(&mut fixture, id, false);
+    switch(&mut fixture, "winit", 2);
+    settle();
+
+    // "rxed" without the x is red.
+    tap(&input, BROWSE);
+    for key in [R, X, E, D, LEFT_ARROW, LEFT_ARROW, BACKSPACE] {
+        tap(&input, key);
+    }
+    tap(&input, ENTER);
+    settle();
+    assert_eq!(fixture.window("red").workspace, 2);
+    assert_eq!(fixture.window("green").workspace, 1);
+    tap(&input, BACK);
+
+    // A search that is selected with the mouse is typed over.
+    tap(&input, BROWSE);
+    for key in [X, X, X] {
+        tap(&input, key);
+    }
+    let (_, width) = capture_frame_pixels_on(&mut fixture, Some("winit"));
+    let bar = (width as f64 / 2.0, 50.0);
+    input.motion(bar.0 + 100.0, bar.1);
+    input.button(LEFT, true);
+    input.motion(8.0, bar.1);
+    input.button(LEFT, false);
+    settle();
+    tap(&input, E);
+    // Down goes to the windows, where Space marks: both come.
+    tap(&input, DOWN);
+    tap(&input, SPACE);
+    tap(&input, 106); // Right
+    tap(&input, ENTER);
+    settle();
+    assert_eq!(fixture.window("red").workspace, 2);
+    assert_eq!(fixture.window("green").workspace, 2);
+}

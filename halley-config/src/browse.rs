@@ -16,6 +16,9 @@ pub struct Browse {
     pub border_color: Option<[f32; 3]>,
     /// The selected picture. `None` uses the border colour of focused windows.
     pub active_border_color: Option<[f32; 3]>,
+    /// How strong the border of the selected picture is while the keys edit the
+    /// search, from 0 to 1.
+    pub typing_border_opacity: f32,
     /// Pictures marked to come together. `None` uses the border colour of
     /// focused windows.
     pub marked_border_color: Option<[f32; 3]>,
@@ -53,6 +56,7 @@ impl Default for Browse {
             border_width: 3,
             border_color: None,
             active_border_color: None,
+            typing_border_opacity: 0.45,
             marked_border_color: None,
             titles: true,
             hints: true,
@@ -66,6 +70,14 @@ impl Default for Browse {
             unmatched_opacity: 0.25,
             motion: AnimationMotion::easing(260, AnimationCurve::EaseOutCubic),
         }
+    }
+}
+
+impl Browse {
+    /// How strong the border of the selected picture is, once it has stepped back
+    /// this far for the search.
+    pub fn selected_strength(&self, stepped_back: f32) -> f32 {
+        1.0 - (1.0 - self.typing_border_opacity) * stepped_back
     }
 }
 
@@ -86,6 +98,11 @@ pub(crate) fn parse_browse(config: &Reader) -> Browse {
         border_width: config.ranged("browse.border-width", defaults.border_width, 0..=16),
         border_color: color("browse.border-colour"),
         active_border_color: color("browse.active-border-colour"),
+        typing_border_opacity: config.ranged(
+            "browse.typing-border-opacity",
+            defaults.typing_border_opacity,
+            0.0..=1.0,
+        ),
         marked_border_color: color("browse.marked-border-colour"),
         titles: config.get("browse.titles", defaults.titles),
         hints: config.get("browse.hints", defaults.hints),
@@ -143,6 +160,7 @@ browse:
   border-colour "#000000"
   active-border-colour "#ffffff"
   marked-border-colour "#ff0000"
+  typing-border-opacity 0.2
   titles false
   hints false
   in-view 0.5
@@ -166,6 +184,7 @@ end
                 border_color: Some([0.0; 3]),
                 active_border_color: Some([1.0; 3]),
                 marked_border_color: Some([1.0, 0.0, 0.0]),
+                typing_border_opacity: 0.2,
                 titles: false,
                 hints: false,
                 in_view: 0.5,

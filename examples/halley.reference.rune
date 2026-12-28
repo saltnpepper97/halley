@@ -717,6 +717,10 @@ browse:
   # active-border-colour "#e8773a"
   # marked-border-colour "#83a598"
 
+  # How strong the border of the selected picture is while the keys edit the
+  # search.
+  typing-border-opacity 0.45
+
   # Titles under the pictures, and the list of keys at the bottom.
   titles true
   hints true

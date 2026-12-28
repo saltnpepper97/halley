@@ -27,8 +27,11 @@ pub(super) fn handle_pointer<D: SessionDriver, B: InputBackend>(
                 browse::press(session, position, button == BTN_RIGHT);
             }
         }
-        // Held since before the mosaic opened, so its app is still waiting.
-        InputEvent::PointerButton { .. } => return false,
+        // One held since before the mosaic opened has an app that still waits.
+        InputEvent::PointerButton { .. } => {
+            browse::release(session);
+            return false;
+        }
         InputEvent::PointerAxis { .. } => session.interactions.wheel_accumulator.reset_all(),
         _ => return false,
     }
@@ -48,7 +51,7 @@ pub(super) fn key(
     }
     let word = |letter, word| if ctrl { word } else { letter };
     Some(match sym? {
-        // Alone, the arrows select windows.
+        // Alone, the arrows do what suits where the keys go.
         Keysym::Left if ctrl || shift => {
             Key::Edit(Edit::Move(word(Reach::Back, Reach::WordBack), shift))
         }
@@ -65,7 +68,7 @@ pub(super) fn key(
         Keysym::Down => Key::Move(Direction::Down),
         Keysym::Left => Key::Move(Direction::Left),
         Keysym::Right => Key::Move(Direction::Right),
-        // Space belongs to the search.
+        Keysym::space if !ctrl => Key::Space,
         Keysym::Tab if !ctrl && !shift => Key::Mark,
         Keysym::Return | Keysym::KP_Enter if shift => Key::Visit,
         Keysym::Return | Keysym::KP_Enter => Key::Take,
@@ -88,10 +91,7 @@ mod tests {
             plain(Keysym::s, Some('s')),
             Some(Key::Edit(Edit::Insert("s".into())))
         );
-        assert_eq!(
-            plain(Keysym::space, Some(' ')),
-            Some(Key::Edit(Edit::Insert(" ".into())))
-        );
+        assert_eq!(plain(Keysym::space, Some(' ')), Some(Key::Space));
         assert_eq!(plain(Keysym::Tab, Some('\t')), Some(Key::Mark));
         assert_eq!(
             key(Some(Keysym::ISO_Left_Tab), Some('\t'), true, false, false),

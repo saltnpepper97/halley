@@ -112,6 +112,10 @@ update this section in the same branch so it always describes Halley as it is.
   carried. Carried ones are chosen in the drawer, which shows while Browse is
   open and is then as it was. It opens by a key, never by a corner or an edge, and only chooses:
   nothing is closed or rearranged in it.
+- **The keys go to one place:** Either the search or the windows, which shows by the
+  caret and the border of the selected window. Typing goes to the search, down to
+  the windows, and up from the top row to the search; no key only switches. Choosing
+  works the same from both.
 - **An ordinary window:** A brought window stays for as long as the user likes.
   Nothing times out, pulls it back or asks whether to keep it.
 - **Fullscreen and maximized stay:** A brought window lands on top of one that
