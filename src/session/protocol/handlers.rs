@@ -334,7 +334,6 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
             {
                 // Clipboard serial helpers must never become Field windows
                 // or animated opening windows.
-                self.opening_origins.forget(&mapped);
             }
             wayland::xdg_shell::ToplevelCommit::Mapped(mapped) => {
                 let first_map = self.windows.id_for_surface(&mapped).is_none();
@@ -354,24 +353,10 @@ impl<D: SessionDriver> CompositorHandler for Session<D> {
                 if first_map {
                     super::apply_initial_window_presentation(self, &mapped, &rule);
                 }
-                if hidden {
-                    super::closing::mapped(self, &mapped);
-                    self.opening_origins.forget(&mapped);
-                } else {
-                    super::closing::mapped(self, &mapped);
-                    if self.fullscreen.is_fullscreen_or_pending(&mapped) {
-                        self.opening_origins.forget(&mapped);
-                    } else if let Some(output) = super::opening::output_for_surface(self, &mapped) {
-                        super::opening::start(
-                            self,
-                            mapped,
-                            &output,
-                            crate::frame_clock::monotonic_now(),
-                        );
-                    } else {
-                        self.window_animations
-                            .start(mapped, crate::frame_clock::monotonic_now());
-                    }
+                super::closing::mapped(self, &mapped);
+                if !hidden && !self.fullscreen.is_fullscreen_or_pending(&mapped) {
+                    self.window_animations
+                        .start(mapped, crate::frame_clock::monotonic_now());
                 }
             }
             wayland::xdg_shell::ToplevelCommit::Unmapped(unmapped) => {
@@ -645,9 +630,6 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let wl_surface = surface.wl_surface().clone();
-        if let Some(output) = wayland::focus::selected_output(&self.wayland).cloned() {
-            super::opening::prepare(self, wl_surface.clone(), &output);
-        }
         wayland::xdg_shell::new_toplevel(&mut self.wayland, surface);
         add_pre_commit_hook::<Self, _>(&wl_surface, |session, _display, surface| {
             super::resizing::before_commit(session, surface);
@@ -999,6 +981,9 @@ impl<D: SessionDriver> XdgShellHandler for Session<D> {
     }
 }
 
+/// Marks an activation token that came with no proof of input.
+struct WithoutInput;
+
 impl<D: SessionDriver> XdgActivationHandler for Session<D> {
     fn activation_state(&mut self) -> &mut XdgActivationState {
         &mut self.wayland.xdg_activation_state
@@ -1008,16 +993,8 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
         self.wayland
             .xdg_activation_state
             .retain_tokens(|_, token| activation_token_is_fresh(token.timestamp, Instant::now()));
-        if let Some(surface) = data.surface.as_ref()
-            && let Some(origin) = super::opening::surface_visual_center(self, surface)
-        {
-            data.user_data
-                .insert_if_missing_threadsafe(|| super::opening::ActivationOrigin(origin));
-        }
-
         let Some((serial, seat_resource)) = data.serial else {
-            data.user_data
-                .insert_if_missing_threadsafe(|| super::opening::OriginOnlyActivation);
+            data.user_data.insert_if_missing_threadsafe(|| WithoutInput);
             return true;
         };
         let Some(seat) = Seat::<Self>::from_resource(&seat_resource) else {
@@ -1044,10 +1021,7 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
         // A token tied to the user's input shows that they launched the app,
         // so a window they are carrying comes out. Anything less only asks.
         let launched = activation_token_is_fresh(token_data.timestamp, Instant::now())
-            && token_data
-                .user_data
-                .get::<super::opening::OriginOnlyActivation>()
-                .is_none();
+            && token_data.user_data.get::<WithoutInput>().is_none();
         if self.windows.id_for_surface(&root).is_some_and(|id| {
             launched && super::carry::call(self, id)
                 || super::workspaces::ask_for_attention(self, id)
@@ -1055,32 +1029,19 @@ impl<D: SessionDriver> XdgActivationHandler for Session<D> {
             self.wayland.xdg_activation_state.remove_token(&token);
             return;
         }
-        if activation_token_is_fresh(token_data.timestamp, Instant::now()) {
-            let mapped = self
-                .wayland
-                .space
-                .elements()
-                .find(|window| {
-                    window
-                        .wl_surface()
-                        .is_some_and(|candidate| candidate.as_ref() == &root)
-                })
-                .cloned();
-            if let Some(window) = mapped {
-                if token_data
-                    .user_data
-                    .get::<super::opening::OriginOnlyActivation>()
-                    .is_none()
-                {
-                    super::focus_window(self, &window, SERIAL_COUNTER.next_serial());
-                    self.request_redraw();
-                }
-            } else if let Some(origin) = token_data
-                .user_data
-                .get::<super::opening::ActivationOrigin>()
-            {
-                self.opening_origins.remember_launcher(root, origin.0);
-            }
+        let mapped = self
+            .wayland
+            .space
+            .elements()
+            .find(|window| {
+                window
+                    .wl_surface()
+                    .is_some_and(|candidate| candidate.as_ref() == &root)
+            })
+            .cloned();
+        if let Some(window) = mapped.filter(|_| launched) {
+            super::focus_window(self, &window, SERIAL_COUNTER.next_serial());
+            self.request_redraw();
         }
         self.wayland.xdg_activation_state.remove_token(&token);
     }

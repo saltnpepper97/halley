@@ -19,7 +19,6 @@ pub struct MotionTimeline {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MotionSample {
     pub linear_progress: f64,
-    pub linear_velocity: f64,
     pub value: f64,
     pub velocity: f64,
 }
@@ -86,7 +85,6 @@ impl MotionTimeline {
     pub fn sample_at(self, now: Duration) -> MotionSample {
         MotionSample {
             linear_progress: self.linear_progress_at(now),
-            linear_velocity: self.linear_velocity_at(now),
             value: self.value_at(now),
             velocity: self.velocity_at(now),
         }
@@ -99,15 +97,6 @@ impl MotionTimeline {
 
         (now.saturating_sub(self.started_at).as_secs_f64() / self.duration.as_secs_f64())
             .clamp(0.0, 1.0)
-    }
-
-    pub fn linear_velocity_at(self, now: Duration) -> f64 {
-        let elapsed = now.saturating_sub(self.started_at);
-        if self.duration.is_zero() || elapsed >= self.duration {
-            0.0
-        } else {
-            self.duration.as_secs_f64().recip()
-        }
     }
 
     pub fn velocity_at(self, now: Duration) -> f64 {
@@ -286,7 +275,6 @@ mod tests {
             assert!(before_end.linear_progress < 1.0, "{curve:?}");
             assert_eq!(end.linear_progress, 1.0, "{curve:?}");
             assert_eq!(end.value, 1.0, "{curve:?}");
-            assert_eq!(end.linear_velocity, 0.0, "{curve:?}");
             assert_eq!(end.velocity, 0.0, "{curve:?}");
             assert!(timeline.is_finished_at(started_at + duration));
         }

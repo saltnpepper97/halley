@@ -313,7 +313,6 @@ pub(crate) fn finish_window_unmap<D: SessionDriver>(
     session
         .presentation_close_size_recovery
         .forget_surface(&surface);
-    session.opening_origins.forget(&surface);
     session.window_animations.remove(&surface);
     session.fullscreen.remove(&surface);
     if session.maximize.remove(&surface)

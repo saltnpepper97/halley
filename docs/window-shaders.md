@@ -4,20 +4,17 @@ This is an advanced feature. Ordinary open and close styles stay in
 `docs/animations.md`. A custom shader is optional and off unless you set a
 fragment-shader path.
 
-`type` still chooses the geometry timeline. The shader, when it compiles,
-replaces scale and fade. `launch` and `retract` still travel; in-place types
-(all others) keep the real window rectangle.
+The shader, when it compiles, replaces the scale and fade of `type`. The window
+stays in its real place.
 
 ```rune
 animations:
   window-open:
-    type "launch"
     duration-ms 220
     curve "ease-out-cubic"
     custom-shader "shaders/open.frag"
   end
   window-close:
-    type "retract"
     duration-ms 270
     custom-shader "shaders/close.frag"
   end

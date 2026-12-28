@@ -65,13 +65,13 @@ animations:
   enabled true
 
   window-open:
-    # "rise", "unfold", "center-out", "fade", or "launch" (from its launcher).
+    # "rise", "unfold", "center-out" or "fade".
     type "rise"
     duration-ms 240
   end
 
   window-close:
-    # "sink", "fold", "shrink", "fade", or "retract".
+    # "sink", "fold", "shrink" or "fade".
     type "sink"
     duration-ms 140
   end

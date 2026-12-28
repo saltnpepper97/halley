@@ -9,7 +9,6 @@ pub enum WindowOpenAnimationType {
     Rise,
     CenterOut,
     Fade,
-    Launch,
     Unfold,
 }
 
@@ -47,7 +46,6 @@ pub enum WindowCloseAnimationType {
     Sink,
     Shrink,
     Fade,
-    Retract,
     Fold,
 }
 
@@ -296,7 +294,8 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                     ("unfold", WindowOpenAnimationType::Unfold),
                     ("center-out", WindowOpenAnimationType::CenterOut),
                     ("fade", WindowOpenAnimationType::Fade),
-                    ("launch", WindowOpenAnimationType::Launch),
+                    // Up to 0.10 it flew in from the launcher.
+                    ("launch", WindowOpenAnimationType::Rise),
                 ],
             ),
             motion: AnimationMotion::parse(config, "animations.window-open", open_motion),
@@ -325,7 +324,7 @@ pub(crate) fn parse_animations(config: &Reader) -> Animations {
                     ("fold", WindowCloseAnimationType::Fold),
                     ("shrink", WindowCloseAnimationType::Shrink),
                     ("fade", WindowCloseAnimationType::Fade),
-                    ("retract", WindowCloseAnimationType::Retract),
+                    ("retract", WindowCloseAnimationType::Sink),
                 ],
             ),
             motion: AnimationMotion::parse(
@@ -440,6 +439,23 @@ mod tests {
 
     fn reader(config: &RuneConfig) -> Reader {
         Reader::new(config).unwrap()
+    }
+
+    #[test]
+    fn the_retired_launch_and_retract_still_load() {
+        let config = RuneConfig::from_str(
+            "animations:\n  window-open:\n    type \"launch\"\n  end\n  window-close:\n    type \"retract\"\n  end\nend\n",
+        )
+        .unwrap();
+        let animations = parse_animations(&reader(&config));
+        assert_eq!(
+            animations.window_open.animation_type,
+            WindowOpenAnimationType::Rise
+        );
+        assert_eq!(
+            animations.window_close.animation_type,
+            WindowCloseAnimationType::Sink
+        );
     }
 
     #[test]

@@ -247,9 +247,6 @@ pub(super) fn surface_associated<D: SessionDriver>(
             .window_animations
             .reassociate_opening(&previous, &wl_surface);
         session
-            .opening_origins
-            .reassociate_surface(&previous, &wl_surface);
-        session
             .render
             .window_close_animations
             .reassociate_surface(&previous, &wl_surface);
@@ -554,9 +551,6 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
         &session.settings.decorations,
         &session.settings.font,
     );
-    if let Some(wl_surface) = window.wl_surface() {
-        crate::session::opening::prepare(session, wl_surface.into_owned(), &output);
-    }
     session
         .wayland
         .space
@@ -646,12 +640,9 @@ fn admit_window<D: SessionDriver>(session: &mut Session<D>, xid: u32) {
     // window-open timeline. This mirrors Hyprland's target-then-animate model:
     // fullscreen owns X11 geometry, while opening owns only visual motion.
     let started = window.wl_surface().is_some_and(|wl_surface| {
-        crate::session::opening::start(
-            session,
-            wl_surface.into_owned(),
-            &output,
-            crate::frame_clock::monotonic_now(),
-        )
+        session
+            .window_animations
+            .start(wl_surface.into_owned(), crate::frame_clock::monotonic_now())
     });
     if !surface.is_override_redirect()
         && rule

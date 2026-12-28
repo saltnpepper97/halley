@@ -39,7 +39,6 @@ pub struct CloseSnapshotMetadata {
     pub anchor: CloseAnchor,
     pub stack_index: usize,
     pub start_alpha: f32,
-    pub retract_origin: Option<smithay::utils::Point<f64, Physical>>,
     pub border: Option<CloseBorder>,
     pub content_radius: f32,
     pub shadow: Option<bool>,
@@ -278,7 +277,7 @@ impl WindowCloseAnimations {
                 let metadata = &active.captured.metadata;
                 let start = destination_for(metadata, output, output_geometry, cameras)?;
                 let visual = active.timeline.visual_at(now);
-                let shader_geo = visual.shader_geo(start, metadata.retract_origin);
+                let shader_geo = start;
                 if active.timeline.shader_pixels()
                     && shaders.close_available()
                     && shader_geo.size.w > 0
@@ -314,7 +313,7 @@ impl WindowCloseAnimations {
                         order: active.captured.order,
                     });
                 }
-                let destination = visual.destination(start, metadata.retract_origin);
+                let destination = visual.destination(start);
                 if destination.size.w <= 0 || destination.size.h <= 0 || visual.alpha <= 0.0 {
                     return None;
                 }
@@ -469,7 +468,6 @@ mod tests {
             anchor: CloseAnchor::OutputLocal,
             stack_index: 0,
             start_alpha: 1.0,
-            retract_origin: None,
             border: None,
             content_radius: 0.0,
             shadow: None,

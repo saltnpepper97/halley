@@ -83,6 +83,10 @@ All notable changes to this project will be documented in this file.
 - Keep the search field and the keys of Browse in the middle of the monitor when the
   drawer of carried windows shows beside the pictures.
 
+### Removed
+- Windows no longer fly in from the launcher. `type "launch"` and `"retract"` under
+  `animations:` now do the same as `"rise"` and `"sink"`.
+
 ## [0.10.2] - 2026-12-25
 
 ### Added

@@ -39,6 +39,12 @@ An older section name works for every key in the section it became.
 | `apogee-close`, `overview-close` | `zoom-fit-close` |
 | `apogee-swipe-DIRECTION-FINGERS` | `zoom-fit-swipe-DIRECTION-FINGERS` |
 
+## Renamed animations
+
+Windows no longer fly in from the launcher. `type "launch"` under
+`animations.window-open:` is now `"rise"`, and `type "retract"` under
+`animations.window-close:` is `"sink"`.
+
 ## Renamed actions
 
 `node-move` is now `window-move`, and `cluster-slot-N` switches to workspace N.

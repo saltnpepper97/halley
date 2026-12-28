@@ -414,7 +414,6 @@ pub fn run(explicit_config_path: Option<std::path::PathBuf>) {
                 None
             }
         },
-        opening_origins: super::opening::OpeningOrigins::default(),
         window_animations: crate::animation::WindowAnimations::new(
             runtime_config.animations.clone(),
         ),

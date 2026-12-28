@@ -27,8 +27,6 @@ impl<D: SessionDriver> Session<D> {
             if let Some(surface) = window.wl_surface() {
                 self.window_animations
                     .translate_source(surface.as_ref(), delta);
-                self.opening_origins
-                    .translate_surface(surface.as_ref(), delta);
             }
         }
         self.windows.translate_output(output, delta);
