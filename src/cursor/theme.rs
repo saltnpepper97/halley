@@ -52,10 +52,6 @@ impl PreparedCursor {
         let (_, delay_ms) = animation_frame(time.as_millis(), &self.delays_ms, self.duration_ms);
         delay_ms.map(Duration::from_millis)
     }
-
-    pub fn is_animated(&self) -> bool {
-        self.frames.len() > 1 && self.duration_ms > 0
-    }
 }
 
 pub fn load_prepared_cursor(

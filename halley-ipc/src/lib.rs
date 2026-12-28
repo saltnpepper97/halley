@@ -116,15 +116,6 @@ impl Connection {
     }
 }
 
-pub fn send_request_to(path: &Path, req: &Request) -> Result<Response, CodecError> {
-    let mut connection = Connection::connect_to(path)?;
-    let envelope = connection.request(req, &[])?;
-    if !envelope.fds.is_empty() {
-        return Err(io::Error::other("unexpected descriptors in IPC response").into());
-    }
-    Ok(envelope.response)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

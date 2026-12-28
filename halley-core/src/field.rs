@@ -227,12 +227,6 @@ impl Field {
         n.visibility.set(Visibility::DETACHED, on);
         true
     }
-
-    pub fn insert_existing(&mut self, window: FieldWindow) {
-        // keep ids stable; bump next_window if needed so future spawns don't collide
-        self.next_window = self.next_window.max(window.id.as_u64() + 1);
-        self.windows.insert(window.id, window);
-    }
 }
 
 impl Default for Field {
