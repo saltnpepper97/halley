@@ -724,6 +724,37 @@ fn native_window_with(
     startup_maximize: bool,
     resizes: bool,
 ) -> (EventQueue<NativeState>, NativeState) {
+    let opening = Opening {
+        startup_maximize,
+        resizes,
+        size: (240, 160),
+        asks_for_titlebar: false,
+    };
+    native_window_opening(fixture, title, app_id, rgba, opening)
+}
+
+/// What an app does as it opens.
+struct Opening {
+    startup_maximize: bool,
+    resizes: bool,
+    /// The size it draws until it takes one it is told.
+    size: (i32, i32),
+    asks_for_titlebar: bool,
+}
+
+fn native_window_opening(
+    fixture: &Fixture,
+    title: &str,
+    app_id: &str,
+    rgba: [u32; 4],
+    opening: Opening,
+) -> (EventQueue<NativeState>, NativeState) {
+    let Opening {
+        startup_maximize,
+        resizes,
+        size,
+        asks_for_titlebar,
+    } = opening;
     let (mut queue, mut state) = native_connection(fixture);
     state.resize_for_configures = resizes;
     let handle = queue.handle();
@@ -748,7 +779,7 @@ fn native_window_with(
     );
     let _fractional = manager.get_fractional_scale(&surface, &handle, ());
     let viewport = viewporter.get_viewport(&surface, &handle, ());
-    viewport.set_destination(240, 160);
+    viewport.set_destination(size.0, size.1);
     state.viewport = Some(viewport);
     let xdg_surface = shell.get_xdg_surface(&surface, &handle, ());
     let toplevel = xdg_surface.get_toplevel(&handle, ());
@@ -756,6 +787,13 @@ fn native_window_with(
     toplevel.set_app_id(app_id.into());
     if startup_maximize {
         toplevel.set_maximized();
+    }
+    if asks_for_titlebar {
+        let manager: zxdg_decoration_manager_v1::ZxdgDecorationManagerV1 =
+            registry.bind(state.globals["zxdg_decoration_manager_v1"], 1, &handle, ());
+        manager
+            .get_toplevel_decoration(&toplevel, &handle, ())
+            .set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
     }
     state.toplevel = Some(toplevel);
     state.buffer =
