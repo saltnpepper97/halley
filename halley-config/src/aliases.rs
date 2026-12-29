@@ -173,6 +173,22 @@ mod tests {
             "decorations.titlebars.button-pressed-color",
         ],
         &[
+            "decorations.titlebars.button-hover-colour-focused",
+            "decorations.titlebars.button-hover-color-focused",
+        ],
+        &[
+            "decorations.titlebars.button-hover-colour-unfocused",
+            "decorations.titlebars.button-hover-color-unfocused",
+        ],
+        &[
+            "decorations.titlebars.button-pressed-colour-focused",
+            "decorations.titlebars.button-pressed-color-focused",
+        ],
+        &[
+            "decorations.titlebars.button-pressed-colour-unfocused",
+            "decorations.titlebars.button-pressed-color-unfocused",
+        ],
+        &[
             "decorations.screencast-indicator.colour",
             "decorations.screencast-indicator.color",
         ],

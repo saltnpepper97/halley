@@ -840,14 +840,25 @@ pub(crate) fn append_titlebar_elements(
     if reserve_pin_badge {
         layout.reserve_opposite_controls(config.button_position);
     }
-    let (background, foreground) = match standing {
-        crate::render::Standing::Focused => (config.color_focused, config.foreground_color_focused),
-        crate::render::Standing::Attention => {
-            (config.color_attention, config.foreground_color_attention)
-        }
-        crate::render::Standing::Unfocused => {
-            (config.color_unfocused, config.foreground_color_unfocused)
-        }
+    let (background, foreground, hover, press) = match standing {
+        crate::render::Standing::Focused => (
+            config.color_focused,
+            config.foreground_color_focused,
+            config.button_hover_color_focused,
+            config.button_pressed_color_focused,
+        ),
+        crate::render::Standing::Attention => (
+            config.color_attention,
+            config.foreground_color_attention,
+            None,
+            None,
+        ),
+        crate::render::Standing::Unfocused => (
+            config.color_unfocused,
+            config.foreground_color_unfocused,
+            config.button_hover_color_unfocused,
+            config.button_pressed_color_unfocused,
+        ),
     };
 
     for (index, control) in layout.controls.iter().enumerate() {
@@ -859,9 +870,9 @@ pub(crate) fn append_titlebar_elements(
             .is_some_and(|target| target.window == *window && target.control == control.control)
             && enabled;
         let state_color = if is_pressed {
-            config.button_pressed_color
+            press.unwrap_or(config.button_pressed_color)
         } else if is_hovered {
-            config.button_hover_color
+            hover.unwrap_or(config.button_hover_color)
         } else {
             foreground
         };
