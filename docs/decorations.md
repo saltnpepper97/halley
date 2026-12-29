@@ -41,6 +41,11 @@ decorations:
     foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
+
+    button-gap 0
+    button-radius 0
+    button-hover-opacity 0.18
+    button-pressed-opacity 0.30
   end
 end
 ```
@@ -85,13 +90,27 @@ the right.
 There is no minimize button, because Halley has no minimized state. The low
 line picks the window up to [carry](carry.md) it; `show-carry-button false`
 hides it. Hover and pressed colors tint both the
-button glyph and a translucent backplate. A field-maximized window uses the
+button glyph and a translucent highlight behind it. A field-maximized window uses the
 unmaximize glyph so the button reflects the action it will perform.
 
 `padding` (0 to 96) is the space between the title group and the buttons or the
 titlebar's end. `icon-size` (8 to 64) and `icon-gap` (0 to 96) set the
 application icon and its distance from the title, and `button-icon-size` (8 to
 64) the symbols on the buttons, which shrink to fit a low titlebar.
+
+The highlight fills the button's whole slot and is cut to the window's rounded
+corner. `button-gap` (0 to 48) leaves space around it, though it never gets
+smaller than the symbol, and `button-radius` (0 to 96) rounds its corners. The
+clickable area stays the whole slot.
+
+| Look | `button-gap` | `button-radius` |
+|---|---|---|
+| Full slot | 0 | 0 |
+| Rounded square | 4 | 6 |
+| Circle | 4 | 12 or more |
+
+`button-hover-opacity` and `button-pressed-opacity` (0 to 1) are how strong it is.
+At 0 there is no highlight, and only the symbol changes color.
 
 `title-position` accepts `"left"`, `"center"`, or `"right"`. The application
 icon, when enabled, sits immediately before the title and follows it as one

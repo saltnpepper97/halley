@@ -32,8 +32,15 @@ All notable changes to this project will be documented in this file.
 - Add `is-fixed-size` to the `match:` and `exclude:` groups of window rules. It
   tells apart windows with the same app ID and title, such as an app's floating
   overlay and its main window, so that only the overlay loses its border.
+- Shape the highlight behind titlebar buttons with `button-gap` and `button-radius`
+  under `titlebars:`, for example as a rounded square or a circle.
+  `button-hover-opacity` and `button-pressed-opacity` set how strong it is, and 0
+  turns it off. See `docs/decorations.md`.
 
 ### Changed
+- Fill the whole slot of a titlebar button with its highlight, cut to the window's
+  corner. It was rounded by a fifth of the titlebar's height whatever your `radius`,
+  so on the outermost button it could stick out past the window's corner.
 - Get the tiles back just as they were when you turn tiling off and on again with
   `Mod+G`. They were made anew each time. They still are if a window came or went, or
   you moved one meanwhile.
