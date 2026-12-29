@@ -85,8 +85,7 @@ update this section in the same branch so it always describes Halley as it is.
 ### Carry
 - **Travelling, not storage:** The user picks windows up into a drawer at one
   side of the monitor and puts them down somewhere else. There is one
-  drawer, on the monitor in use. It goes along to another monitor, as open or
-  hidden as it was, and stays through workspace switches, panning and zooming.
+  drawer, on the monitor in use. It goes along to another monitor and stays through workspace switches, panning and zooming.
   A drag does not take it along.
 - **Only a picture:** Thumbnails are scaled by Halley. Carried apps are never
   resized or told. A carried window never has keyboard focus.
@@ -94,11 +93,11 @@ update this section in the same branch so it always describes Halley as it is.
   out to make room.
 - **Opens by choice:** The drawer opens by a click, a pull or a key, never by
   hovering. An empty one shows nothing at all. Open or hidden is one choice for
-  every monitor, and only the user changes it.
-- **Going fullscreen closes it, once:** A window that goes fullscreen where the
-  drawer is closes it, on every monitor, as if the user had. Nothing opens it again
-  by itself. Opened over a fullscreen window, it stays open through switching
-  windows, workspaces and monitors. A maximized window never closes it.
+  every monitor without a fullscreen window, and only the user changes it.
+- **Carry and fullscreen:** As with pins, a fullscreen window hides the drawer on its
+  own monitor only. The key shows it above it and hides it again, which changes nothing
+  elsewhere. Leaving fullscreen, or switching to another window there, gives back the
+  usual choice. A maximized window never hides it.
 - **Fullscreen and maximized stay:** A window put down lands on top of one that
   covers the monitor, which stays as it is.
 - **Units:** A window and its dialogs are carried as one.
@@ -115,8 +114,8 @@ update this section in the same branch so it always describes Halley as it is.
   monitor. Only choosing to go to a window does.
 - **Only what is out of sight:** The mosaic shows windows the user cannot see
   from here: out of view or covered, on other workspaces and monitors, and
-  carried. Carried ones are chosen in the drawer, which shows while Browse is
-  open and is then as it was. It opens by a key, never by a corner or an edge, and only chooses:
+  carried. Carried ones are pictures like the others, marked as such and last. The
+  drawer steps aside while Browse is open and is then as it was. It opens by a key, never by a corner or an edge, and only chooses:
   nothing is closed or rearranged in it.
 - **The keys go to one place:** Either the search or the windows, which shows by the
   caret and the border of the selected window. Typing goes to the search, down to

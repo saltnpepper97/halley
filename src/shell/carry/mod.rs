@@ -6,7 +6,7 @@
 //! every frame it tells each strip about them with [`Strip::arrange`]; every
 //! thumbnail then eases from wherever it is on screen to where it belongs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Duration;
 
 use halley_config::{AnimationMotion, Carry, CarrySide, Direction};
@@ -31,12 +31,14 @@ const LEAVING_SCALE: f64 = 0.8;
 /// one the drawer is on does; the others show just the handle.
 pub(crate) struct CarryState {
     strips: HashMap<String, Strip>,
-    /// Whether the drawer is open. It is one choice, whatever monitor it is on.
+    /// Whether the drawer is open. It is one choice, whatever monitor it is on,
+    /// except over a fullscreen window.
     open: bool,
     /// Opened by itself, until this time.
     lingering: Option<Duration>,
-    /// Every fullscreen window there is, seen or not.
-    fullscreen: HashSet<WindowId>,
+    /// The monitors a fullscreen window covers, and whether the user has the
+    /// drawer open over it.
+    fullscreen: HashMap<String, bool>,
     /// The monitor the drawer is on.
     on: Option<String>,
     /// The monitor whose drawer the keyboard is in, and the window selected.
@@ -107,14 +109,19 @@ pub(crate) struct Unit {
 pub(crate) struct Arrangement<'a> {
     /// Whether the drawer is on this monitor.
     pub here: bool,
+    /// Whether it is open on this monitor.
     pub open: bool,
+    /// Whether it is hidden wherever it is, so that a handle has to say when a
+    /// window in it wants attention.
+    pub hidden: bool,
     pub units: &'a [Unit],
     pub place: Place,
     /// Whether a fullscreen window covers the monitor, which leaves the handle
     /// out until the mouse is near.
     pub fullscreen: bool,
-    /// Its windows are being chosen from, so it shows even when it is hidden.
-    pub choosing: bool,
+    /// Browse is open here and shows the windows itself, so the drawer steps
+    /// aside.
+    pub browsing: bool,
     /// The mouse, when it is on this monitor and free to use the drawer.
     pub pointer: Option<Point<f64, Physical>>,
     pub selected: Option<WindowId>,
@@ -129,6 +136,8 @@ struct Item {
     /// Its own frame fading in as it stops being a window.
     frame: MotionTimeline,
     slot: Rectangle<i32, Physical>,
+    /// It comes back from Browse, as slowly as a window that is picked up.
+    returning: bool,
 }
 
 struct Leaving {
@@ -213,7 +222,7 @@ impl Default for CarryState {
             strips: HashMap::new(),
             open: true,
             lingering: None,
-            fullscreen: HashSet::new(),
+            fullscreen: HashMap::new(),
             on: None,
             selecting: None,
             press: None,
@@ -245,11 +254,29 @@ impl CarryState {
         self.on.as_deref() == Some(output)
     }
 
-    pub(crate) fn is_open(&self) -> bool {
-        self.open
+    /// Whether the drawer is open while it is on a monitor.
+    pub(crate) fn is_open_on(&self, output: &str) -> bool {
+        self.fullscreen.get(output).copied().unwrap_or(self.open)
     }
 
-    /// Open or hide the drawer, whatever monitor it is on or goes to.
+    /// Whether the drawer is hidden on the monitor it is on, so that nobody sees
+    /// what is in it.
+    pub(crate) fn is_hidden(&self) -> bool {
+        self.on
+            .as_deref()
+            .map_or(!self.open, |output| !self.is_open_on(output))
+    }
+
+    /// The user opens or hides the drawer on a monitor. Over a fullscreen window
+    /// that counts only there, and until it is gone.
+    pub(crate) fn set_open_on(&mut self, output: &str, open: bool) {
+        match self.fullscreen.get_mut(output) {
+            Some(over) => *over = open,
+            None => self.set_open(open),
+        }
+    }
+
+    /// Open or hide the drawer on every monitor without a fullscreen window.
     pub(crate) fn set_open(&mut self, open: bool) {
         self.open = open;
         self.lingering = None;
@@ -269,26 +296,32 @@ impl CarryState {
         self.lingering.is_some_and(|until| until <= now)
     }
 
-    /// Make way for a window that has just gone fullscreen where the drawer is.
-    /// `windows` are all that are fullscreen, seen or not, and whether each is seen
-    /// there. One that only comes back into view changes nothing. Returns whether
-    /// the drawer closed.
-    pub(crate) fn close_for_fullscreen(&mut self, windows: &[(WindowId, bool)]) -> bool {
-        let new = windows
-            .iter()
-            .any(|(id, seen)| *seen && !self.fullscreen.contains(id));
-        self.fullscreen = windows.iter().map(|(id, _)| *id).collect();
-        let closes = new && self.open;
-        if new {
-            self.set_open(false);
+    /// Say whether a fullscreen window covers a monitor. It hides the drawer there
+    /// until the user opens it, and leaves the choice for the others alone. Returns
+    /// whether that is new.
+    pub(crate) fn set_fullscreen(&mut self, output: &str, fullscreen: bool) -> bool {
+        let changed = self.fullscreen.contains_key(output) != fullscreen;
+        if changed && fullscreen {
+            self.fullscreen.insert(output.to_string(), false);
+        } else if changed {
+            self.fullscreen.remove(output);
         }
-        closes
+        changed
     }
 
     /// Say no: there is no room for another window.
     pub(crate) fn shake(&mut self, now: Duration) {
         for strip in self.strips.values_mut() {
             strip.shake(now);
+        }
+    }
+
+    /// A picture of a carried window at `rect` turns into its thumbnail again.
+    pub(crate) fn come_back(&mut self, output: &str, id: WindowId, rect: Rectangle<i32, Physical>) {
+        let items = self.strips.get_mut(output).map(|strip| &mut strip.items);
+        if let Some(item) = items.and_then(|items| items.iter_mut().find(|it| it.unit.id == id)) {
+            item.glide = RectGlide::resting(rect);
+            item.returning = true;
         }
     }
 
@@ -332,6 +365,7 @@ impl CarryState {
 
     pub(crate) fn forget_output(&mut self, output: &str) {
         self.strips.remove(output);
+        self.fullscreen.remove(output);
         if self.is_on(output) {
             self.on = None;
         }
@@ -399,10 +433,11 @@ impl Strip {
         let Arrangement {
             here,
             open,
+            hidden,
             units,
             place,
             fullscreen,
-            choosing,
+            browsing,
             pointer,
             selected,
             config,
@@ -418,7 +453,7 @@ impl Strip {
         let sizes = units.iter().map(|unit| unit.size).collect::<Vec<_>>();
         let slots = layout::slots(&sizes, place, config);
         let was_shown = self.shown;
-        self.shown = here && !units.is_empty() && (choosing || open);
+        self.shown = here && !units.is_empty() && open && !browsing;
         let offset = if self.shown {
             Point::default()
         } else {
@@ -432,9 +467,7 @@ impl Strip {
                 .map(|thumbnail| thumbnail.id)
         });
 
-        // Choosing windows never closes them.
-        self.close_size =
-            (config.close_button && self.shown && !choosing).then_some(config.close_button_size);
+        self.close_size = (config.close_button && self.shown).then_some(config.close_button_size);
         self.pointer = pointer;
 
         let mut previous = std::mem::take(&mut self.items);
@@ -462,6 +495,7 @@ impl Strip {
                         glide: RectGlide::resting(from),
                         frame: resting(1.0),
                         slot,
+                        returning: false,
                     }
                 }
                 (_, Some(rect)) => Item {
@@ -469,11 +503,13 @@ impl Strip {
                     glide: RectGlide::resting(rect),
                     frame: MotionTimeline::new(carry, now),
                     slot,
+                    returning: false,
                 },
             };
             let pointed =
                 self.emphasised != before && [self.emphasised, before].contains(&Some(unit.id));
-            let hurried = item.frame.is_finished_at(now)
+            let hurried = !std::mem::take(&mut item.returning)
+                && item.frame.is_finished_at(now)
                 && (pointed || (self.shown != was_shown && !was_empty));
             item.glide
                 .go_to(target, if hurried { quick } else { carry }, now);
@@ -483,14 +519,22 @@ impl Strip {
         }
         self.arriving.clear();
 
-        self.arrange_handle(place, pointer, (open, fullscreen), config, quick, now);
+        let seen = !browsing;
+        self.arrange_handle(
+            place,
+            pointer,
+            (hidden, fullscreen, seen),
+            config,
+            quick,
+            now,
+        );
     }
 
     fn arrange_handle(
         &mut self,
         place: Place,
         pointer: Option<Point<f64, Physical>>,
-        (open, fullscreen): (bool, bool),
+        (hidden, fullscreen, seen): (bool, bool, bool),
         config: &Carry,
         quick: AnimationMotion,
         now: Duration,
@@ -499,14 +543,13 @@ impl Strip {
         self.handle = layout::handle(place, config);
         let urgent = self.items.iter().any(|item| item.unit.urgent);
         self.urgent_since = urgent.then(|| self.urgent_since.unwrap_or(now));
-        // On the monitor the drawer is on, or would be, its thumbnails say so.
-        let hidden = !open;
         let near =
             pointer.is_some_and(|pointer| layout::near_handle(pointer, place, config, fullscreen));
         let calling = self.urgent_since.is_some_and(|since| {
             now.saturating_sub(since) < Duration::from_secs(u64::from(config.attention_seconds))
         });
-        let opacity = if self.items.is_empty() {
+        // Thumbnails that can be seen say it themselves.
+        let opacity = if self.items.is_empty() || !seen {
             0.0
         } else if fullscreen {
             if config.handle && near {

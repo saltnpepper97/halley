@@ -280,7 +280,7 @@ pub(super) fn browse_elements(
 }
 
 /// The tick on a marked window.
-pub(super) fn mark(
+fn mark(
     renderer: &mut GlesRenderer,
     renderers: &mut OverlayPreviewRenderers<'_>,
     overlays: &halley_config::Overlays,

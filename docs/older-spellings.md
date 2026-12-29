@@ -78,6 +78,8 @@ These are no longer read. A config that still has them loads normally;
 - `decay.pinned`: pinned windows never decay.
 - `browse.forget-distance`: a brought window can go back however far you move
   it.
+- `browse.unmatched-opacity`: carried windows are pictures in Browse like any other,
+  so the search leaves out those that do not match.
 - `field.close-restore-nodes`, `animations.node:` and `effects.shadows.node:`,
   because windows no longer collapse into nodes.
 - `zoom.max`, `zoom.smooth`, `zoom.filter` and `zoom.sharpen` in a top-level

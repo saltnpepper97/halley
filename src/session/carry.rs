@@ -110,22 +110,6 @@ fn follow<D: SessionDriver>(session: &mut Session<D>) {
     }
 }
 
-/// Close the drawer for a window that goes fullscreen on the monitor it is on.
-fn close_for_fullscreen<D: SessionDriver>(session: &mut Session<D>) {
-    let Some(output) = crate::wayland::focus::selected_output(&session.wayland).map(Output::name)
-    else {
-        return;
-    };
-    let windows = session
-        .fullscreen
-        .fullscreen_windows(&output)
-        .filter_map(|(surface, seen)| Some((session.windows.id_for_surface(surface)?, seen)))
-        .collect::<Vec<_>>();
-    if session.shell.carry.close_for_fullscreen(&windows) {
-        session.request_redraw();
-    }
-}
-
 /// Lay the drawer out on a monitor for the next frame. Returns whether it is still
 /// moving.
 pub(super) fn refresh<D: SessionDriver>(
@@ -135,8 +119,12 @@ pub(super) fn refresh<D: SessionDriver>(
 ) -> bool {
     adopt_orphans(session);
     follow(session);
-    close_for_fullscreen(session);
     let name = output.name();
+    let fullscreen = session.fullscreen.presents_immersive_on_output(output);
+    if session.shell.carry.set_fullscreen(&name, fullscreen) {
+        // The handles of the other monitors depend on it too.
+        session.request_redraw();
+    }
     let units = units(session);
     if units.is_empty() {
         // The next thing picked up starts afresh.
@@ -148,7 +136,6 @@ pub(super) fn refresh<D: SessionDriver>(
     let Some(screen) = session.wayland.space.output_geometry(output) else {
         return false;
     };
-    let fullscreen = session.fullscreen.presents_immersive_on_output(output);
     let screen_rect = Rectangle::from_size(screen.size.to_physical(1));
     let place = Place {
         side: session.settings.carry.side_on(&name),
@@ -172,21 +159,19 @@ pub(super) fn refresh<D: SessionDriver>(
         session.shell.carry.selecting = next.map(|next| (name.clone(), next));
     }
     let selected = session.shell.carry.selected_on(&name);
-    let choosing = session.shell.browse.output() == Some(name.as_str());
-    let selected = selected.or_else(|| {
-        let browsed = session.shell.browse.selected().filter(|_| choosing);
-        browsed.filter(|id| units.iter().any(|unit| unit.id == *id))
-    });
+    let browsing = session.shell.browse.output() == Some(name.as_str());
     let here = session.shell.carry.is_on(&name);
-    let open = session.shell.carry.is_open();
+    let open = session.shell.carry.is_open_on(&name);
+    let hidden = session.shell.carry.is_hidden();
     let strip = session.shell.carry.strip_mut(&name);
     strip.arrange(Arrangement {
         here,
         open,
+        hidden,
         units: &units,
         place,
         fullscreen,
-        choosing,
+        browsing,
         pointer,
         selected,
         config: &session.settings.carry,
@@ -533,9 +518,11 @@ fn leave<D: SessionDriver>(session: &mut Session<D>, drawer: &str, what: Called)
     if !allowed(session) || is_empty(session) {
         return;
     }
-    // Nothing opens over a fullscreen window by itself, so there is no wait.
-    if output_named(session, drawer)
-        .is_some_and(|output| session.fullscreen.presents_immersive_on_output(&output))
+    // Nothing opens over a fullscreen window or Browse by itself, so there is no
+    // wait.
+    if session.shell.browse.is_open()
+        || output_named(session, drawer)
+            .is_some_and(|output| session.fullscreen.presents_immersive_on_output(&output))
     {
         bring_out(session, drawer, what);
         return;
@@ -699,7 +686,7 @@ pub(super) fn is_shown<D: SessionDriver>(session: &Session<D>, output: &str) -> 
 
 /// Hide the drawer, or show it. Hiding it counts as having seen it.
 fn set_shown<D: SessionDriver>(session: &mut Session<D>, output: &str, shown: bool) {
-    session.shell.carry.set_open(shown);
+    session.shell.carry.set_open_on(output, shown);
     if !shown {
         if session.shell.carry.selected_on(output).is_some() {
             session.shell.carry.selecting = None;
@@ -723,6 +710,8 @@ pub(super) fn toggle_drawer<D: SessionDriver>(session: &mut Session<D>, output: 
     let Some(last) = units(session).last().map(|unit| unit.id) else {
         return;
     };
+    // It would open out of sight.
+    super::browse::cancel(session);
     set_shown(session, output, true);
     session.shell.carry.selecting = Some((output.to_string(), last));
 }

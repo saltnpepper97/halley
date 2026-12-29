@@ -89,9 +89,13 @@ All notable changes to this project will be documented in this file.
 - Turn tiling off when the last window of a workspace closes or goes somewhere
   else. An empty workspace gave no sign that it was still tiled.
 - The carry drawer is now open or hidden on all monitors alike, and only you change
-  that. It hid itself over maximized and fullscreen windows, so it came and went
-  between monitors. A window that goes fullscreen still closes it, but only once: you
-  can open it again and it stays.
+  that. It hid itself over maximized windows too, so it came and went between monitors.
+  Only a fullscreen window still hides it, on its own monitor, as with pinned windows:
+  you can open it there without changing the others, and it is as before when you leave
+  fullscreen.
+- Show carried windows among the others in Browse, marked as carried. They were chosen
+  in the drawer, which opened beside the pictures and pushed everything off centre. The
+  drawer now steps aside while you browse. `browse.unmatched-opacity` is no longer read.
 - In the default config, fullscreen is `Mod+Shift+F` instead of `Mod+F`, which was
   right beside the key for tiling. `tile-flip` and `tile-even` have no key: theirs were
   easy to confuse with those to quit and reload. Nor has `center-last-focused`, so that
@@ -111,8 +115,6 @@ All notable changes to this project will be documented in this file.
 - Show the cursor when Browse opens over a game that hides and holds the mouse.
 - Pull a carried tile out of the drawer at the size it will have where you put it down.
   It was as big as the tile until you let go.
-- Keep the search field and the keys of Browse in the middle of the monitor when the
-  drawer of carried windows shows beside the pictures.
 
 ### Removed
 - Windows no longer fly in from the launcher. `type "launch"` and `"retract"` under

@@ -248,7 +248,7 @@ fn windows_out_of_sight_come_here_and_go_back_where_they_were() {
 
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; browse with carried windows"]
-fn carried_windows_are_chosen_in_the_drawer() {
+fn carried_windows_are_chosen_among_the_others() {
     let mut fixture = Fixture::with_two_outputs("");
     let input = Input::new(&fixture);
     let full = u32::MAX;
@@ -270,12 +270,18 @@ fn carried_windows_are_chosen_in_the_drawer() {
     settle();
     assert_eq!(bounds(&mut fixture, RED), None, "the drawer is hidden");
 
-    // It opens while browsing, and leaving changes nothing.
+    // They are pictures like any other, and leaving changes nothing.
     tap(&input, BROWSE);
     settle();
-    let red = bounds(&mut fixture, RED).expect("in the drawer");
-    let green = bounds(&mut fixture, GREEN).expect("in the drawer");
-    assert!(red[2] < 400 && green[2] < 400, "thumbnails, no pictures");
+    let red = bounds(&mut fixture, RED).expect("in the mosaic");
+    let green = bounds(&mut fixture, GREEN).expect("in the mosaic");
+    let (_, width) = capture_frame_pixels_on(&mut fixture, Some("winit"));
+    let left = red[0].min(green[0]);
+    let right = (red[0] + red[2]).max(green[0] + green[2]);
+    assert!(
+        (left + right).abs_diff(width) < 40,
+        "in the middle: {red:?} {green:?}"
+    );
     tap(&input, ESCAPE);
     settle();
     assert_eq!(bounds(&mut fixture, RED), None, "hidden again");
@@ -295,7 +301,7 @@ fn carried_windows_are_chosen_in_the_drawer() {
     // A click brings one too.
     tap(&input, BROWSE);
     settle();
-    let green = bounds(&mut fixture, GREEN).expect("in the drawer");
+    let green = bounds(&mut fixture, GREEN).expect("in the mosaic");
     input.motion((green[0] + green[2] / 2) as f64, green[1] as f64 + 8.0);
     input.button(LEFT, true);
     input.button(LEFT, false);

@@ -1,5 +1,5 @@
 //! The mosaic of windows that are out of sight, to choose some to bring here or
-//! one to go to. Carried ones are chosen where they are, in the drawer.
+//! one to go to. Carried ones are among them, and the drawer steps aside.
 //!
 //! This is only what is shown and chosen. `session::browse` decides which
 //! windows are in it and what happens to the chosen ones. Before every frame it
@@ -38,8 +38,8 @@ pub(crate) struct Candidate {
     pub place: Option<String>,
     /// It stays where it is, so it can only be gone to.
     pub pinned: bool,
-    /// It is with the user already, so there is nowhere to go to. The drawer
-    /// shows it, not the mosaic.
+    /// It is with the user already, so there is nowhere to go to. It comes out of
+    /// the drawer, and goes back into it when it is not chosen.
     pub carried: bool,
     pub size: Size<i32, Logical>,
     /// Where it comes in from, and goes back to when it is not chosen.
@@ -56,25 +56,6 @@ impl Candidate {
                 .as_deref()
                 .is_some_and(|app| search::find(app, query).is_some())
     }
-}
-
-/// Where the drawer shows a carried window.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct InDrawer {
-    pub id: WindowId,
-    /// Where it belongs, and where it is now.
-    pub slot: Rect,
-    pub rect: Rect,
-}
-
-/// How the drawer shows a window while it can be chosen there.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct DrawerLook {
-    /// From 0 to 1, how far it is one of those that match.
-    pub matches: f32,
-    pub marked: bool,
-    /// As in [`Picture`], if it is the selected one.
-    pub stepped_back: f32,
 }
 
 /// A strength from 0 to 1 that eases to wherever it was last told to go.
@@ -201,11 +182,8 @@ struct Mosaic {
     /// The selected one was just unmarked, so it does not go with the others.
     passed_over: bool,
     marks: u32,
-    /// Where the pictures that match belong, in order: those in the mosaic, and
-    /// then those in the drawer.
+    /// Where the pictures that match belong, in order.
     slots: Vec<(WindowId, Rect)>,
-    /// How many of them are in the mosaic.
-    in_mosaic: usize,
 }
 
 impl Mosaic {
@@ -349,7 +327,7 @@ impl BrowseState {
                     .unwrap_or_else(|| {
                         let mut fade = Fade::new();
                         if window.carried {
-                            // It is there already.
+                            // Its thumbnail is there already.
                             fade.go_to(1.0, AnimationMotion::IMMEDIATE, now);
                         }
                         (RectGlide::resting(window.from), fade)
@@ -388,26 +366,36 @@ impl BrowseState {
             passed_over: false,
             marks: 0,
             slots: Vec::new(),
-            in_mosaic: 0,
         };
         mosaic.select_first();
         self.open = Some(mosaic);
     }
 
     /// Put the mosaic away. The windows go back to where they came in from,
-    /// except those that are about to [`land`](Self::land).
-    pub(crate) fn close(&mut self, landing: &[WindowId], motion: AnimationMotion, now: Duration) {
+    /// except those that are about to [`land`](Self::land). Returns the carried
+    /// ones that can be seen, which the drawer takes back from where they are.
+    pub(crate) fn close(
+        &mut self,
+        landing: &[WindowId],
+        motion: AnimationMotion,
+        now: Duration,
+    ) -> Vec<(WindowId, Rect)> {
+        let mut carried = Vec::new();
         let Some(mosaic) = self.open.take() else {
-            return;
+            return carried;
         };
         if let Some(shade) = self.shades.get_mut(&mosaic.output) {
             shade.fade.go_to(0.0, motion, now);
         }
         for mut card in mosaic.cards {
             let landing = landing.contains(&card.window.id);
-            // The drawer keeps what is not chosen, as strong as ever.
-            let stays = card.window.carried && !landing;
-            card.fade.go_to(if stays { 1.0 } else { 0.0 }, motion, now);
+            if card.window.carried && !landing {
+                if card.fade.at(now) > 0.0 {
+                    carried.push((card.window.id, card.glide.rect_at(now)));
+                }
+                continue;
+            }
+            card.fade.go_to(0.0, motion, now);
             if !landing {
                 card.glide.go_to(card.window.from, motion, now);
             }
@@ -417,6 +405,7 @@ impl BrowseState {
                 landing,
             });
         }
+        carried
     }
 
     /// Let a chosen picture follow its window down to `to`.
@@ -477,7 +466,6 @@ impl BrowseState {
     pub(crate) fn arrange(
         &mut self,
         room: layout::Room,
-        drawer: &[InDrawer],
         motion: AnimationMotion,
         swelled: Duration,
         now: Duration,
@@ -487,21 +475,9 @@ impl BrowseState {
         };
         let (ids, sizes): (Vec<_>, Vec<_>) = mosaic
             .matching()
-            .filter(|card| !card.window.carried)
             .map(|card| (card.window.id, card.window.size))
             .unzip();
-        let mut slots = ids
-            .into_iter()
-            .zip(layout::mosaic(&sizes, room))
-            .collect::<Vec<_>>();
-        mosaic.in_mosaic = slots.len();
-        slots.extend(
-            drawer
-                .iter()
-                .filter(|thumbnail| mosaic.matching().any(|card| card.window.id == thumbnail.id))
-                .map(|thumbnail| (thumbnail.id, thumbnail.slot)),
-        );
-        mosaic.slots = slots;
+        mosaic.slots = ids.into_iter().zip(layout::mosaic(&sizes, room)).collect();
         for card in &mut mosaic.cards {
             let slot = mosaic
                 .slots
@@ -510,12 +486,7 @@ impl BrowseState {
                 .map(|(_, slot)| *slot);
             card.fade
                 .go_to(if slot.is_some() { 1.0 } else { 0.0 }, motion, now);
-            if card.window.carried {
-                let at = drawer.iter().find(|at| at.id == card.window.id);
-                if let Some(at) = at {
-                    card.glide = RectGlide::resting(at.rect);
-                }
-            } else if let Some(slot) = slot {
+            if let Some(slot) = slot {
                 let grown = mosaic.selected == Some(card.window.id);
                 card.glide.go_to(
                     if grown { scaled(slot, EMPHASIS) } else { slot },
@@ -616,50 +587,21 @@ impl BrowseState {
         pictures.extend(leaving(true).map(|leaving| picture(&leaving.card, false)));
         if let Some(mosaic) = self.open.as_ref().filter(|mosaic| mosaic.output == output) {
             let is_selected = |card: &&Card| Some(card.window.id) == selected;
+            pictures.extend(mosaic.cards.iter().filter(is_selected).map(|card| Picture {
+                stepped_back: self.stepped_back(now),
+                ..picture(card, true)
+            }));
             pictures.extend(
                 mosaic
                     .cards
                     .iter()
-                    .filter(is_selected)
-                    .filter(|card| !card.window.carried)
-                    .map(|card| Picture {
-                        stepped_back: self.stepped_back(now),
-                        ..picture(card, true)
-                    }),
-            );
-            pictures.extend(
-                mosaic
-                    .cards
-                    .iter()
-                    .filter(|card| !is_selected(card) && !card.window.carried)
+                    .filter(|card| !is_selected(card))
                     .map(|card| picture(card, false)),
             );
         }
-        pictures.extend(
-            leaving(false)
-                .filter(|leaving| !leaving.card.window.carried)
-                .map(|leaving| picture(&leaving.card, false)),
-        );
+        pictures.extend(leaving(false).map(|leaving| picture(&leaving.card, false)));
         pictures.retain(|picture| picture.alpha > 0.0);
         pictures
-    }
-
-    /// How the drawer shows one of its windows now, if that is any different.
-    pub(crate) fn in_drawer(&self, id: WindowId, now: Duration) -> Option<DrawerLook> {
-        let open = self.open.iter().flat_map(|mosaic| &mosaic.cards);
-        let leaving = self
-            .leaving
-            .iter()
-            .filter(|leaving| !leaving.landing)
-            .map(|leaving| &leaving.card);
-        let card = open
-            .chain(leaving)
-            .find(|card| card.window.carried && card.window.id == id)?;
-        Some(DrawerLook {
-            matches: card.fade.at(now),
-            marked: self.is_open() && card.marked.is_some(),
-            stepped_back: self.stepped_back(now),
-        })
     }
 
     pub(crate) fn rect(&self, id: WindowId, now: Duration) -> Option<Rect> {
@@ -812,35 +754,11 @@ impl BrowseState {
             .iter()
             .map(|(_, slot)| *slot)
             .collect::<Vec<_>>();
-        let (pictures, drawer) = rects.split_at(mosaic.in_mosaic);
-        // A drawer beside the pictures is reached sideways only. Up leads to the
-        // search there.
-        let left = pictures.iter().map(|rect| rect.loc.x).min();
-        let right = pictures.iter().map(|rect| rect.loc.x + rect.size.w).max();
-        let above = drawer.iter().all(|slot| {
-            left.is_none_or(|left| slot.loc.x + slot.size.w > left)
-                && right.is_none_or(|right| slot.loc.x < right)
-        });
-        let across = direction != Direction::Up || above;
         let next = mosaic
             .slots
             .iter()
             .position(|(id, _)| Some(*id) == mosaic.selected)
-            .and_then(|from| {
-                let near = |among: &[Rect]| layout::beyond(rects[from], among, direction);
-                let in_drawer = || near(drawer).map(|index| index + pictures.len());
-                if from >= pictures.len() {
-                    // Along the drawer, or out of it.
-                    in_drawer().or_else(|| near(pictures).filter(|_| across))
-                } else if near(pictures).is_none() {
-                    // The drawer comes after the last picture on its side.
-                    in_drawer()
-                        .filter(|_| across)
-                        .or_else(|| layout::neighbour(pictures, from, direction))
-                } else {
-                    layout::neighbour(pictures, from, direction)
-                }
-            });
+            .and_then(|from| layout::neighbour(&rects, from, direction));
         if let Some(next) = next {
             mosaic.selected = Some(mosaic.slots[next].0);
             mosaic.passed_over = false;

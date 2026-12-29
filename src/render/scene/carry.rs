@@ -12,9 +12,8 @@ const CLOSE_GLYPH: f32 = 0.42;
 pub(super) struct CarryRenderContext<'a> {
     pub state: &'a crate::shell::carry::CarryState,
     pub config: &'a Carry,
-    /// Its windows can be chosen there.
-    pub browse: &'a crate::shell::browse::BrowseState,
-    pub browse_config: &'a halley_config::Browse,
+    /// Browse is open on this monitor and shows the windows itself.
+    pub browsing: bool,
     pub windows: &'a crate::window::records::WindowRecords,
     pub style: PictureStyle<'a>,
     pub shadow: halley_config::ShadowLayer,
@@ -34,8 +33,7 @@ pub(super) fn carry_elements(
     let CarryRenderContext {
         state,
         config,
-        browse,
-        browse_config,
+        browsing,
         windows,
         style,
         shadow,
@@ -71,6 +69,9 @@ pub(super) fn carry_elements(
         )?));
     }
 
+    if browsing {
+        return Ok(elements);
+    }
     for thumbnail in strip.thumbnails(now) {
         if !thumbnail.rect.overlaps(screen) {
             continue;
@@ -92,17 +93,7 @@ pub(super) fn carry_elements(
         dialogs.sort_by_key(|record| {
             std::cmp::Reverse(record.parked.map_or(0, |parked| parked.stack_index))
         });
-        let look = browse.in_drawer(thumbnail.id, now);
-        let alpha = thumbnail.alpha
-            * look.map_or(1.0, |look| {
-                let least = browse_config.unmatched_opacity;
-                least + (1.0 - least) * look.matches
-            });
-        let marked = look.is_some_and(|look| look.marked).then(|| {
-            browse_config
-                .marked_border_color
-                .unwrap_or_else(|| border_color(decorations.border_color_focused))
-        });
+        let alpha = thumbnail.alpha;
         let mut card = Vec::new();
         if let Some(close) = thumbnail.close {
             card.extend(close_button(
@@ -116,16 +107,6 @@ pub(super) fn carry_elements(
                 alpha,
             )?);
         }
-        if let Some(marked) = marked {
-            card.extend(super::browse::mark(
-                renderer,
-                &mut renderers,
-                style.overlays,
-                thumbnail.rect,
-                marked,
-                alpha,
-            )?);
-        }
         card.extend(unit_picture(
             renderer,
             &style,
@@ -134,22 +115,14 @@ pub(super) fn carry_elements(
                 dialogs,
                 rect: thumbnail.rect,
                 alpha,
-                border: if let Some(marked) = marked {
-                    marked
-                } else if thumbnail.active {
+                border: if thumbnail.active {
                     active
                 } else if thumbnail.urgent {
                     border_color(decorations.border_color_attention)
                 } else {
                     quiet
                 },
-                border_alpha: alpha
-                    * thumbnail.frame.clamp(0.0, 1.0)
-                    * look
-                        .filter(|look| thumbnail.active && !look.marked)
-                        .map_or(1.0, |look| {
-                            browse_config.selected_strength(look.stepped_back)
-                        }),
+                border_alpha: alpha * thumbnail.frame.clamp(0.0, 1.0),
             },
             &mut renderers,
         )?);
