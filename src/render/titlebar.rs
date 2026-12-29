@@ -63,6 +63,67 @@ pub struct ControlRequest {
     pub alpha: f32,
 }
 
+/// How the highlight behind a titlebar button is shaped, in rendered pixels.
+#[derive(Clone, Copy, Debug)]
+pub struct HighlightShape {
+    pub gap: i32,
+    pub radius: f32,
+    /// The shape the titlebar itself is cut to.
+    pub window: Rectangle<i32, Physical>,
+    pub window_radii: CornerRadii,
+}
+
+/// A fill of `rect`, cut to `clip` with `radii`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Highlight {
+    pub rect: Rectangle<i32, Physical>,
+    pub clip: Rectangle<i32, Physical>,
+    pub radii: CornerRadii,
+}
+
+impl HighlightShape {
+    /// The highlight in a button's slot. It never leaves the window's shape.
+    pub fn within(&self, slot: Rectangle<i32, Physical>) -> Highlight {
+        let gap = self
+            .gap
+            .clamp(0, (slot.size.h.min(slot.size.w) - 1).max(0) / 2);
+        let rect = Rectangle::new(
+            (slot.loc.x + gap, slot.loc.y + gap).into(),
+            (slot.size.w - gap * 2, slot.size.h - gap * 2).into(),
+        );
+        let cut_to_window = Highlight {
+            rect,
+            clip: self.window,
+            radii: self.window_radii,
+        };
+        if self.radius <= 0.0 {
+            return cut_to_window;
+        }
+        // A fill is cut to one shape only, so with corners of its own it takes
+        // over as much of the window's corner as reaches it.
+        let right = self.window.loc.x + self.window.size.w - rect.loc.x - rect.size.w;
+        let side = (rect.loc.x - self.window.loc.x).min(right) as f32;
+        let top = (rect.loc.y - self.window.loc.y) as f32;
+        let corner = self.window_radii.top;
+        let needed = if side.max(top) < corner {
+            corner - side.min(top).max(0.0)
+        } else {
+            0.0
+        };
+        if needed > rect.size.h.min(rect.size.w) as f32 / 2.0 {
+            return cut_to_window;
+        }
+        Highlight {
+            rect,
+            clip: rect,
+            radii: CornerRadii {
+                top: self.radius.max(needed),
+                bottom: self.radius,
+            },
+        }
+    }
+}
+
 impl TitlebarRenderer {
     pub fn control_element(
         &mut self,
@@ -169,5 +230,58 @@ mod tests {
         for (icon, source) in ICONS {
             assert!(raster_mask(source).is_some(), "{icon:?}");
         }
+    }
+
+    fn shape(gap: i32, radius: f32) -> HighlightShape {
+        HighlightShape {
+            gap,
+            radius,
+            window: Rectangle::new((100, 50).into(), (400, 32).into()),
+            window_radii: CornerRadii::top(10.0),
+        }
+    }
+
+    fn slot(x: i32) -> Rectangle<i32, Physical> {
+        Rectangle::new((x, 50).into(), (32, 32).into())
+    }
+
+    #[test]
+    fn a_plain_highlight_fills_its_slot_and_is_cut_to_the_window() {
+        let shape = shape(0, 0.0);
+        let highlight = shape.within(slot(468));
+        assert_eq!(highlight.rect, slot(468));
+        assert_eq!(highlight.clip, shape.window);
+        assert_eq!(highlight.radii, shape.window_radii);
+    }
+
+    #[test]
+    fn a_rounded_highlight_has_its_own_corners() {
+        let highlight = shape(4, 6.0).within(slot(468));
+        let rect = Rectangle::new((472, 54).into(), (24, 24).into());
+        assert_eq!(highlight.rect, rect);
+        assert_eq!(highlight.clip, rect);
+        assert_eq!(highlight.radii, CornerRadii::all(6.0));
+    }
+
+    #[test]
+    fn a_rounded_highlight_never_sticks_out_of_the_windows_corner() {
+        let shape = shape(0, 3.0);
+        for edge in [100, 468] {
+            assert_eq!(
+                shape.within(slot(edge)).radii,
+                CornerRadii {
+                    top: 10.0,
+                    bottom: 3.0
+                }
+            );
+        }
+        assert_eq!(shape.within(slot(436)).radii, CornerRadii::all(3.0));
+    }
+
+    #[test]
+    fn a_corner_bigger_than_the_button_cuts_it() {
+        let mut shape = shape(0, 6.0);
+        shape.window_radii = CornerRadii::top(30.0);
+        assert_eq!(shape.within(slot(468)).clip, shape.window);
     }
 }
