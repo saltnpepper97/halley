@@ -66,6 +66,11 @@ pub struct Titlebars {
     pub foreground_color_attention: BorderColor,
     pub button_hover_color: BorderColor,
     pub button_pressed_color: BorderColor,
+    /// Set apart for one kind of titlebar. `None` uses the general color.
+    pub button_hover_color_focused: Option<BorderColor>,
+    pub button_hover_color_unfocused: Option<BorderColor>,
+    pub button_pressed_color_focused: Option<BorderColor>,
+    pub button_pressed_color_unfocused: Option<BorderColor>,
 }
 
 impl Default for Titlebars {
@@ -130,6 +135,10 @@ impl Default for Titlebars {
                 g: 0x14 as f32 / 255.0,
                 b: 0x18 as f32 / 255.0,
             },
+            button_hover_color_focused: None,
+            button_hover_color_unfocused: None,
+            button_pressed_color_focused: None,
+            button_pressed_color_unfocused: None,
         }
     }
 }
@@ -341,7 +350,33 @@ fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
             "decorations.titlebars.button-pressed-colour",
             defaults.button_pressed_color,
         ),
+        button_hover_color_focused: optional_color(
+            config,
+            "decorations.titlebars.button-hover-colour-focused",
+        ),
+        button_hover_color_unfocused: optional_color(
+            config,
+            "decorations.titlebars.button-hover-colour-unfocused",
+        ),
+        button_pressed_color_focused: optional_color(
+            config,
+            "decorations.titlebars.button-pressed-colour-focused",
+        ),
+        button_pressed_color_unfocused: optional_color(
+            config,
+            "decorations.titlebars.button-pressed-colour-unfocused",
+        ),
     }
+}
+
+fn optional_color(config: &Reader, key: &str) -> Option<BorderColor> {
+    config
+        .parsed(
+            key,
+            "a hex colour such as \"#d65d26\"",
+            crate::color::parse_hex_rgb,
+        )
+        .map(|[r, g, b]| BorderColor { r, g, b })
 }
 
 fn color(config: &Reader, key: &str, default: BorderColor) -> BorderColor {
@@ -366,6 +401,33 @@ mod tests {
         assert_eq!(titlebars.button_radius_px, 6);
         assert_eq!(titlebars.button_hover_opacity, 0.0);
         assert_eq!(titlebars.button_pressed_opacity, 0.30);
+    }
+
+    #[test]
+    fn button_colors_can_differ_by_focus() {
+        let shared =
+            "decorations:\n  titlebars:\n    button-hover-colour \"#112233\"\n  end\nend\n";
+        let config = RuneConfig::from_str(shared).unwrap();
+        let bars = parse_decorations(&reader(&config)).titlebars;
+        assert_eq!(bars.button_hover_color_focused, None);
+        assert_eq!(bars.button_hover_color_unfocused, None);
+        assert_eq!(bars.button_pressed_color_focused, None);
+        assert_eq!(bars.button_pressed_color_unfocused, None);
+
+        let config = RuneConfig::from_str(
+            "decorations:\n  titlebars:\n    button-hover-colour-focused \"#ff0000\"\n    button-hover-color-unfocused \"#00ff00\"\n    button-pressed-color-focused \"#0000ff\"\n    button-pressed-colour-unfocused \"#ffffff\"\n  end\nend\n",
+        )
+        .unwrap();
+        let bars = parse_decorations(&reader(&config)).titlebars;
+        let color = |r, g, b| Some(BorderColor { r, g, b });
+        assert_eq!(bars.button_hover_color_focused, color(1.0, 0.0, 0.0));
+        assert_eq!(bars.button_hover_color_unfocused, color(0.0, 1.0, 0.0));
+        assert_eq!(bars.button_pressed_color_focused, color(0.0, 0.0, 1.0));
+        assert_eq!(bars.button_pressed_color_unfocused, color(1.0, 1.0, 1.0));
+        assert_eq!(
+            bars.button_hover_color,
+            Titlebars::default().button_hover_color
+        );
     }
 
     #[test]

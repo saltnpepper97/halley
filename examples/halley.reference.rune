@@ -347,6 +347,12 @@ decorations:
     foreground-colour-attention "#101418"
     button-hover-colour "#ffffff"
     button-pressed-colour "#101418"
+    # Set either apart for focused or unfocused titlebars, such as a dark symbol
+    # on a light one. Omit to use the colours above.
+    # button-hover-colour-focused "#1b120c"
+    # button-hover-colour-unfocused "#ffffff"
+    # button-pressed-colour-focused "#1b120c"
+    # button-pressed-colour-unfocused "#ffffff"
 
     # The highlight behind the button under the mouse. It fills the button's
     # whole slot, cut to the window's corner. With a gap of 4, a radius of 6

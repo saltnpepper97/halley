@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Give titlebar buttons their own hover and pressed colours on focused and unfocused
+  windows, with `button-hover-colour-focused` and the like under `titlebars:`. One
+  colour can be hard to see on a light and a dark titlebar.
 - Undo the last move, trade, flip or resize of tiles with `Mod+Z` (`tile-undo`), one
   change at a time. Existing configs need the key added.
 - Add `tile-trade DIRECTION`, which trades places with the tile on that side whatever

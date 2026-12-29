@@ -90,7 +90,12 @@ the right.
 There is no minimize button, because Halley has no minimized state. The low
 line picks the window up to [carry](carry.md) it; `show-carry-button false`
 hides it. Hover and pressed colors tint both the
-button glyph and a translucent highlight behind it. A field-maximized window uses the
+button glyph and a translucent highlight behind it. When one colour does not suit
+both a light and a dark titlebar, `button-hover-colour-focused`,
+`button-hover-colour-unfocused`, `button-pressed-colour-focused` and
+`button-pressed-colour-unfocused` set them apart. Without them, and on a titlebar
+that asks for attention, `button-hover-colour` and `button-pressed-colour` apply.
+A field-maximized window uses the
 unmaximize glyph so the button reflects the action it will perform.
 
 `padding` (0 to 96) is the space between the title group and the buttons or the
