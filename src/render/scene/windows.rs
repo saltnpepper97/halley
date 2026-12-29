@@ -861,6 +861,27 @@ pub(crate) fn append_titlebar_elements(
         ),
     };
 
+    let (clip, radii) = match frame {
+        Some(frame) => (
+            frame,
+            crate::render::window_decoration::CornerRadii::all(radius),
+        ),
+        None => (
+            layout.titlebar,
+            crate::render::window_decoration::CornerRadii::top(radius),
+        ),
+    };
+    let highlight_shape = crate::render::titlebar::HighlightShape {
+        gap: crate::render::window_decoration::scaled_metric(config.button_gap_px, identity_scale)
+            .min((height - glyph_side) / 2),
+        radius: crate::render::window_decoration::scaled_metric(
+            config.button_radius_px,
+            identity_scale,
+        ) as f32,
+        window: clip,
+        window_radii: radii,
+    };
+
     for (index, control) in layout.controls.iter().enumerate() {
         let enabled = crate::titlebar::control_enabled(window, control.control);
         let is_hovered = hovered
@@ -877,20 +898,24 @@ pub(crate) fn append_titlebar_elements(
             foreground
         };
         let backplate = if is_hovered || is_pressed {
-            let backplate_alpha = if is_pressed { 0.30 } else { 0.18 };
-            window_decoration_renderer.tint_element_with_radii(
+            let opacity = if is_pressed {
+                config.button_pressed_opacity
+            } else {
+                config.button_hover_opacity
+            };
+            let highlight = highlight_shape.within(control.rect);
+            window_decoration_renderer.tint_element_within(
                 renderer,
                 titlebar_slot(
                     window,
                     instance,
                     crate::render::window_decoration::slot::TITLEBAR_BUTTON + index,
                 ),
-                control.rect,
-                crate::render::window_decoration::CornerRadii::all(
-                    (control.rect.size.h as f32 * 0.20).max(1.0),
-                ),
+                highlight.rect,
+                highlight.clip,
+                highlight.radii,
                 crate::render::decoration_color(state_color),
-                alpha * backplate_alpha,
+                alpha * opacity,
             )
         } else {
             None
@@ -984,16 +1009,6 @@ pub(crate) fn append_titlebar_elements(
         }
     }
 
-    let (clip, radii) = match frame {
-        Some(frame) => (
-            frame,
-            crate::render::window_decoration::CornerRadii::all(radius),
-        ),
-        None => (
-            layout.titlebar,
-            crate::render::window_decoration::CornerRadii::top(radius),
-        ),
-    };
     if let Some(background_element) = window_decoration_renderer.tint_element_within(
         renderer,
         titlebar_slot(

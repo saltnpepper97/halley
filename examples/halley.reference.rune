@@ -353,6 +353,15 @@ decorations:
     # button-hover-colour-unfocused "#ffffff"
     # button-pressed-colour-focused "#1b120c"
     # button-pressed-colour-unfocused "#ffffff"
+
+    # The highlight behind the button under the mouse. It fills the button's
+    # whole slot, cut to the window's corner. With a gap of 4, a radius of 6
+    # makes it a rounded square and one of 12 or more a circle. An opacity of 0
+    # turns it off, and only the symbol changes colour.
+    button-gap 0
+    button-radius 0
+    button-hover-opacity 0.18
+    button-pressed-opacity 0.30
   end
 end
 

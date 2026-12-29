@@ -50,6 +50,14 @@ pub struct Titlebars {
     /// Longer titles end in an ellipsis.
     pub title_max_width_px: i32,
     pub button_icon_size_px: i32,
+    /// Space around the highlight behind a button. It never gets smaller than
+    /// the symbol.
+    pub button_gap_px: i32,
+    /// Corner radius of that highlight, which the window's own corners cut too.
+    pub button_radius_px: i32,
+    /// How strong the highlight is. Zero draws none.
+    pub button_hover_opacity: f32,
+    pub button_pressed_opacity: f32,
     pub color_focused: BorderColor,
     pub color_unfocused: BorderColor,
     pub color_attention: BorderColor,
@@ -83,6 +91,10 @@ impl Default for Titlebars {
             icon_gap_px: 8,
             title_max_width_px: 240,
             button_icon_size_px: 16,
+            button_gap_px: 0,
+            button_radius_px: 0,
+            button_hover_opacity: 0.18,
+            button_pressed_opacity: 0.30,
             color_focused: BorderColor {
                 r: 0xe8 as f32 / 255.0,
                 g: 0x77 as f32 / 255.0,
@@ -278,6 +290,26 @@ fn parse_titlebars(config: &Reader, defaults: Titlebars) -> Titlebars {
             defaults.button_icon_size_px,
             8..=64,
         ),
+        button_gap_px: config.ranged(
+            "decorations.titlebars.button-gap",
+            defaults.button_gap_px,
+            0..=48,
+        ),
+        button_radius_px: config.ranged(
+            "decorations.titlebars.button-radius",
+            defaults.button_radius_px,
+            0..=96,
+        ),
+        button_hover_opacity: config.ranged(
+            "decorations.titlebars.button-hover-opacity",
+            defaults.button_hover_opacity,
+            0.0..=1.0,
+        ),
+        button_pressed_opacity: config.ranged(
+            "decorations.titlebars.button-pressed-opacity",
+            defaults.button_pressed_opacity,
+            0.0..=1.0,
+        ),
         color_focused: color(
             config,
             "decorations.titlebars.colour-focused",
@@ -359,6 +391,16 @@ mod tests {
 
     fn reader(config: &RuneConfig) -> Reader {
         Reader::new(config).unwrap()
+    }
+
+    #[test]
+    fn button_highlight_fills_its_slot_unless_set() {
+        let config = RuneConfig::from_str("decorations:\n  titlebars:\n    button-radius 6\n    button-hover-opacity 0.0\n  end\nend\n").unwrap();
+        let titlebars = parse_decorations(&reader(&config)).titlebars;
+        assert_eq!(titlebars.button_gap_px, 0);
+        assert_eq!(titlebars.button_radius_px, 6);
+        assert_eq!(titlebars.button_hover_opacity, 0.0);
+        assert_eq!(titlebars.button_pressed_opacity, 0.30);
     }
 
     #[test]
