@@ -319,7 +319,7 @@ fn build_logical(
         &mut focus_cycle,
     )?;
     elements.extend(focus_cycle);
-    // While windows are chosen, the drawer is part of that and in front.
+    // Carried windows go back from Browse into the drawer in front of what fades.
     let browsing = request
         .overlays
         .browse
@@ -331,8 +331,7 @@ fn build_logical(
         carry::CarryRenderContext {
             state: request.overlays.carry,
             config: request.visuals.carry,
-            browse: request.overlays.browse,
-            browse_config: request.visuals.browse,
+            browsing: request.overlays.browse.output() == Some(output.name().as_str()),
             windows: request.desktop.windows,
             style: picture::PictureStyle {
                 window_rules: request.desktop.window_rules,

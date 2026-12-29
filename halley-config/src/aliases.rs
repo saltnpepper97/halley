@@ -69,6 +69,7 @@ const RETIRED: &[&str] = &[
     "apogee",
     "bearings",
     "browse.forget-distance",
+    "browse.unmatched-opacity",
     "clusters",
     "debug.show-decay-zone",
     "debug.show-focus-ring",
@@ -410,6 +411,7 @@ field:
 end
 browse:
   forget-distance 0.5
+  unmatched-opacity 0.5
 end
 animations:
   node:

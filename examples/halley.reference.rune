@@ -758,9 +758,6 @@ browse:
   # Behind what matches in a title. Left out, it is the accent colour.
   # highlight-colour "#e8773a"
 
-  # How solid carried windows stay in the drawer when the search does not match.
-  unmatched-opacity 0.25
-
   duration-ms 260
   # `motion "spring"` works here too, as under `animations:`.
   motion "easing"

@@ -14,7 +14,7 @@ struct Drawer {
     strip: Strip,
     units: Vec<Unit>,
     fullscreen: bool,
-    choosing: bool,
+    browsing: bool,
     config: Carry,
     pointer: Option<Point<f64, Physical>>,
     selected: Option<WindowId>,
@@ -29,7 +29,7 @@ impl Drawer {
             strip: Strip::default(),
             units: Vec::new(),
             fullscreen: false,
-            choosing: false,
+            browsing: false,
             config: Carry::default(),
             pointer: None,
             selected: None,
@@ -57,10 +57,11 @@ impl Drawer {
         self.strip.arrange(Arrangement {
             here: self.here,
             open: self.open,
+            hidden: !self.open,
             units: &self.units,
             place: place(),
             fullscreen: self.fullscreen,
-            choosing: self.choosing,
+            browsing: self.browsing,
             pointer: self.pointer,
             selected: self.selected,
             config: &self.config,
@@ -156,28 +157,32 @@ fn hiding_and_showing_midway_never_jumps() {
 }
 
 #[test]
-fn a_window_going_fullscreen_closes_the_drawer_once() {
-    let (game, video) = (WindowId::new(1), WindowId::new(2));
+fn a_fullscreen_window_hides_the_drawer_only_on_its_monitor() {
     let mut state = CarryState::default();
-    assert!(!state.close_for_fullscreen(&[]) && state.is_open());
-    assert!(state.close_for_fullscreen(&[(game, true)]) && !state.is_open());
+    state.follow("game");
+    assert!(state.is_open_on("game") && !state.is_hidden());
+    assert!(state.set_fullscreen("game", true) && !state.set_fullscreen("game", true));
+    assert!(!state.is_open_on("game") && state.is_open_on("other") && state.is_hidden());
+    state.follow("other");
+    assert!(!state.is_hidden(), "it is there to be seen");
 
-    // Opened over it, it stays, also when the game is out of sight for a while.
-    state.set_open(true);
-    for seen in [true, false, true] {
-        assert!(!state.close_for_fullscreen(&[(game, seen)]) && state.is_open());
-    }
-    // It is not brought back or closed by the game leaving fullscreen.
-    assert!(!state.close_for_fullscreen(&[]) && state.is_open());
-    assert!(state.close_for_fullscreen(&[(game, true)]) && !state.is_open());
-    assert!(!state.close_for_fullscreen(&[]) && !state.is_open());
+    // Opened over the game, that says nothing about the other monitors.
+    state.set_open_on("other", false);
+    state.set_open_on("game", true);
+    assert!(state.is_open_on("game") && !state.is_open_on("other"));
+    assert!(!state.set_fullscreen("game", true) && state.is_open_on("game"));
 
-    // One that goes fullscreen elsewhere is not in the way, nor on coming to it.
-    state.set_open(true);
-    assert!(!state.close_for_fullscreen(&[(video, false)]) && state.is_open());
-    assert!(!state.close_for_fullscreen(&[(video, true)]) && state.is_open());
-    // Another one is.
-    assert!(state.close_for_fullscreen(&[(video, false), (game, true)]) && !state.is_open());
+    // Leaving fullscreen gives back the usual choice, and the next time it is
+    // hidden again.
+    assert!(state.set_fullscreen("game", false) && !state.is_open_on("game"));
+    state.set_open_on("game", true);
+    assert!(state.is_open_on("other"), "one choice for both");
+    state.set_fullscreen("game", true);
+    assert!(!state.is_open_on("game"));
+
+    // A monitor that is gone and comes back starts afresh.
+    state.forget_output("game");
+    assert!(state.is_open_on("game"));
 }
 
 #[test]
@@ -348,10 +353,11 @@ fn a_drawer_that_opened_by_itself_hides_again_after_a_while() {
     state.set_open(true);
     assert!(!state.lingering() && !state.lingered(ms(1500)));
 
-    // A window going fullscreen ends it too.
+    // A window that goes fullscreen meanwhile does not make it stay open.
     state.linger(ms(1500));
-    state.close_for_fullscreen(&[(WindowId::new(1), true)]);
-    assert!(!state.is_open() && !state.lingering());
+    state.set_fullscreen("one", true);
+    state.set_open_on("one", true);
+    assert!(state.lingered(ms(1500)));
 }
 
 #[test]
@@ -388,10 +394,11 @@ fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
             state.strip_mut(output).arrange(Arrangement {
                 here: output == "two",
                 open: true,
+                hidden: false,
                 units: &units,
                 place: place(),
                 fullscreen: false,
-                choosing: false,
+                browsing: false,
                 pointer: None,
                 selected: None,
                 config: &config,
@@ -409,23 +416,31 @@ fn a_window_comes_out_of_the_monitor_it_can_be_seen_on() {
 }
 
 #[test]
-fn choosing_shows_a_hidden_drawer_and_leaves_it_as_it_was() {
-    for (fullscreen, open) in [(false, false), (false, true), (true, true)] {
-        let mut drawer = Drawer::with(2);
-        if !open {
-            drawer.open = false;
-        }
-        drawer.fullscreen = fullscreen;
-        drawer.settle();
-        let before = drawer.strip.shown();
-        assert_eq!(before, open);
-        drawer.choosing = true;
-        assert_smooth(&mut drawer, |_| {});
-        assert!(drawer.strip.shown());
-        drawer.choosing = false;
-        drawer.settle();
-        assert_eq!(drawer.strip.shown(), before);
-    }
+fn the_drawer_steps_aside_for_browse_and_takes_its_windows_back() {
+    let mut drawer = Drawer::with(2);
+    let before = drawer.rects();
+    drawer.browsing = true;
+    drawer.settle();
+    assert!(!drawer.strip.shown() && !drawer.on_screen());
+    assert!(drawer.strip.handle(drawer.now).is_none());
+
+    // One comes back from its picture without a jump, the other from the edge.
+    let mut state = CarryState::default();
+    state.strips.insert("one".into(), drawer.strip);
+    state.come_back("one", WindowId::new(1), window());
+    drawer.strip = state.strips.remove("one").unwrap();
+    assert_eq!(drawer.rects()[0], window());
+    drawer.browsing = false;
+    assert_smooth(&mut drawer, |_| {});
+    drawer.settle();
+    assert_eq!(drawer.rects(), before);
+
+    // Into a hidden drawer it goes over the edge.
+    drawer.open = false;
+    drawer.settle();
+    drawer.strip.items[0].glide = RectGlide::resting(window());
+    assert_smooth(&mut drawer, |_| {});
+    assert!(!drawer.on_screen());
 }
 
 fn on_close_button(drawer: &Drawer, index: usize) -> Point<f64, Physical> {
@@ -478,7 +493,7 @@ fn only_the_thumbnail_in_use_has_a_close_button() {
 }
 
 #[test]
-fn no_close_button_while_choosing_or_when_off_or_too_small() {
+fn no_close_button_when_off_or_too_small() {
     let mut drawer = Drawer::with(2);
     drawer.selected = Some(WindowId::new(1));
     drawer.settle();
@@ -486,10 +501,6 @@ fn no_close_button_while_choosing_or_when_off_or_too_small() {
     let closes = |drawer: &Drawer| matches!(drawer.hit(corner), Some(Hit::Close(_)));
     assert!(closes(&drawer));
 
-    drawer.choosing = true;
-    drawer.settle();
-    assert!(!closes(&drawer));
-    drawer.choosing = false;
     drawer.config.close_button = false;
     drawer.settle();
     assert!(!closes(&drawer));

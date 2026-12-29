@@ -20,7 +20,7 @@ use super::travel::{
 };
 use super::{Session, SessionDriver, workspaces};
 use crate::shell::browse::field::Edit;
-use crate::shell::browse::{Candidate, InDrawer, layout, search};
+use crate::shell::browse::{Candidate, layout, search};
 use crate::window::records::{Brought, Carried, Landed, WindowRecord};
 
 /// Room around text, on top of its own height.
@@ -95,7 +95,12 @@ pub(crate) fn cancel<D: SessionDriver>(session: &mut Session<D>) {
 fn put_away<D: SessionDriver>(session: &mut Session<D>, landing: &[WindowId]) {
     let motion = browse_motion(session);
     let now = crate::frame_clock::monotonic_now();
-    session.shell.browse.close(landing, motion, now);
+    let Some(output) = session.shell.browse.output().map(str::to_string) else {
+        return;
+    };
+    for (id, rect) in session.shell.browse.close(landing, motion, now) {
+        session.shell.carry.come_back(&output, id, rect);
+    }
 }
 
 /// Every window the user cannot see from here, most recently used first.
@@ -128,7 +133,7 @@ fn out_of_sight<D: SessionDriver>(
         front_first(session, &mut ids);
         units.push((used, candidate(session, record, ids, output, now)));
     }
-    // Those in the drawer come after the mosaic.
+    // Carried ones come last: they are at hand already.
     units.sort_by_key(|(used, window)| {
         std::cmp::Reverse((!window.carried, *used, window.id.as_u64()))
     });
@@ -277,6 +282,9 @@ fn place_name<D: SessionDriver>(
     record: &WindowRecord,
     output: &Output,
 ) -> Option<String> {
+    if record.carried.is_some() {
+        return Some("carried".into());
+    }
     if record.tucked {
         return Some("hidden".into());
     }
@@ -300,20 +308,19 @@ fn whereabouts<D: SessionDriver>(
     now: Duration,
 ) -> LocalRect {
     let screen = screen_of(session, output);
+    if record.carried.is_some() {
+        // Its thumbnail, or beyond the edge if the drawer is hidden.
+        let strip = session.shell.carry.strip(&output.name());
+        if let Some(rect) = strip.and_then(|strip| strip.rect(record.id, now)) {
+            return rect;
+        }
+    }
     let home = output_named(session, &record.output).unwrap_or_else(|| output.clone());
     let shift = (origin_of(session, &home) - origin_of(session, output)).to_physical(1);
-    let on_screen = if record.carried.is_some() {
-        let unit = unit_of(session, record.id).unwrap_or(record.id);
-        session
-            .shell
-            .carry
-            .strip(&record.output)
-            .and_then(|strip| strip.rect(unit, now))
-    } else if record.shown() {
-        travel::seen_rect(session, record, &home, now)
-    } else {
-        None
-    };
+    let on_screen = record
+        .shown()
+        .then(|| travel::seen_rect(session, record, &home, now))
+        .flatten();
     let rect = on_screen
         .map(|mut rect| {
             rect.loc += shift;
@@ -362,59 +369,30 @@ pub(super) fn refresh<D: SessionDriver>(
         if window.title != record.title {
             window.title.clone_from(&record.title);
         }
+        if window.carried && record.carried.is_none() {
+            // Its app was launched, which brought it out.
+            window.carried = false;
+            window.place = None;
+        }
         window.members.retain(|id| alive(id).is_some());
         true
     });
     if session.shell.browse.output() == Some(name.as_str()) {
-        let drawer = in_drawer(session, output, now);
-        let room = room(session, output, &drawer);
+        let room = room(session, output);
         let motion = browse_motion(session);
         let swelled = Duration::from_millis(session.settings.browse.search_grow_ms.into());
-        session
-            .shell
-            .browse
-            .arrange(room, &drawer, motion, swelled, now);
+        session.shell.browse.arrange(room, motion, swelled, now);
     }
     session.shell.browse.tick(&name, now)
 }
 
-/// The carried windows, which are chosen in the drawer.
-fn in_drawer<D: SessionDriver>(
-    session: &Session<D>,
-    output: &Output,
-    now: Duration,
-) -> Vec<InDrawer> {
-    let strip = session.shell.carry.strip(&output.name());
-    session
-        .windows
-        .records()
-        .filter(|record| record.carried.is_some())
-        .filter_map(|record| {
-            Some(InDrawer {
-                id: record.id,
-                slot: strip?.slot(record.id)?,
-                rect: strip?.rect(record.id, now)?,
-            })
-        })
-        .collect()
-}
-
-/// The part of a monitor the pictures get beside the drawer, below the line that says what was
+/// The part of a monitor the pictures get, below the line that says what was
 /// typed and above the keys.
-fn room<D: SessionDriver>(
-    session: &Session<D>,
-    output: &Output,
-    drawer: &[InDrawer],
-) -> layout::Room {
+fn room<D: SessionDriver>(session: &Session<D>, output: &Output) -> layout::Room {
     let config = &session.settings.browse;
-    let whole = layer_map_for_output(output)
+    let usable = layer_map_for_output(output)
         .non_exclusive_zone()
         .to_physical(1);
-    let taken = drawer.iter().map(|at| at.slot).reduce(Rectangle::merge);
-    let usable = match (taken, session.shell.carry.strip(&output.name())) {
-        (Some(taken), Some(strip)) => layout::clear_of(whole, taken, strip.side()),
-        _ => whole,
-    };
     let line = line_height(session);
     let share = |length: i32, share: f32| (length as f32 * share).round() as i32;
     let margin_x = share(usable.size.w, config.margin);
@@ -432,7 +410,7 @@ fn room<D: SessionDriver>(
             )
                 .into(),
         ),
-        area: layout::centred(whole, usable),
+        area: usable,
         gap: config.gap,
         label: if config.titles { line } else { 0 },
         max_height: share(usable.size.h, config.max_height),

@@ -25,7 +25,8 @@ bottom, and then thumbnails shrink to fit.
 
 The drawer stays in place while you pan, zoom and switch workspaces. There is one
 for all monitors, and it is on the one you are using: focus another monitor and
-it goes there, open or hidden as you left it. Alt+Tab, zoom to fit and Decay leave
+it goes there, open or hidden as you left it, unless a
+[fullscreen window](#the-handle) is there. Alt+Tab, zoom to fit and Decay leave
 carried windows alone.
 
 ## Putting down
@@ -68,7 +69,7 @@ on one does not change what that key closes.
 The window stays in the drawer until its app has closed it. If the app opens a
 dialog first, such as to ask about unsaved changes, the thumbnail gets the
 attention colour: put the window down to answer. Very small thumbnails have no
-button, and neither does the drawer while [Browse](browse.md) is open.
+button.
 
 ## The handle
 
@@ -79,10 +80,14 @@ nothing in the drawer there is no handle.
 The drawer is open or hidden on all monitors alike, and stays that way until you change
 it. Maximized windows make no difference.
 
-A window that goes fullscreen where the drawer is closes it, as if you had hidden it
-yourself. After that you can open it over the fullscreen window too, and it stays open.
-It does not open again by itself when you leave fullscreen. Over a fullscreen window the
-handle only shows when the mouse is near that edge.
+A fullscreen window hides the drawer on its own monitor only, as it does with
+[pinned windows](field.md#pinning). You can open it over the fullscreen window and hide
+it again, which changes nothing on the other monitors. When you leave fullscreen, or
+switch to another window there, the drawer is as open or hidden as on the others. Over a
+fullscreen window the handle only shows when the mouse is near that edge.
+
+While [Browse](browse.md) is open it shows your carried windows, and the drawer steps
+aside.
 
 The handle lights up when a carried window wants your attention, and its
 thumbnail gets the [attention colour](decorations.md). With
