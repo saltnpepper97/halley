@@ -471,9 +471,12 @@ pub fn decoration_mode(window: &Window) -> DecorationMode {
         return DecorationMode::Unmanaged;
     }
     if let Some(toplevel) = window.toplevel() {
-        return if toplevel.with_committed_state(|state| {
-            state.and_then(|state| state.decoration_mode) == Some(Mode::ServerSide)
-        }) {
+        let committed =
+            toplevel.with_committed_state(|state| state.map(|state| state.decoration_mode));
+        // One that has not opened yet has only been told what it will be.
+        let mode = committed
+            .unwrap_or_else(|| toplevel.with_pending_state(|pending| pending.decoration_mode));
+        return if mode == Some(Mode::ServerSide) {
             DecorationMode::ServerSide
         } else {
             DecorationMode::ClientSide

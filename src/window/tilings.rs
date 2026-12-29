@@ -180,6 +180,8 @@ pub struct Tilings {
     kept: HashMap<Place, Kept>,
     /// New windows whose app was told the size of a tile.
     pub offered: HashSet<WlSurface>,
+    /// Windows that opened as tiles and whose app still draws them bigger.
+    pub too_big: HashSet<WindowId>,
 }
 
 impl Tilings {
@@ -286,6 +288,7 @@ impl Tilings {
     pub fn forget(&mut self, id: WindowId) {
         self.floating.remove(&id);
         self.left.remove(&id);
+        self.too_big.remove(&id);
     }
 }
 

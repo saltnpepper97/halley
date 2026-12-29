@@ -92,6 +92,10 @@ All notable changes to this project will be documented in this file.
 - On a tiled workspace, open new windows floating on top of a maximized window,
   or one that is still going fullscreen. They took a tile behind it, where they
   could not be seen but had the keyboard.
+- Keep an app that starts bigger than its tile, such as Blender, inside the tile until
+  it takes the right size. It covered other tiles for a moment as it opened.
+- Tell apps that ask for a titlebar the size to open with, from window rules or for a
+  tile. They were told too late and opened at a size of their own first.
 - Turn a maximized window into a tile in one movement. It first shrank to its
   floating size and then grew again.
 - Show the cursor when Browse opens over a game that hides and holds the mouse.

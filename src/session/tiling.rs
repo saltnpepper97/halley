@@ -1360,9 +1360,12 @@ pub(super) fn refresh<D: SessionDriver>(session: &mut Session<D>, output: &Outpu
 }
 
 /// An app that got a smaller tile than it asks for may go on drawing at its own
-/// size. Only what is inside the tile shows, so that it never covers another.
-fn clip_to_tiles<D: SessionDriver>(session: &Session<D>) {
+/// size, and one that just opened may start with a size of its own. Only what is
+/// inside the tile shows, so that it never covers another.
+fn clip_to_tiles<D: SessionDriver>(session: &mut Session<D>) {
+    let mut caught_up = Vec::new();
     for record in session.windows.records() {
+        let too_big = session.tilings.too_big.contains(&record.id);
         let tile = session
             .tilings
             .holding(record.id)
@@ -1370,9 +1373,16 @@ fn clip_to_tiles<D: SessionDriver>(session: &Session<D>) {
             .map(|client| client.size)
             .filter(|size| {
                 let asked = asked(&record.window);
-                size.w < asked.w || size.h < asked.h
+                too_big || size.w < asked.w || size.h < asked.h
             });
         crate::window::clip::set(&record.window, tile);
+        let own = record.window.geometry().size;
+        if too_big && tile.is_none_or(|tile| own.w <= tile.w && own.h <= tile.h) {
+            caught_up.push(record.id);
+        }
+    }
+    for id in caught_up {
+        session.tilings.too_big.remove(&id);
     }
 }
 
@@ -1582,6 +1592,8 @@ fn put_in_place<D: SessionDriver>(session: &mut Session<D>, place: &Place) {
     if let Some(tiling) = session.tilings.get_mut(place) {
         tiling.placed = placed;
     }
+    let opening = targets.iter().filter(|go| go.opens_there).map(|go| go.id);
+    session.tilings.too_big.extend(opening);
     if !targets.is_empty() {
         let motion = glide(session).filter(|_| !resizing);
         resizing::start(session, place, targets, motion);

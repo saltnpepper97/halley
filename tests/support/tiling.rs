@@ -503,6 +503,51 @@ fn a_floating_window_glides_to_the_size_and_place_the_keys_give_it() {
     );
 }
 
+/// Blender asks for a titlebar before anything else, and draws at a size of its
+/// own until it is up and running.
+#[test]
+#[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling with real clients"]
+fn an_app_that_opens_too_big_stays_in_its_tile() {
+    let mut desk = Desk::new();
+    let full = u32::MAX;
+    desk.open("red", [full, 0, 0, full]);
+    desk.tap(TILING);
+    let alone = desk.rect(RED);
+
+    let opening = Opening {
+        startup_maximize: false,
+        resizes: false,
+        size: (1000, 900),
+        asks_for_titlebar: true,
+    };
+    let color = [0, full, 0, full];
+    let (queue, state) =
+        native_window_opening(&desk.fixture, "green", "test.green", color, opening);
+    desk.clients.push(Client { queue, state });
+    desk.fixture.window("green");
+    desk.settle();
+    let green = desk.rect(GREEN);
+    assert_eq!(green[0] + green[2], alone[0] + alone[2], "{green:?}");
+    assert_eq!(green[1] + green[3], alone[1] + alone[3], "{green:?}");
+
+    // It was told the right size from the start, with room for the titlebar.
+    let app = desk.clients.last_mut().unwrap();
+    let told = app.state.configured_size;
+    // The border takes the edge pixels.
+    let close = |told: i32, drawn: i32| (0..=4).contains(&(told - drawn));
+    assert!(
+        close(told.0, green[2]) && close(told.1, green[3]),
+        "{told:?} {green:?}"
+    );
+    assert_eq!(app.state.first_configured_size, Some(told));
+
+    let viewport = app.state.viewport.as_ref().unwrap();
+    viewport.set_destination(told.0, told.1);
+    app.state.surface.as_ref().unwrap().commit();
+    desk.settle();
+    assert_eq!(desk.rect(GREEN), green);
+}
+
 #[test]
 #[ignore = "requires Wayland and HALLEY_TEST_WINIT_SERVER; tiling a window that is still opening"]
 fn a_window_still_opening_glides_into_its_tile() {

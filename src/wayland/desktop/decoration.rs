@@ -29,7 +29,11 @@ fn set_mode(toplevel: &ToplevelSurface, mode: Mode) {
         state.decoration_mode = Some(mode);
         apply_tiled_hint(state);
     });
-    toplevel.send_configure();
+    // Before the first commit nothing has decided its size yet, and the first
+    // configure, which goes out then, is the only one it opens with.
+    if toplevel.is_initial_configure_sent() {
+        toplevel.send_configure();
+    }
 }
 
 pub fn apply_tiled_hint(state: &mut ToplevelState) {

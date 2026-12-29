@@ -370,8 +370,11 @@ fn finish<D: SessionDriver>(session: &mut Session<D>, change: Change) {
         };
         // It may have left, or been taken hold of, since it was asked.
         if place_of(session, &record).as_ref() == Some(&change.place) && at_ease(session, &record) {
+            // Of one that opened too big only a part showed, which its new
+            // contents replace.
             if let Some(motion) = change.motion
                 && record.shown()
+                && !session.tilings.too_big.contains(&record.id)
                 && record.window.geometry().size != go.client.size
             {
                 keep_contents(session, &record, motion);
